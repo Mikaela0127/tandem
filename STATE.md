@@ -8,9 +8,9 @@ complete, with the user's decisions (13.4) and the free-first default (4.4); res
 in `docs/design/research/`. No translation code yet.
 
 ## Next step
-- User answered the open questions on 2026-12-19; decisions are in design doc 13.4,
-  free-first default in 4.4. ML Kit (`com.google.mlkit:translate`) approved for Android
-  on-device translation; not added to the build yet.
+- Decisions of 2026-12-19 are in design doc 13.4; 4.4 puts free, then unfiltered
+  services first and leaves region to readers. ML Kit (`com.google.mlkit:translate`)
+  approved for Android on-device translation; not in the build yet.
 - Then step 1 in the order of section 13.1, starting with the escaping serialiser in
   `main/web/worksScreen/fetchChapter.js` (`getElementHtml`).
 

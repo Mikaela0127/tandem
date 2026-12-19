@@ -290,9 +290,9 @@ and sometimes an empty reply. International vendors refuse less often but do ref
 (Anthropic `stop_reason: "refusal"`, Gemini HTTP 400 with a safety code). Each preset
 lists its moderation signals (`moderation` field) so the adapter maps them to
 `content_filter` or `refusal` and the reader sees "blocked by the provider's moderation",
-never a partial or empty translation shown as complete. Setup states plainly that
-providers in mainland China filter explicit content, so readers of explicit works can
-choose accordingly. How often each provider blocks typical AO3 content is unknown until
+never a partial or empty translation shown as complete. Presets with documented
+filtering carry a "filters explicit content" badge in setup and are ordered after the
+unfiltered ones (4.4). How often each provider blocks typical AO3 content is unknown until
 the user tests (section 13).
 
 **Data use.** Not yet checked for every vendor; before a preset is offered as a
@@ -337,21 +337,21 @@ services first. "Free" here means a recurring allowance at no cost, not a one-ti
 trial credit. Researched on 2026-12-19 and checked by a second pass; notes in
 `docs/design/research/on-device.md`, `free-mt.md`, `free-llm-cn.md`, `free-llm-intl.md`.
 
-Three things decide which free option a reader should get:
+What decides the order (the user's decisions of 2026-12-19):
 
-- **Training.** The project's stance is that nothing trains on the works. Free tiers
+- **Unfiltered first.** Services with no documented content filter come before services
+  that filter, in every group. Every mainland Chinese LLM platform filters sexual
+  content (4.2), free models included, so those come last. "No documented filter" is
+  not a promise to translate explicit text; the user tests this (13.2).
+- **No training.** The project's stance is that nothing trains on the works. Free tiers
   that train on content are not recommended.
-- **Explicit works.** Every mainland Chinese LLM platform filters sexual content (4.2),
-  free models included. The free options outside China document no content filter, but
-  none promises to translate explicit text; the user tests this (13.2).
-- **Region.** AO3 itself has been blocked in mainland China since 2020-02-29 (Fanlore,
-  "227 Incident"; still blocked as of 2024, the latest report found), so every mainland
-  reader already reaches it through a VPN. Being unreachable from China without a VPN
-  is therefore not a reason to rule an option out. Two limits remain: some sign-ups need
-  a mainland phone or ID, and some providers' terms forbid use from unsupported regions
-  (Gemini, OpenAI, Anthropic; OpenRouter's terms call reaching restricted models through
-  a VPN a breach). The app does not suggest getting around a provider's terms; whether
-  Cloudflare's and Groq's terms allow mainland users is unverified.
+- **Region is the reader's business.** AO3 has been blocked in mainland China since
+  2020-02-29 (Fanlore, "227 Incident"; still blocked as of 2024, the latest report
+  found), so mainland readers already use a VPN. The app does not detect the reader's
+  region, does not hide or reorder options by region, and does not judge whether a
+  provider's terms allow use from where the reader is. Setup says once, in neutral
+  words, that each provider's own terms apply and that using the service is the
+  reader's choice and responsibility.
 
 **On this phone, no account.** Nothing leaves the device and nothing needs a key, so
 this is the first card in setup and the fallback when a free allowance runs out.
@@ -370,20 +370,18 @@ whose refusals come back as ordinary text; Android's system `TranslationManager`
 depends on the phone maker.
 
 **Free with a free account.** Better quality than on-device for LLM options, at the cost
-of a sign-up. Setup orders them by the device region (the OS locale region; no IP
-lookup), and the reader can see all of them.
+of a sign-up. One order for every reader, as in the table below.
 
 | Option | Free allowance | Sign-up | Data use | Fit |
 |---|---|---|---|---|
-| Cloudflare Workers AI (OpenAI-compatible `https://api.cloudflare.com/client/v4/accounts/{accountId}/ai/v1`; model `@cf/zai-org/glm-4.7-flash` or a Gemma model, to be compared by the user) | 10,000 neurons a day, reset 00:00 UTC; about 10-30 chapters a day depending on the model | Email; no card for Workers Free (not stated outright). Two values to paste: account id and an API token | No retention, no training (Cloudflare data-usage page) | First recommendation outside mainland China. Reachability from China unverified |
-| Groq Free (`https://api.groq.com/openai/v1`; `qwen/qwen3.8-27b` or `openai/gpt-oss-120b`) | Per model: 10 requests a minute, 100 requests and 200,000 tokens a day; about 10 chapters a day with batching | No card; sign-up method unverified | Not retained by default (up to 30 days of logs, can be turned off); no training | Second recommendation outside China. A forum report says Chinese IPs get 403 |
-| Microsoft Translator F0 (`api.cognitive.microsofttranslator.com`, global resource) | 2 million characters a month, recurring; about 3-4 works of 100,000 words | Azure account, phone and a non-prepaid card; several setup steps, so setup links a step-by-step guide | Text not stored | Machine translation with both scripts and no documented filter. F0 throttles at the limit instead of billing |
-| Zhipu BigModel `glm-4.7-flash` (`https://open.bigmodel.cn/api/paas/v4`) | Free per token; limited by concurrency per account (exact level unverified) | Mainland phone number and SMS; real-name not required for API calls today | Mainland rules | First recommendation in mainland China, for non-explicit works only (error 1301 on explicit text) |
-| NiuTrans (小牛翻译) | 200,000 characters a day, same day only; at most 2,000 characters per request and 3 requests a second | Phone number | Keeps text on the server for 3 months; content filter | Mainland fallback for machine translation; the retention is shown on the card |
+| Cloudflare Workers AI (OpenAI-compatible `https://api.cloudflare.com/client/v4/accounts/{accountId}/ai/v1`; model `@cf/zai-org/glm-4.7-flash` or a Gemma model, to be compared by the user) | 10,000 neurons a day, reset 00:00 UTC; about 10-30 chapters a day depending on the model | Email; no card for Workers Free (not stated outright). Two values to paste: account id and an API token | No retention, no training (Cloudflare data-usage page) | No documented filter. First recommendation |
+| Groq Free (`https://api.groq.com/openai/v1`; `qwen/qwen3.8-27b` or `openai/gpt-oss-120b`) | Per model: 10 requests a minute, 100 requests and 200,000 tokens a day; about 10 chapters a day with batching | No card; sign-up method unverified | Not retained by default (up to 30 days of logs, can be turned off); no training | No provider filter documented (the models have their own safety training). Second recommendation |
+| Microsoft Translator F0 (`api.cognitive.microsofttranslator.com`, global resource) | 2 million characters a month, recurring; about 3-4 works of 100,000 words | Azure account, phone and a non-prepaid card; several setup steps, so setup links a step-by-step guide | Text not stored | No documented filter; machine translation with both scripts. F0 throttles at the limit instead of billing. Third |
+| Zhipu BigModel `glm-4.7-flash` (`https://open.bigmodel.cn/api/paas/v4`) | Free per token; limited by concurrency per account (exact level unverified) | Mainland phone number and SMS; real-name not required for API calls today | Mainland rules | Filters explicit text (error 1301). Easiest sign-up with a mainland phone; listed after the unfiltered options |
+| NiuTrans (小牛翻译) | 200,000 characters a day, same day only; at most 2,000 characters per request and 3 requests a second | Phone number | Keeps text on the server for 3 months; content filter | Last; the filter and the retention are shown on the card |
 
 **Listed but not recommended**, each card saying why: Gemini API free tier (trains on
-content with human review; not available in mainland China or Hong Kong; in the EEA,
-Switzerland and the UK only paid use is allowed), OpenRouter `:free` models (50 requests
+content with human review), OpenRouter `:free` models (50 requests
 a day; the provider behind each model and its data use vary), DeepL API Free (a
 one-time 1 million characters now, and free-plan text may be used for training), Google
 Cloud Translation (500,000 characters a month free, then billed automatically at USD 20
@@ -393,12 +391,15 @@ GitHub Models, Hugging Face, Baidu Qianfan, DeepSeek, Kimi) are not presented as
 SiliconFlow's free `tencent/Hunyuan-MT-7B` supports zh-Hant but is marked "limited-time
 free" and needs an Alipay face check; it stays a paid-group preset for now.
 
-**What setup recommends**, in order:
+**What setup recommends**, in order, for every reader:
 
-| Reader | First | Then |
-|---|---|---|
-| Mainland China | On this phone; Zhipu `glm-4.7-flash` (no VPN needed for the API; non-explicit works) | Cloudflare Workers AI or Groq if their terms allow it (unverified; no content filter); NiuTrans; DeepSeek (paid, cheapest) |
-| Taiwan, Hong Kong, elsewhere | On this phone; Cloudflare Workers AI | Groq; Microsoft F0; paid options |
+1. On this phone (no account, nothing sent).
+2. Cloudflare Workers AI, then Groq (free LLMs, no documented filter, no training).
+3. Microsoft Translator F0 (free machine translation, no documented filter).
+4. Paid providers with no documented content filter (4.2).
+5. Free and paid providers that filter explicit content: Zhipu `glm-4.7-flash`,
+   NiuTrans, then the paid mainland Chinese platforms. Their cards carry a "filters
+   explicit content" badge.
 
 The card for every free option says what happens when the allowance runs out: the
 scheduler treats the provider's quota error as "free allowance used up until <reset
@@ -1285,8 +1286,9 @@ setup sheet:
    translate go only to that provider. Translations stay on this phone." plus the AO3
    stance line from section 1.
 2. Pick a provider, grouped and ordered as in 4.4: free on this phone; free with an
-   account; paid, low-cost providers strong in Chinese; paid international providers;
-   paid machine translation; custom (OpenAI-compatible). Free cards show the allowance
+   account; paid without a documented content filter; paid machine translation;
+   providers that filter explicit content (badged); custom (OpenAI-compatible). One
+   neutral line says each provider's own terms apply. Free cards show the allowance
    in chapters a day or works a month; paid cards show a price band per 100,000 English
    words. Every card shows the date its figures were read and its data-use line.
    Choosing "on this phone" skips steps 3-6 (it asks for the language download
@@ -1405,8 +1407,10 @@ implementer, the reason is given.
    later merge of the released RC2 conflicts in few places. Revisit when CO3 releases
    it.
 2. **Default recommendation: free models or free translation services.** The setup
-   sheet leads with options that cost nothing (on-device first, then free accounts
-   chosen by region); paid providers follow. Section 4.4 has the options and the
+   sheet leads with options that cost nothing (on-device first, then free accounts);
+   paid providers follow. Within each group, services without a content filter come
+   first and filtering services last. Region is left to the reader: no detection, no
+   hiding, no judging providers' regional terms. Section 4.4 has the options and the
    reasoning. The ML Kit dependency for Android was approved the same day.
 3. **`@anthropic-ai/sdk`: approved.** The Claude adapter uses the official SDK,
    non-streaming `messages.create`. Implementation first checks that it runs under
