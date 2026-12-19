@@ -118,3 +118,18 @@ describe('isSafeUrl', () => {
     expect(isSafeUrl(null)).toBe(false);
   });
 });
+
+describe('sanitizeStoredHtml', () => {
+  const { sanitizeStoredHtml } = require('../main/web/worksScreen/serializeHtml');
+
+  test('cleans HTML written by the old serialiser', () => {
+    expect(
+      sanitizeStoredHtml('<div id="workskin"><p>a <script>x()</script><br></br>b</p></div>'),
+    ).toBe('<div id="workskin"><p>a <br>b</p></div>');
+  });
+
+  test('is idempotent on its own output', () => {
+    const once = serialize('<p>Tom &amp; &lt;i&gt; <em>x</em><br>y</p>');
+    expect(sanitizeStoredHtml(once)).toBe(once);
+  });
+});

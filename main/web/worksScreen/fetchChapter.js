@@ -1,6 +1,6 @@
 import { getDownloaded, isDownloaded } from '../../downloads/Downloader';
 import getUrl from '../requestManager';
-import { escapeStyleText, serializeElement } from './serializeHtml';
+import { escapeStyleText, sanitizeStoredHtml, serializeElement } from './serializeHtml';
 
 let DomParser = require('react-native-html-parser').DOMParser;
 
@@ -85,7 +85,8 @@ export async function fetchChapterWithTheme(workId, chapterId, currentTheme = nu
     ? getDownloaded
     : fetchChapter;
 
-  const [chapterHtml, cssStyles] = await dataSource(workId, chapterId);
+  const [rawHtml, cssStyles] = await dataSource(workId, chapterId);
+  const chapterHtml = isDL ? sanitizeStoredHtml(rawHtml) : rawHtml;
 
   const completeHtml = await createCompleteHtml(chapterHtml, cssStyles, currentTheme, settingsDAO);
 

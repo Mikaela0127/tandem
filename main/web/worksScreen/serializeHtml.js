@@ -148,3 +148,15 @@ export function serializeElement(element) {
   if (VOID_ELEMENTS.has(tag)) return open;
   return `${open}${serializeChildren(element)}</${tag}>`;
 }
+
+// Re-sanitises chapter HTML stored on the device (downloads, imported backups), which
+// may predate this serialiser or come from a file the reader imported. Idempotent.
+export function sanitizeStoredHtml(html) {
+  const { DOMParser } = require('react-native-html-parser');
+  const doc = new DOMParser().parseFromString(
+    `<html><body>${String(html || '')}</body></html>`,
+    'text/html',
+  );
+  const body = doc.getElementsByTagName('body')[0];
+  return body ? serializeChildren(body) : '';
+}
