@@ -4,34 +4,34 @@
 Public name: **Tandem** (decided 2026-12-19; nothing renamed yet). Gate 0 passed on
 2026-12-19: CO3 builds and runs on the Android emulator and the iOS simulator (search,
 work page, chapter reader). Translation design drafted in `docs/design/translation.md`,
-research behind it in `docs/design/research/`. No translation code yet.
+research in `docs/design/research/`. No translation code yet.
 
 ## Next step
-- User reviews `docs/design/translation.md` and answers its section 13.4 (RC2 rebase,
+- User reviews `docs/design/translation.md` and answers section 13.4 (RC2 rebase,
   default provider, `@anthropic-ai/sdk`, OpenCC, local HTTP servers, summary/notes).
 - Then step 1 in the order of section 13.1, starting with the escaping serialiser in
-  `main/web/worksScreen/fetchChapter.js`.
+  `main/web/worksScreen/fetchChapter.js` (`getElementHtml`).
 
 ## Build environment (this Mac)
 - Android SDK, Gradle cache, AVD `tandem_api36`: `<dev volume>/{android-sdk,gradle,avd}`
-  (DevTools sparsebundle on the external drive). JDK 17 from Homebrew `openjdk@17`.
-- iOS DerivedData: `-derivedDataPath <dev volume>/xcode-derived/ao3-reader`. Not in
-  `~/Documents`: iCloud's file provider adds xattrs even under `*.nosync`, and codesign
-  then fails ("resource fork, Finder information, or similar detritus").
+  (DevTools sparsebundle on the external drive); JDK 17 from Homebrew `openjdk@17`.
+- iOS DerivedData must stay outside `~/Documents` (iCloud xattrs break codesign even
+  under `*.nosync`): `<dev volume>/xcode-derived/ao3-reader`.
 - `node_modules`, `ios/Pods`, Android build dirs: plain-name symlinks to `*.nosync`.
-- Gate 0 fixes: Podfile raises pod deployment targets to RN's minimum (Xcode 27 rejects
-  < 15.0); AppDelegate adopts UIScene (required by the iOS 27 SDK).
 
 ## Known broken / left alone
 - Pre-push blockers (design doc 13.3): CO3 CI publishes debug-key-signed APKs on every
   push; CO3 tags, FUNDING.yml, dependabot; rename; hard-coded `/data/data/com.co3`.
-- No working tests; console logging in release builds; see design doc section 2.
+- No working tests; console logging in release builds (design doc section 2).
 - `upstream` push is disabled on purpose.
 
 ## Needs a human
 - Answers to design doc 13.4. Real API keys: only the user tests with them.
 - iOS ships as unsigned builds (no Apple Developer account).
 
-## Last verified
-`git -C ~/Documents/Claude/ao3-reader log --oneline -3` (2026-12-19: gate 0 commit,
-both platforms run in emulators; screenshots in the session notes, not in the repo)
+## Last verified (2026-12-19, both apps opened a chapter from AO3)
+Metro: `npx react-native start`. Android (env `ANDROID_HOME`, `JAVA_HOME`,
+`GRADLE_USER_HOME` as above): `cd android && ./gradlew assembleDebug`, then
+`adb -s emulator-5554 install -r app/build/outputs/apk/debug/app-arm64-v8a-debug.apk`.
+iOS: `xcodebuild -workspace ios/CO3.xcworkspace -scheme CO3 -configuration Debug -sdk
+iphonesimulator -derivedDataPath <dev volume>/xcode-derived/ao3-reader build`.
