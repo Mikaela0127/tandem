@@ -1,0 +1,149 @@
+<!doctype html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>AO3 雙語閱讀器 規劃</title>
+<style>
+:root{--bg:#fbfaf7;--fg:#1f2328;--mut:#6b6f76;--line:#d9d6cf;--card:#fff;--acc:#2f6f5e;--acc2:#b0642a;--soft:#e8f1ee;--soft2:#f6ece3}
+@media (prefers-color-scheme:dark){:root{--bg:#17191c;--fg:#e6e6e3;--mut:#9aa0a6;--line:#33373c;--card:#1f2226;--acc:#6fbfa8;--acc2:#e0a070;--soft:#1f3530;--soft2:#3a2c22}}
+body{background:var(--bg);color:var(--fg);font:16px/1.7 -apple-system,"PingFang TC","Noto Sans TC",sans-serif;margin:0}
+main{max-width:860px;margin:0 auto;padding:24px 16px 64px}
+h1{font-size:26px;margin:0 0 4px}h2{font-size:20px;margin:36px 0 10px;border-left:4px solid var(--acc);padding-left:10px}
+.sub{color:var(--mut);margin:0 0 20px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:14px 16px;margin:12px 0}
+.verdict{background:var(--soft);border-color:transparent}
+.ask{background:var(--soft2);border-color:transparent}
+table{border-collapse:collapse;width:100%;font-size:15px}td,th{border-bottom:1px solid var(--line);padding:8px 6px;text-align:left;vertical-align:top}th{color:var(--mut);font-weight:600}
+svg{width:100%;height:auto;display:block}
+svg text{fill:var(--fg);font-family:inherit}
+.box{fill:var(--card);stroke:var(--line);stroke-width:1.5}
+.boxa{fill:var(--soft);stroke:var(--acc);stroke-width:1.5}
+.boxb{fill:var(--soft2);stroke:var(--acc2);stroke-width:1.5}
+.ln{stroke:var(--mut);stroke-width:1.5;fill:none}
+.bar{fill:var(--acc)}.bar2{fill:var(--acc2)}
+.mut{fill:var(--mut)!important}
+.pick{color:var(--acc);font-weight:700}
+small,.note{color:var(--mut);font-size:14px}
+ol li,ul li{margin:4px 0}
+</style>
+</head>
+<body>
+<main>
+<h1>AO3 雙語閱讀器</h1>
+<p class="sub">iPhone + Android，開源免費，內建 AI 中英對照翻譯，用自己的 key 接各家 AI。整理於 2026-12-19。</p>
+
+<div class="card verdict">
+<b>結論</b>
+<ul>
+<li>現成的 AO3 閱讀器很多，但<b>沒有一個 app 內建翻譯</b>。翻譯目前只能在電腦瀏覽器裡用外掛做。這就是我們的切入點。</li>
+<li>建議<b>新建一個獨立倉庫，程式碼以開源的 CO3 為起點</b>，而不是按 GitHub 的 Fork 按鈕。</li>
+<li>AO3 規定非官方 app 必須免費，所以這個專案只做開源，目標是 star，不收費。</li>
+</ul>
+</div>
+
+<h2>1. 現在有什麼</h2>
+<svg viewBox="0 0 820 210" role="img" aria-label="現有工具：閱讀器 app 沒有翻譯，翻譯外掛不是 app">
+  <rect class="box" x="10" y="10" width="380" height="190" rx="10"/>
+  <text x="30" y="40" font-weight="700">閱讀器 app（有書庫、離線）</text>
+  <text x="30" y="72">iOS：FFS、ArchFic、Fanficly、Fictivity…</text>
+  <text x="30" y="100">Android：CO3（開源）、Archive Reader</text>
+  <text x="30" y="140" class="mut">✗ 都沒有翻譯</text>
+  <rect class="box" x="430" y="10" width="380" height="190" rx="10"/>
+  <text x="450" y="40" font-weight="700">翻譯工具（只在瀏覽器）</text>
+  <text x="450" y="72">ao3-chinese 外掛：12 家翻譯、術語表</text>
+  <text x="450" y="100">沉浸式翻譯：中英對照</text>
+  <text x="450" y="140" class="mut">✗ 不是 app，沒有書庫、離線</text>
+  <rect class="boxa" x="250" y="160" width="320" height="40" rx="8"/>
+  <text x="410" y="186" text-anchor="middle" font-weight="700">空缺：手機 app + 翻譯</text>
+</svg>
+
+<h2>2. Fork 還是新建？</h2>
+<table>
+<tr><th>做法</th><th>好處</th><th>壞處</th></tr>
+<tr><td>A. 在 GitHub 按 Fork CO3</td><td>直接有能跑的雙平台 app</td><td>倉庫會標「forked from」；GitHub 搜尋預設不顯示 fork，曝光和 star 會流向原專案；名字和 logo 本來就得改；原專案禁止 Claude Code 這類 AI 代理提交 PR，改動也送不回去</td></tr>
+<tr><td>B. 從零新建</td><td>完全自己的</td><td>書庫、離線、解析 AO3 網頁全要重寫，多花幾個月</td></tr>
+<tr><td class="pick">C. 新建倉庫，程式碼從 CO3 開始（推薦）</td><td>一開始就有能跑的 app，又有自己的名字、搜尋得到；GPL 授權允許這樣做</td><td>原專案的更新要手動合併；要繼承它的程式碼品質；iOS 原作者沒測過；本專案也得用 GPL-3.0</td></tr>
+</table>
+<p class="note">CO3 是 React Native 寫的（和你的航班 app 同一套技術），Android、iOS 都能編譯。開工第一步先確認它在這台 Mac 上兩端都跑得起來，跑不起來就改走 B。</p>
+
+<h3>star 參考（GitHub，2026-12-19）</h3>
+<svg viewBox="0 0 820 200" role="img" aria-label="AO3 相關專案 star 數">
+  <text x="0" y="30">CO3（閱讀器 app）</text><rect class="bar" x="250" y="15" width="106" height="22" rx="3"/><text x="364" y="32">107</text>
+  <text x="0" y="70">Archive Reader（閱讀器 app）</text><rect class="bar" x="250" y="55" width="85" height="22" rx="3"/><text x="343" y="72">86</text>
+  <text x="0" y="110">ao3-chinese（中文翻譯外掛）</text><rect class="bar2" x="250" y="95" width="441" height="22" rx="3"/><text x="699" y="112">445</text>
+  <text x="0" y="150">ao3downloader（下載工具）</text><rect class="bar" x="250" y="135" width="500" height="22" rx="3"/><text x="758" y="152">505</text>
+  <text x="0" y="190" class="mut">通用雙語翻譯外掛更大：kiss-translator 13.8k、Read Frog 10.7k</text>
+</svg>
+<p class="note">AO3 閱讀器 app 一般只有一百多星；給中文讀者的翻譯工具半年就有 445。所以要主打「中文讀者的雙語閱讀器」。</p>
+
+<h2>3. 怎麼接「主流的 AI 都要有」</h2>
+<svg viewBox="0 0 820 265" role="img" aria-label="三種接法涵蓋各家 AI">
+  <rect class="boxa" x="10" y="115" width="150" height="50" rx="8"/><text x="85" y="146" text-anchor="middle" font-weight="700">App 翻譯層</text>
+  <path class="ln" d="M160 140 C200 140 200 52 240 52"/><path class="ln" d="M160 140 L240 142"/><path class="ln" d="M160 140 C200 140 200 221 240 221"/>
+  <rect class="box" x="240" y="10" width="570" height="84" rx="8"/>
+  <text x="256" y="34" font-weight="700">① OpenAI 相容格式（一個接口接大多數）</text>
+  <text x="256" y="58" font-size="14">OpenAI、DeepSeek、通義千問、Kimi、智譜、豆包、MiniMax、Grok、</text>
+  <text x="256" y="80" font-size="14">Mistral、Gemini、OpenRouter、矽基流動、Ollama 本機…＋自訂</text>
+  <rect class="box" x="240" y="112" width="570" height="60" rx="8"/>
+  <text x="256" y="136" font-weight="700">② Anthropic 原生接口</text>
+  <text x="256" y="160" font-size="14">Claude</text>
+  <rect class="box" x="240" y="190" width="570" height="62" rx="8"/>
+  <text x="256" y="214" font-weight="700">③ 傳統機器翻譯（便宜、快）</text>
+  <text x="256" y="238" font-size="14">DeepL、Google 翻譯、微軟翻譯</text>
+</svg>
+<ul>
+<li>各家設定（網址、模型、價格）放在一個設定檔裡，別人想加一家 AI 只要改一個檔案送 PR，對吸引貢獻者也有幫助。</li>
+<li>Key 只存在手機的系統鑰匙圈裡，專案沒有伺服器，你也不用付任何營運費用。</li>
+</ul>
+
+<h2>4. 第一版功能</h2>
+<ul>
+<li>CO3 原有的：搜尋、書庫、歷史、離線下載。</li>
+<li><b>中英對照</b>：一段原文一段譯文，或只看譯文；單段可以重翻。</li>
+<li><b>整篇背景翻譯</b>：翻譯前先顯示預估費用；翻完存在手機，下次不再花錢。</li>
+<li><b>術語表</b>：人名、CP、專有名詞固定譯法；可匯入 ao3-chinese 社群分享的術語表。</li>
+<li>AO3 標籤翻成中文；介面有簡體、繁體、英文。</li>
+<li>之後：AI 自動整理角色表（沿用有聲書的方法）、朗讀。</li>
+</ul>
+
+<h2>5. 步驟</h2>
+<svg viewBox="0 0 820 120" role="img" aria-label="四個步驟">
+  <rect class="boxb" x="5" y="20" width="190" height="80" rx="8"/><text x="100" y="52" text-anchor="middle" font-weight="700">0. 開新專案</text><text x="100" y="78" text-anchor="middle" font-size="14">取名、CO3 兩端跑通</text>
+  <path class="ln" d="M195 60 L210 60"/>
+  <rect class="box" x="210" y="20" width="190" height="80" rx="8"/><text x="305" y="52" text-anchor="middle" font-weight="700">1. 能翻一章</text><text x="305" y="78" text-anchor="middle" font-size="14">接 AI、對照、快取</text>
+  <path class="ln" d="M400 60 L415 60"/>
+  <rect class="box" x="415" y="20" width="190" height="80" rx="8"/><text x="510" y="52" text-anchor="middle" font-weight="700">2. 好用</text><text x="510" y="78" text-anchor="middle" font-size="14">術語表、整篇、估價</text>
+  <path class="ln" d="M605 60 L620 60"/>
+  <rect class="boxa" x="620" y="20" width="195" height="80" rx="8"/><text x="717" y="52" text-anchor="middle" font-weight="700">3. 發布</text><text x="717" y="78" text-anchor="middle" font-size="14">APK、iOS、中英 README</text>
+</svg>
+<p class="note">倉庫是公開的，每次推送前都照你的規則做公開前安全檢查和 Gemini 審查；存 key 的部分屬於高風險改動。</p>
+
+<h2>6. 成功標準和風險</h2>
+<div class="card">
+<ul>
+<li><b>開工門檻</b>：CO3 在這台 Mac 上 Android、iOS 都跑得起來，程式碼可以改。不行就改從零做，或重新考慮。</li>
+<li><b>算成功</b>：第一次公開發布後 60 天內達 100 star（CO3 花了 17 個月才到 107）。</li>
+<li><b>停止公開經營</b>：60 天不到 30 star。如果你自己還在用，就當個人 app 留著。</li>
+</ul>
+</div>
+<ul>
+<li><b>AO3 圈子普遍反感 AI</b>，「AI 翻譯」可能被作者批評。對策：譯文只存在你的手機，不公開、不分享，也不拿作品訓練。</li>
+<li>AO3 有流量限制和防爬機制，網站改版時解析會壞（CO3 也有同樣問題）。</li>
+<li>在第三方 app 登入 AO3 風險自負（AO3 官方說法），帳號資料只留在手機上。</li>
+<li>中國大陸連 AO3 要靠讀者自己的網路設定，app 不內建鏡像站或代理。</li>
+</ul>
+
+<h2>7. 需要你決定</h2>
+<div class="card ask">
+<ol>
+<li>同意走 C（新倉庫，程式碼從 CO3 開始）嗎？</li>
+<li>專案叫什麼名字？（不能用 CO3）</li>
+<li>你有 Apple 開發者帳號嗎？有的話可以上 TestFlight 或 App Store；沒有的話 iOS 只能像 CO3 那樣提供未簽名的安裝檔。</li>
+<li>同意的話，這個點子就畢業成獨立專案 <code>~/Documents/Claude/&lt;名字&gt;/</code>，開新的 session 去做。</li>
+</ol>
+</div>
+<p class="note">詳細依據與來源見同資料夾的 IDEA.md。</p>
+</main>
+</body>
+</html>

@@ -77,3 +77,6 @@ yarn-error.log
 # Stakpak session files
 .stakpak/session*
 /dist/
+
+# iCloud skips *.nosync; dependency and build folders live there (see CLAUDE.md)
+*.nosync
