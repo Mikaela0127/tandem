@@ -3,8 +3,9 @@
 ## Working on
 Public name: **Tandem** (decided 2026-12-19; nothing renamed yet). Gate 0 passed on
 2026-12-19: CO3 builds and runs on the Android emulator and the iOS simulator (search,
-work page, chapter reader). Translation design drafted in `docs/design/translation.md`,
-research in `docs/design/research/`. No translation code yet.
+work page, chapter reader). Translation design in `docs/design/translation.md` is
+complete, with the user's decisions (13.4) and the free-first default (4.4); research
+in `docs/design/research/`. No translation code yet.
 
 ## Next step
 - User answered the open questions on 2026-12-19; decisions are in design doc 13.4,
