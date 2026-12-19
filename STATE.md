@@ -9,8 +9,8 @@ in `docs/design/research/`. No translation code yet.
 
 ## Next step
 - User answered the open questions on 2026-12-19; decisions are in design doc 13.4,
-  free-first default in 4.4. Still open: approval of ML Kit (`com.google.mlkit:translate`)
-  for Android on-device translation.
+  free-first default in 4.4. ML Kit (`com.google.mlkit:translate`) approved for Android
+  on-device translation; not added to the build yet.
 - Then step 1 in the order of section 13.1, starting with the escaping serialiser in
   `main/web/worksScreen/fetchChapter.js` (`getElementHtml`).
 
@@ -28,7 +28,7 @@ in `docs/design/research/`. No translation code yet.
 - `upstream` push is disabled on purpose.
 
 ## Needs a human
-- ML Kit dependency approval. Real API keys and free-account sign-ups: only the user
+- Go-ahead to start step 1. Real API keys and free-account sign-ups: only the user
   tests with them (design doc 13.2).
 - iOS ships as unsigned builds (no Apple Developer account).
 

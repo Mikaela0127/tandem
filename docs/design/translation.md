@@ -344,8 +344,14 @@ Three things decide which free option a reader should get:
 - **Explicit works.** Every mainland Chinese LLM platform filters sexual content (4.2),
   free models included. The free options outside China document no content filter, but
   none promises to translate explicit text; the user tests this (13.2).
-- **Region.** Several options cannot be used from mainland China, and some sign-ups
-  need a mainland phone or ID.
+- **Region.** AO3 itself has been blocked in mainland China since 2020-02-29 (Fanlore,
+  "227 Incident"; still blocked as of 2024, the latest report found), so every mainland
+  reader already reaches it through a VPN. Being unreachable from China without a VPN
+  is therefore not a reason to rule an option out. Two limits remain: some sign-ups need
+  a mainland phone or ID, and some providers' terms forbid use from unsupported regions
+  (Gemini, OpenAI, Anthropic; OpenRouter's terms call reaching restricted models through
+  a VPN a breach). The app does not suggest getting around a provider's terms; whether
+  Cloudflare's and Groq's terms allow mainland users is unverified.
 
 **On this phone, no account.** Nothing leaves the device and nothing needs a key, so
 this is the first card in setup and the fallback when a free allowance runs out.
@@ -355,7 +361,7 @@ beyond protected names (11), no notion of the characters.
 | Platform | Engine | Chinese | Limits and caveats |
 |---|---|---|---|
 | iOS 18+ | Apple Translation framework (`TranslationSession`) | zh-Hans and zh-Hant | No documented quota. Language download through Apple's system sheet. Real devices only (not the Simulator). iOS 18-25 needs a SwiftUI host view; iOS 26+ has a view-free session for installed languages. Building with the iOS 26.4+ SDK makes `highFidelity` (Apple Intelligence) the default on capable devices, so the module pins the strategy and the user tests both on explicit text. The app's minimum stays iOS 15.1; older devices do not see this card |
-| Android | Google ML Kit on-device translation (`com.google.mlkit:translate`, a new dependency needing approval) | Simplified only; zh-Hant through OpenCC (approved) | About 30 MB per language model, downloaded from Google on demand, so it most likely does not work in mainland China without a VPN (unverified). Google calls the quality casual. The SDK sends usage metrics (device, package, sizes, not text), which the app's privacy text and store labels must declare |
+| Android | Google ML Kit on-device translation (`com.google.mlkit:translate`, approved 2026-12-19) | Simplified only; zh-Hant through OpenCC (approved) | About 30 MB per language model, downloaded from Google on demand, so mainland readers need their VPN on for the one-time download (see Region below). Google calls the quality casual. The SDK sends usage metrics (device, package, sizes, not text), which the app's privacy text and store labels must declare |
 
 Both need a small native module (about 400 lines in total by the research estimate)
 behind the same `TranslationAdapter` interface (5.1), kind `onDevice`. Not considered:
@@ -391,7 +397,7 @@ free" and needs an Alipay face check; it stays a paid-group preset for now.
 
 | Reader | First | Then |
 |---|---|---|
-| Mainland China | On this phone (iOS); Zhipu `glm-4.7-flash` | NiuTrans; DeepSeek (paid, cheapest) |
+| Mainland China | On this phone; Zhipu `glm-4.7-flash` (no VPN needed for the API; non-explicit works) | Cloudflare Workers AI or Groq if their terms allow it (unverified; no content filter); NiuTrans; DeepSeek (paid, cheapest) |
 | Taiwan, Hong Kong, elsewhere | On this phone; Cloudflare Workers AI | Groq; Microsoft F0; paid options |
 
 The card for every free option says what happens when the allowance runs out: the
@@ -1324,7 +1330,7 @@ Each item is its own commit; the first two fix CO3 code that translation builds 
    and DeepL, the free and paid presets of 4.4, scheduler, quota-exhausted handling. No
    UI.
 4. **On-device translation**: native modules for Apple's Translation framework (iOS 18+)
-   and ML Kit (Android, once the dependency is approved), OpenCC conversion for
+   and ML Kit (Android), OpenCC conversion for
    zh-Hant, and the `onDevice` adapter.
 5. **Keys and setup** (high-risk: Gemini review T1 before commit, T2 before any push):
    keychain wrapper, provider configurations, setup sheet, connection test.
@@ -1401,7 +1407,7 @@ implementer, the reason is given.
 2. **Default recommendation: free models or free translation services.** The setup
    sheet leads with options that cost nothing (on-device first, then free accounts
    chosen by region); paid providers follow. Section 4.4 has the options and the
-   reasoning. Open: the ML Kit dependency for Android needs the user's approval.
+   reasoning. The ML Kit dependency for Android was approved the same day.
 3. **`@anthropic-ai/sdk`: approved.** The Claude adapter uses the official SDK,
    non-streaming `messages.create`. Implementation first checks that it runs under
    Hermes (no Node built-ins); if it does not, the `fetch` adapter in 5.3 is the
