@@ -16,10 +16,11 @@ implemented, and the app shows the date next to every price.
 
 ## 1. Principles
 
-1. **On the device, between the reader and the provider they chose.** The app sends
-   paragraph text, the work's title, fandom, characters and relationships, and matching
-   glossary terms to that one provider, using the reader's key, and nothing anywhere
-   else. The project runs no server and collects nothing.
+1. **On the device, between the reader and the provider they chose.** Translation on
+   the phone itself sends nothing. With a provider, the app sends paragraph text, the
+   work's title, fandom, characters and relationships, and matching glossary terms to
+   that one provider, using the reader's key, and nothing anywhere else. The project
+   runs no server and collects nothing.
 2. **Translations are private.** They live in the app's database, are never uploaded,
    shared or exported, and are not offered as EPUB or copyable chapters. The reader
    can copy one paragraph for their own use (long-press), as with the original.
@@ -28,7 +29,8 @@ implemented, and the app shows the date next to every price.
    never published or used for training".
 3. **Faithful, not rewritten.** Prompts ask for a faithful translation that keeps tone,
    profanity and explicit content, and never summarises, softens or adds.
-4. **Pay only once, see the price first.** Every translated paragraph is cached; long
+4. **Free first; pay only once, and see the price first.** Setup recommends free
+   options before paid ones (4.4). Every translated paragraph is cached; long
    jobs show an estimate before they start; usage reported by the provider is shown
    after.
 5. **Borrow, do not reinvent.** The bilingual DOM approach follows browser translators
@@ -114,7 +116,7 @@ an abandoned HTML parser (`react-native-html-parser` 0.1.0; `htmlparser2` is ins
 but unused). CO3's own unreleased `V0.1.0-RC2` branch moves to React Native 0.86 and a
 different SQLite library and rewrites `chapterReader.jsx`, `workScreen.jsx`,
 `DatabaseManager.js` and `requestManager.js`, exactly the files translation touches.
-Whether to rebase onto RC2 first is an open question (section 13).
+Translation does not wait for RC2 (decision 1 in section 13.4).
 
 ---
 
@@ -324,9 +326,83 @@ explains why these are only starting points.
 Cheap LLMs cost a small fraction of classic machine translation per character; machine
 translation's advantage is its free monthly allowance.
 
-Step 1 ships the presets marked as the group defaults (DeepSeek, Qwen, OpenAI, Claude,
-Gemini, DeepL, Microsoft, Ollama) plus Custom; the rest are added as data once each
-has been tested by the user with a real key.
+Step 1 ships the free presets in 4.4, then DeepSeek, Qwen, OpenAI, Claude and Gemini
+as paid options, plus Custom; the rest are added as data once each has been tested by
+the user with a real key.
+
+### 4.4 Free options and the default recommendation
+
+The user decided on 2026-12-19 that setup recommends free models or free translation
+services first. "Free" here means a recurring allowance at no cost, not a one-time
+trial credit. Researched on 2026-12-19 and checked by a second pass; notes in
+`docs/design/research/on-device.md`, `free-mt.md`, `free-llm-cn.md`, `free-llm-intl.md`.
+
+Three things decide which free option a reader should get:
+
+- **Training.** The project's stance is that nothing trains on the works. Free tiers
+  that train on content are not recommended.
+- **Explicit works.** Every mainland Chinese LLM platform filters sexual content (4.2),
+  free models included. The free options outside China document no content filter, but
+  none promises to translate explicit text; the user tests this (13.2).
+- **Region.** Several options cannot be used from mainland China, and some sign-ups
+  need a mainland phone or ID.
+
+**On this phone, no account.** Nothing leaves the device and nothing needs a key, so
+this is the first card in setup and the fallback when a free allowance runs out.
+Quality is that of a sentence-level machine translator: no work context, no glossary
+beyond protected names (11), no notion of the characters.
+
+| Platform | Engine | Chinese | Limits and caveats |
+|---|---|---|---|
+| iOS 18+ | Apple Translation framework (`TranslationSession`) | zh-Hans and zh-Hant | No documented quota. Language download through Apple's system sheet. Real devices only (not the Simulator). iOS 18-25 needs a SwiftUI host view; iOS 26+ has a view-free session for installed languages. Building with the iOS 26.4+ SDK makes `highFidelity` (Apple Intelligence) the default on capable devices, so the module pins the strategy and the user tests both on explicit text. The app's minimum stays iOS 15.1; older devices do not see this card |
+| Android | Google ML Kit on-device translation (`com.google.mlkit:translate`, a new dependency needing approval) | Simplified only; zh-Hant through OpenCC (approved) | About 30 MB per language model, downloaded from Google on demand, so it most likely does not work in mainland China without a VPN (unverified). Google calls the quality casual. The SDK sends usage metrics (device, package, sizes, not text), which the app's privacy text and store labels must declare |
+
+Both need a small native module (about 400 lines in total by the research estimate)
+behind the same `TranslationAdapter` interface (5.1), kind `onDevice`. Not considered:
+Apple Foundation Models and Gemini Nano, whose content policies block adult material and
+whose refusals come back as ordinary text; Android's system `TranslationManager`, which
+depends on the phone maker.
+
+**Free with a free account.** Better quality than on-device for LLM options, at the cost
+of a sign-up. Setup orders them by the device region (the OS locale region; no IP
+lookup), and the reader can see all of them.
+
+| Option | Free allowance | Sign-up | Data use | Fit |
+|---|---|---|---|---|
+| Cloudflare Workers AI (OpenAI-compatible `https://api.cloudflare.com/client/v4/accounts/{accountId}/ai/v1`; model `@cf/zai-org/glm-4.7-flash` or a Gemma model, to be compared by the user) | 10,000 neurons a day, reset 00:00 UTC; about 10-30 chapters a day depending on the model | Email; no card for Workers Free (not stated outright). Two values to paste: account id and an API token | No retention, no training (Cloudflare data-usage page) | First recommendation outside mainland China. Reachability from China unverified |
+| Groq Free (`https://api.groq.com/openai/v1`; `qwen/qwen3.8-27b` or `openai/gpt-oss-120b`) | Per model: 10 requests a minute, 100 requests and 200,000 tokens a day; about 10 chapters a day with batching | No card; sign-up method unverified | Not retained by default (up to 30 days of logs, can be turned off); no training | Second recommendation outside China. A forum report says Chinese IPs get 403 |
+| Microsoft Translator F0 (`api.cognitive.microsofttranslator.com`, global resource) | 2 million characters a month, recurring; about 3-4 works of 100,000 words | Azure account, phone and a non-prepaid card; several setup steps, so setup links a step-by-step guide | Text not stored | Machine translation with both scripts and no documented filter. F0 throttles at the limit instead of billing |
+| Zhipu BigModel `glm-4.7-flash` (`https://open.bigmodel.cn/api/paas/v4`) | Free per token; limited by concurrency per account (exact level unverified) | Mainland phone number and SMS; real-name not required for API calls today | Mainland rules | First recommendation in mainland China, for non-explicit works only (error 1301 on explicit text) |
+| NiuTrans (小牛翻译) | 200,000 characters a day, same day only; at most 2,000 characters per request and 3 requests a second | Phone number | Keeps text on the server for 3 months; content filter | Mainland fallback for machine translation; the retention is shown on the card |
+
+**Listed but not recommended**, each card saying why: Gemini API free tier (trains on
+content with human review; not available in mainland China or Hong Kong; in the EEA,
+Switzerland and the UK only paid use is allowed), OpenRouter `:free` models (50 requests
+a day; the provider behind each model and its data use vary), DeepL API Free (a
+one-time 1 million characters now, and free-plan text may be used for training), Google
+Cloud Translation (500,000 characters a month free, then billed automatically at USD 20
+per million with no default cap). Trial credits that expire (Alibaba, Volcano Ark,
+Tencent, Youdao, Caiyun, Cerebras) and services without a usable free tier (Mistral,
+GitHub Models, Hugging Face, Baidu Qianfan, DeepSeek, Kimi) are not presented as free.
+SiliconFlow's free `tencent/Hunyuan-MT-7B` supports zh-Hant but is marked "limited-time
+free" and needs an Alipay face check; it stays a paid-group preset for now.
+
+**What setup recommends**, in order:
+
+| Reader | First | Then |
+|---|---|---|
+| Mainland China | On this phone (iOS); Zhipu `glm-4.7-flash` | NiuTrans; DeepSeek (paid, cheapest) |
+| Taiwan, Hong Kong, elsewhere | On this phone; Cloudflare Workers AI | Groq; Microsoft F0; paid options |
+
+The card for every free option says what happens when the allowance runs out: the
+scheduler treats the provider's quota error as "free allowance used up until <reset
+time>" (4.1 `limits`, 6.4), stops sending, and offers to finish the chapter on this phone.
+Free presets carry `"free": {"unit": "neurons" | "requests" | "characters", "perDay":
+..., "perMonth": ..., "resets": "00:00 UTC"}` so the estimate (10) can show the share of
+the allowance a chapter uses instead of a price.
+
+The user tests each free option with a real account before it is recommended in a
+release: sign-up from their region, one chapter end to end, and an explicit chapter.
 
 ---
 
@@ -488,9 +564,9 @@ skill again before implementing.
   `claude-sonnet-5-5` 2.00 / 10.00 (cache reads 0.10), 1M context, for readers who
   want the best quality.
 - SDK or `fetch`: the project's rule for Claude code is the official TypeScript SDK
-  (`@anthropic-ai/sdk`), non-streaming `messages.create`. It is a new dependency, so it
-  needs the user's approval, and it must be shown to run under Hermes. If it does not,
-  a `fetch` adapter of about 150 lines with the shape above.
+  (`@anthropic-ai/sdk`), non-streaming `messages.create`. The user approved the dependency
+  (13.4); it must first be shown to run under Hermes. If it does not, a `fetch`
+  adapter of about 150 lines with the shape above.
 
 ### 5.4 Machine translation adapters
 
@@ -544,8 +620,8 @@ Notes:
 A segment is one block of the visible chapter text: `p`, `li`, `h1`-`h6`,
 `blockquote` without block children, `dd`, `td`, and any `div` whose direct children
 include text. The bridge script walks `#chapters .userstuff` (or the visible
-`.userstuff` blocks when that structure is missing), the chapter title, and, when the
-reader enables them, the summary and the notes. It skips:
+`.userstuff` blocks when that structure is missing), the chapter title, the summary and the
+notes (each can be turned off in settings). It skips:
 
 - hidden elements (`.landmark`, `.title`, `.byline`, anything with `display: none`);
 - blocks with no letters (`***`, `~`, `* * *`, dates, numbers);
@@ -1025,8 +1101,12 @@ work_cost      = sum over batches; batches = ceil(chars / batch_chars)
 - Models that cannot turn reasoning off (the preset says so) add unknown thinking
   tokens. The estimate multiplies output by the preset's `reasoningOverhead`
   (default 2.0) and labels the result as rough; setup recommends non-reasoning models.
-- Machine translation: `chars * price_per_million_chars / 1e6`, minus nothing for free
-  tiers (the app cannot see the reader's remaining allowance; it says so).
+- Machine translation: `chars * price_per_million_chars / 1e6`.
+- Free options (4.4): no price. The estimate states the share of the allowance in the
+  preset's unit (neurons from the model's per-token rates, requests from the batch
+  count, characters), against the reader's usage recorded today or this month. The app
+  cannot see usage from other apps on the same account, so it says "at least". On this
+  phone: no estimate, nothing to pay.
 - Prices come from the preset (with the date read) or the reader's own override.
   Results show the provider's currency (CNY for most Chinese vendors, USD otherwise)
   as a range of -30% to +30%, for example: "About 1.1M tokens, US$0.35-0.65 with
@@ -1100,8 +1180,7 @@ forms for single words (ao3-chinese's `generateWordForms`).
   (details in section 5.4).
 - Traditional Chinese: shared glossaries are almost all in Simplified Chinese. An LLM is
   told to write listed terms in the target script. For machine translation to zh-Hant,
-  terms need a character conversion table (OpenCC data); that is a new dependency and
-  an open question (section 13).
+  terms are converted with OpenCC (`opencc-js`, approved in 13.4).
 
 **Importing ao3-chinese glossaries.** Their files are plain text, not JSON
 (V-Lipset/ao3-chinese, `main.user.js` `parseCustomGlossaryFormat`, about line 24902, at
@@ -1185,7 +1264,7 @@ Rules for the code:
   blocks plain HTTP and, since iOS 17, connections to IP addresses. Local servers need
   `NSAllowsLocalNetworking` and `NSLocalNetworkUsageDescription` (the local network
   prompt) on iOS and a network security config limited to local addresses on Android.
-  That is a separate, reviewed change, and an open question for step 1 (section 13).
+  That is a separate, reviewed change, not part of step 1 (decision 5 in 13.4).
   The computer also has to listen on the network (`OLLAMA_HOST=0.0.0.0` for Ollama).
 - Deleting a configuration deletes its keychain item.
 - iOS keeps keychain items after the app is deleted. On the first launch after an
@@ -1195,13 +1274,17 @@ Rules for the code:
 **First-time setup.** The first tap on the reader's translate button opens a short
 setup sheet:
 
-1. What happens: "Translation uses your own AI account. You pay the provider directly.
-   Your key and the text you translate go only to that provider. Translations stay on
-   this phone." plus the AO3 stance line from section 1.
-2. Pick a provider, grouped: low-cost providers strong in Chinese; international
-   providers; machine translation; "on my computer" (Ollama, LM Studio); custom
-   (OpenAI-compatible). Each card shows a price band per 100,000 English words,
-   computed from the preset, with the date the price was read.
+1. What happens: "You can translate on this phone for free, or connect a free or paid
+   account with a translation provider. With an account, your key and the text you
+   translate go only to that provider. Translations stay on this phone." plus the AO3
+   stance line from section 1.
+2. Pick a provider, grouped and ordered as in 4.4: free on this phone; free with an
+   account; paid, low-cost providers strong in Chinese; paid international providers;
+   paid machine translation; custom (OpenAI-compatible). Free cards show the allowance
+   in chapters a day or works a month; paid cards show a price band per 100,000 English
+   words. Every card shows the date its figures were read and its data-use line.
+   Choosing "on this phone" skips steps 3-6 (it asks for the language download
+   instead).
 3. "Get a key" opens the vendor's key page (`keyUrl` in the preset) in the in-app
    browser CO3 already uses, with three lines of instructions.
 4. Paste the key into a masked field with a paste button. Whitespace is trimmed; no
@@ -1237,20 +1320,23 @@ Each item is its own commit; the first two fix CO3 code that translation builds 
 2. **Anchor progress**: migration `from6to7` adds `anchor_seg` and `anchor_offset` to
    `progress_entries`; the reader saves and restores by anchor and keeps writing the
    `progress` fraction (section 8.4).
-3. **Provider layer**: types, the OpenAI-compatible and Anthropic adapters, DeepL and
-   Microsoft, presets, scheduler. No UI.
-4. **Keys and setup** (high-risk: Gemini review T1 before commit, T2 before any push):
+3. **Provider layer**: types, the OpenAI-compatible and Anthropic adapters, Microsoft
+   and DeepL, the free and paid presets of 4.4, scheduler, quota-exhausted handling. No
+   UI.
+4. **On-device translation**: native modules for Apple's Translation framework (iOS 18+)
+   and ML Kit (Android, once the dependency is approved), OpenCC conversion for
+   zh-Hant, and the `onDevice` adapter.
+5. **Keys and setup** (high-risk: Gemini review T1 before commit, T2 before any push):
    keychain wrapper, provider configurations, setup sheet, connection test.
-5. **Cache**: `translations.db`, lookup, write, usage rows.
-6. **Reader bridge and bilingual view**: segmenting, apply, modes, styles, states,
+6. **Cache**: `translations.db`, lookup, write, usage rows.
+7. **Reader bridge and bilingual view**: segmenting, apply, modes, styles, states,
    long-press sheet, scroll keeping.
-7. **Estimate and usage**: chapter estimate, threshold, usage screen, storage screen.
-8. **Strings**: `zh-CN.json` renamed to `zh-Hans.json`, new `zh-Hant.json`, the missing
+8. **Estimate and usage**: chapter estimate, threshold, usage screen, storage screen.
+9. **Strings**: `zh-CN.json` renamed to `zh-Hans.json`, new `zh-Hant.json`, the missing
    keys filled, device-locale detection.
 
 Not in step 1: glossary, whole-work translation, AO3 tag translation, Google
-Translation LLM, local servers over plain HTTP (unless the user decides otherwise
-below), the blur style.
+Translation LLM, local servers over plain HTTP (decision 5 in 13.4), the blur style.
 
 ### 13.2 Tests
 
@@ -1277,7 +1363,10 @@ tests for the new module, which needs no new packages, and leaves UI tests for l
 
 **Manual tests with real keys are the user's**, per the project rules: the setup
 connection test per default preset, one chapter end to end per preset, the prompt
-checks in section 7.4, and how often each provider blocks explicit works.
+checks in section 7.4, and how often each provider blocks explicit works. For the free
+options of 4.4 also: sign-up from the user's region, what the quota error looks like
+when the allowance runs out, and on-device translation on a real iPhone (iOS 18+, both
+strategies) and Android phone, since the simulator cannot run Apple's framework.
 
 ### 13.3 Before anything is pushed
 
@@ -1297,25 +1386,37 @@ them, so they are listed here:
   several copyright holders. With unsigned iOS builds only (the user's decision), this
   does not block anything now; it would block an App Store or TestFlight release.
 
-### 13.4 Open questions for the user
+### 13.4 Decisions (2026-12-19)
 
-1. **Rebase onto CO3's `V0.1.0-RC2` first?** It is unreleased, moves to React Native
-   0.86 and `react-native-nitro-sqlite`, and rewrites the files translation changes.
-   Rebasing now costs a re-run of gate 0; merging it later by hand means conflicts in
-   every translation file.
-2. **Default provider.** DeepSeek is the likely recommendation for readers in China
-   (cheap, simple sign-up), but Chinese providers filter explicit content. A second
-   recommendation for readers outside China, or for explicit works: OpenAI
-   `gpt-6-luna` or Claude `claude-haiku-5-5` (both about USD 0.09 per 100,000 words).
-3. **`@anthropic-ai/sdk`** for the Claude adapter (the recommended way, a new
-   dependency, must be shown to run under Hermes) or a `fetch` adapter of about 150
-   lines?
-4. **OpenCC** (`opencc-js`, a new dependency) for converting Simplified glossaries and
-   UI strings to Traditional, or convert offline once and ship the result?
-5. **Local servers over plain HTTP** (Ollama, LM Studio) in step 1? It needs iOS and
-   Android network configuration that weakens the defaults for local addresses.
-6. **Summary and notes**: translate them by default along with the chapter text
-   (Immersive Translate does), or chapter text only?
+The user answered the open questions on 2026-12-19. Where they left the choice to the
+implementer, the reason is given.
+
+1. **CO3 `V0.1.0-RC2`: not now (implementer's call).** RC2 is unreleased and still
+   changing; rebasing onto it means redoing gate 0 for React Native 0.86 and
+   `react-native-nitro-sqlite`, possibly more than once. Instead, translation lives in
+   the new `main/translation/` module and touches CO3 files only at small, marked
+   hook points (serialiser, bridge injection, progress columns, settings entry), so a
+   later merge of the released RC2 conflicts in few places. Revisit when CO3 releases
+   it.
+2. **Default recommendation: free models or free translation services.** The setup
+   sheet leads with options that cost nothing (on-device first, then free accounts
+   chosen by region); paid providers follow. Section 4.4 has the options and the
+   reasoning. Open: the ML Kit dependency for Android needs the user's approval.
+3. **`@anthropic-ai/sdk`: approved.** The Claude adapter uses the official SDK,
+   non-streaming `messages.create`. Implementation first checks that it runs under
+   Hermes (no Node built-ins); if it does not, the `fetch` adapter in 5.3 is the
+   fallback and the user is told.
+4. **OpenCC: approved** (`opencc-js`). Used for Traditional Chinese: converting
+   Simplified glossaries on import, converting UI strings to make `zh-Hant.json`
+   (reviewed by hand), and, for providers that only output Simplified, an optional
+   conversion of the result.
+5. **Local servers over plain HTTP: not in step 1 (implementer's call).** Supporting
+   them means relaxing iOS App Transport Security and Android cleartext rules for local
+   addresses and adding the local-network permission prompt, for a feature few readers
+   would use. HTTPS custom endpoints work in step 1; plain-HTTP local servers are a
+   later, separately reviewed change.
+6. **Summary and notes are translated by default**, together with the chapter text and
+   chapter title. Each can be turned off in settings.
 
 ---
 
@@ -1371,6 +1472,14 @@ All read on 2026-12-19. Detailed notes, with per-claim citations, are in
   quotas, pricing, Translation LLM)
 - Microsoft Translator: learn.microsoft.com/azure/ai-services/translator (v3.0
   translate, `2026-06-06`), Azure Retail Prices API
+
+**Free options** (4.4): developer.apple.com/documentation/translation;
+developers.google.com/ml-kit/language/translation (and its terms and Android data
+disclosure); developers.cloudflare.com/workers-ai (pricing, limits, OpenAI
+compatibility, data usage); console.groq.com/docs (rate limits, your data, legal);
+ai.google.dev/gemini-api/terms; openrouter.ai/docs; learn.microsoft.com Azure
+Translator pricing; docs.bigmodel.cn (pricing, rate limits, FAQ); niutrans.com API
+docs. Per-claim URLs are in the research notes.
 
 **Platform**: react-native-sqlite-storage README (storage locations); Android network
 security configuration and Apple App Transport Security documentation.

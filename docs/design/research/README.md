@@ -14,6 +14,10 @@ durable references.
 | `providers-global.md` | OpenAI, Gemini, xAI, Mistral, Groq, Together, OpenRouter, Cerebras, DeepSeek, Ollama, LM Studio: endpoints, models, prices, reasoning switches. Supersedes `providers-global-v1.md`, which is kept for its per-vendor detail. |
 | `providers-cn.md` | Qwen (Alibaba Model Studio), Kimi, Zhipu GLM / Z.ai, Doubao (Volcano Ark / BytePlus), MiniMax, SiliconFlow, ModelScope. |
 | `providers-mt.md` | DeepL, Google Cloud Translation v2, Microsoft Translator v3.0. |
+| `on-device.md` | Apple Translation framework, Google ML Kit on-device translation, and on-device LLMs ruled out. |
+| `free-mt.md` | Free allowances of machine translation APIs: Microsoft, DeepL, Google, and Chinese vendors (Tencent, Alibaba, Volcano, Baidu, Youdao, NiuTrans, Caiyun). |
+| `free-llm-cn.md` | Free LLM APIs from Chinese providers (Zhipu, Z.ai, SiliconFlow, ModelScope, Tencent, Baidu, iFlytek) and new-user trial credits. |
+| `free-llm-intl.md` | Free tiers of international LLM APIs (Gemini, Groq, Cloudflare Workers AI, OpenRouter, Cerebras, Mistral, GitHub Models, NVIDIA, Hugging Face). |
 
 Prices and model ids go stale quickly. Re-read the vendor page before implementing a
 preset, and update the preset's `read` date.

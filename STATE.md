@@ -7,8 +7,9 @@ work page, chapter reader). Translation design drafted in `docs/design/translati
 research in `docs/design/research/`. No translation code yet.
 
 ## Next step
-- User reviews `docs/design/translation.md` and answers section 13.4 (RC2 rebase,
-  default provider, `@anthropic-ai/sdk`, OpenCC, local HTTP servers, summary/notes).
+- User answered the open questions on 2026-12-19; decisions are in design doc 13.4,
+  free-first default in 4.4. Still open: approval of ML Kit (`com.google.mlkit:translate`)
+  for Android on-device translation.
 - Then step 1 in the order of section 13.1, starting with the escaping serialiser in
   `main/web/worksScreen/fetchChapter.js` (`getElementHtml`).
 
@@ -26,7 +27,8 @@ research in `docs/design/research/`. No translation code yet.
 - `upstream` push is disabled on purpose.
 
 ## Needs a human
-- Answers to design doc 13.4. Real API keys: only the user tests with them.
+- ML Kit dependency approval. Real API keys and free-account sign-ups: only the user
+  tests with them (design doc 13.2).
 - iOS ships as unsigned builds (no Apple Developer account).
 
 ## Last verified (2026-12-19, both apps opened a chapter from AO3)
