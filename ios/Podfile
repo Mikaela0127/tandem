@@ -38,6 +38,15 @@ target 'CO3' do
           config.build_settings['CLANG_CXX_LANGUAGE_STANDARD'] = 'c++17'
         end
       end
+      # Xcode 27 rejects deployment targets below 15.0. Some pods' resource-bundle
+      # targets (RNCAsyncStorage, RNDeviceInfo, RNSVG) still declare 9.0-13.4, so raise
+      # anything below React Native's own minimum to that minimum.
+      target.build_configurations.each do |config|
+        current = config.build_settings['IPHONEOS_DEPLOYMENT_TARGET']
+        if current && Gem::Version.new(current) < Gem::Version.new(min_ios_version_supported)
+          config.build_settings['IPHONEOS_DEPLOYMENT_TARGET'] = min_ios_version_supported
+        end
+      end
     end
   end
 end

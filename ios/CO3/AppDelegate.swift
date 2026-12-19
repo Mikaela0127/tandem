@@ -21,15 +21,39 @@ class AppDelegate: UIResponder, UIApplicationDelegate {
     reactNativeDelegate = delegate
     reactNativeFactory = factory
 
-    window = UIWindow(frame: UIScreen.main.bounds)
+    // The window is created and React Native is started by `SceneDelegate` below:
+    // apps built with the iOS 27 SDK must adopt the UIScene life cycle or UIKit stops
+    // them at launch.
+    return true
+  }
+}
+
+// Declared in Info.plist (UIApplicationSceneManifest) as $(PRODUCT_MODULE_NAME).SceneDelegate.
+// Kept in this file so the Xcode project needs no new file reference.
+class SceneDelegate: UIResponder, UIWindowSceneDelegate {
+  var window: UIWindow?
+
+  func scene(
+    _ scene: UIScene,
+    willConnectTo session: UISceneSession,
+    options connectionOptions: UIScene.ConnectionOptions
+  ) {
+    guard let windowScene = scene as? UIWindowScene,
+          let appDelegate = UIApplication.shared.delegate as? AppDelegate,
+          let factory = appDelegate.reactNativeFactory else {
+      return
+    }
+
+    let window = UIWindow(windowScene: windowScene)
+    self.window = window
+    // Some libraries still look for the window on the app delegate.
+    appDelegate.window = window
 
     factory.startReactNative(
       withModuleName: "CO3",
       in: window,
-      launchOptions: launchOptions
+      launchOptions: nil
     )
-
-    return true
   }
 }
 

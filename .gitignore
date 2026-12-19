@@ -80,3 +80,11 @@ yarn-error.log
 
 # iCloud skips *.nosync; dependency and build folders live there (see CLAUDE.md)
 *.nosync
+# The plain names are symlinks into the *.nosync folders; a trailing-slash rule does
+# not match a symlink, so list them explicitly.
+/node_modules
+/ios/Pods
+/android/.gradle
+/android/build
+/android/app/build
+/android/app/.cxx
