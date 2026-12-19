@@ -1,26 +1,37 @@
 # State
 
 ## Working on
-New project, seeded 2026-12-19 from CO3 V0.1.0-RC1 (commit `86c10d2`, history kept).
-Nothing changed in the app yet. Plan: `docs/idea/IDEA.md`, section "Plan".
+Public name: **Tandem** (decided 2026-12-19; nothing renamed yet). Gate 0 passed on
+2026-12-19: CO3 builds and runs on the Android emulator and the iOS simulator (search,
+work page, chapter reader). Translation design drafted in `docs/design/translation.md`,
+research behind it in `docs/design/research/`. No translation code yet.
 
 ## Next step
-- Gate 0 (`docs/idea/IDEA.md`, "Smallest test"): install dependencies (with `*.nosync`
-  folders, see `CLAUDE.md`), build and run Android and iOS on this Mac, read the code.
-  If both run and the code is workable, go on to plan step 1; if not, report back.
-- Study how Immersive Translate (沉浸式翻譯) presents and runs translation, plus the
-  open-source GPL-3.0 projects kiss-translator and Read Frog, before designing step 1.
+- User reviews `docs/design/translation.md` and answers its section 13.4 (RC2 rebase,
+  default provider, `@anthropic-ai/sdk`, OpenCC, local HTTP servers, summary/notes).
+- Then step 1 in the order of section 13.1, starting with the escaping serialiser in
+  `main/web/worksScreen/fetchChapter.js`.
+
+## Build environment (this Mac)
+- Android SDK, Gradle cache, AVD `tandem_api36`: `<dev volume>/{android-sdk,gradle,avd}`
+  (DevTools sparsebundle on the external drive). JDK 17 from Homebrew `openjdk@17`.
+- iOS DerivedData: `-derivedDataPath <dev volume>/xcode-derived/ao3-reader`. Not in
+  `~/Documents`: iCloud's file provider adds xattrs even under `*.nosync`, and codesign
+  then fails ("resource fork, Finder information, or similar detritus").
+- `node_modules`, `ios/Pods`, Android build dirs: plain-name symlinks to `*.nosync`.
+- Gate 0 fixes: Podfile raises pod deployment targets to RN's minimum (Xcode 27 rejects
+  < 15.0); AppDelegate adopts UIScene (required by the iOS 27 SDK).
 
 ## Known broken / left alone
-- iOS was never tested by CO3's authors (they own no Apple device).
+- Pre-push blockers (design doc 13.3): CO3 CI publishes debug-key-signed APKs on every
+  push; CO3 tags, FUNDING.yml, dependabot; rename; hard-coded `/data/data/com.co3`.
+- No working tests; console logging in release builds; see design doc section 2.
 - `upstream` push is disabled on purpose.
 
 ## Needs a human
-- Public name for the app (CO3's name and logo cannot be reused).
-- Whether the user has an Apple Developer account (TestFlight / App Store) or iOS ships
-  as unsigned builds.
-- Real API keys: only the user tests with them.
+- Answers to design doc 13.4. Real API keys: only the user tests with them.
+- iOS ships as unsigned builds (no Apple Developer account).
 
 ## Last verified
-`git -C ~/Documents/Claude/ao3-reader log --oneline -2 && git -C ~/Documents/Claude/ao3-reader remote -v`
-(2026-12-19: clone of CO3 plus project notes; nothing built yet)
+`git -C ~/Documents/Claude/ao3-reader log --oneline -3` (2026-12-19: gate 0 commit,
+both platforms run in emulators; screenshots in the session notes, not in the repo)

@@ -1,0 +1,1376 @@
+# Translation design (plan step 1, with room for step 2)
+
+Status: draft for review, 2026-12-19. Nothing here is implemented yet.
+
+Plan step 1 is "provider layer, key settings, translate one chapter, bilingual view,
+cache"; step 2 adds the glossary, whole-work translation, the cost estimate and AO3 tag
+translation (`docs/idea/IDEA.md`, "Plan"). This document designs step 1 in full and the
+step 2 parts far enough that step 1 does not paint them into a corner. Each section ends
+with what ships in step 1.
+
+Vendor endpoints and prices were read from official documentation on 2026-12-19
+(sources in section 14). They change often: each adapter re-checks them when it is
+implemented, and the app shows the date next to every price.
+
+---
+
+## 1. Principles
+
+1. **On the device, between the reader and the provider they chose.** The app sends
+   paragraph text, the work's title, fandom, characters and relationships, and matching
+   glossary terms to that one provider, using the reader's key, and nothing anywhere
+   else. The project runs no server and collects nothing.
+2. **Translations are private.** They live in the app's database, are never uploaded,
+   shared or exported, and are not offered as EPUB or copyable chapters. The reader
+   can copy one paragraph for their own use (long-press), as with the original.
+   AO3's fan community is widely hostile to AI; the app's stance, stated in its README
+   and on the first translation screen, is "a personal reading aid, kept on your phone,
+   never published or used for training".
+3. **Faithful, not rewritten.** Prompts ask for a faithful translation that keeps tone,
+   profanity and explicit content, and never summarises, softens or adds.
+4. **Pay only once, see the price first.** Every translated paragraph is cached; long
+   jobs show an estimate before they start; usage reported by the provider is shown
+   after.
+5. **Borrow, do not reinvent.** The bilingual DOM approach follows browser translators
+   (Immersive Translate, kiss-translator, Read Frog, ao3-chinese). GPL-3.0 code from
+   kiss-translator, Read Frog and ao3-chinese may be copied with attribution in the
+   file header; Immersive Translate is proprietary, so only its ideas are used.
+
+---
+
+## 2. Where it plugs into CO3
+
+Read from the code at `86c10d2` (CO3 V0.1.0-RC1); file references are to that tree.
+CO3 is plain JavaScript (102 files in `main/`, 28,500 lines) on React Native 0.85 with
+the new architecture and Hermes. `typescript` and a `tsconfig.json` are already in the
+dev dependencies, so the new `main/translation/` module is written in TypeScript
+without adding packages.
+
+**How a chapter reaches the screen.**
+
+- `fetchChapter(workId, chapterId, noWebview)` (`main/web/worksScreen/fetchChapter.js`)
+  downloads the chapter page with `ky`, falling back to a hidden WebView when
+  Cloudflare challenges (`main/web/requestManager.js`), parses it with
+  `react-native-html-parser`, and re-serialises the whole `#workskin` (preface,
+  summary, notes, body, end notes) plus the work-skin CSS by hand
+  (`getElementHtml`). Downloaded chapters are read from
+  `Documents/CO3/downloads/<workId>/<chapterId>.html|.css` instead.
+- `createCompleteHtml` wraps it in a full document: theme colours, font, a
+  `<base href="https://archiveofourown.org">`, and CSS that hides `.landmark`, `.title`
+  and `.byline`.
+- `ChapterReader` (`main/screens/chapterReader.jsx`) runs CO3's word-replacement rules
+  over the HTML string and shows it in one `react-native-webview` WebView. Its
+  `injectedJavaScript` posts `scroll`, `tap`, `pull` and `log` messages to React
+  Native; React Native sends `scrollTo` and `scrollToProgress` back through
+  `injectJavaScript`. That two-way bridge is where translation plugs in.
+- `react-native-render-html` is used only for comments, summaries and cards, not for
+  chapters.
+
+**Where translation attaches.**
+
+| Need | Attach to | Note |
+|---|---|---|
+| Segment the chapter, show translations | the injected bridge script (`bridge/readerBridge.js`, appended to `injectedJavaScript`) | Tag only the visible `.userstuff` blocks; skip the hidden `.landmark`, `.title`, `.byline` (they would cost money and never show). |
+| Work context for the prompt | `fetchWorkFromWorkID` (`main/web/worksScreen/fetchWork.js`) | It merges fandoms, relationships, characters and freeform tags into one list. A typed extractor (split at `fetchWork.js:98-103`) is a small, separate change. |
+| Translation queue | a module-level service above `ChapterReader` | `ChapterReader` and its WebView unmount on every chapter change; a batch injected after unmount is dropped (`chapterReader.jsx:252`). The queue must outlive it and be cancellable per chapter. |
+| Keys | `react-native-keychain`, as `main/storage/Credentials.js` does for AO3 credentials | That file sets no `accessible` option; translation keys set one (section 12). |
+| Settings | `main/storage/jsonSettings.js` (`DEFAULT_SETTINGS` merged over the AsyncStorage key `Settings`) | Do not add columns to the SQLite `settings` row: `SettingsDAO` writes it with `INSERT OR REPLACE` and a fixed column list. |
+| Cache | a new SQLite file `translations.db` (section 9) | `library.db` is copied whole into backup zips in the public Download folder (`main/storage/Backups.js`), which would publish translations. |
+| Glossaries (step 2) | `library.db`, migration `from6to7` in `main/storage/DatabaseManager.js` | User data worth backing up. Every migration step must be idempotent: migrations are not transactional. |
+| UI strings | `languages/*.json` via i18next | `zh-CN.json` exists (524 of 534 keys). Step 1 renames it to `zh-Hans.json` and adds `zh-Hant.json`. |
+
+**Existing problems that translation depends on.** These are fixed first, in their own
+commits, because translation builds on them:
+
+1. *Unescaped serialisation.* `getElementHtml` writes text and attribute values back
+   without escaping, and closes void elements (`<br></br>`, which browsers read as two
+   line breaks). If the parser decodes entities, an author's literal `&lt;script&gt;`
+   becomes live markup in a WebView with JavaScript on and `originWhitelist: ['*']`.
+   Once that WebView can trigger paid API calls, this matters more. Fix: escape text
+   and attributes (the `entities` package is already a dependency), emit void elements
+   without a closing tag.
+2. *Progress is a scroll fraction* (`scrollY / (scrollHeight - innerHeight)`, saved
+   when it moves by more than 1%; the chapter counts as read at 0.98 in
+   `workScreen.jsx:68`, 0.97 for "continue reading", 0.95 in `Stats.js`). Inserting
+   translations changes the height, so the saved fraction drifts. Section 8 keeps the
+   `progress` column but computes it from a paragraph anchor.
+3. *Scroll restore races page load* (`chapterReader.jsx:190-193, 407-410`), and any
+   change to the WebView's `source` reloads the page. Translations are therefore pushed
+   with `injectJavaScript`, never by rebuilding `source.html`, and translation state is
+   kept out of every WebView prop.
+4. *Word replacement runs on the raw HTML string*, tags and CSS included. Translation
+   hashes and sends the text after replacement (so a rule like "Y/N" to a name reaches
+   the model), and its own markup is added afterwards, out of the replacer's reach.
+
+**Not touched by step 1**: AO3 fetching, login, downloads, the Android background
+updater. Fetching more chapters for whole-work translation (step 2) must add pacing:
+CO3 has no handling for AO3's 429 or "Retry later" page.
+
+**Maintenance outlook.** Workable. The translation seams above are clean. The risks are
+elsewhere: no working tests (the only test imports a missing `../App`), no lint in CI,
+2,000-line screens, a large shared `AppContext`, 9 native modules on React Native's
+legacy interop layer, a deprecated `react-native-vector-icons` v10 and cookie module,
+an abandoned HTML parser (`react-native-html-parser` 0.1.0; `htmlparser2` is installed
+but unused). CO3's own unreleased `V0.1.0-RC2` branch moves to React Native 0.86 and a
+different SQLite library and rewrites `chapterReader.jsx`, `workScreen.jsx`,
+`DatabaseManager.js` and `requestManager.js`, exactly the files translation touches.
+Whether to rebase onto RC2 first is an open question (section 13).
+
+---
+
+## 3. Architecture
+
+```
+main/translation/
+  presets/providers.json     provider presets (section 4)
+  providers/
+    types.ts                 shared types and the TranslationError union (section 5)
+    openaiCompatible.ts      one adapter for every OpenAI-compatible vendor
+    anthropic.ts             Claude, native Messages API
+    deepl.ts, googleV2.ts, microsoft.ts   machine translation
+    registry.ts              preset + user config -> adapter instance
+  segment.ts                 chapter DOM -> segments, inline tags <-> placeholders
+  batch.ts                   segments -> batches; batch reply -> translations
+  scheduler.ts               per-provider queue: concurrency, token bucket, retries
+  prompt.ts                  system and user messages, PROMPT_VERSION
+  cache.ts                   SQLite translation cache (section 9)
+  estimate.ts                token and cost estimates (section 10)
+  glossary/                  store, matcher, ao3-chinese importer (section 11)
+  keys.ts                    react-native-keychain wrapper (section 12)
+  bridge/readerBridge.js     script injected into the reader WebView (section 8)
+main/screens/translation/    settings, provider setup, glossary screens
+```
+
+Flow for one chapter:
+
+1. The reader WebView loads the chapter as today. The injected bridge script walks
+   the chapter body, gives each block a `data-seg` index, and posts the segment list
+   (index, plain text with inline placeholders, text hash) to React Native.
+2. React Native looks each segment up in the cache by `(work, chapter, hash, target)`
+   and sends cached translations back to the WebView at once.
+3. Missing segments are grouped into batches, nearest to the reader's scroll position
+   first, and queued on the provider's scheduler.
+4. Each finished batch is validated, written to the cache, and pushed to the WebView,
+   which inserts the translation under its paragraph (section 8).
+5. Leaving the chapter cancels queued batches for it (an `AbortController` per
+   chapter); finished ones stay cached. The scheduler and cache are module-level
+   services, because `ChapterReader` unmounts on every chapter change.
+
+The API key never enters the WebView: the bridge only receives translated text, and
+only through the message types listed in section 8.
+
+Whole-work translation (step 2) reuses steps 2 to 4 from a background job that
+fetches chapters through CO3's existing download code.
+
+---
+
+## 4. Provider presets
+
+A preset is data, not code: everything vendor-specific that the adapters need, so that
+adding a vendor or fixing a price is a JSON edit. Presets ship in
+`main/translation/presets/providers.json`; the reader's own configuration (section 12)
+names a preset and may override any field.
+
+### 4.1 Shape
+
+```jsonc
+{
+  "id": "deepseek",
+  "name": "DeepSeek",
+  "group": "china",                  // china | international | mt | local | custom
+  "kind": "openai-compatible",       // openai-compatible | anthropic | deepl | google-v2 | microsoft
+  "baseUrl": "https://api.deepseek.com",
+  "altBaseUrls": [],                 // regions or plans: [{ "label": "...", "baseUrl": "..." }]
+  "chatPath": "/chat/completions",
+  "modelsPath": "/models",           // null when the vendor documents no list endpoint
+  "auth": { "header": "Authorization", "prefix": "Bearer " },
+  "keyUrl": null,                    // the vendor's key page, filled in from its docs
+  "docsUrl": "https://api-docs.deepseek.com/",
+  "request": {
+    "maxTokensField": "max_tokens",  // or "max_completion_tokens"
+    "systemRole": "system",          // or "developer"
+    "temperature": null,             // null = do not send
+    "extraBody": { "thinking": { "type": "disabled" } }
+  },
+  "response": { "cachedInputPath": "usage.prompt_cache_hit_tokens" },
+  "limits": { "concurrency": 4, "rpm": 60, "batchSegments": 10, "batchChars": 2500 },
+  "models": [
+    {
+      "id": "deepseek-flash",
+      "recommended": true,
+      "context": 1000000,
+      "reasoning": "off",            // off | minimal | forced (cannot be turned off)
+      "reasoningOverhead": null,     // output multiplier for the estimate when not "off" (section 10)
+      "price": {
+        "currency": "USD", "unit": "1M tokens",
+        "input": 0.30, "cachedInput": 0.006, "output": 1.20,
+        "note": "Peak price; half price outside 01:00-04:00 and 06:00-10:00 UTC on weekdays",
+        "read": "2026-12-19"
+      }
+    }
+  ],
+  "moderation": [],                  // error codes or flags that mean "blocked by moderation"
+  "notices": []                      // shown in setup, e.g. data-use warnings
+}
+```
+
+Machine translation presets use `price.unit: "1M characters"` and add
+`targetCodes: { "zh-Hans": "...", "zh-Hant": "..." }`.
+
+`keyUrl` stays null until it is copied from the vendor's own documentation; the setup
+screen hides the "Get a key" button for a null value rather than guessing a URL.
+
+### 4.2 Presets for step 1
+
+Prices are USD or CNY per 1M tokens (machine translation: per 1M characters), input /
+cached input / output, as read on 2026-12-19. "Reasoning" says how the preset keeps the
+model from thinking, which matters because thinking tokens are billed as output.
+
+**China group** (sign-up and payment work from mainland China):
+
+| Preset | Base URL | Model | Price | Reasoning |
+|---|---|---|---|---|
+| DeepSeek | `https://api.deepseek.com` | `deepseek-flash` | USD 0.30 / 0.006 / 1.20 peak, half off-peak | `thinking: {type: "disabled"}` (on by default) |
+| Qwen (Alibaba Model Studio, Beijing) | `https://dashscope.aliyuncs.com/compatible-mode/v1` (legacy, "remains usable"); the new per-workspace host needs the reader's Workspace ID. Keys work only in their own region | `qwen3.7-flash` (`qwen3.8-flash` as the stronger option) | CNY 0.2 / n/a / 0.8 up to 32K input (`qwen3.8-flash`: 0.8 / ~20% of input / 2.7) | `enable_thinking: false` |
+| Doubao (Volcano Ark) | `https://ark.cn-beijing.volces.com/api/v3` | `doubao-seed-2-1-lite-260915` | CNY 0.80 / 0.16 / 2.70 | `thinking: {type: "disabled"}` |
+| Zhipu GLM | `https://open.bigmodel.cn/api/paas/v4` | `glm-4.7-flashx` | CNY 0.5 / 0.1 / 3 | `thinking: {type: "disabled"}`; `do_sample: false` (Zhipu's advice for translation) |
+| Kimi (Moonshot) | `https://api.moonshot.cn/v1` | `kimi-k3.1-pro` | CNY 13 / 1.30 / 68 | forced; `reasoning_effort: "low"`; no `temperature`; `max_completion_tokens` |
+| SiliconFlow | `https://api.siliconflow.cn/v1` | free-text; suggested `deepseek-ai/DeepSeek-V4.1-Flash` | CNY 2.00 / 0.04 / 8.00 (half 02:00-08:00) | `enable_thinking: false` (unverified for this model) |
+
+**International group**:
+
+| Preset | Base URL | Model | Price | Reasoning |
+|---|---|---|---|---|
+| OpenAI | `https://api.openai.com/v1` | `gpt-6-luna` (no free tier) | USD 0.10 / 0.01 / 0.50 | `reasoning_effort: "none"`; `max_completion_tokens`; `developer` role; `store: false`; no `n`; `prompt_cache_options: {mode: "explicit"}` (default caching writes every prompt at 1.25x) |
+| Claude (Anthropic) | `https://api.anthropic.com` (native adapter, 5.3) | `claude-haiku-5-5`; `claude-sonnet-5-5` for quality | USD 0.10 / 0.01 / 0.50; Sonnet 2.00 / 0.10 / 10.00 | Haiku: effort `low`, or `thinking: {type: "disabled"}`; Sonnet: `{type: "between_tools"}` |
+| Gemini | `https://generativelanguage.googleapis.com/v1beta/openai/` | `gemini-3.1-flash-lite` | USD 0.25 / 0.025 / 1.50 | already `minimal`, cannot be turned off; never send `temperature` |
+| Mistral | `https://api.mistral.ai/v1` | `mistral-small-2603` | USD 0.15 / n/a / 0.60 | `reasoning_effort: "none"` (still thinks minimally) |
+| xAI (Grok) | `https://api.grok.com/v1` | `grok-4.3` | USD 1.25 / 0.20 / 2.50 | `reasoning_effort: "none"`; Chat Completions is deprecated there but works |
+| OpenRouter | `https://openrouter.ai/api/v1` | free-text, e.g. `google/gemini-3.1-flash-lite` | vendor price, no markup | `reasoning: {effort: "none"}`; send `provider: {data_collection: "deny"}` |
+
+Qwen (Singapore, `https://dashscope-intl.aliyuncs.com/compatible-mode/v1`, `qwen3.8-flash`
+at USD 0.15 / ~20% / 0.47, or `qwen3.7-flash` at USD 0.030 / 0.130 up to 32K input),
+Z.ai (`https://api.z.ai/api/paas/v4`; `glm-4.7-flashx` is missing from Z.ai's model
+list, so its preset uses `glm-4.7` at USD 0.6 / 0.11 / 2.2), Kimi international
+(`https://api.moonshot.ai/v1`), BytePlus ModelArk
+(`https://ark.ap-southeast.bytepluses.com/api/v3`), MiniMax
+(`https://api.minimax.io/v1`, `https://api.minimax.cn/v1`; no `temperature` on any
+MiniMax model), Groq, Together and Cerebras
+are listed under "More providers" with the same data (research notes
+`providers-cn.md` and `providers-global.md`).
+
+**Machine translation**:
+
+| Preset | Endpoint | Price | Free allowance | Notice |
+|---|---|---|---|---|
+| DeepL | `https://api-free.deepl.com/v2/translate` for keys ending `:fx`, else `https://api.deepl.com/v2/translate` | Growth plan, overage price not published on the pages read | Developer plan: 1,000,000 characters once, never resets | On the free Developer plan DeepL "reserves the right to perpetually store" submitted text |
+| Google Cloud Translation (Basic v2) | `https://translation.googleapis.com/language/translate/v2` | USD 20 per 1M characters | first 500,000 characters a month, but billing must be enabled | Suggest restricting the key to the Cloud Translation API |
+| Microsoft Translator | `https://api.cognitive.microsofttranslator.com/translate?api-version=3.0` (or a regional / custom host) | USD 10 per 1M characters (S1) | F0: 2,000,000 characters a month | Needs key and region |
+
+**Local group**: Ollama (`http://localhost:11434/v1`, `reasoning_effort: "none"`) and LM
+Studio (`http://localhost:1234/v1`). Both run on a computer, not the phone, so the
+reader enters the computer's LAN address; see section 12 for what plain HTTP needs.
+Ollama's default context (4k tokens below 24 GiB of VRAM) is too small for a batch with
+context; setup says how to raise it.
+
+**Custom**: any OpenAI-compatible base URL, model id and optional headers.
+
+**Data-use notices** shown in setup and on the provider card: Gemini's free tier lets
+Google use submitted text to improve its products (paid tier does not); DeepL's free
+plan may keep text indefinitely; OpenRouter routes to third parties (the preset asks it
+to avoid providers that collect data).
+
+**Content moderation.** Every Chinese vendor documents filtering of input or output,
+and AO3 has many explicit and mature works: Alibaba returns
+`DataInspectionFailed`, Zhipu error 1301, Kimi a `content_filter` error, Ark
+`finish_reason: content_filter`, MiniMax `input_sensitive` / `output_sensitive` flags
+and sometimes an empty reply. International vendors refuse less often but do refuse
+(Anthropic `stop_reason: "refusal"`, Gemini HTTP 400 with a safety code). Each preset
+lists its moderation signals (`moderation` field) so the adapter maps them to
+`content_filter` or `refusal` and the reader sees "blocked by the provider's moderation",
+never a partial or empty translation shown as complete. Setup states plainly that
+providers in mainland China filter explicit content, so readers of explicit works can
+choose accordingly. How often each provider blocks typical AO3 content is unknown until
+the user tests (section 13).
+
+**Data use.** Not yet checked for every vendor; before a preset is offered as a
+recommendation, its API data-use terms are read and summarised on its card. Known so
+far: OpenAI does not train on API data by default but keeps abuse-monitoring logs for up
+to 30 days (and stores completions unless `store: false`, which the adapter always
+sends); Mistral's free mode may train unless the reader turns that off; Gemini's free
+tier and DeepL's free plan as above; Together has zero retention by default.
+
+### 4.3 Rough cost of 100,000 English words
+
+For orientation in setup and in the README. Assumptions: 135,000 input tokens (about
+1.35 tokens per English word), 160,000 output tokens for the Chinese text, about
+550,000 source characters; prompt overhead and thinking not included. Section 10
+explains why these are only starting points.
+
+| Provider and model | Approximate cost |
+|---|---|
+| OpenAI `gpt-6-luna` | USD 0.09 |
+| Claude `claude-haiku-5-5` (effort `low`) | USD 0.09 plus any thinking |
+| Qwen `qwen3.8-flash` (Singapore) | USD 0.10 |
+| DeepSeek `deepseek-flash` | USD 0.23 peak, 0.12 off-peak |
+| Gemini `gemini-3.1-flash-lite` | USD 0.27 |
+| Qwen `qwen3.7-flash` (Beijing) | about CNY 0.16 |
+| Doubao `doubao-seed-2-1-lite`, Qwen `qwen3.8-flash` (Beijing), GLM `glm-4.7-flashx` | about CNY 0.55 |
+| Claude `claude-sonnet-5-5` | USD 1.87 |
+| Kimi `kimi-k3.1-pro` (international) | USD 1.87 plus forced thinking |
+| Microsoft Translator S1 | USD 5.50 (or free within 2M characters a month) |
+| Google Cloud Translation v2 | USD 11 (first 500,000 characters a month free) |
+
+Cheap LLMs cost a small fraction of classic machine translation per character; machine
+translation's advantage is its free monthly allowance.
+
+Step 1 ships the presets marked as the group defaults (DeepSeek, Qwen, OpenAI, Claude,
+Gemini, DeepL, Microsoft, Ollama) plus Custom; the rest are added as data once each
+has been tested by the user with a real key.
+
+---
+
+## 5. Adapter interfaces
+
+### 5.1 Shared types
+
+```ts
+export type TargetLang = 'zh-Hans' | 'zh-Hant';
+
+export interface Segment {
+  index: number;   // data-seg index in the chapter DOM
+  text: string;    // source with inline placeholders: 'She <i1>did not</i1> look back.'
+  hash: string;    // cache key part (section 9)
+}
+
+export interface WorkContext {
+  title: string;
+  fandoms: string[];
+  relationships: string[];
+  characters: string[];
+  rating?: string;        // 'Explicit' etc.: tells the model explicit text is expected
+  summary?: string;       // off by default (tokens); a setting turns it on
+}
+
+export interface BatchRequest {
+  segments: Segment[];
+  target: TargetLang;
+  work: WorkContext;
+  terms: GlossaryHit[];                               // step 2; empty in step 1
+  previous: { source: string; translation: string }[]; // 0-2 segments before the batch
+  signal: AbortSignal;
+}
+
+export interface BatchResult {
+  translations: Map<number, string>;  // by segment index; may be partial
+  finish: 'complete' | 'truncated' | 'refused' | 'filtered';
+  model: string;
+  usage?: {
+    inputTokens?: number; cachedInputTokens?: number; outputTokens?: number;
+    billedChars?: number;               // machine translation
+  };
+}
+
+export interface TranslationAdapter {
+  readonly kind: 'openai-compatible' | 'anthropic' | 'deepl' | 'google-v2' | 'microsoft';
+  translateBatch(req: BatchRequest): Promise<BatchResult>;
+  test(signal: AbortSignal): Promise<{ sample: string; ms: number; usage?: BatchResult['usage'] }>;
+  listModels?(signal: AbortSignal): Promise<string[]>;
+}
+
+export type ErrorKind =
+  | 'auth' | 'payment' | 'rate_limit' | 'overloaded' | 'bad_request' | 'not_found'
+  | 'context_length' | 'refusal' | 'content_filter' | 'bad_output'
+  | 'network' | 'timeout' | 'aborted';
+
+export class TranslationError extends Error {
+  constructor(
+    public kind: ErrorKind,
+    public status?: number,
+    public retryAfterMs?: number,
+    public providerMessage?: string,   // redacted (section 12)
+  ) { super(kind); }
+}
+```
+
+The two LLM adapters share `prompt.ts` (build the messages) and `batch.ts` (parse the
+reply into `translations`); the machine translation adapters send the segment texts as
+an array and get them back in order. All requests are non-streaming: batches are small,
+React Native's `fetch` has no streaming response body without another library, and a
+partial reply is still recovered by the parser. Each request has a 60-second timeout
+through `AbortController`.
+
+### 5.2 OpenAI-compatible adapter
+
+One adapter for every vendor that speaks the Chat Completions format; differences live
+in the preset (section 4).
+
+- `POST {baseUrl}{chatPath}`; headers `Content-Type: application/json`, the preset's
+  auth header (normally `Authorization: Bearer <key>`), and the preset's `extraHeaders`.
+- Body:
+  ```json
+  {
+    "model": "<model id>",
+    "messages": [
+      { "role": "system", "content": "<system prompt + work context>" },
+      { "role": "user", "content": "<terms, previous context, tagged segments>" }
+    ],
+    "<maxTokensField>": 4096,
+    "temperature": 0.3,
+    "stream": false,
+    "...": "the preset's extraBody, e.g. switches that turn reasoning off"
+  }
+  ```
+  `maxTokensField` is `max_tokens` unless the preset says `max_completion_tokens`
+  (OpenAI, whose reasoning models reject `max_tokens`). `temperature` is omitted when
+  the preset says the model rejects it. The system role becomes `developer` when the
+  preset says so.
+- Reply: `choices[0].message.content`. `finish_reason` `length` means truncated: keep
+  what parsed, requeue the rest. `content_filter` means filtered. Any
+  `reasoning_content` is ignored. Usage from `usage.prompt_tokens` and
+  `usage.completion_tokens`; cached tokens from the field the preset names
+  (`usage.prompt_tokens_details.cached_tokens` on OpenAI,
+  `usage.prompt_cache_hit_tokens` on DeepSeek).
+- Errors: 401/403 auth; 402, or a body naming insufficient balance, payment; 429
+  rate_limit with `Retry-After`; 5xx overloaded; 400 mentioning context length
+  context_length; other 400 bad_request; 404 not_found (wrong model or path).
+
+### 5.3 Anthropic adapter (Claude)
+
+Checked against the `claude-api` skill (model table cached 2026-11-03); load that
+skill again before implementing.
+
+- `POST https://api.anthropic.com/v1/messages`; headers `x-api-key: <key>`,
+  `anthropic-version: 2026-10-21`, `content-type: application/json`. React Native's
+  `fetch` is not a browser, so no CORS opt-in header should be needed; confirm while
+  implementing.
+- Body:
+  ```json
+  {
+    "model": "claude-haiku-5-5",
+    "max_tokens": 4096,
+    "system": [{ "type": "text", "text": "<system prompt + work context>",
+                 "cache_control": { "type": "ephemeral" } }],
+    "messages": [{ "role": "user", "content": "<terms, previous context, tagged segments>" }],
+    "output_config": { "effort": "low" }
+  }
+  ```
+- Do not send `temperature`, `top_p` or `top_k`: under API version `2026-10-21` they
+  return 400 on every model. No assistant prefill (400 on current models).
+- Thinking: Haiku 5.5 thinks adaptively by default with effort `medium`; translation
+  uses effort `low`. Haiku 5.5 also accepts `thinking: {"type": "disabled"}` at effort
+  `high` or below; step 1 measures whether that saves tokens without losing quality.
+  Sonnet 5.5 rejects `disabled`; its off switch is `thinking: {"type": "between_tools"}`
+  (no other fields, effort `high` or below).
+- Reply: join the `text` blocks of `content`, skipping `thinking` blocks. Check
+  `stop_reason` first: `end_turn` complete, `max_tokens` truncated, `refusal` refused
+  (`stop_details.category` says why). Haiku 5.5 has no server-side fallback after a
+  refusal; explicit works may be refused, so the chapter offers "Translate with another
+  provider".
+- Usage: `input_tokens`, `output_tokens`, `cache_creation_input_tokens`,
+  `cache_read_input_tokens`.
+- Prompt caching: the system block (instructions plus work context) carries
+  `cache_control` with the default 5-minute lifetime, which each read refreshes; a
+  chapter's batches are seconds apart. The minimum cacheable prefix on Haiku 5.5 and
+  Sonnet 5.5 is 512 tokens (shorter prefixes silently do not cache). Cache writes cost
+  1.25x the input price; reads cost 0.1x on Haiku 5.5, and US$0.10 per million on
+  Sonnet 5.5.
+- Errors: 401 `authentication_error`, 403 `permission_error`, 402 `billing_error`, 429
+  `rate_limit_error` (honour `retry-after`; `error.details.error_code ==
+  "enforced_spend_limit_reached"` is the monthly spend cap, so payment, no retry), 529
+  `overloaded_error` (retry with backoff), 400 `invalid_request_error`. The headers
+  `anthropic-ratelimit-{requests,tokens,input-tokens,output-tokens}-{limit,remaining,reset}`
+  feed the scheduler.
+- Token counting: `POST /v1/messages/count_tokens` returns exact input tokens; used
+  once per model to calibrate the estimate, not per batch.
+- Models, USD per million tokens, input / output: `claude-haiku-5-5` 0.10 / 0.50 for
+  prompts up to 100K tokens (0.50 / 2.50 beyond), 1M context, the default;
+  `claude-sonnet-5-5` 2.00 / 10.00 (cache reads 0.10), 1M context, for readers who
+  want the best quality.
+- SDK or `fetch`: the project's rule for Claude code is the official TypeScript SDK
+  (`@anthropic-ai/sdk`), non-streaming `messages.create`. It is a new dependency, so it
+  needs the user's approval, and it must be shown to run under Hermes. If it does not,
+  a `fetch` adapter of about 150 lines with the shape above.
+
+### 5.4 Machine translation adapters
+
+All three take an array of texts and return translations in the same order, so a batch
+maps one to one. Segments are sent as HTML with only two kinds of markup: escaped text,
+and `<span translate="no">...</span>` for protected glossary text (section 11). Inline
+formatting markers are dropped for machine translation in step 1.
+
+| | DeepL | Google Cloud Translation v2 | Microsoft Translator v3.0 |
+|---|---|---|---|
+| Request | `POST /v2/translate`, JSON `{"text": [...], "source_lang": "EN", "target_lang": "ZH-HANS", "tag_handling": "html"}` | `POST .../language/translate/v2`, JSON `{"q": [...], "source": "en", "target": "zh-CN", "format": "html"}` | `POST /translate?api-version=3.0&from=en&to=zh-Hans&textType=html`, body `[{"Text": "..."}]` |
+| Auth | `Authorization: DeepL-Auth-Key <key>` (query and body auth are deprecated) | `x-goog-api-key: <key>` header, not the `?key=` query, so the key stays out of URLs | `Ocp-Apim-Subscription-Key: <key>`, plus `Ocp-Apim-Subscription-Region` unless the resource is Global |
+| Traditional Chinese | `ZH-HANT` | `zh-TW` | `zh-Hant` |
+| Batch limits used | 50 texts, 30,000 characters (limit: 128 KiB per request) | 100 texts, 5,000 characters (limits: 128 texts, 100K bytes, 5K characters recommended) | 100 texts, 20,000 characters (limits: 1,000 elements, 50,000 characters) |
+| Reply | `translations[i].text` | `data.translations[i].translatedText` | `[i].translations[0].text`; `X-metered-usage` header = characters billed |
+| Billed | source characters; tags not billed with `tag_handling` | every character, tags included | every character, tags included |
+| Stop, do not retry | 456 (quota), 403 (key), 413 (split instead) | 403 quota or rate exceeded, 400 | 401, 403 (free quota used) |
+| Retry | 429, 529, 5xx with backoff, honour `Retry-After` | 5xx | 429, 5xx |
+
+Notes:
+
+- Google v2 needs `format: "text"` explicitly when sending plain text, because HTML is
+  its default; Tandem always sends HTML, so the default is fine.
+- DeepL texts in one request do not share context. Its `context` parameter (not
+  billed) carries the preceding paragraph, as the LLM batches do.
+- Testing a key: DeepL `GET /v2/usage` returns characters used and the limit, so the
+  setup screen can show the remaining allowance without spending any. Microsoft's
+  `GET /languages` needs no key, so only a one-word translation tests it. Google and
+  Microsoft both answer 403 for a bad key and for a used-up quota; the adapter reads
+  the error body (Microsoft's six-digit codes, Google's reason) to tell them apart.
+- Google's Translation LLM is reachable through v2 with the same key, by passing
+  `model: projects/<project>/locations/<region>/models/general/translation-llm`
+  (USD 10 per 1M input plus 10 per 1M output characters). It needs the reader's project
+  id and region; an advanced option, not step 1.
+- Microsoft's newer API version `2026-06-06` changes the request shape and adds LLM
+  deployments that need an Azure Foundry resource. v3.0 has no announced retirement and
+  is the target for step 1.
+- Machine translation output is HTML: the adapter decodes it to text (entities, and the
+  protected spans unwrapped) before it reaches the cache, so the reader only ever
+  inserts text.
+- Native iOS and Android networking is not subject to browser CORS, which is why DeepL's
+  "browser requests are rejected" does not apply; a future web build could not call
+  these APIs directly.
+
+---
+
+## 6. Segmenting, batching and rate limits
+
+### 6.1 Segments
+
+A segment is one block of the visible chapter text: `p`, `li`, `h1`-`h6`,
+`blockquote` without block children, `dd`, `td`, and any `div` whose direct children
+include text. The bridge script walks `#chapters .userstuff` (or the visible
+`.userstuff` blocks when that structure is missing), the chapter title, and, when the
+reader enables them, the summary and the notes. It skips:
+
+- hidden elements (`.landmark`, `.title`, `.byline`, anything with `display: none`);
+- blocks with no letters (`***`, `~`, `* * *`, dates, numbers);
+- blocks already in the target language (more than half of their letters are Han
+  characters);
+- `pre`, `code`, `script`, `style`, `img`, `audio`, `video`, `iframe`.
+
+Inside a segment:
+
+- `<br>` becomes `\n`. AO3 often writes several lines, or a whole text-message
+  exchange, as one `<p>` with line breaks; they stay one segment and the translation
+  keeps the breaks.
+- Inline formatting `em`, `i`, `strong`, `b`, `u`, `s`, `del`, `sup`, `sub`, `small`
+  becomes numbered markers: `She <i1>did not</i1> look back.` The marker number maps to
+  the original element in a table the bridge keeps; the element itself is never sent.
+  Links become their text (the original paragraph keeps the link). Images and other
+  embedded elements are dropped from the translation.
+- `<`, `>` and `&` in the text are written as `&lt;`, `&gt;`, `&amp;`, and decoded in
+  the reply, so story text can never look like a marker or a batch tag.
+- The text is NFC-normalised and whitespace-collapsed before hashing (section 9).
+
+A segment longer than 2,500 characters is split at sentence ends into parts that are
+translated separately and shown joined. AO3 has works with single 10,000-character
+paragraphs.
+
+Markers are a convenience, not a contract: if a translation's markers are missing,
+duplicated or unbalanced, the markers are stripped and the text is shown plain. A
+segment never fails because of markup. Immersive Translate turns rich text off for AI in
+bilingual mode because it lowered quality; with markers limited to emphasis this is
+expected to hold, and step 1 measures it.
+
+### 6.2 Batches (LLM)
+
+Segments missing from the cache are grouped in reading order, starting with the one
+nearest the reader's position. A batch closes at 10 segments or 2,500 source
+characters, whichever comes first (preset `limits`, editable in advanced settings).
+For comparison: ao3-chinese uses 8 paragraphs / 1,600 characters, Immersive Translate
+8 items, Read Frog 4 / 1,000, kiss-translator 20 / 10,000. Larger batches spread the
+fixed prompt over more text but fail more often and lose more on a failure.
+
+Each batch carries up to two preceding segments as read-only context, source and
+translation when already translated, at most 600 characters. None of the studied tools
+does this for page text; fiction needs it for pronouns, tone and running jokes across
+paragraph boundaries.
+
+**Wire format.** Segments are sent as `<seg id="N">...</seg>` with batch-local ids
+1 to n, and the model must return the same tags, then `<end/>` (section 7). Tags were
+chosen over the alternatives the studied tools use:
+
+- a `%%` separator line (Read Frog; Immersive Translate's older mode) misaligns when the
+  model drops or adds a separator, and Immersive Translate now warns against more than
+  4 paragraphs in that mode;
+- a JSON array (kiss-translator's default) makes the model escape every quotation mark
+  in dialogue-heavy fiction.
+
+**Reading the reply.**
+
+1. Strip code fences. Collect every `<seg id="N">...</seg>`; ids outside 1 to n, and
+   repeats after the first, are ignored. Nothing is ever assigned by position.
+2. A missing `<end/>`, or `finish_reason: length` / `stop_reason: max_tokens`, means
+   the reply was cut off: keep what parsed.
+3. Per segment, reject the translation and treat it as missing when:
+   - it is empty;
+   - it equals the source and the source has at least three words (the model echoed
+     instead of translating);
+   - its length is under 10% or over 300% of the source's character count;
+   - it contains no Han characters when the source has at least three words.
+4. Missing segments are requeued as a new, smaller batch, at most twice, then one by
+   one. A segment that still fails shows a retry chip (section 8). This follows
+   Immersive Translate's "retry only what is missing" and Read Frog's per-item
+   fallback.
+5. A reply with no `<seg>` tags at all is checked for a refusal: provider refusal
+   signals first (Anthropic `stop_reason: "refusal"`, OpenAI-compatible
+   `finish_reason: "content_filter"`, the vendor moderation errors listed in the
+   preset's `moderation` field), then refusal-shaped text in English or Chinese.
+   A refusal is not retried with the same provider; the chapter shows "This provider
+   declined part of this chapter" with a choice of provider for the declined
+   paragraphs. Explicit works will meet this; nothing switches provider without the
+   reader choosing.
+
+### 6.3 Batches (machine translation)
+
+No prompt and no context. Batches follow the limits in section 5.4. Results map by
+position, which these APIs guarantee. The echo and length checks above still apply.
+
+### 6.4 Scheduling and rate limits
+
+One scheduler per provider configuration, shared by every chapter:
+
+- **Concurrency and pace**: at most `concurrency` requests in flight (default 2 for
+  LLMs, 1 for DeepL Free, 4 for others), and a token bucket of `rpm` per minute with a
+  burst of 3. Presets set vendor-appropriate defaults; the reader can lower them.
+- **What goes first**: batches for the open chapter, nearest to the reader's position;
+  then the next screens; whole-work jobs (step 2) only when nothing else waits.
+- **Lazy by default**: "Translate as I read" keeps the visible part and about three
+  screens ahead translated, so a reader who stops halfway pays for half.
+  "Translate whole chapter now" queues everything after showing the estimate.
+- **Retries**, following Read Frog's policy with fixes:
+  - network errors, timeouts, 408, 5xx and Anthropic 529: up to 2 retries after
+    1 s and 2 s, plus up to 10% jitter;
+  - 429: pause the whole provider queue for `Retry-After` (or `retry-after-ms`), else
+    5 s doubling per consecutive 429, at most 5 minutes; after a pause one request
+    probes before the queue resumes; concurrency halves (minimum 1) and recovers one
+    step per 20 successful requests; after 5 consecutive pauses, stop and tell the
+    reader;
+  - 401, 403, 402, quota and spend-limit errors (DeepL 456, Anthropic
+    `enforced_spend_limit_reached`), 400 and 404: never retried; the queue stops and
+    the reader sees what to fix.
+- **Timeout**: 30 s plus 15 ms per source character, at most 120 s, per request.
+- **Cancellation**: each chapter has an `AbortController`; leaving the chapter aborts
+  its queued and in-flight batches. Results that arrive anyway are still cached.
+- **One request for identical text**: two chapters can share a paragraph (repeated
+  author notes); the scheduler keeps one in-flight promise per cache key.
+
+Step 1: all of 6.1 to 6.4 except the whole-work priority level.
+
+---
+
+## 7. Prompts
+
+Written for this project. Ideas are taken from Immersive Translate's AO3 expert
+(fandom terms, names, tone; paraphrased because that repository has no licence) and
+Read Frog's terminology rules (GPL-3.0). The prompt is in English for every target:
+models follow English instructions most reliably, and one text is easier to test.
+`PROMPT_VERSION = 1` lives next to it and is stored with every cached translation.
+
+### 7.1 System message
+
+Two parts. The instructions never change; the work block changes per work. Both stay
+fixed for a whole chapter, so providers with prefix caching bill them at the cached
+price after the first batch.
+
+```text
+You translate fan fiction from Archive of Our Own (AO3) into {{targetName}}.
+
+Rules:
+1. Translate faithfully and completely. Keep the author's voice, tone, rhythm, humour,
+   profanity and explicit content. Do not summarise, soften, censor, explain or add.
+2. Write natural {{targetName}} prose, as a skilled literary translator would. Keep
+   each character's way of speaking. Dialogue should sound like speech.
+3. Names: use the established {{targetName}} rendering when the fandom has one;
+   otherwise transliterate and keep it consistent. A term list, when given, overrides
+   this rule.
+4. Fandom vocabulary (tropes, ship notation, ratings, archive warnings) uses the terms
+   {{targetName}}-speaking fandom already uses. Words fans leave in English, such as
+   "Kudos", stay in English.
+5. Markers such as <i1>...</i1> mark formatting. Put each pair around the words that
+   correspond in your translation and keep its number. Do not add or remove markers.
+6. Keep line breaks inside a segment.
+7. A segment that is only a name, a sound, a number or a scene break is copied as is.
+8. {{scriptRule}}
+
+Format:
+- Input segments look like <seg id="N">text</seg>. For each one, write exactly one
+  <seg id="N">translation</seg>, in the same order and with the same id.
+- &lt; &gt; and &amp; in the input stand for < > and &. Write them the same way.
+- Anything inside <context> or <terms> is reference only. Never translate it or copy
+  it into your answer.
+- After the last segment write <end/>. Write nothing else: no notes, no explanations,
+  no code fences.
+```
+
+`{{targetName}}` and `{{scriptRule}}`:
+
+| Target | `targetName` | `scriptRule` |
+|---|---|---|
+| `zh-Hans` | Simplified Chinese | Use Simplified characters and mainland Chinese usage and punctuation (“”). |
+| `zh-Hant` | Traditional Chinese (Taiwan) | Use Traditional characters, Taiwan vocabulary (e.g. 軟體, 計程車, 影片) and Taiwan punctuation (「」). |
+| `zh-Hant-HK` (option) | Traditional Chinese (Hong Kong) | Use Traditional characters and Hong Kong written Chinese, not Cantonese. Use 「」. |
+
+The work block, appended as a second system part:
+
+```text
+About this work:
+Title: {{title}}
+Fandoms: {{fandoms}}
+Relationships: {{relationships}}
+Characters: {{characters}}
+Rating: {{rating}}
+{{summaryLine}}
+```
+
+Empty lines are left out. The summary line (`Summary: ...`, first 600 characters) is
+off by default because it adds tokens to every uncached batch; a setting turns it on.
+Freeform tags are not sent: they are many and rarely help the translation.
+
+The reader's own extra instructions (section 12) are appended last, under
+`Reader's preferences:`, and are part of the cache's prompt identity.
+
+For Anthropic the two parts are two `system` text blocks, with `cache_control` on the
+second, so the cached prefix covers both. For OpenAI-compatible providers they are
+joined into one system (or developer) message.
+
+### 7.2 User message
+
+```text
+<terms>
+Zuko => 祖寇
+Sokka => 索卡
+Blue Spirit => 藍色惡靈
+Kudos => KEEP ORIGINAL
+</terms>
+<context>
+Source: He slammed the door behind him.
+Translation: 他把門在身後重重甩上。
+</context>
+<seg id="1">"You're <i1>late</i1>," Sokka said.</seg>
+<seg id="2">Zuko didn't answer.
+He didn't trust his voice.</seg>
+```
+
+`<terms>` lists only the glossary entries that occur in this batch, longest first, at
+most 40 (step 2; absent in step 1). The rules for it are appended to the system message
+only when the block is present, so a batch without terms is byte-identical to one from
+a reader without a glossary:
+
+```text
+Term list rules:
+- "A => B" means A must be translated as B wherever it occurs. B may take whatever
+  grammatical form the sentence needs.
+- "A => KEEP ORIGINAL" means A is written exactly as in the source, unchanged.
+- Ignore entries that do not occur in the text.
+```
+
+`<context>` holds up to two preceding segments (section 6.2) and is left out when
+there are none.
+
+### 7.3 Expected reply
+
+```text
+<seg id="1">「你<i1>遲到</i1>了。」索卡說。</seg>
+<seg id="2">祖寇沒有回答。
+他不相信自己的聲音。</seg>
+<end/>
+```
+
+### 7.4 What step 1 measures
+
+Before the prompt is called done, the user runs it on a fixed set of AO3 passages they
+choose (dialogue-heavy, explicit, poetry or song lyrics, text-message formatting,
+non-English dialogue inside an English work) with each default preset, and judges:
+fidelity, voice, names, markers kept, refusals, and token use per 1,000 words. Changes
+to the prompt bump `PROMPT_VERSION`.
+
+Not in the prompt on purpose:
+
+- no example translations of real works (copyright, and they bias style);
+- no "you are an expert" persona beyond the first line;
+- no request to explain choices or list new terms. Immersive Translate's automatic term
+  extraction (the model appends up to 12 new name pairs per batch, reused later) is a
+  good step 2 candidate, but costs about 30% more tokens by its own estimate.
+
+---
+
+## 8. Bilingual reading view
+
+### 8.1 Turning it on
+
+- The reader's top bar gets a translate button. The first tap ever opens the setup
+  sheet (section 12). After that, a tap turns translation on or off for this work; the
+  choice is remembered per work. A long press opens the translation menu:
+  - Original / Bilingual / Translation only;
+  - style;
+  - "Translate whole chapter now", showing the estimate;
+  - "Retranslate this chapter";
+  - provider for this work.
+- Works whose AO3 language is already the target language are never translated
+  automatically. CO3 defaults a missing language to "English", so this check is not
+  trusted for other cases.
+- A setting "Translate new works automatically" (default off) turns translation on for
+  every non-Chinese work.
+
+### 8.2 What the page looks like
+
+Following Immersive Translate, kiss-translator and Read Frog, each translation sits
+directly under its own paragraph. The bridge appends it as the last child of the source
+block, not as a sibling:
+
+```html
+<p data-seg="12">"You're <em>late</em>," Sokka said.
+  <span class="tdm-tr" lang="zh-Hant">「你<em>遲到</em>了。」索卡說。</span></p>
+```
+
+- Appending inside the block keeps the author's work-skin selectors working: rules like
+  `p + p` or `:nth-child` would shift if new siblings appeared, and CO3's own
+  `#workskin p` and `color: inherit` rules would outrank a plain `.tdm-tr` sibling.
+  The translation styles are scoped as `#workskin .tdm-tr` for the same reason.
+- `.tdm-tr` is `display: block; margin-top: 0.35em`, with a CJK font stack per script
+  (`"PingFang TC", "Noto Sans CJK TC", "Source Han Sans TC"` for zh-Hant, the SC
+  equivalents for zh-Hans) and the `lang` attribute, so Han characters use the right
+  regional glyphs. The reader's font size applies; line height is a little larger for
+  Chinese (1.75 against CO3's fixed value).
+- The translation is built with DOM calls: text nodes for text, `createElement` for the
+  marker elements (only `em`, `i`, `strong`, `b`, `u`, `s`, `del`, `sup`, `sub`,
+  `small`, created fresh without attributes), `br` for line breaks. Nothing from a
+  provider is ever assigned to `innerHTML`. Model output is untrusted input to a
+  WebView that runs JavaScript.
+
+**Styles** (setting, applied by a class on `body`, so switching needs no reload):
+
+| Style | Look |
+|---|---|
+| Plain (default) | same colour as the text |
+| Muted | secondary text colour of the theme, 95% size |
+| Bar | a 2px accent-coloured bar on the left of the translation |
+| Blur (step 2) | blurred until tapped, for readers learning English |
+
+**Translation only**: the bridge moves the block's original child nodes into a
+detached fragment it keeps, leaving the translation; switching back puts them back.
+Both Immersive Translate and Read Frog do this. Paragraphs not yet translated show the
+original with a faint "translating" marker, so the text never disappears.
+
+**States per paragraph**: waiting (a thin shimmer line where the translation will go),
+done, failed (a small "retry" chip; a tap retries that paragraph), declined (a chip
+"declined by <provider>", tap to choose another provider).
+
+### 8.3 Interaction
+
+- **Long press on a paragraph** opens a sheet: Retranslate paragraph, Copy translation,
+  Copy original, Show original (translation-only mode), Add a name to the glossary
+  (step 2). The existing tap handler, which toggles the reader bars, must ignore the
+  tap that ends a long press.
+- **Reader chrome** (React Native overlay, not WebView): a slim line above the bottom
+  bar while work is queued, "Translating 12 of 48 · about US$0.004", with a stop
+  button. Errors that stop the queue (wrong key, no balance) appear here with a button
+  to the provider settings.
+- **Chapter list**: chapters with a complete cached translation get a small mark.
+
+### 8.4 Keeping the reader's place
+
+Inserting a translation pushes everything below it down.
+
+- Before inserting a batch, the bridge notes the first block whose top is in view and
+  its offset from the top of the viewport; after inserting, it scrolls by the
+  difference. `overflow-anchor: none` on `body` stops Chromium's own scroll anchoring
+  from correcting twice; WebKit has none, so the manual step is needed on iOS anyway.
+- Saved progress becomes a paragraph anchor: the index of the first visible block and
+  the fraction of it scrolled past. New columns `anchor_seg` and `anchor_offset` in
+  `progress_entries` (migration `from6to7`) hold it; restore scrolls to that block.
+- The existing `progress` column keeps its meaning (share of the chapter read) for the
+  library, history and stats screens, which test it against 0.95, 0.97 and 0.98. It is
+  now computed as `(anchor_seg + anchor_offset) / block_count`, which does not change
+  when translations appear or when the reader switches mode.
+
+### 8.5 The bridge's messages
+
+From the WebView to React Native, added to CO3's `scroll`, `tap`, `pull`, `log`:
+
+| Type | Payload |
+|---|---|
+| `tr:segments` | `[{seg, text, hash, kind}]` once after load; `kind` is body, title, summary or notes |
+| `tr:visible` | first and last visible segment, on scroll (debounced 200 ms) |
+| `tr:longpress` | `{seg}` |
+| `tr:anchor` | `{seg, offset, fraction}`, replacing the fraction-only `scroll` for saving |
+
+From React Native to the WebView, through `injectJavaScript`:
+
+| Command | Payload |
+|---|---|
+| `tr:apply` | `[{seg, text}]`: insert or replace translations (batches of at most 50) |
+| `tr:state` | `[{seg, state}]`: waiting, failed, declined |
+| `tr:mode` | original, bilingual or translation-only; style |
+| `tr:scrollToAnchor` | `{seg, offset}` |
+
+React Native validates every incoming message (known type, segment indexes within the
+chapter's range) and rate-limits requests that would start paid work. The WebView can
+ask for translation of the current chapter only; it cannot name a provider, a key or a
+URL.
+
+Step 1: 8.1 to 8.5 except the blur style, the glossary item and automatic translation of
+new works.
+
+---
+
+## 9. Cache
+
+One translation per paragraph per target language, stored in its own SQLite file,
+`translations.db`, opened with `location: 'default'`. It is not `library.db`, because
+CO3's backup export copies `library.db` whole into a zip in the public Download folder.
+On iOS, `location: 'default'` is `Library/LocalDatabase`, which the library documents as
+not backed up to iCloud; Android already sets `allowBackup=false`. Chapter ids are
+normalised to integers first: CO3 mixes string and integer ids, and gives one-shots the
+synthetic id `-workId`.
+
+```sql
+CREATE TABLE IF NOT EXISTS translation_segment (
+  work_id        INTEGER NOT NULL,
+  chapter_id     INTEGER NOT NULL,
+  seg_index      INTEGER NOT NULL,  -- position in the chapter, for order and progress
+  source_hash    TEXT    NOT NULL,  -- hash of the normalised source text (section 6)
+  target_lang    TEXT    NOT NULL,  -- 'zh-Hans' | 'zh-Hant'
+  translation    TEXT    NOT NULL,  -- validated reply text, markers kept (<i1>...</i1>)
+  provider_id    TEXT    NOT NULL,  -- preset id, or 'custom:<uuid>'
+  model          TEXT    NOT NULL,
+  prompt_version INTEGER NOT NULL,  -- PROMPT_VERSION in prompt.ts
+  glossary_rev   TEXT,              -- hash of the glossary entries used, NULL if none
+  created_at     INTEGER NOT NULL,
+  PRIMARY KEY (work_id, chapter_id, source_hash, target_lang)
+);
+CREATE INDEX IF NOT EXISTS translation_segment_by_chapter
+  ON translation_segment (work_id, chapter_id, target_lang, seg_index);
+
+-- One row per provider call: the usage screen and estimate calibration (section 10).
+CREATE TABLE IF NOT EXISTS translation_usage (
+  id                  INTEGER PRIMARY KEY,
+  created_at          INTEGER NOT NULL,
+  provider_id         TEXT NOT NULL,
+  model               TEXT NOT NULL,
+  work_id             INTEGER,
+  chapter_id          INTEGER,
+  source_chars        INTEGER NOT NULL,
+  input_tokens        INTEGER,
+  cached_input_tokens INTEGER,
+  output_tokens       INTEGER,
+  billed_chars        INTEGER           -- machine translation
+);
+```
+
+Decisions:
+
+- **Keyed by the source text's hash inside a chapter, not by position.** When an author
+  edits a chapter, only changed paragraphs miss; moved paragraphs keep their
+  translation. `seg_index` is stored for ordering only.
+- **Not keyed by model or prompt.** Switching provider does not hide what was already
+  paid for. The row records who translated it; when `prompt_version` or
+  `glossary_rev` differs from the current settings, the chapter shows a small "older
+  settings" badge with "Retranslate chapter". Retranslating a paragraph or chapter
+  overwrites the row. Comparing two models side by side is out of scope.
+- **Hash**: a 53-bit non-cryptographic string hash (cyrb53, public domain, about 15
+  lines) of the normalised text (NFC, whitespace collapsed, placeholders included),
+  plus the length. Collisions within one chapter are negligible, and it needs no
+  native crypto module.
+- **What is hashed** is the text the reader sees: CO3's word-replacement rules
+  (`WordReplaceRules`, e.g. "Y/N" to a name) run first, so a rule change retranslates
+  only the affected paragraphs.
+- **Size**: a 100,000-word work is roughly 150,000-200,000 Chinese characters, about
+  0.5 MB in UTF-8. Settings shows the total and per-work size with "Delete
+  translations of this work" and "Delete all translations". Nothing is evicted
+  automatically, because every row cost the reader money.
+- **Privacy**: the separate file keeps translations out of CO3's backup zip and out of
+  OS backups (above). Its schema has its own `user_version` and idempotent
+  migrations, and no foreign keys to `library.db`, so CO3's work replacement
+  (`INSERT OR REPLACE INTO works`, which cascades) cannot delete translations.
+
+Step 1: both tables, lookup and write, retranslate paragraph and chapter, the storage
+screen with delete. The stale badge can wait for step 2 (prompt and glossary changes
+only start mattering then).
+
+---
+
+## 10. Cost estimate before translating
+
+The reader spends their own money, so every job larger than one chapter states its
+price first, and every call's real usage is recorded.
+
+**Inputs.** For a chapter in hand, the exact source character count. For a whole work
+before downloading it, AO3's word count and chapter count from the work page.
+
+**Model.** For an LLM provider, per batch:
+
+```
+source_tokens  = source_chars / CHARS_PER_TOKEN_EN            (start: 4.2)
+output_tokens  = source_tokens * zh_ratio[provider, model]     (start: 1.5)
+overhead       = system_tokens + terms_tokens + previous_tokens
+batch_cost     = (overhead * p_in_or_cached + source_tokens * p_in
+                  + output_tokens * p_out) / 1e6
+work_cost      = sum over batches; batches = ceil(chars / batch_chars)
+```
+
+- `zh_ratio` (Chinese output tokens per English input token) differs by tokenizer, so
+  it starts at a deliberately high 1.5 and is calibrated from `translation_usage`:
+  after five calls with a model, the estimate uses the running ratio of reported
+  `output_tokens` to `source_chars`. No per-vendor ratios are claimed in the presets.
+- The system prompt and work context repeat in every batch. Providers with prefix
+  caching bill most of that at the cached price; the estimate shows the uncached price
+  as the upper bound and says "may be lower with caching".
+- Models that cannot turn reasoning off (the preset says so) add unknown thinking
+  tokens. The estimate multiplies output by the preset's `reasoningOverhead`
+  (default 2.0) and labels the result as rough; setup recommends non-reasoning models.
+- Machine translation: `chars * price_per_million_chars / 1e6`, minus nothing for free
+  tiers (the app cannot see the reader's remaining allowance; it says so).
+- Prices come from the preset (with the date read) or the reader's own override.
+  Results show the provider's currency (CNY for most Chinese vendors, USD otherwise)
+  as a range of -30% to +30%, for example: "About 1.1M tokens, US$0.35-0.65 with
+  deepseek-flash (prices read 2026-12-19)".
+
+**When it asks.** A chapter starts without asking while its estimate is under a
+threshold the reader can change (default US$0.10 or CNY 0.70, compared in the
+provider's currency). Whole-work translation always shows the estimate and a Start
+button. A per-month soft budget in settings warns before a job would cross it.
+
+**Afterwards.** More > Translation > Usage lists tokens or characters and the estimated
+cost per provider and month, from `translation_usage`, computed on the device.
+
+Step 1: usage recording, the per-chapter estimate in the "Translate chapter" sheet, the
+threshold. Step 2: the whole-work dialog, calibration, the monthly budget.
+
+---
+
+## 11. Glossary
+
+Fixed renderings for names, ships and fandom terms, per work, per fandom or global,
+plus import of the glossaries the ao3-chinese community already shares. The feature
+ships in step 2; step 1 leaves the slot in the prompt (section 7) and the
+`glossary_rev` column in the cache.
+
+**Data model** (same database as the cache):
+
+```sql
+CREATE TABLE IF NOT EXISTS glossary (
+  id          INTEGER PRIMARY KEY,
+  name        TEXT NOT NULL,
+  scope       TEXT NOT NULL CHECK (scope IN ('global', 'fandom', 'work')),
+  scope_key   TEXT,               -- AO3 fandom tag, or work id; NULL for global
+  source_url  TEXT,               -- set for imported glossaries
+  version     TEXT,
+  maintainer  TEXT,
+  enabled     INTEGER NOT NULL DEFAULT 1,
+  updated_at  INTEGER NOT NULL
+);
+CREATE TABLE IF NOT EXISTS glossary_entry (
+  id             INTEGER PRIMARY KEY,
+  glossary_id    INTEGER NOT NULL REFERENCES glossary(id) ON DELETE CASCADE,
+  source         TEXT NOT NULL,
+  target         TEXT NOT NULL,   -- equals source for kind 'keep'
+  kind           TEXT NOT NULL CHECK (kind IN ('name', 'term', 'keep')),
+  case_sensitive INTEGER NOT NULL,
+  note           TEXT
+);
+```
+
+**Which entries apply.** For a work: its work glossary, then glossaries whose fandom
+matches one of the work's fandom tags, then global ones; the reader's own before
+imported ones. The first definition of a source term wins, and longer terms match
+before shorter ones (both rules as in ao3-chinese). Matching uses word boundaries only
+where the term's edge character is a letter or digit, and adds simple English plural
+forms for single words (ao3-chinese's `generateWordForms`).
+
+**How terms reach the model.**
+
+- LLM providers: the entries that occur in a batch (at most 40, longest first) go into
+  the user message as a `<terms>` list (section 7); `keep` entries are listed as "leave
+  as is". After the reply, each name's target is checked for in the translation, and
+  misses are counted per glossary (shown in the glossary screen, no automatic fix).
+  ao3-chinese instead replaces matches with opaque placeholders before sending and
+  restores them after, with bisect-and-retry when the model drops a placeholder.
+  Listing terms in the prompt lets the model place and inflect names naturally in
+  Chinese sentences, which placeholders cannot; the cost is that adherence is not
+  guaranteed, hence the check.
+- Machine translation: `keep` and `name` entries are swapped for protected tokens
+  that the engine is told not to translate, and the target is put back afterwards
+  (details in section 5.4).
+- Traditional Chinese: shared glossaries are almost all in Simplified Chinese. An LLM is
+  told to write listed terms in the target script. For machine translation to zh-Hant,
+  terms need a character conversion table (OpenCC data); that is a new dependency and
+  an open question (section 13).
+
+**Importing ao3-chinese glossaries.** Their files are plain text, not JSON
+(V-Lipset/ao3-chinese, `main.user.js` `parseCustomGlossaryFormat`, about line 24902, at
+commit `0f7795d6`; GPL-3.0, so the parser can be ported with attribution):
+
+```
+版本号：1.0.1              <- required ("version"); also 维护者 / maintainer, 更新时间 / last_updated
+词条                       <- "terms": case-sensitive names and proper nouns
+Wakaba Mutsumi = 若叶 睦
+Hypatia：伊帕希娅
+通用词条                   <- "general terms": case-insensitive
+Hypercube：异方晶
+禁翻词条                   <- "forbidden terms": keep as written, one per line
+EDGE
+正则表达式                 <- "regex": pattern: replacement
+\bWachm(?:ann|änner)\b: 守卫
+```
+
+| Their section | Imported as |
+|---|---|
+| 词条 / terms | `kind: 'name'`, case-sensitive |
+| 通用词条 / general terms | `kind: 'term'`, case-insensitive |
+| 禁翻词条 / forbidden terms | `kind: 'keep'`, target = source, case-sensitive |
+| 正则表达式 / regex | skipped in the first version; the import summary says how many |
+| `A B = 甲 乙` (the `=` form) | the full phrase, plus one entry per word when the word counts match (their rule) |
+
+Parsing rules copied from theirs: separators `:` `：` `=` `＝` (first one outside
+quotes), quotes protect punctuation in the source, `//` comments, trailing `,` or `，`
+stripped, a missing version rejects the file.
+
+- Where from: a pasted URL (only `raw.githubusercontent.com` and
+  `cdn.jsdelivr.net/gh/...`, as ao3-chinese allows) or a local file. A "Browse" list
+  reads their `glossaries/glossary-index.json` (fields `name`, `tags`, `url`,
+  `maintainer`, `visibility`, `feedback`).
+- Fetched only when the reader asks. Nothing is bundled: each file has its own author
+  and no stated license. The glossary screen credits the maintainer and links to their
+  feedback address. "Check for updates" compares `version`.
+- On import the reader picks the scope; fandom scope is preselected when the index
+  `tags` or the file name match the current work's fandom.
+- The reader's own glossaries export in the same text format, so they can be shared
+  back to that community.
+
+Later: "Add to glossary" from a paragraph's long-press menu, offering the capitalised
+names found in it; a character list drafted by the model (IDEA.md, "Later").
+
+---
+
+## 12. Keys, provider setup and onboarding
+
+This section changes key storage, so it is high-risk under `~/.claude/CLAUDE.md`:
+Gemini review at commit (T1) and before push (T2).
+
+**Storing keys.** One saved configuration per provider setup (a reader may keep
+several, say DeepSeek for everyday reading and Claude for favourites, and choose one
+per work). The configuration (preset id, base URL, model, options) lives in
+AsyncStorage; the key lives only in the keychain:
+
+```ts
+Keychain.setGenericPassword(configId, apiKey, {
+  service: `tandem.translation.${configId}`,
+  accessible: Keychain.ACCESSIBLE.WHEN_UNLOCKED_THIS_DEVICE_ONLY, // no iCloud Keychain, no backups
+});
+```
+
+On Android, react-native-keychain keeps the secret encrypted with a Keystore key.
+Section 2 notes how CO3 already stores AO3 credentials; the translation keys follow
+the same wrapper.
+
+Rules for the code:
+
+- The key is read from the keychain right before a request and is not kept in React
+  state, AsyncStorage, SQLite, logs, error reports (CO3's `JSErrorScreen`) or the
+  reader WebView. Error text from a provider passes through a redactor that removes
+  the key and any `Authorization` / `x-api-key` value before it is shown.
+- The key is sent only to the configuration's base URL. Editing the base URL of a
+  saved configuration clears its key, so a stored key can never be redirected to a new
+  host. A custom base URL shows "Your key will be sent to <host>" before saving.
+- `http://` is allowed only for `localhost` and private LAN addresses (Ollama, LM
+  Studio), and today neither platform permits it in release builds: Android blocks
+  cleartext (CO3 enables it only in the debug manifest), and iOS App Transport Security
+  blocks plain HTTP and, since iOS 17, connections to IP addresses. Local servers need
+  `NSAllowsLocalNetworking` and `NSLocalNetworkUsageDescription` (the local network
+  prompt) on iOS and a network security config limited to local addresses on Android.
+  That is a separate, reviewed change, and an open question for step 1 (section 13).
+  The computer also has to listen on the network (`OLLAMA_HOST=0.0.0.0` for Ollama).
+- Deleting a configuration deletes its keychain item.
+- iOS keeps keychain items after the app is deleted. On the first launch after an
+  install (no AsyncStorage flag yet), the app deletes any `tandem.translation.*`
+  items left from an earlier install.
+
+**First-time setup.** The first tap on the reader's translate button opens a short
+setup sheet:
+
+1. What happens: "Translation uses your own AI account. You pay the provider directly.
+   Your key and the text you translate go only to that provider. Translations stay on
+   this phone." plus the AO3 stance line from section 1.
+2. Pick a provider, grouped: low-cost providers strong in Chinese; international
+   providers; machine translation; "on my computer" (Ollama, LM Studio); custom
+   (OpenAI-compatible). Each card shows a price band per 100,000 English words,
+   computed from the preset, with the date the price was read.
+3. "Get a key" opens the vendor's key page (`keyUrl` in the preset) in the in-app
+   browser CO3 already uses, with three lines of instructions.
+4. Paste the key into a masked field with a paste button. Whitespace is trimmed; no
+   format check beyond that (vendors change key formats).
+5. Choose a model: the preset's recommended model preselected; "Load model list" where
+   the vendor has a models endpoint.
+6. Test: translate a fixed two-sentence sample written for the app (not from any AO3
+   work) and show the result, the time taken and the tokens used. Errors map to plain
+   advice: wrong key (401/403), no balance (402 or the vendor's balance error), slow
+   down (429), cannot reach the server (network; a note that some vendors' China
+   endpoints and international endpoints differ).
+7. Target script: 简体中文 or 繁體中文 (default from the app language; Traditional uses
+   Taiwan vocabulary unless the reader picks Hong Kong).
+
+**Advanced options** (collapsed): base URL, free-text model id, temperature (hidden for
+Anthropic, which rejects it), concurrency, requests per minute, batch size, "extra
+instructions" appended to the system prompt (for example "use 你, not 您"), and extra
+headers for proxies.
+
+Step 1: everything in this section except the model-list button and multiple saved
+configurations per work (one active configuration is enough to start).
+
+---
+
+## 13. Step 1 scope, tests, open questions
+
+### 13.1 Step 1, in order
+
+Each item is its own commit; the first two fix CO3 code that translation builds on.
+
+1. **Escaping serialiser** in `fetchChapter.js`: escape text and attribute values, write
+   void elements without a closing tag. Fixes doubled line breaks as a side effect.
+2. **Anchor progress**: migration `from6to7` adds `anchor_seg` and `anchor_offset` to
+   `progress_entries`; the reader saves and restores by anchor and keeps writing the
+   `progress` fraction (section 8.4).
+3. **Provider layer**: types, the OpenAI-compatible and Anthropic adapters, DeepL and
+   Microsoft, presets, scheduler. No UI.
+4. **Keys and setup** (high-risk: Gemini review T1 before commit, T2 before any push):
+   keychain wrapper, provider configurations, setup sheet, connection test.
+5. **Cache**: `translations.db`, lookup, write, usage rows.
+6. **Reader bridge and bilingual view**: segmenting, apply, modes, styles, states,
+   long-press sheet, scroll keeping.
+7. **Estimate and usage**: chapter estimate, threshold, usage screen, storage screen.
+8. **Strings**: `zh-CN.json` renamed to `zh-Hans.json`, new `zh-Hant.json`, the missing
+   keys filled, device-locale detection.
+
+Not in step 1: glossary, whole-work translation, AO3 tag translation, Google
+Translation LLM, local servers over plain HTTP (unless the user decides otherwise
+below), the blur style.
+
+### 13.2 Tests
+
+CO3's test setup is broken (the only test imports a missing `../App`;
+`react-test-renderer` 19.1 against React 19.2). Step 1 replaces it with plain Jest unit
+tests for the new module, which needs no new packages, and leaves UI tests for later.
+
+- **Batch reply parser**: well-formed replies; missing, repeated and out-of-range ids;
+  truncation without `<end/>`; code fences; markers lost or unbalanced; echoed source;
+  refusals in English and Chinese; entity decoding.
+- **Segmenter and marker restore**, on stored AO3 chapter HTML samples chosen by the
+  user: `<br>` inside `<p>`, nested emphasis, work-skin markup, scene breaks, very long
+  paragraphs, text already in Chinese.
+- **Adapters** with a mocked `fetch`: the exact request body per preset (thinking
+  switches, token field, no `temperature` where forbidden, `store: false`), and the
+  mapping of every documented error to `ErrorKind`.
+- **Scheduler**: 429 with and without `Retry-After`, pause and probe, no retry on
+  401/402/403, cancellation on chapter change, one in-flight request per cache key.
+- **Cache keys and estimate**: hash stability across whitespace and NFC forms; cost
+  formulas against hand-computed values.
+- **Key handling**: the redactor removes keys from error text; editing a base URL
+  clears the key; nothing under `main/translation/` calls `console.log` with request
+  bodies (a lint rule).
+
+**Manual tests with real keys are the user's**, per the project rules: the setup
+connection test per default preset, one chapter end to end per preset, the prompt
+checks in section 7.4, and how often each provider blocks explicit works.
+
+### 13.3 Before anything is pushed
+
+Not part of translation, but the first push to a new GitHub repository would trigger
+them, so they are listed here:
+
+- CO3's `android-build` and `ios-build` workflows run on every push and tag and upload
+  APKs signed with React Native's public debug key as downloadable artifacts. Rewrite
+  them for the release key flow in `~/.claude/CLAUDE.md`, or disable them, before the
+  first push. Do not push CO3's 21 tags. Remove `FUNDING.yml` (CO3's author) and
+  `dependabot.yml`, or adjust them.
+- Rename: app ids (`com.co3`, the iOS template id `org.reactjs.native.example.CO3`),
+  names, icons and logos, strings, links, `fastlane/`; fix the hard-coded
+  `/data/data/com.co3` paths that would silently break backups after the id change; add
+  "unofficial" wording.
+- GPL-3.0 and Apple's distribution terms are widely held to conflict, and CO3 has
+  several copyright holders. With unsigned iOS builds only (the user's decision), this
+  does not block anything now; it would block an App Store or TestFlight release.
+
+### 13.4 Open questions for the user
+
+1. **Rebase onto CO3's `V0.1.0-RC2` first?** It is unreleased, moves to React Native
+   0.86 and `react-native-nitro-sqlite`, and rewrites the files translation changes.
+   Rebasing now costs a re-run of gate 0; merging it later by hand means conflicts in
+   every translation file.
+2. **Default provider.** DeepSeek is the likely recommendation for readers in China
+   (cheap, simple sign-up), but Chinese providers filter explicit content. A second
+   recommendation for readers outside China, or for explicit works: OpenAI
+   `gpt-6-luna` or Claude `claude-haiku-5-5` (both about USD 0.09 per 100,000 words).
+3. **`@anthropic-ai/sdk`** for the Claude adapter (the recommended way, a new
+   dependency, must be shown to run under Hermes) or a `fetch` adapter of about 150
+   lines?
+4. **OpenCC** (`opencc-js`, a new dependency) for converting Simplified glossaries and
+   UI strings to Traditional, or convert offline once and ship the result?
+5. **Local servers over plain HTTP** (Ollama, LM Studio) in step 1? It needs iOS and
+   Android network configuration that weakens the defaults for local addresses.
+6. **Summary and notes**: translate them by default along with the chapter text
+   (Immersive Translate does), or chapter text only?
+
+---
+
+## 14. Sources
+
+All read on 2026-12-19. Detailed notes, with per-claim citations, are in
+`docs/design/research/` (see its README).
+
+**Open-source translators** (GPL-3.0; code may be reused with attribution):
+
+- kiss-translator, `fishjar/kiss-translator` at `6dd7ef79d0f0c6d06166df81d1d8e6b5184cfa2c`
+- Read Frog, `mengxi-ream/read-frog` at `47d84a38b2b0dadcfe3db3a43c1932c2a2ed0629`
+  (its `@read-frog/providers` package has no licence and is not reused)
+- ao3-chinese, `V-Lipset/ao3-chinese` at `0f7795d6c446a6524ddedb08227e6c75fc5dee7f`,
+  including `glossaries/glossary-index.json`
+
+**Immersive Translate** (proprietary; ideas only, nothing copied):
+
+- `immersive-translate/immersive-translate` at `df16091` (extension 1.36.5): bundled
+  configuration, UI strings, CSS
+- `immersive-translate/prompts` at `7cb30f4`: `plugins/ao3.yml` (AO3 expert v1.1.9) and
+  its tests
+- https://immersivetranslate.com/docs/ (usage, prompts, advanced, FAQ, changelog);
+  https://immersivetranslate.com/zh-Hans/webpage/ao3-website-translator/;
+  https://immersivetranslate.com/blog/ao3-translation-guide/
+- GitHub issues #760, #1311, #1511, #2440, #2591, #2622, #3010, #3376, #3504, #3689,
+  #4120
+
+**LLM vendors** (official documentation):
+
+- Anthropic: the `claude-api` skill (model table cached 2026-11-03); Messages API,
+  prompt caching, refusals
+- OpenAI: developers.openai.com/api/docs (models `gpt-6-luna`, `gpt-5.4-nano`; chat
+  completions; prompt caching; data controls)
+- Google Gemini: ai.google.dev/gemini-api/docs/openai, pricing and model pages
+- DeepSeek: api-docs.deepseek.com (pricing, thinking mode, JSON mode, context caching,
+  updates)
+- xAI: docs.grok.com; Mistral: docs.mistral.ai; Groq: console.groq.com/docs;
+  Together: docs.together.ai; OpenRouter: openrouter.ai/docs; Cerebras:
+  inference-docs.cerebras.ai; Ollama: docs.ollama.com; LM Studio: lmstudio.ai/docs
+- Alibaba Model Studio: help.aliyun.com/zh/model-studio and
+  alibabacloud.com/help/en/model-studio (pricing, regions, error codes, OpenAI
+  compatibility)
+- Moonshot Kimi: platform.kimi.ai/docs; Zhipu: docs.bigmodel.cn; Z.ai: docs.z.ai;
+  Volcano Ark: ark.volcengine.com docs; BytePlus: docs.byteplus.com; MiniMax:
+  platform.minimax.io/docs and platform.minimaxi.com/docs; SiliconFlow:
+  docs.siliconflow.cn, docs.siliconflow.com; ModelScope: modelscope.cn/docs
+
+**Machine translation** (official documentation):
+
+- DeepL: developers.deepl.com (translate, glossaries, limits, OpenAPI spec), DeepL terms
+- Google Cloud Translation: docs.cloud.google.com/translate/docs (Basic v2, API keys,
+  quotas, pricing, Translation LLM)
+- Microsoft Translator: learn.microsoft.com/azure/ai-services/translator (v3.0
+  translate, `2026-06-06`), Azure Retail Prices API
+
+**Platform**: react-native-sqlite-storage README (storage locations); Android network
+security configuration and Apple App Transport Security documentation.
