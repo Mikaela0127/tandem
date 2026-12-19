@@ -1,5 +1,6 @@
 import { getDownloaded, isDownloaded } from '../../downloads/Downloader';
 import getUrl from '../requestManager';
+import { escapeStyleText, serializeElement } from './serializeHtml';
 
 let DomParser = require('react-native-html-parser').DOMParser;
 
@@ -69,7 +70,7 @@ export async function fetchChapter(workId, chapterId, noWebview = false) {
     }
   }
 
-  return [getElementHtml(chapterDiv), cssStyles ];
+  return [serializeElement(chapterDiv), cssStyles ];
 }
 
 export async function fetchChapterWithTheme(workId, chapterId, currentTheme = null, settingsDAO) {
@@ -212,7 +213,7 @@ async function createCompleteHtml(chapterHtml, cssStyles, currentTheme, settings
     }
     
     /* AO3 extracted styles (will override theme styles where specifically defined) */
-    ${cssStyles}
+    ${escapeStyleText(cssStyles || '')}
   </style>
 </head>
 <body>
@@ -237,34 +238,4 @@ function generateThemeCSS(theme) {
       --placeholder-color: ${theme.placeholderColor};
     }
   `;
-}
-
-function getElementHtml(element) {
-  if (!element) return null;
-
-  let html = `<${element.tagName}`;
-
-  if (element.attributes) {
-    for (let i = 0; i < element.attributes.length; i++) {
-      const attr = element.attributes[i];
-      html += ` ${attr.name}="${attr.value}"`;
-    }
-  }
-
-  html += '>';
-
-  if (element.childNodes) {
-    for (let i = 0; i < element.childNodes.length; i++) {
-      const child = element.childNodes[i];
-      if (child.nodeType === 3) {
-        html += child.nodeValue;
-      } else if (child.nodeType === 1) {
-        html += getElementHtml(child);
-      }
-    }
-  }
-
-  html += `</${element.tagName}>`;
-
-  return html;
 }

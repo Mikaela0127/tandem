@@ -1,3 +1,10 @@
+// Plain unit tests for non-UI modules, run in Node with the app's Babel config.
+// React Native's Jest preset moved to @react-native/jest-preset (not installed);
+// component tests would need it. node_modules is a symlink to node_modules.nosync,
+// so the default ignore patterns do not match it.
 module.exports = {
-  preset: 'react-native',
+  testEnvironment: 'node',
+  roots: ['<rootDir>/__tests__'],
+  testMatch: ['**/*.test.[jt]s'],
+  transformIgnorePatterns: ['/node_modules(\\.nosync)?/'],
 };
