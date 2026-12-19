@@ -1,18 +1,18 @@
 # State
 
 ## Working on
-Public name: **Tandem** (decided 2026-12-19; nothing renamed yet). Gate 0 passed on
-2026-12-19: CO3 builds and runs on the Android emulator and the iOS simulator (search,
-work page, chapter reader). Translation design in `docs/design/translation.md` is
-complete, with the user's decisions (13.4) and the free-first default (4.4); research
-in `docs/design/research/`. No translation code yet.
+Public name **Tandem** (not renamed yet). Gate 0 passed 2026-12-19 on both emulators.
+Design: `docs/design/translation.md` (decisions 13.4, free-first 4.4; research in
+`docs/design/research/`). Step 1 in progress; no translation code yet.
 
 ## Next step
-- Decisions of 2026-12-19 are in design doc 13.4; 4.4 puts free, then unfiltered
-  services first and leaves region to readers. ML Kit (`com.google.mlkit:translate`)
-  approved for Android on-device translation; not in the build yet.
-- Then step 1 in the order of section 13.1, starting with the escaping serialiser in
-  `main/web/worksScreen/fetchChapter.js` (`getElementHtml`).
+- Step 1 (design doc 13.1) started 2026-12-19. Item 1 done: allowlist serialiser
+  `main/web/worksScreen/serializeHtml.js` (Gemini T1, 3 rounds, converged), also run on
+  downloaded chapters. Tests: `npx jest` (14 pass).
+- Next: item 2, anchor progress: add `from6to7` next to `from5to6` in
+  `main/storage/Database.js`. Data migration is high-risk: Gemini T1 before commit
+  (weekly quota was 15% on 2026-12-19; under 10% means the Claude fallback).
+- Approved, not installed yet: ML Kit, `@anthropic-ai/sdk`, `opencc-js`.
 
 ## Build environment (this Mac)
 - Android SDK, Gradle cache, AVD `tandem_api36`: `<dev volume>/{android-sdk,gradle,avd}`
