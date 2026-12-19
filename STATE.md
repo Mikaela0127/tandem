@@ -17,9 +17,8 @@ in `docs/design/research/`. No translation code yet.
 ## Build environment (this Mac)
 - Android SDK, Gradle cache, AVD `tandem_api36`: `<dev volume>/{android-sdk,gradle,avd}`
   (DevTools sparsebundle on the external drive); JDK 17 from Homebrew `openjdk@17`.
-- iOS DerivedData must stay outside `~/Documents` (iCloud xattrs break codesign even
-  under `*.nosync`): `<dev volume>/xcode-derived/ao3-reader`.
-- `node_modules`, `ios/Pods`, Android build dirs: plain-name symlinks to `*.nosync`.
+- iOS DerivedData: `<dev volume>/xcode-derived/ao3-reader`, outside `~/Documents`
+  (iCloud xattrs break codesign even under `*.nosync`, which holds the dependencies).
 
 ## Known broken / left alone
 - Pre-push blockers (design doc 13.3): CO3 CI publishes debug-key-signed APKs on every
