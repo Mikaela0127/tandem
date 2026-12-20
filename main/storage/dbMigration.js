@@ -121,3 +121,30 @@ export async function from5to6(db) {
     throw error;
   }
 }
+
+// Reading position as a paragraph anchor (translation design, section 8.4): the index
+// of the first block at the top of the screen and the fraction of it scrolled past.
+// Both stay NULL for rows written before this version; the reader then falls back to
+// the scroll fraction in `progress`. Idempotent: columns are added only if missing.
+export async function from6to7(db) {
+  console.log("Migrating database from version 6 to 7...");
+  try {
+    const [tableInfo] = await db.executeSql("PRAGMA table_info(progress_entries);");
+    const columns = new Set();
+    for (let i = 0; i < tableInfo.rows.length; i++) {
+      columns.add(tableInfo.rows.item(i).name);
+    }
+
+    if (!columns.has('anchor_seg')) {
+      await db.executeSql("ALTER TABLE progress_entries ADD COLUMN anchor_seg INTEGER;");
+    }
+    if (!columns.has('anchor_offset')) {
+      await db.executeSql("ALTER TABLE progress_entries ADD COLUMN anchor_offset REAL;");
+    }
+
+    console.log("Migration to version 7 complete.");
+  } catch (error) {
+    console.error("Migration from6to7 failed:", error);
+    throw error;
+  }
+}

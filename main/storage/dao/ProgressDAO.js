@@ -1,3 +1,12 @@
+export function normalizeAnchor(anchor) {
+  if (!anchor) return null;
+  const seg = Number(anchor.seg);
+  const offset = Number(anchor.offset);
+  if (anchor.seg === null || anchor.seg === undefined || !Number.isInteger(seg) || seg < 0) return null;
+  if (anchor.offset === null || anchor.offset === undefined || !Number.isFinite(offset)) return null;
+  return { seg, offset: Math.max(0, Math.min(1, offset)) };
+}
+
 export class ProgressDAO {
   constructor(db) {
     this.db = db;
@@ -8,16 +17,45 @@ export class ProgressDAO {
    * @param {string} workId - The work ID
    * @param {number} chapterID - The chapter ID (corresponds to chapters.id)
    * @param {number} progress - Progress as a float (0.0 to 1.0)
+   * @param {{seg: number, offset: number}|null} anchor - Paragraph anchor for the same
+   *   position (index of the block at the top of the screen, fraction scrolled past).
+   *   Null clears it, so a stale anchor never outlives a new progress value.
    */
-  async set(workId, chapterID, progress) {
-    const validProgress = Math.max(0.0, Math.min(1.0, progress));
-
-    console.log(`Setting progress for workId: ${workId}, chapterID: ${chapterID}, progress: ${validProgress}`);
+  async set(workId, chapterID, progress, anchor = null) {
+    const validProgress = Math.max(0.0, Math.min(1.0, Number(progress) || 0));
+    const validAnchor = normalizeAnchor(anchor);
 
     await this.db.executeSql(
-      'INSERT OR REPLACE INTO progress_entries (workId, chapterID, progress) VALUES (?, ?, ?)',
-      [workId, chapterID, validProgress]
+      'INSERT OR REPLACE INTO progress_entries (workId, chapterID, progress, anchor_seg, anchor_offset) VALUES (?, ?, ?, ?, ?)',
+      [
+        workId,
+        chapterID,
+        validProgress,
+        validAnchor ? validAnchor.seg : null,
+        validAnchor ? validAnchor.offset : null,
+      ]
     );
+  }
+
+  /**
+   * Get the saved position for a chapter: progress plus the paragraph anchor, if any.
+   * @returns {Promise<{progress: number, anchor: {seg: number, offset: number}|null}>}
+   */
+  async getPosition(workId, chapterID) {
+    const [results] = await this.db.executeSql(
+      'SELECT progress, anchor_seg, anchor_offset FROM progress_entries WHERE chapterID = ? AND workId = ?',
+      [chapterID, workId]
+    );
+
+    if (results.rows.length === 0) {
+      return { progress: 0.0, anchor: null };
+    }
+
+    const row = results.rows.item(0);
+    return {
+      progress: row.progress || 0.0,
+      anchor: normalizeAnchor({ seg: row.anchor_seg, offset: row.anchor_offset }),
+    };
   }
 
   /**

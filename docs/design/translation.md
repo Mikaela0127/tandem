@@ -968,10 +968,23 @@ Inserting a translation pushes everything below it down.
 - Saved progress becomes a paragraph anchor: the index of the first visible block and
   the fraction of it scrolled past. New columns `anchor_seg` and `anchor_offset` in
   `progress_entries` (migration `from6to7`) hold it; restore scrolls to that block.
-- The existing `progress` column keeps its meaning (share of the chapter read) for the
-  library, history and stats screens, which test it against 0.95, 0.97 and 0.98. It is
-  now computed as `(anchor_seg + anchor_offset) / block_count`, which does not change
-  when translations appear or when the reader switches mode.
+- The existing `progress` column keeps its meaning and its computation, the scroll
+  fraction, for the library, history and stats screens (which test it against 0.95,
+  0.97 and 0.98) and the slider. Inserting translations shifts it a little mid-chapter
+  but not at the end, where it is 1. An earlier plan derived it from block counts;
+  review showed that breaks on works written as `<div>` with `<br>` and disagrees with
+  the slider, so only the restore uses the anchor.
+- Blocks for anchors are the outermost paragraphs, headings, list items, table rows,
+  and divs or blockquotes holding text directly. Indices count hidden blocks, so they
+  stay stable when `<details>` open or close.
+- Restoring is a handshake keyed by `workId:chapterID`: the page reports ready, React
+  Native sends the saved position, the page applies it once (never after the reader
+  has touched the screen or used the slider) and acknowledges after images have
+  loaded. Scroll positions are not saved until then, so a page that has just loaded at
+  the top cannot overwrite the saved place. A reload of the same chapter restores the
+  current position again. Implemented in `main/reader/positionScript.js` and
+  `main/screens/chapterReader.jsx`; rows saved before version 7 have no anchor and
+  restore by the scroll fraction.
 
 ### 8.5 The bridge's messages
 

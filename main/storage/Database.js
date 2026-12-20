@@ -7,11 +7,12 @@ import {
   from3to4,
   from4to5,
   from5to6,
+  from6to7,
 } from './dbMigration';
 
 SQLite.enablePromise(true);
 
-const TARGET_VERSION = 6;
+const TARGET_VERSION = 7;
 
 let instance = null;
 
@@ -98,6 +99,8 @@ class Database {
                                                      workId TEXT NOT NULL,
                                                      chapterID INTEGER NOT NULL,
                                                      progress REAL DEFAULT 0.0,
+                                                     anchor_seg INTEGER,
+                                                     anchor_offset REAL,
                                                      PRIMARY KEY (workId, chapterID),
         FOREIGN KEY (workId) REFERENCES works (id) ON DELETE CASCADE,
         FOREIGN KEY (chapterID) REFERENCES chapters (id) ON DELETE CASCADE
@@ -216,6 +219,10 @@ class Database {
 
     if (currentVersion < 6) {
       await from5to6(this.db);
+    }
+
+    if (currentVersion < 7) {
+      await from6to7(this.db);
     }
 
     await this.setDatabaseVersion(TARGET_VERSION);
