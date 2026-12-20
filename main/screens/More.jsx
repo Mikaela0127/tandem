@@ -77,6 +77,9 @@ const MoreScreen = ({
           },
         });
         break;
+      case 'Translation':
+        navigation.push('TranslationSettings');
+        break;
       case 'Account':
         navigation.push('Account', {
           currentTheme: currentTheme,
@@ -211,6 +214,11 @@ const MoreScreen = ({
       name: t('screen_more_nav_preference'),
       icon: 'settings',
       handler: () => handlePress('Preferences'),
+    },
+    {
+      name: t('screen_more_nav_translation'),
+      icon: 'translate',
+      handler: () => handlePress('Translation'),
     },
     {
       name: t('screen_more_nav_account'),

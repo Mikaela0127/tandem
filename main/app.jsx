@@ -85,6 +85,9 @@ import CategoryScreen from './screens/more/CategoryScreen';
 import BookmarksScreen from './screens/more/BookmarksScreen';
 import AboutScreen from './screens/more/AboutScreen';
 import WordReplacer from './screens/more/WordReplacer';
+import TranslationSettingsScreen from './screens/translation/TranslationSettingsScreen';
+import TranslationSetupScreen from './screens/translation/TranslationSetupScreen';
+import { initTranslationKeys } from './translation/configStore';
 import {JSErrorScreen} from "./screens/JSErrorScreen";
 
 export const AppContext = createContext();
@@ -320,6 +323,14 @@ const AppWrapper = () => {
                     <Stack.Screen
                       name={'WordReplacer'}
                       component={WordReplacer}
+                    />
+                    <Stack.Screen
+                      name={'TranslationSettings'}
+                      component={TranslationSettingsScreen}
+                    />
+                    <Stack.Screen
+                      name={'TranslationSetup'}
+                      component={TranslationSetupScreen}
                     />
                   </Stack.Navigator>
                 </NavigationContainer>
@@ -723,6 +734,9 @@ const App = () => {
   }, [screens]);
 
   const initializeApp = async () => {
+    // Deletes translation keys left by an earlier install (iOS keeps keychain items
+    // after the app is deleted); retried on the first save if it fails here.
+    initTranslationKeys().catch(() => undefined);
     const jsonSettings = await getJsonSettings();
     setJsonSettings(jsonSettings);
     setup(jsonSettings.time);

@@ -11,9 +11,10 @@ function sourceFiles(dir) {
   });
 }
 
-test('main/translation has no console calls', () => {
-  const root = path.join(__dirname, '..', '..', 'main', 'translation');
-  const offenders = sourceFiles(root).filter(file =>
+test('main/translation and the translation screens have no console calls', () => {
+  const main = path.join(__dirname, '..', '..', 'main');
+  const files = [...sourceFiles(path.join(main, 'translation')), ...sourceFiles(path.join(main, 'screens', 'translation'))];
+  const offenders = files.filter(file =>
     /\bconsole\s*(\.|\[)/.test(fs.readFileSync(file, 'utf8')),
   );
   expect(offenders).toEqual([]);

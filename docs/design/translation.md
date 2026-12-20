@@ -144,6 +144,9 @@ main/translation/
   estimate.ts                token and cost estimates (section 10)
   glossary/                  store, matcher, ao3-chinese importer (section 11)
   keys.ts                    react-native-keychain wrapper (section 12)
+  configStore.ts             saved provider configurations, active one, target (section 12)
+  setup.ts                   setup logic without React: sections, defaults, test, advice
+  appDeps.ts                 fetch, native module and key reader for the adapters
   bridge/readerBridge.js     script injected into the reader WebView (section 8)
 main/screens/translation/    settings, provider setup, glossary screens
 ```
@@ -1428,6 +1431,47 @@ headers for proxies.
 
 Step 1: everything in this section except the model-list button and multiple saved
 configurations per work (one active configuration is enough to start).
+
+As built (step 1 item 5, 2026-12-20):
+
+- `keys.ts`. Service `tandem.translation.<configId>`; the item's username is a binding,
+  `v1 <presetId> <resolved base URL>`. `readKey` returns the key only when the
+  configuration's current binding matches exactly, so a key can never be sent to an
+  endpoint other than the one it was saved for, even if the configuration in
+  AsyncStorage was changed by other means. It never deletes: it may run with a stale
+  config (an adapter built before an edit), so only `configStore`'s queue deletes. Options: iOS
+  `WHEN_UNLOCKED_THIS_DEVICE_ONLY`; Android `AES_GCM_NO_AUTH`. `cloudSync` is never
+  passed: react-native-keychain 10's iOS code treats any value, `false` included, as
+  "synchronizable" (found on the Simulator: such an item cannot be read back). Keys
+  are trimmed and must be 1-4096 printable ASCII characters; every error carries a
+  fixed message, never the key.
+- `configStore.ts`. Settings in AsyncStorage `TranslationSettings`
+  (`{version: 1, configs, activeId, target}`, unknown fields dropped). Every change runs
+  on one serial queue. A change of endpoint deletes the old key before the new
+  configuration is written; removing a configuration deletes its key first. On the
+  first launch of an install (no `TranslationInstallMarker`) every
+  `tandem.translation.*` item is deleted; on later launches items with no
+  configuration are deleted, but only if the stored settings parsed. If that start-up
+  step fails, nothing is deleted, saving a key is refused, and the next save retries.
+- Setup is two screens, not a sheet: `TranslationSettings` (More > Translation) lists
+  configurations (in use, key saved or missing, use / edit / remove) and the target
+  script; `TranslationSetup` walks intro > provider > configure, and editing opens
+  configure directly. The reader's translate button will open it in item 7.
+- The key field is masked with autofill and suggestions off. Leaving it empty keeps
+  the saved key. When the base URL is edited the screen warns that the key will be
+  removed and requires a new one; a custom host shows "Your key and the text will be
+  sent to <host>" and asks again before saving.
+- Cards show the free allowance, the price per million tokens (not yet a band per
+  100,000 words: that needs item 8's estimate) and the date read. Preset notices are
+  shown in English for now; zh-Hant strings come with item 9.
+- Test uses the typed key if any, else the saved one; 90 s timeout. Errors map to
+  advice keys (`setup.ts` `adviceFor`); the provider's message is shown after
+  redaction of the typed key.
+- Checked on the Android emulator with fake keys: the key is in no app file in plain
+  text and not in logcat; editing the base URL removes the keychain item; removing the
+  configuration removes it too. On the iOS Simulator: a leftover item from an earlier
+  install is deleted on the first launch after reinstall, and orphans on later
+  launches. Real keys are tested by the user.
 
 ---
 

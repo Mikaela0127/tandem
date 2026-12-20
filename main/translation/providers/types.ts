@@ -244,6 +244,8 @@ export interface ProviderConfig {
   extraHeaders?: Record<string, string>;
   temperature?: number | null;
   limits?: Partial<Limits>;
+  instructions?: string; // appended to the system prompt (BatchRequest.instructions)
+  allowCellular?: boolean; // on this phone: the language download may use mobile data
 }
 
 export interface AdapterDeps {
