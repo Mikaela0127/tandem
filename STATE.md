@@ -2,16 +2,16 @@
 
 ## Working on
 Public name **Tandem** (not renamed yet). Design: `docs/design/translation.md`
-(decisions 13.4, free-first 4.4). Step 1 in progress; no translation code yet.
+(decisions 13.4, free-first 4.4). Step 1 in progress: items 1-3 committed.
 
 ## Next step
-- Step 1 (design doc 13.1). Done: item 1, allowlist serialiser (`serializeHtml.js`);
-  item 2, anchor progress (schema 7, `main/reader/positionScript.js`, restore
-  handshake), checked on the emulator. Tests: `npx jest` (32 pass).
-- Next: item 3, provider layer: new `main/translation/providers/` with tests in
-  `__tests__/`, per design doc sections 4-5. Gemini weekly quota 9% on 2026-12-20
-  (resets 2026-12-21): under 10% means the Claude fallback reviews.
-- Approved, not installed yet: ML Kit, `@anthropic-ai/sdk`, `opencc-js`.
+- Step 1 (design doc 13.1). Done: item 1 serialiser; item 2 anchor progress (schema
+  7); item 3 provider layer `main/translation/` (`471cb3d`; `npx jest`: 767 pass,
+  `npx tsc -p tsconfig.translation.json` clean, Metro + hermesc bundle OK).
+- Next: item 4, on-device translation: native modules for Apple Translation (iOS 18+)
+  and ML Kit (Android), OpenCC for zh-Hant, the `onDevice` adapter. Install
+  `opencc-js` and `com.google.mlkit:translate` (approved). Emulator exited; restart.
+- Before release: native redirect guard for provider requests (design section 12).
 
 ## Build environment (this Mac)
 - Android SDK, Gradle cache, AVD `tandem_api36`: `<dev volume>/{android-sdk,gradle,avd}`
@@ -27,11 +27,11 @@ Public name **Tandem** (not renamed yet). Design: `docs/design/translation.md`
   after the anti-bot notice. `from3to4` switch falls through.
 
 ## Needs a human
-- Real API keys and free-account sign-ups: only the user
-  tests with them (design doc 13.2).
+- Real API keys and free-account sign-ups: only the user tests with them (13.2).
+  ML Kit and `opencc-js` are approved; installed with item 4.
 - iOS ships as unsigned builds (no Apple Developer account).
 
-## Last verified (2026-12-20: `npx jest`; Android reopened a chapter at its saved place)
+## Last verified (2026-12-20: `npx jest` 767 pass; Android reopened a chapter at its saved place)
 Metro: `npx react-native start`. Android (env `ANDROID_HOME`, `JAVA_HOME`,
 `GRADLE_USER_HOME` as above): `cd android && ./gradlew assembleDebug`, then
 `adb -s emulator-5554 install -r app/build/outputs/apk/debug/app-arm64-v8a-debug.apk`.
