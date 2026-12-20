@@ -1,9 +1,8 @@
 # State
 
 ## Working on
-Public name **Tandem** (not renamed yet). Gate 0 passed 2026-12-19 on both emulators.
-Design: `docs/design/translation.md` (decisions 13.4, free-first 4.4; research in
-`docs/design/research/`). Step 1 in progress; no translation code yet.
+Public name **Tandem** (not renamed yet). Design: `docs/design/translation.md`
+(decisions 13.4, free-first 4.4). Step 1 in progress; no translation code yet.
 
 ## Next step
 - Step 1 (design doc 13.1). Done: item 1, allowlist serialiser (`serializeHtml.js`);
