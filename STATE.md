@@ -6,12 +6,11 @@ Design: `docs/design/translation.md` (decisions 13.4, free-first 4.4; research i
 `docs/design/research/`). Step 1 in progress; no translation code yet.
 
 ## Next step
-- Step 1 (design doc 13.1) started 2026-12-19. Item 1 done: allowlist serialiser
-  `main/web/worksScreen/serializeHtml.js` (Gemini T1, 3 rounds, converged), also run on
-  downloaded chapters. Tests: `npx jest` (14 pass).
-- Next: item 2, anchor progress: add `from6to7` next to `from5to6` in
-  `main/storage/Database.js`. Data migration is high-risk: Gemini T1 before commit
-  (weekly quota was 15% on 2026-12-19; under 10% means the Claude fallback).
+- Step 1 (design doc 13.1). Done: item 1, allowlist serialiser (`serializeHtml.js`);
+  item 2, anchor progress (schema 7, `main/reader/positionScript.js`, restore
+  handshake), checked on the emulator. Tests: `npx jest` (32 pass).
+- Next: item 3, provider layer with Jest tests. Gemini weekly quota was 9% on
+  2026-12-20 (resets 2026-12-21): under 10% means the Claude fallback reviews.
 - Approved, not installed yet: ML Kit, `@anthropic-ai/sdk`, `opencc-js`.
 
 ## Build environment (this Mac)
@@ -23,11 +22,13 @@ Design: `docs/design/translation.md` (decisions 13.4, free-first 4.4; research i
 ## Known broken / left alone
 - Pre-push blockers (design doc 13.3): CO3 CI publishes debug-key-signed APKs on every
   push; CO3 tags, FUNDING.yml, dependabot; rename; hard-coded `/data/data/com.co3`.
-- No working tests; console logging in release builds (design doc section 2).
+- Console logging in release builds (design doc section 2). Saves can run before the
+  incognito setting loads (state starts `false`). `WebviewFetcher.jsx:72` null crash
+  after the anti-bot notice. `from3to4` switch falls through.
 - `upstream` push is disabled on purpose.
 
 ## Needs a human
-- Go-ahead to start step 1. Real API keys and free-account sign-ups: only the user
+- Real API keys and free-account sign-ups: only the user
   tests with them (design doc 13.2).
 - iOS ships as unsigned builds (no Apple Developer account).
 
