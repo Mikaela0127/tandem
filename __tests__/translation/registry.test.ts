@@ -20,6 +20,15 @@ describe('registry', () => {
     expect(createAdapter({ id: 'a', presetId: 'claude', model: 'claude-haiku-5-5' }, deps).kind).toBe('anthropic');
     expect(createAdapter({ id: 'd', presetId: 'deepl', model: 'default' }, deps).kind).toBe('deepl');
     expect(createAdapter({ id: 'n', presetId: 'niutrans', model: 'default' }, deps).kind).toBe('niutrans');
+    expect(createAdapter({ id: 'o', presetId: 'on-device', model: 'default' }, deps).kind).toBe('on-device');
+  });
+
+  test('On this phone needs no base URL and only checks the model id', () => {
+    expect(checkConfig({ id: 'o', presetId: 'on-device', model: 'default' })).toEqual([]);
+    expect(checkConfig({ id: 'o', presetId: 'on-device', model: 'high-fidelity' })).toEqual([]);
+    expect(checkConfig({ id: 'o', presetId: 'on-device', model: '' }).length).toBeGreaterThan(0);
+    // The native module is optional at creation: the adapter rejects calls without it.
+    expect(createAdapter({ id: 'o', presetId: 'on-device', model: 'default' }, { ...deps, onDevice: null }).model).toBe('default');
   });
 
   test('refuses unknown presets, bad model ids, missing or unsafe fields and http', () => {

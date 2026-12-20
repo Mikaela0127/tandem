@@ -8,6 +8,7 @@ import { createDeepLAdapter } from './deepl';
 import { MODEL_ID, resolveBaseUrl } from './http';
 import { createMicrosoftAdapter } from './microsoft';
 import { createNiuTransAdapter } from './niutrans';
+import { createOnDeviceAdapter } from './onDevice';
 import { createOpenAICompatibleAdapter } from './openaiCompatible';
 import { PRESETS } from './presets';
 import {
@@ -28,6 +29,7 @@ const FACTORIES: Partial<Record<Preset['kind'], Factory>> = {
   deepl: createDeepLAdapter,
   microsoft: createMicrosoftAdapter,
   niutrans: createNiuTransAdapter,
+  'on-device': createOnDeviceAdapter,
 };
 
 export function findPreset(id: string, presets: Preset[] = PRESETS): Preset | undefined {
@@ -71,6 +73,8 @@ export function checkConfig(config: ProviderConfig, presets: Preset[] = PRESETS)
     }
     if (!new RegExp(`^(?:${field.pattern})$`).test(value)) problems.push(`Invalid ${field.label}`);
   }
+  // On this phone sends nothing over the network, so it has no base URL to check.
+  if (preset.kind === 'on-device') return problems;
   try {
     resolveBaseUrl(preset, config);
   } catch (e) {

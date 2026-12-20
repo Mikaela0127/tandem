@@ -82,7 +82,7 @@ describe('shipped presets', () => {
 
   it('ships the step 1 presets of 4.4', () => {
     expect(PRESETS.map(p => p.id).sort()).toEqual(
-      ['claude', 'cloudflare', 'custom', 'deepl', 'deepseek', 'gemini', 'groq', 'microsoft', 'niutrans', 'openai', 'qwen', 'zhipu'].sort(),
+      ['claude', 'cloudflare', 'custom', 'deepl', 'deepseek', 'gemini', 'groq', 'microsoft', 'niutrans', 'on-device', 'openai', 'qwen', 'zhipu'].sort(),
     );
   });
 
@@ -95,7 +95,8 @@ describe('shipped presets', () => {
 
   it('orders setup as 4.4: free unfiltered, then paid unfiltered, then filtering, custom last', () => {
     const order = [...PRESETS].sort((a, b) => a.recommendOrder - b.recommendOrder).map(p => p.id);
-    expect(order.slice(0, 3)).toEqual(['cloudflare', 'groq', 'microsoft']);
+    // On this phone first: no account, no key, nothing sent (item 4).
+    expect(order.slice(0, 4)).toEqual(['on-device', 'cloudflare', 'groq', 'microsoft']);
     expect(order[order.length - 1]).toBe('custom');
     const rest = PRESETS.filter(p => p.group !== 'custom');
     const maxUnfiltered = Math.max(...rest.filter(p => !p.filtersExplicit).map(p => p.recommendOrder));
@@ -110,7 +111,7 @@ describe('shipped presets', () => {
 
   it('marks the mainland Chinese platforms as filtering explicit content', () => {
     for (const id of ['zhipu', 'niutrans', 'deepseek', 'qwen']) expect(byId(id).filtersExplicit).toBe(true);
-    for (const id of ['cloudflare', 'groq', 'microsoft', 'openai', 'claude', 'gemini', 'deepl', 'custom']) {
+    for (const id of ['on-device', 'cloudflare', 'groq', 'microsoft', 'openai', 'claude', 'gemini', 'deepl', 'custom']) {
       expect(byId(id).filtersExplicit).toBe(false);
     }
   });
@@ -183,6 +184,35 @@ describe('shipped presets', () => {
     expect(byId('niutrans').targetCodes).toEqual({ 'zh-Hans': 'zh', 'zh-Hant': 'cht' });
   });
 
+  it('On this phone: no host, no key, no price, Apple and ML Kit models', () => {
+    const p = byId('on-device');
+    expect(p).toMatchObject({
+      name: 'On this phone',
+      group: 'on-device',
+      kind: 'on-device',
+      baseUrl: '',
+      auth: { header: '', prefix: '' },
+      keyUrl: null,
+      docsUrl: 'https://developer.apple.com/documentation/translation',
+      limits: { concurrency: 1, rpm: 120, batchSegments: 20, batchChars: 5000 },
+      filtersExplicit: false,
+      errors: [],
+    });
+    expect(p.models.map(m => m.id)).toEqual(['default', 'high-fidelity']);
+    expect(p.models.find(m => m.recommended)?.id).toBe('default');
+    expect(p.models.some(m => m.price)).toBe(false);
+    for (const k of ['request', 'fields', 'targetCodes', 'altBaseUrls', 'extraHeaders'] as const) expect(p[k]).toBeUndefined();
+    expect(p.recommendOrder).toBeLessThan(Math.min(...PRESETS.filter(x => x.id !== 'on-device').map(x => x.recommendOrder)));
+    const said = p.notices.join(' ');
+    expect(said).toMatch(/nothing is sent/i);
+    expect(said).toMatch(/no account or key/i);
+    expect(said).toMatch(/iOS 18/);
+    expect(said).toMatch(/30 MB/);
+    expect(said).toMatch(/Wi-Fi/);
+    expect(said).toMatch(/usage metrics/i);
+    expect(said).toMatch(/iOS 26\.4/);
+  });
+
   it('NiuTrans sends its key in the body, not a header', () => {
     expect(byId('niutrans').auth).toEqual({ header: '', prefix: '' });
   });
@@ -207,7 +237,7 @@ describe('every shipped preset is usable through the registry', () => {
     presetId: p.id,
     model: p.models.find(m => m.recommended)?.id ?? 'any-model',
     values: Object.fromEntries((p.fields ?? []).map(f => [f.name, f.name === 'accountId' ? '0123456789abcdef0123456789abcdef' : 'eastasia'])),
-    ...(p.baseUrl === '' ? { baseUrl: 'https://llm.example.org/v1' } : {}),
+    ...(p.baseUrl === '' && p.kind !== 'on-device' ? { baseUrl: 'https://llm.example.org/v1' } : {}),
   });
   it.each(PRESETS.map(p => [p.id, p] as const))(
     '%s passes checkConfig with its recommended model',
@@ -225,8 +255,8 @@ describe('base URLs resolve through http.ts', () => {
     ...over,
   });
 
-  it('every preset except Custom resolves to an https URL without config', () => {
-    for (const p of PRESETS.filter(x => x.id !== 'custom' && x.id !== 'cloudflare')) {
+  it('every network preset except Custom resolves to an https URL without config', () => {
+    for (const p of PRESETS.filter(x => x.id !== 'custom' && x.id !== 'cloudflare' && x.kind !== 'on-device')) {
       expect(resolveBaseUrl(p, cfg(p.id))).toMatch(/^https:\/\/[a-z0-9.-]+/);
       for (const alt of p.altBaseUrls ?? []) {
         expect(resolveBaseUrl(p, cfg(p.id, { baseUrl: alt.baseUrl }))).toMatch(/^https:\/\//);
@@ -547,6 +577,44 @@ describe('validatePreset rejects bad presets', () => {
     expectProblem(p => (p.auth = { header: 'Authorization', prefix: 'Bearer \r\nX: y' }), /auth.prefix/);
     expectProblem(p => (p.auth = { header: 'Authorization' }), /auth must be/);
     expectProblem(p => (p.chatPath = '/translate'), /chatPath is only used/, mtBase);
+  });
+
+  it('on-device presets have no base URL, key, price, request options or fields', () => {
+    const od = (): Record<string, any> => ({
+      id: 'on-device',
+      name: 'On this phone',
+      group: 'on-device',
+      kind: 'on-device',
+      baseUrl: '',
+      auth: { header: '', prefix: '' },
+      keyUrl: null,
+      docsUrl: 'https://developer.apple.com/documentation/translation',
+      limits: { concurrency: 1, rpm: 120, batchSegments: 20, batchChars: 5000 },
+      models: [
+        { id: 'default', recommended: true, reasoning: 'off' },
+        { id: 'high-fidelity', reasoning: 'off' },
+      ],
+      filtersExplicit: false,
+      errors: [],
+      notices: ['Nothing is sent.'],
+      recommendOrder: 5,
+    });
+    expect(validatePreset(od())).toEqual([]);
+    expectProblem(p => (p.baseUrl = 'https://api.example.com'), /on-device presets have no base URL/, od);
+    expectProblem(p => (p.auth = { header: 'Authorization', prefix: 'Bearer ' }), /use no key: auth must be empty/, od);
+    expectProblem(p => (p.keyUrl = 'https://example.com/keys'), /keyUrl must be null/, od);
+    expectProblem(
+      p => (p.models[0].price = { currency: 'USD', unit: '1M characters', perChar: 1, read: '2026-12-20' }),
+      /on-device translation has no price/,
+      od,
+    );
+    expectProblem(p => (p.request = { temperature: 0.3 }), /request options are not used by on-device/, od);
+    expectProblem(p => (p.fields = [{ name: 'region', label: 'Region', required: false, pattern: '[a-z]+' }]), /fields is not used/, od);
+    expectProblem(p => (p.altBaseUrls = [{ label: 'X', baseUrl: 'https://x.example.com' }]), /altBaseUrls is not used/, od);
+    expectProblem(p => (p.extraHeaders = { 'X-Title': 'x' }), /extraHeaders is not used/, od);
+    expectProblem(p => (p.targetCodes = { 'zh-Hans': 'zh', 'zh-Hant': 'zh' }), /only for machine translation/, od);
+    expectProblem(p => (p.group = 'free'), /on-device kind and the on-device group/, od);
+    expectProblem(p => (p.group = 'on-device'), /on-device kind and the on-device group/);
   });
 
   it('niutrans must not name an auth header', () => {

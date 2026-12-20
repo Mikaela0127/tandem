@@ -308,3 +308,39 @@ Estimated scope (my estimate, not vendor-stated):
 4. **Wrapper:** `expo-translate-text` is the most complete and active, but needs Expo
    modules wired into this bare app. A small in-house native module (~400-450 lines across
    both platforms) avoids that dependency and fits the project's existing native setup.
+
+---
+
+## Measured on the Android emulator (2026-12-20, step 1 item 4)
+
+Emulator `sdk_gphone64_arm64`, Android 16 (API 36), `com.google.mlkit:translate:17.0.3`.
+
+- ML Kit's `zh` output is **Simplified** ("她没有回头看…"), resolving the UNVERIFIED item in
+  section 2. zh-Hant therefore goes through OpenCC (`cn -> tw`, checked running inside the
+  app's Hermes runtime). Not `twp`: its phrase table is for computing terms and turns
+  文件 / 窗口 / 程序 into 檔案 / 視窗 / 程式 (design doc 4.4).
+- `translate()` on a missing model fails (the module rejects `E_NOT_INSTALLED` first).
+  The EN-ZH download (`en_zh.zip`) goes through the system DownloadManager and took
+  3-35 seconds on the emulator's network.
+- `downloadModelIfNeeded` with `requireWifi()` on mobile data waits instead of failing, so
+  the module checks for an unmetered network itself and rejects at once.
+- A line break inside one text comes back as a space ("Line one.\nLine two." ->
+  "第一线。 第2行。"), so the adapter sends each line separately.
+- Four short paragraphs translated in about 160 ms after the model was loaded.
+- Quality on simple literary sentences is literal ("as the train pulled away" ->
+  "因为火车从车站拉开"), in line with Google's "casual" description.
+- Network loss during the download (emulator, no debugger attached, repeated): with Wi-Fi
+  required, DownloadManager reports `QUEUED_FOR_WIFI` and resumes by itself when Wi-Fi
+  returns; with mobile data allowed it reports `WAITING_FOR_NETWORK` and carries on over
+  mobile data. ML Kit's Task stays pending meanwhile, hence the module's network watch.
+  Force-stopping the app mid-download does not break a later download.
+- Once, after the app crashed mid-download during debugger-driven tests, every later
+  `download` failed with `MlKitException` 13 (INTERNAL) until the app's data was cleared;
+  a leftover `no_backup/com.google.mlkit.translate.models/en_zh` folder remained. Not
+  reproduced by a plain force-stop. If readers report a download that always fails, this
+  is the first suspect.
+- Testing caveat: functions created by a Chrome DevTools Protocol `Runtime.evaluate` and
+  run after that debugger session has closed (a `.then` on a promise that settles later)
+  crashed Hermes with SIGSEGV on the JS thread in this debug build. Without a debugger the
+  same sequences ran cleanly, so drive long-running native calls from app code, or keep
+  the debugger session open until they settle.

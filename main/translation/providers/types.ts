@@ -65,7 +65,8 @@ export type AdapterKind =
   | 'deepl'
   | 'google-v2'
   | 'microsoft'
-  | 'niutrans';
+  | 'niutrans'
+  | 'on-device';
 
 export interface TestResult {
   sample: string; // the translated sample text
@@ -249,4 +250,33 @@ export interface AdapterDeps {
   fetch: typeof fetch;
   getKey: () => Promise<string>; // reads the keychain; never cached by an adapter
   now?: () => number;
+  // The OnDeviceTranslation native module (onDeviceNative.ts); only the 'on-device'
+  // adapter uses it. Injected so the registry and tests never import react-native.
+  onDevice?: OnDeviceNative | null;
+}
+
+// ---------------------------------------------------------------------------
+// On-device translation (design 4.4 "On this phone"). The native module's methods;
+// every promise rejects with a `code` such as 'E_NOT_INSTALLED' (onDevice.ts maps
+// them to TranslationError).
+
+export type OnDeviceEngine = 'apple' | 'mlkit' | 'none';
+
+export interface OnDeviceInfo {
+  engine: OnDeviceEngine;
+  highFidelity: boolean; // iOS 26.4+: the 'high-fidelity' model can be used
+}
+
+export type OnDeviceStatus = 'installed' | 'downloadable' | 'unsupported';
+
+export interface OnDeviceNative {
+  getInfo(): Promise<OnDeviceInfo>;
+  getStatus(target: string, model: string): Promise<OnDeviceStatus>;
+  // The only call that may download a language or show system UI.
+  prepare(target: string, model: string, options: { allowCellular: boolean }): Promise<void>;
+  // Same length and order as `texts`; null for an item that failed on its own.
+  // Never downloads: rejects E_NOT_INSTALLED instead.
+  translate(requestId: string, texts: string[], target: string, model: string): Promise<(string | null)[]>;
+  cancel(requestId: string): Promise<void>;
+  deleteModel(target: string): Promise<void>;
 }

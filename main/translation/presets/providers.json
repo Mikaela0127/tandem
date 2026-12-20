@@ -1,5 +1,31 @@
 [
   {
+    "id": "on-device",
+    "name": "On this phone",
+    "group": "on-device",
+    "kind": "on-device",
+    "baseUrl": "",
+    "auth": { "header": "", "prefix": "" },
+    "keyUrl": null,
+    "docsUrl": "https://developer.apple.com/documentation/translation",
+    "limits": { "concurrency": 1, "rpm": 120, "batchSegments": 20, "batchChars": 5000 },
+    "models": [
+      { "id": "default", "recommended": true, "reasoning": "off" },
+      { "id": "high-fidelity", "reasoning": "off" }
+    ],
+    "filtersExplicit": false,
+    "errors": [],
+    "notices": [
+      "Translation runs on this phone: nothing is sent anywhere to be translated, and no account or key is needed.",
+      "iPhone: needs iOS 18 or later. Apple asks once before it downloads the language.",
+      "Android: downloads a Google ML Kit language model of about 30 MB once, on Wi-Fi unless you allow mobile data.",
+      "On Android, ML Kit sends Google usage metrics (device, app and sizes), not the text.",
+      "Quality is that of a sentence-by-sentence machine translator, below the AI models.",
+      "The high-fidelity model uses Apple Intelligence and needs iOS 26.4 or later."
+    ],
+    "recommendOrder": 5
+  },
+  {
     "id": "cloudflare",
     "name": "Cloudflare Workers AI",
     "group": "free",

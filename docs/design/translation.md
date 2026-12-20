@@ -132,7 +132,10 @@ main/translation/
     openaiCompatible.ts      one adapter for every OpenAI-compatible vendor
     anthropic.ts             Claude, native Messages API (official SDK)
     deepl.ts, microsoft.ts, niutrans.ts, mtText.ts   machine translation
+    onDevice.ts              "On this phone": Apple Translation / ML Kit via a native module
+    onDeviceNative.ts        the only file importing react-native (NativeModules.OnDeviceTranslation)
     registry.ts              preset + user config -> adapter instance
+  opencc.ts                  Simplified -> Traditional (opencc-js, cn -> tw), loaded on first use
   segment.ts                 chapter DOM -> segments, inline tags <-> placeholders
   batch.ts                   segments -> batches; batch reply -> translations
   scheduler.ts               per-provider queue: concurrency, token bucket, retries
@@ -374,7 +377,64 @@ beyond protected names (11), no notion of the characters.
 | Android | Google ML Kit on-device translation (`com.google.mlkit:translate`, approved 2026-12-19) | Simplified only; zh-Hant through OpenCC (approved) | About 30 MB per language model, downloaded from Google on demand, so mainland readers need their VPN on for the one-time download (see Region below). Google calls the quality casual. The SDK sends usage metrics (device, package, sizes, not text), which the app's privacy text and store labels must declare |
 
 Both need a small native module (about 400 lines in total by the research estimate)
-behind the same `TranslationAdapter` interface (5.1), kind `onDevice`. Not considered:
+behind the same `TranslationAdapter` interface (5.1), kind `on-device`.
+
+As built (step 1 item 4, 2026-12-20):
+
+- Native module `OnDeviceTranslation` on both platforms (legacy module through the
+  interop layer): `android/app/src/main/java/com/co3/OnDeviceTranslationModule.kt`,
+  `ios/CO3/OnDeviceTranslation.swift` with `OnDeviceTranslationBridge.m`. Methods:
+  `getInfo`, `getStatus(target, model)`, `prepare(target, model, {allowCellular})`,
+  `translate(requestId, texts, target, model)`, `cancel(requestId)`,
+  `deleteModel(target)` (Android only; iOS languages are managed in Settings). Only
+  `prepare` downloads or shows system UI; `translate` rejects `E_NOT_INSTALLED` instead.
+- Preset `on-device`, models `default` and `high-fidelity`. `default` pins Apple's
+  strategy to `lowLatency` on iOS 26.4+ (same behaviour on every device, and no Apple
+  Intelligence safety layer); `high-fidelity` is `highFidelity` and exists only on iOS
+  26.4+. On Android both targets use ML Kit's single `zh` (Simplified, confirmed on the
+  emulator) and zh-Hant is converted with OpenCC `cn -> tw`: Taiwan character variants
+  but no phrase table, because `twp`'s table is for computing terms and turns fiction's
+  文件 / 窗口 / 程序 into 檔案 / 視窗 / 程式. Vocabulary stays mainland on this path.
+  Building the converter costs about 40 MB of JS heap (measured in Node), held after
+  first use; release it on a memory warning once the reader UI exists.
+- Errors: `E_NOT_INSTALLED` -> `not_found` / `on_device_not_installed`,
+  `E_UNSUPPORTED` -> `bad_request` / `on_device_unsupported` (both stop the queue, so
+  the reader is offered the download or another provider); `E_NO_WINDOW` and
+  `E_INTERNAL` -> `overloaded` (retried); download problems -> `network` with codes
+  `on_device_wifi_required` / `on_device_download_failed` /
+  `on_device_download_pending` (still downloading after 120 s, on either platform;
+  poll `getStatus`); a declined Apple sheet -> `aborted` /
+  `on_device_download_declined`. A cancellation the engine makes on its own, with no
+  abort from the reader, is `overloaded` (retried), not `aborted`, which would drop the
+  batch. Native messages are never passed on.
+- Each line of a segment is translated as its own text and the lines are joined again:
+  ML Kit turns a line break inside a text into a space. A line that fails or comes
+  back empty leaves the whole segment missing, so it is retried. Lines with no letters
+  or digits (scene breaks, spacer characters) are not sent and are kept as they are; a
+  segment made only of them is copied as is, as rule 7 of the prompt asks of the AI
+  providers.
+- Android: only the Chinese model is downloaded (English is always present; asking ML
+  Kit to download it fails). The download needs an unmetered network unless the reader
+  allows mobile data. The module checks first and fails at once (`E_WIFI_REQUIRED`),
+  and it watches the network during the download, because ML Kit pauses rather than
+  fails when the allowed network goes away: a switch to mobile data on a Wi-Fi-only
+  download -> `E_WIFI_REQUIRED` at once; the network lost and not back after a 10 s
+  grace (Wi-Fi reconnects took about 6.5 s on the emulator) -> `E_WIFI_REQUIRED` or
+  `E_DOWNLOAD_FAILED`; still downloading after 120 s (a captive portal, a slow link) ->
+  `E_DOWNLOAD_PENDING`. The system DownloadManager keeps the queued download
+  and finishes it when the network returns; the next `getStatus` then reads
+  `installed`. Promises are settled on the main thread. The Translator lives on one
+  worker thread, is replaced after an item times out or a request is cancelled (the
+  abandoned item would otherwise hold up the next), and is closed after 120 s idle.
+- iOS 18-25 hosts the session in a hidden 1x1 SwiftUI view on the topmost view
+  controller; iOS 26+ uses the view-free `installedSource` session for translation. If
+  that controller leaves the window mid-job (a full-screen modal covers it), the job
+  ends with `E_NO_WINDOW` (retried) instead of a cancellation or a declined download.
+  `Translation` and `_Translation_SwiftUI` are weak-linked so the app still starts on
+  iOS 15.1-17.
+- Before release: ML Kit's attribution requirement (Cloud Translation attribution
+  rules) in the reader UI when ML Kit is used, and the Play Data safety / App Store
+  privacy entries for ML Kit's metrics (13.3). Not considered:
 Apple Foundation Models and Gemini Nano, whose content policies block adult material and
 whose refusals come back as ordinary text; Android's system `TranslationManager`, which
 depends on the phone maker.
@@ -465,7 +525,7 @@ export interface BatchResult {
 }
 
 export interface TranslationAdapter {
-  readonly kind: 'openai-compatible' | 'anthropic' | 'deepl' | 'google-v2' | 'microsoft';
+  readonly kind: 'openai-compatible' | 'anthropic' | 'deepl' | 'google-v2' | 'microsoft' | 'niutrans' | 'on-device';
   translateBatch(req: BatchRequest): Promise<BatchResult>;
   test(signal: AbortSignal): Promise<{ sample: string; ms: number; usage?: BatchResult['usage'] }>;
   listModels?(signal: AbortSignal): Promise<string[]>;
@@ -1444,6 +1504,9 @@ them, so they are listed here:
   names, icons and logos, strings, links, `fastlane/`; fix the hard-coded
   `/data/data/com.co3` paths that would silently break backups after the id change; add
   "unofficial" wording.
+- ML Kit (Android on-device translation, 4.4): show the Google attribution its terms
+  require where ML Kit output is shown, and declare its usage metrics (device, app,
+  sizes; not text) in the privacy text, the Play Data safety form and any store label.
 - GPL-3.0 and Apple's distribution terms are widely held to conflict, and CO3 has
   several copyright holders. With unsigned iOS builds only (the user's decision), this
   does not block anything now; it would block an App Store or TestFlight release.

@@ -124,6 +124,12 @@ export function segmentPlainText(text: string): string {
   return decodeEntities(String(text ?? '').replace(/\r\n?/g, '\n').replace(MARKER, ''));
 }
 
+// Plain text from a translator that takes and returns plain text (on-device) -> the
+// segment format: line endings as '\n', trimmed, '&', '<' and '>' escaped.
+export function plainTextToSegment(text: string): string {
+  return escapeText(String(text ?? '').replace(/\r\n?/g, '\n').trim());
+}
+
 // ---------------------------------------------------------------------------
 // Shared adapter plumbing
 

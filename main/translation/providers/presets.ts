@@ -10,7 +10,7 @@ import { AdapterKind, ErrorKind, Preset, PresetGroup } from './types';
 export const PRESETS: Preset[] = rawPresets as unknown as Preset[];
 
 const GROUPS: readonly PresetGroup[] = ['on-device', 'free', 'china', 'international', 'mt', 'local', 'custom'];
-const KINDS: readonly AdapterKind[] = ['openai-compatible', 'anthropic', 'deepl', 'google-v2', 'microsoft', 'niutrans'];
+const KINDS: readonly AdapterKind[] = ['openai-compatible', 'anthropic', 'deepl', 'google-v2', 'microsoft', 'niutrans', 'on-device'];
 const MT_KINDS: readonly AdapterKind[] = ['deepl', 'google-v2', 'microsoft', 'niutrans'];
 const ERROR_KINDS: readonly ErrorKind[] = [
   'auth',
@@ -163,7 +163,10 @@ function checkModels(p: Obj, kind: AdapterKind, out: string[]): void {
     if (m.reasoningOverhead != null && (!isNum(m.reasoningOverhead) || m.reasoningOverhead < 1)) {
       out.push(`${where}: reasoningOverhead must be null or a multiplier >= 1`);
     }
-    if (m.price !== undefined) checkPrice(m.price, where, MT_KINDS.includes(kind), out);
+    if (m.price !== undefined) {
+      if (kind === 'on-device') out.push(`${where}: on-device translation has no price`);
+      else checkPrice(m.price, where, MT_KINDS.includes(kind), out);
+    }
     if (m.extraBody !== undefined && !isObj(m.extraBody)) out.push(`${where}: extraBody must be an object`);
     if (m.noTemperature !== undefined && typeof m.noTemperature !== 'boolean') out.push(`${where}: noTemperature must be boolean`);
     if (m.anthropic !== undefined) {
@@ -231,6 +234,14 @@ export function validatePreset(p: unknown): string[] {
   const kind = (kindOk ? p.kind : 'openai-compatible') as AdapterKind;
   const isCustom = p.group === 'custom';
   const mt = MT_KINDS.includes(kind);
+  // On this phone: no host, no key, no price; the engine is the native module.
+  const onDevice = kind === 'on-device';
+  if (onDevice !== (p.group === 'on-device')) out.push('the on-device kind and the on-device group go together');
+  if (onDevice) {
+    for (const k of ['fields', 'altBaseUrls', 'extraHeaders', 'modelsPath', 'free'] as const) {
+      if (p[k] !== undefined) out.push(`${k} is not used by on-device presets`);
+    }
+  }
 
   // Fields and placeholders.
   const fieldNames = new Map<string, boolean>(); // name -> required
@@ -255,7 +266,9 @@ export function validatePreset(p: unknown): string[] {
 
   // Base URLs.
   if (!isStr(p.baseUrl)) out.push('baseUrl must be a string');
-  else if (p.baseUrl === '') {
+  else if (onDevice) {
+    if (p.baseUrl !== '') out.push('on-device presets have no base URL (baseUrl must be empty)');
+  } else if (p.baseUrl === '') {
     if (!isCustom) out.push('baseUrl is empty (only the custom preset may leave it to the reader)');
   } else {
     if (!isHttpsBase(p.baseUrl)) out.push('baseUrl must be https://host/path with no credentials or query');
@@ -295,6 +308,8 @@ export function validatePreset(p: unknown): string[] {
   if (!isObj(p.auth) || !isStr(p.auth.header) || !isStr(p.auth.prefix)) out.push('auth must be {header, prefix}');
   else if (kind === 'niutrans') {
     if (p.auth.header !== '' || p.auth.prefix !== '') out.push('niutrans sends the key in the body: auth must be empty');
+  } else if (onDevice) {
+    if (p.auth.header !== '' || p.auth.prefix !== '') out.push('on-device presets use no key: auth must be empty');
   } else {
     if (!HEADER_NAME.test(p.auth.header)) out.push('auth.header must be a header name');
     if (/[\r\n]/.test(p.auth.prefix)) out.push('auth.prefix must be a single line');
@@ -310,11 +325,12 @@ export function validatePreset(p: unknown): string[] {
 
   // Pages.
   if (p.keyUrl !== null && !isHttpsPage(p.keyUrl)) out.push('keyUrl must be null or an https page');
+  if (onDevice && p.keyUrl !== null) out.push('on-device presets use no key: keyUrl must be null');
   if (isCustom ? p.docsUrl !== '' && !isHttpsPage(p.docsUrl) : !isHttpsPage(p.docsUrl)) out.push('docsUrl must be an https page');
 
   // Request shape (LLM presets).
   if (p.request !== undefined) {
-    if (mt || kind === 'anthropic') out.push(`request options are not used by ${kind} presets`);
+    if (mt || kind === 'anthropic' || onDevice) out.push(`request options are not used by ${kind} presets`);
     if (!isObj(p.request)) out.push('request must be an object');
     else {
       const r = p.request;
