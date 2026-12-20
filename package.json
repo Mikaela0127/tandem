@@ -15,6 +15,7 @@
     "electron:dev": "webpack serve --mode development --config webpack.config.js"
   },
   "dependencies": {
+    "@anthropic-ai/sdk": "^1.23.0",
     "@expo/vector-icons": "^14.1.0",
     "@native-html/transient-render-engine": "^11.2.3",
     "@react-native-async-storage/async-storage": "^2.1.2",

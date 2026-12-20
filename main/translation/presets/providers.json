@@ -1,0 +1,643 @@
+[
+  {
+    "id": "cloudflare",
+    "name": "Cloudflare Workers AI",
+    "group": "free",
+    "kind": "openai-compatible",
+    "baseUrl": "https://api.cloudflare.com/client/v4/accounts/{accountId}/ai/v1",
+    "chatPath": "/chat/completions",
+    "modelsPath": null,
+    "auth": { "header": "Authorization", "prefix": "Bearer " },
+    "fields": [
+      {
+        "name": "accountId",
+        "label": "Account ID",
+        "required": true,
+        "pattern": "[0-9a-fA-F]{32}"
+      }
+    ],
+    "keyUrl": "https://dash.cloudflare.com/?to=/:account/ai/workers-ai",
+    "docsUrl": "https://developers.cloudflare.com/workers-ai/configuration/open-ai-compatibility/",
+    "request": {
+      "maxTokensField": "max_completion_tokens",
+      "systemRole": "system",
+      "temperature": 0.3
+    },
+    "limits": { "concurrency": 2, "rpm": 60, "batchSegments": 10, "batchChars": 2500 },
+    "models": [
+      {
+        "id": "@cf/zai-org/glm-4.7-flash",
+        "recommended": true,
+        "context": 131072,
+        "reasoning": "forced",
+        "reasoningOverhead": null,
+        "price": {
+          "currency": "USD",
+          "unit": "1M tokens",
+          "input": 0.06,
+          "output": 0.4,
+          "note": "5,500 neurons per 1M input tokens, 36,400 per 1M output tokens; free within 10,000 neurons a day, then USD 0.011 per 1,000 neurons on Workers Paid",
+          "read": "2026-12-20"
+        }
+      },
+      {
+        "id": "@cf/google/gemma-4-26b-a4b-it",
+        "context": 256000,
+        "reasoning": "forced",
+        "reasoningOverhead": null,
+        "price": {
+          "currency": "USD",
+          "unit": "1M tokens",
+          "input": 0.1,
+          "output": 0.3,
+          "note": "9,091 neurons per 1M input tokens, 27,273 per 1M output tokens; free within 10,000 neurons a day, then USD 0.011 per 1,000 neurons on Workers Paid",
+          "read": "2026-12-20"
+        }
+      }
+    ],
+    "free": { "unit": "neurons", "perDay": 10000, "resets": "daily-utc" },
+    "filtersExplicit": false,
+    "errors": [
+      { "kind": "quota", "status": 429, "code": "3036" },
+      { "kind": "quota", "status": 429, "contains": "daily free allocation" },
+      { "kind": "overloaded", "status": 429, "code": "3040" },
+      { "kind": "payment", "status": 403, "code": "5035" },
+      { "kind": "auth", "status": 403, "code": "3023" },
+      { "kind": "not_found", "code": "5007" },
+      { "kind": "not_found", "code": "3042" },
+      { "kind": "not_found", "code": "5028" },
+      { "kind": "context_length", "status": 413, "code": "3006" },
+      { "kind": "timeout", "status": 408, "code": "3007" }
+    ],
+    "notices": [
+      "Needs two values: your Cloudflare account ID and a Workers AI API token.",
+      "Free: 10,000 neurons a day on every plan, reset at 00:00 UTC. When they are used up, translation stops until the reset.",
+      "Cloudflare does not keep the text and does not train on it (Workers AI data usage page)."
+    ],
+    "recommendOrder": 10
+  },
+  {
+    "id": "groq",
+    "name": "Groq",
+    "group": "free",
+    "kind": "openai-compatible",
+    "baseUrl": "https://api.groq.com/openai/v1",
+    "chatPath": "/chat/completions",
+    "modelsPath": "/models",
+    "auth": { "header": "Authorization", "prefix": "Bearer " },
+    "keyUrl": "https://console.groq.com/keys",
+    "docsUrl": "https://console.groq.com/docs/openai",
+    "request": {
+      "maxTokensField": "max_completion_tokens",
+      "systemRole": "system",
+      "temperature": 0.3
+    },
+    "limits": { "concurrency": 1, "rpm": 3, "batchSegments": 12, "batchChars": 3500 },
+    "models": [
+      {
+        "id": "openai/gpt-oss-120b",
+        "recommended": true,
+        "context": 131072,
+        "reasoning": "forced",
+        "reasoningOverhead": null,
+        "extraBody": { "reasoning_effort": "low", "include_reasoning": false },
+        "price": {
+          "currency": "USD",
+          "unit": "1M tokens",
+          "input": 0.33,
+          "output": 0.71,
+          "note": "Developer (paid) plan price; free on the Free plan within its limits",
+          "read": "2026-12-20"
+        }
+      },
+      {
+        "id": "qwen/qwen3.8-27b",
+        "context": 131072,
+        "reasoning": "off",
+        "extraBody": { "reasoning_effort": "none" },
+        "price": {
+          "currency": "USD",
+          "unit": "1M tokens",
+          "input": 0.8,
+          "output": 4,
+          "note": "Preview model, may be discontinued at short notice. Developer (paid) plan price; free on the Free plan within its limits",
+          "read": "2026-12-20"
+        }
+      }
+    ],
+    "filtersExplicit": false,
+    "errors": [
+      { "kind": "quota", "status": 429, "contains": "requests per day" },
+      { "kind": "quota", "status": 429, "contains": "tokens per day" },
+      { "kind": "rate_limit", "status": 429, "code": "rate_limit_exceeded" },
+      { "kind": "rate_limit", "status": 429, "contains": "per minute" },
+      { "kind": "context_length", "status": 413 },
+      { "kind": "overloaded", "status": 498 }
+    ],
+    "notices": [
+      "Free plan, per model: 10 requests a minute, 100 requests and 200,000 tokens a day, and 8,000 tokens a minute. When the daily limit is reached, translation stops until you resume it.",
+      "Groq does not train on the text and keeps no request data by default (logs for up to 30 days can be turned off in Data Controls).",
+      "The prices shown are the Developer (paid) plan's; on the Free plan these models cost nothing within the limits above."
+    ],
+    "recommendOrder": 20
+  },
+  {
+    "id": "microsoft",
+    "name": "Microsoft Translator",
+    "group": "free",
+    "kind": "microsoft",
+    "baseUrl": "https://api.cognitive.microsofttranslator.com",
+    "altBaseUrls": [
+      { "label": "Americas", "baseUrl": "https://api-nam.cognitive.microsofttranslator.com" },
+      { "label": "Europe", "baseUrl": "https://api-eur.cognitive.microsofttranslator.com" },
+      { "label": "Asia Pacific", "baseUrl": "https://api-apc.cognitive.microsofttranslator.com" }
+    ],
+    "modelsPath": null,
+    "auth": { "header": "Ocp-Apim-Subscription-Key", "prefix": "" },
+    "fields": [
+      {
+        "name": "region",
+        "label": "Resource region",
+        "required": false,
+        "pattern": "[a-z0-9]{2,40}"
+      }
+    ],
+    "keyUrl": "https://portal.azure.com/#create/Microsoft.CognitiveServicesTextTranslation",
+    "docsUrl": "https://learn.microsoft.com/en-us/azure/ai-services/translator/text-translation/reference/v3/translate",
+    "limits": { "concurrency": 2, "rpm": 10, "batchSegments": 100, "batchChars": 10000 },
+    "models": [
+      {
+        "id": "default",
+        "recommended": true,
+        "reasoning": "off",
+        "price": {
+          "currency": "USD",
+          "unit": "1M characters",
+          "perChar": 10,
+          "note": "S1 tier, every character billed (markup included); the F0 tier is free up to 2 million characters a month",
+          "read": "2026-12-19"
+        }
+      }
+    ],
+    "free": { "unit": "characters", "perMonth": 2000000, "resets": "monthly" },
+    "filtersExplicit": false,
+    "errors": [
+      { "kind": "quota", "code": "403001" },
+      { "kind": "auth", "code": "401000" },
+      { "kind": "auth", "code": "401015" },
+      { "kind": "auth", "code": "403000" },
+      { "kind": "rate_limit", "code": "429000" },
+      { "kind": "rate_limit", "code": "429001" },
+      { "kind": "rate_limit", "code": "429002" },
+      { "kind": "bad_request", "code": "400050" },
+      { "kind": "bad_request", "code": "400077" }
+    ],
+    "targetCodes": { "zh-Hans": "zh-Hans", "zh-Hant": "zh-Hant" },
+    "notices": [
+      "Needs an Azure account (phone and a non-prepaid card for identity checks), a Translator resource on the free F0 tier, its key and, unless the resource is global, its region.",
+      "F0: 2 million characters a month free; at the limit it stops instead of billing. When it is used up, translation stops until you resume it.",
+      "Microsoft does not store the text sent for translation."
+    ],
+    "recommendOrder": 30
+  },
+  {
+    "id": "openai",
+    "name": "OpenAI",
+    "group": "international",
+    "kind": "openai-compatible",
+    "baseUrl": "https://api.openai.com/v1",
+    "chatPath": "/chat/completions",
+    "modelsPath": "/models",
+    "auth": { "header": "Authorization", "prefix": "Bearer " },
+    "keyUrl": "https://platform.openai.com/settings/organization/api-keys",
+    "docsUrl": "https://developers.openai.com/api/reference/resources/chat/subresources/completions/methods/create",
+    "request": {
+      "maxTokensField": "max_completion_tokens",
+      "systemRole": "developer",
+      "temperature": 0.3,
+      "extraBody": {
+        "reasoning_effort": "none",
+        "store": false,
+        "prompt_cache_options": { "mode": "explicit" }
+      }
+    },
+    "response": { "cachedInputPath": "usage.prompt_tokens_details.cached_tokens" },
+    "limits": { "concurrency": 4, "rpm": 60, "batchSegments": 10, "batchChars": 2500 },
+    "models": [
+      {
+        "id": "gpt-6-luna",
+        "recommended": true,
+        "context": 1050000,
+        "reasoning": "off",
+        "price": {
+          "currency": "USD",
+          "unit": "1M tokens",
+          "input": 0.1,
+          "cachedInput": 0.01,
+          "output": 0.5,
+          "note": "Cache writes 0.125 (the preset turns implicit caching off); above 272K input tokens 2x input, 1.5x output",
+          "read": "2026-12-19"
+        }
+      }
+    ],
+    "filtersExplicit": false,
+    "errors": [
+      { "kind": "payment", "status": 429, "code": "insufficient_quota" },
+      { "kind": "payment", "status": 429, "code": "credit_balance_exhausted" },
+      { "kind": "payment", "status": 429, "code": "organization_spend_limit_exceeded" },
+      { "kind": "payment", "status": 429, "code": "project_spend_limit_exceeded" },
+      { "kind": "payment", "status": 429, "code": "api_key_spend_limit_exceeded" },
+      { "kind": "payment", "status": 429, "code": "organization_usage_limit_exceeded" }
+    ],
+    "notices": [
+      "No free tier. OpenAI does not train on API data by default but keeps abuse-monitoring logs for up to 30 days; the app asks it not to store completions."
+    ],
+    "recommendOrder": 40
+  },
+  {
+    "id": "claude",
+    "name": "Claude (Anthropic)",
+    "group": "international",
+    "kind": "anthropic",
+    "baseUrl": "https://api.anthropic.com",
+    "modelsPath": "/v1/models",
+    "auth": { "header": "x-api-key", "prefix": "" },
+    "keyUrl": "https://platform.claude.com/keys/api-keys",
+    "docsUrl": "https://platform.claude.com/docs/en/get-started",
+    "limits": { "concurrency": 4, "rpm": 50, "batchSegments": 10, "batchChars": 2500 },
+    "models": [
+      {
+        "id": "claude-haiku-5-5",
+        "recommended": true,
+        "context": 1000000,
+        "reasoning": "minimal",
+        "reasoningOverhead": null,
+        "anthropic": { "effort": "low" },
+        "price": {
+          "currency": "USD",
+          "unit": "1M tokens",
+          "input": 0.1,
+          "cachedInput": 0.01,
+          "output": 0.5,
+          "note": "Prompts up to 100K tokens; above that 0.50 input, 2.50 output. Cache writes 1.25x input",
+          "read": "2026-12-19"
+        }
+      },
+      {
+        "id": "claude-sonnet-5-5",
+        "context": 1000000,
+        "reasoning": "off",
+        "anthropic": { "thinking": { "type": "between_tools" } },
+        "price": {
+          "currency": "USD",
+          "unit": "1M tokens",
+          "input": 2,
+          "cachedInput": 0.1,
+          "output": 10,
+          "note": "Cache writes 1.25x input",
+          "read": "2026-12-19"
+        }
+      }
+    ],
+    "filtersExplicit": false,
+    "errors": [
+      { "kind": "payment", "code": "enforced_spend_limit_reached" },
+      { "kind": "payment", "code": "billing_error" }
+    ],
+    "notices": [
+      "No free tier. Claude may decline some explicit passages; the chapter then offers to translate them with another provider."
+    ],
+    "recommendOrder": 50
+  },
+  {
+    "id": "gemini",
+    "name": "Gemini",
+    "group": "international",
+    "kind": "openai-compatible",
+    "baseUrl": "https://generativelanguage.googleapis.com/v1beta/openai/",
+    "chatPath": "/chat/completions",
+    "modelsPath": "/models",
+    "auth": { "header": "Authorization", "prefix": "Bearer " },
+    "keyUrl": "https://aistudio.google.com/apikeys",
+    "docsUrl": "https://aistudio.google.com/docs/openai",
+    "request": {
+      "maxTokensField": "max_tokens",
+      "systemRole": "system",
+      "temperature": null
+    },
+    "limits": { "concurrency": 4, "rpm": 60, "batchSegments": 10, "batchChars": 2500 },
+    "models": [
+      {
+        "id": "gemini-3.1-flash-lite",
+        "recommended": true,
+        "context": 1048576,
+        "reasoning": "minimal",
+        "reasoningOverhead": null,
+        "noTemperature": true,
+        "extraBody": { "reasoning_effort": "minimal" },
+        "price": {
+          "currency": "USD",
+          "unit": "1M tokens",
+          "input": 0.25,
+          "cachedInput": 0.025,
+          "output": 1.5,
+          "note": "Paid tier; output includes thinking tokens",
+          "read": "2026-12-19"
+        }
+      }
+    ],
+    "filtersExplicit": false,
+    "errors": [
+      { "kind": "content_filter", "code": "safety" },
+      { "kind": "content_filter", "code": "prohibited_content" },
+      { "kind": "content_filter", "code": "content_blocked" },
+      { "kind": "content_filter", "status": 400, "contains": "prohibited_content" },
+      { "kind": "content_filter", "status": 400, "contains": "content_blocked" },
+      { "kind": "payment", "status": 402 },
+      { "kind": "payment", "code": "payment_required" },
+      { "kind": "payment", "code": "failed_precondition" },
+      { "kind": "payment", "status": 400, "contains": "failed_precondition" },
+      { "kind": "quota", "code": "quota_exceeded" },
+      { "kind": "quota", "status": 429, "contains": "quota_exceeded" },
+      { "kind": "rate_limit", "status": 429, "code": "rate_limit_exceeded" },
+      { "kind": "rate_limit", "status": 429, "contains": "RESOURCE_EXHAUSTED" }
+    ],
+    "notices": [
+      "Use a key from a project with billing enabled. On the free tier Google uses the text to improve its products, and human reviewers may read it.",
+      "The Gemini API is not offered in mainland China or Hong Kong."
+    ],
+    "recommendOrder": 60
+  },
+  {
+    "id": "deepl",
+    "name": "DeepL",
+    "group": "mt",
+    "kind": "deepl",
+    "baseUrl": "https://api.deepl.com",
+    "altBaseUrls": [{ "label": "Free plan (keys ending in :fx)", "baseUrl": "https://api-free.deepl.com" }],
+    "modelsPath": null,
+    "auth": { "header": "Authorization", "prefix": "DeepL-Auth-Key " },
+    "keyUrl": "https://www.deepl.com/your-account/keys",
+    "docsUrl": "https://developers.deepl.com/api-reference/translate",
+    "limits": { "concurrency": 1, "rpm": 30, "batchSegments": 50, "batchChars": 30000 },
+    "models": [
+      {
+        "id": "default",
+        "recommended": true,
+        "reasoning": "off",
+        "price": {
+          "currency": "USD",
+          "unit": "1M characters",
+          "note": "Growth plan; the per-character price is not published on the pages read. Source characters billed, tags not counted",
+          "read": "2026-12-19"
+        }
+      }
+    ],
+    "filtersExplicit": false,
+    "errors": [
+      { "kind": "quota", "status": 456 },
+      { "kind": "context_length", "status": 413 }
+    ],
+    "targetCodes": { "zh-Hans": "ZH-HANS", "zh-Hant": "ZH-HANT" },
+    "notices": [
+      "The free Developer plan has 1,000,000 characters in total; it does not reset.",
+      "On the free plan DeepL reserves the right to store submitted text indefinitely; paid plans keep it only temporarily."
+    ],
+    "recommendOrder": 70
+  },
+  {
+    "id": "zhipu",
+    "name": "Zhipu GLM (BigModel)",
+    "group": "free",
+    "kind": "openai-compatible",
+    "baseUrl": "https://open.bigmodel.cn/api/paas/v4",
+    "chatPath": "/chat/completions",
+    "modelsPath": null,
+    "auth": { "header": "Authorization", "prefix": "Bearer " },
+    "keyUrl": "https://bigmodel.cn/usercenter/proj-mgmt/apikeys",
+    "docsUrl": "https://docs.bigmodel.cn/cn/guide/develop/openai/introduction",
+    "request": {
+      "maxTokensField": "max_tokens",
+      "systemRole": "system",
+      "temperature": null,
+      "extraBody": { "thinking": { "type": "disabled" }, "do_sample": false }
+    },
+    "limits": { "concurrency": 2, "rpm": 60, "batchSegments": 10, "batchChars": 2500 },
+    "models": [
+      {
+        "id": "glm-4.7-flash",
+        "recommended": true,
+        "free": true,
+        "context": 200000,
+        "reasoning": "off",
+        "price": {
+          "currency": "CNY",
+          "unit": "1M tokens",
+          "input": 0,
+          "cachedInput": 0,
+          "output": 0,
+          "note": "Free model",
+          "read": "2026-12-20"
+        }
+      },
+      {
+        "id": "glm-4.7-flashx",
+        "context": 200000,
+        "reasoning": "off",
+        "price": {
+          "currency": "CNY",
+          "unit": "1M tokens",
+          "input": 0.5,
+          "cachedInput": 0.1,
+          "output": 3,
+          "read": "2026-12-20"
+        }
+      }
+    ],
+    "filtersExplicit": true,
+    "errors": [
+      { "kind": "content_filter", "code": "1301" },
+      { "kind": "payment", "code": "1113" },
+      { "kind": "rate_limit", "code": "1302" },
+      { "kind": "overloaded", "code": "1305" },
+      { "kind": "quota", "code": "1308" },
+      { "kind": "quota", "code": "1310" },
+      { "kind": "context_length", "code": "1261" },
+      { "kind": "not_found", "code": "1211" }
+    ],
+    "notices": [
+      "Filters explicit content: blocked passages come back as \"blocked by the provider's moderation\" (error 1301).",
+      "glm-4.7-flash is free, limited by how many requests run at once on your account; glm-4.7-flashx is paid.",
+      "Sign-up needs a phone number that can receive an SMS code. Data is stored in mainland China."
+    ],
+    "recommendOrder": 80
+  },
+  {
+    "id": "niutrans",
+    "name": "NiuTrans",
+    "group": "free",
+    "kind": "niutrans",
+    "baseUrl": "https://api.niutrans.com",
+    "modelsPath": null,
+    "auth": { "header": "", "prefix": "" },
+    "keyUrl": "https://niutrans.com/cloud/api/list",
+    "docsUrl": "https://niutrans.com/documents/contents/trans_text",
+    "limits": { "concurrency": 2, "rpm": 120, "batchSegments": 10, "batchChars": 3000 },
+    "models": [{ "id": "default", "recommended": true, "reasoning": "off" }],
+    "filtersExplicit": true,
+    "errors": [
+      { "kind": "content_filter", "code": "13003" },
+      { "kind": "quota", "code": "13001" },
+      { "kind": "auth", "code": "13002" },
+      { "kind": "rate_limit", "code": "10001" }
+    ],
+    "targetCodes": { "zh-Hans": "zh", "zh-Hant": "cht" },
+    "notices": [
+      "Free: 100 credits (200,000 characters) a day, valid only on the day they are given. When they are used up, translation stops until you resume it.",
+      "NiuTrans keeps translated text on its servers for 3 months and filters content, so explicit passages may be blocked.",
+      "The API key is shown only after a phone number is bound to the account; the text translation service must be switched on in the API page first.",
+      "Error 13001 means either that the text translation service is not switched on for this key or that the day's credits are used up."
+    ],
+    "recommendOrder": 90
+  },
+  {
+    "id": "deepseek",
+    "name": "DeepSeek",
+    "group": "china",
+    "kind": "openai-compatible",
+    "baseUrl": "https://api.deepseek.com",
+    "chatPath": "/chat/completions",
+    "modelsPath": "/models",
+    "auth": { "header": "Authorization", "prefix": "Bearer " },
+    "keyUrl": "https://platform.deepseek.com/api_keys",
+    "docsUrl": "https://api-docs.deepseek.com/",
+    "request": {
+      "maxTokensField": "max_tokens",
+      "systemRole": "system",
+      "temperature": 0.3,
+      "extraBody": { "thinking": { "type": "disabled" } }
+    },
+    "response": { "cachedInputPath": "usage.prompt_cache_hit_tokens" },
+    "limits": { "concurrency": 4, "rpm": 60, "batchSegments": 10, "batchChars": 2500 },
+    "models": [
+      {
+        "id": "deepseek-flash",
+        "recommended": true,
+        "context": 1000000,
+        "reasoning": "off",
+        "price": {
+          "currency": "USD",
+          "unit": "1M tokens",
+          "input": 0.3,
+          "cachedInput": 0.006,
+          "output": 1.2,
+          "note": "Peak price (01:00-04:00 and 06:00-10:00 UTC on weekdays); half price at other times",
+          "read": "2026-12-20"
+        }
+      }
+    ],
+    "filtersExplicit": true,
+    "errors": [
+      { "kind": "payment", "status": 402 },
+      { "kind": "content_filter", "status": 400, "contains": "Content Exists Risk" }
+    ],
+    "notices": [
+      "No free tier. A mainland Chinese platform: explicit text may be blocked."
+    ],
+    "recommendOrder": 100
+  },
+  {
+    "id": "qwen",
+    "name": "Qwen (Alibaba Model Studio)",
+    "group": "china",
+    "kind": "openai-compatible",
+    "baseUrl": "https://dashscope.aliyuncs.com/compatible-mode/v1",
+    "altBaseUrls": [
+      { "label": "Singapore (international)", "baseUrl": "https://dashscope-intl.aliyuncs.com/compatible-mode/v1" }
+    ],
+    "chatPath": "/chat/completions",
+    "modelsPath": null,
+    "auth": { "header": "Authorization", "prefix": "Bearer " },
+    "keyUrl": "https://bailian.console.aliyun.com/cn-beijing/model/settings/api-key",
+    "docsUrl": "https://help.aliyun.com/zh/model-studio/compatibility-of-openai-with-dashscope",
+    "request": {
+      "maxTokensField": "max_tokens",
+      "systemRole": "system",
+      "temperature": 0.3,
+      "extraBody": { "enable_thinking": false }
+    },
+    "limits": { "concurrency": 4, "rpm": 60, "batchSegments": 10, "batchChars": 2500 },
+    "models": [
+      {
+        "id": "qwen3.7-flash",
+        "recommended": true,
+        "context": 1000000,
+        "reasoning": "off",
+        "price": {
+          "currency": "CNY",
+          "unit": "1M tokens",
+          "input": 0.2,
+          "output": 0.8,
+          "note": "Beijing, up to 32K input tokens. Singapore: USD 0.030 input, 0.130 output",
+          "read": "2026-12-19"
+        }
+      },
+      {
+        "id": "qwen3.8-flash",
+        "context": 1000000,
+        "reasoning": "off",
+        "price": {
+          "currency": "CNY",
+          "unit": "1M tokens",
+          "input": 0.8,
+          "output": 2.7,
+          "note": "Beijing; cache hits about 20% of the input price. Singapore: USD 0.15 input, 0.47 output",
+          "read": "2026-12-19"
+        }
+      }
+    ],
+    "filtersExplicit": true,
+    "errors": [
+      { "kind": "content_filter", "code": "DataInspectionFailed" },
+      { "kind": "content_filter", "code": "data_inspection_failed" },
+      { "kind": "content_filter", "contains": "DataInspectionFailed" },
+      { "kind": "content_filter", "contains": "data_inspection_failed" },
+      { "kind": "payment", "code": "Arrearage" },
+      { "kind": "payment", "contains": "Arrearage" },
+      { "kind": "payment", "code": "AllocationQuota.FreeTierOnly" },
+      { "kind": "rate_limit", "status": 429, "code": "Throttling.AllocationQuota" },
+      { "kind": "rate_limit", "status": 429, "code": "insufficient_quota" },
+      { "kind": "rate_limit", "status": 429, "code": "Throttling.RateQuota" },
+      { "kind": "rate_limit", "status": 429, "code": "Throttling" }
+    ],
+    "notices": [
+      "Keys work only in the region they were created in: a Beijing key on the Singapore address (or the reverse) fails as a wrong key.",
+      "Filters explicit content (DataInspectionFailed)."
+    ],
+    "recommendOrder": 110
+  },
+  {
+    "id": "custom",
+    "name": "Custom (OpenAI-compatible)",
+    "group": "custom",
+    "kind": "openai-compatible",
+    "baseUrl": "",
+    "chatPath": "/chat/completions",
+    "modelsPath": "/models",
+    "auth": { "header": "Authorization", "prefix": "Bearer " },
+    "keyUrl": null,
+    "docsUrl": "",
+    "request": {
+      "maxTokensField": "max_tokens",
+      "systemRole": "system",
+      "temperature": 0.3
+    },
+    "limits": { "concurrency": 2, "rpm": 30, "batchSegments": 10, "batchChars": 2500 },
+    "models": [],
+    "freeTextModel": true,
+    "filtersExplicit": false,
+    "errors": [],
+    "notices": ["Your key and the text are sent to the address you enter."],
+    "recommendOrder": 200
+  }
+]

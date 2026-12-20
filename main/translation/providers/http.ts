@@ -1,0 +1,349 @@
+// HTTP helpers shared by the adapters: base URL checks, error mapping, Retry-After,
+// and the redactor that keeps keys out of anything shown to the reader (section 12).
+
+import {
+  AdapterDeps,
+  ErrorKind,
+  ErrorSignal,
+  Preset,
+  ProviderConfig,
+  TranslationError,
+} from './types';
+
+const MAX_PROVIDER_MESSAGE = 500;
+
+// Removes every secret, and any Authorization / x-api-key style header value, from
+// text before it is shown or stored.
+export function redact(text: string, secrets: (string | undefined | null)[] = []): string {
+  let out = String(text ?? '');
+  for (const s of secrets) {
+    // A secret under 8 characters is a placeholder (keyless local servers accept
+    // 'x'); splitting it out of every word would make the message unreadable.
+    if (!s || s.trim().length < 8) continue;
+    out = out.split(s).join('[redacted]');
+    const trimmed = s.trim();
+    if (trimmed && trimmed !== s) out = out.split(trimmed).join('[redacted]');
+  }
+  // Header-shaped values: "Authorization: Bearer xyz", "x-api-key: xyz", JSON forms.
+  out = out.replace(
+    /((?:authorization|x-api-key|api-key|x-goog-api-key|ocp-apim-subscription-key)["']?\s*[:=]\s*["']?)(?:bearer\s+|deepl-auth-key\s+)?[^\s"',}]+/gi,
+    '$1[redacted]',
+  );
+  out = out.replace(/\b(bearer|deepl-auth-key)\s+[A-Za-z0-9._~+/:=-]{8,}/gi, '$1 [redacted]');
+  // Common key shapes even without a header name (sk-..., sk-ant-..., gsk_...).
+  out = out.replace(/\b(?:sk-ant-|sk-|gsk_|xai-)[A-Za-z0-9_-]{12,}/g, '[redacted]');
+  if (out.length > MAX_PROVIDER_MESSAGE) out = `${out.slice(0, MAX_PROVIDER_MESSAGE)}…`;
+  return out;
+}
+
+// Retry-After as milliseconds: seconds or an HTTP date; also retry-after-ms.
+export function parseRetryAfter(
+  headers: { get(name: string): string | null } | undefined | null,
+  now: number = Date.now(),
+): number | undefined {
+  if (!headers) return undefined;
+  const ms = headers.get('retry-after-ms');
+  if (ms != null && ms.trim() !== '') {
+    const n = Number(ms);
+    if (Number.isFinite(n) && n >= 0) return Math.round(n);
+  }
+  const ra = headers.get('retry-after');
+  if (ra == null || ra.trim() === '') return undefined;
+  const secs = Number(ra);
+  if (Number.isFinite(secs)) return secs >= 0 ? Math.round(secs * 1000) : undefined;
+  const date = Date.parse(ra);
+  if (Number.isFinite(date)) return Math.max(0, date - now);
+  return undefined;
+}
+
+const SAFE_FIELD_DEFAULT = /^[A-Za-z0-9_-]{1,128}$/;
+const HOST_LABEL = '[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?';
+// The last label must start with a letter, which rules out IPv4 literals.
+const TOP_LABEL = '[A-Za-z](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?';
+const STRICT_HTTPS_URL = new RegExp(
+  `^https://((?:${HOST_LABEL}\\.)+${TOP_LABEL})(?::([0-9]{1,5}))?(/[A-Za-z0-9._~!$&'()*+,;=:%/-]*)?$`,
+);
+
+// Model ids seen across vendors: letters, digits and . _ : / @ - (for example
+// '@cf/zai-org/glm-4.7-flash', 'qwen/qwen3.8-27b', 'claude-haiku-5-5').
+export const MODEL_ID = /^[A-Za-z0-9@][A-Za-z0-9._:/@-]{0,199}$/;
+
+// The host a configuration sends its key to ("Your key will be sent to <host>").
+export function hostOf(baseUrl: string): string {
+  const m = STRICT_HTTPS_URL.exec(baseUrl);
+  return m ? m[1].toLowerCase() : '';
+}
+
+// The URL every request of this configuration goes to. Only https is allowed in
+// step 1 (decision 5 in 13.4: no plain-HTTP local servers yet). Placeholders such as
+// {accountId} are filled from config.values after checking them against the field's
+// pattern, so a value can never change the host or add a path or query.
+export function resolveBaseUrl(preset: Preset, config: ProviderConfig): string {
+  let raw = (config.baseUrl && config.baseUrl.trim()) || preset.baseUrl;
+  raw = raw.replace(/\{([A-Za-z0-9_]+)\}/g, (_m, name: string) => {
+    const value = config.values?.[name];
+    if (value == null || value === '') {
+      throw new TranslationError('bad_request', { providerMessage: `Missing ${name}` });
+    }
+    const field = preset.fields?.find(f => f.name === name);
+    const pattern = field ? new RegExp(`^(?:${field.pattern})$`) : SAFE_FIELD_DEFAULT;
+    if (!pattern.test(value) || !SAFE_FIELD_DEFAULT.test(value)) {
+      throw new TranslationError('bad_request', { providerMessage: `Invalid ${name}` });
+    }
+    return encodeURIComponent(value);
+  });
+  // Checked with our own strict pattern, not URL: React Native's URL is a loose
+  // regex polyfill that never throws and differs from WHATWG parsing in Node, so a
+  // check built on it would pass different strings in the app than in tests.
+  // Host: DNS labels only (no IP literals, no userinfo); path: no query, fragment,
+  // backslash, '@', whitespace or control characters.
+  const match = STRICT_HTTPS_URL.exec(raw);
+  const port = match && match[2] != null ? Number(match[2]) : undefined;
+  if (!match || (port != null && (port < 1 || port > 65535))) {
+    throw new TranslationError('bad_request', {
+      providerMessage: 'The base URL must be https://host/path with no credentials or query',
+    });
+  }
+  return raw.replace(/\/+$/, '');
+}
+
+// Joins a base URL and a path without doubling or losing slashes.
+export function joinUrl(base: string, path: string): string {
+  if (!path) return base;
+  return `${base.replace(/\/+$/, '')}/${path.replace(/^\/+/, '')}`;
+}
+
+// Header values from the preset and the reader's config. A header that would carry
+// or replace the key, or that fetch should set, is refused.
+export const FORBIDDEN_EXTRA_HEADERS: ReadonlySet<string> = new Set([
+  'host',
+  'content-length',
+  'cookie',
+  'authorization',
+  'x-api-key',
+  'api-key',
+  'x-goog-api-key',
+  'ocp-apim-subscription-key',
+]);
+
+export function mergeHeaders(
+  ...sources: (Record<string, string> | undefined)[]
+): Record<string, string> {
+  // Header names are case-insensitive: a later source replaces an earlier value
+  // whatever its case, so the reader's override wins over the preset's.
+  const out = new Map<string, [string, string]>();
+  for (const src of sources) {
+    if (!src) continue;
+    for (const [k, v] of Object.entries(src)) {
+      const name = k.trim();
+      if (!/^[A-Za-z0-9-]+$/.test(name)) continue;
+      if (FORBIDDEN_EXTRA_HEADERS.has(name.toLowerCase())) continue;
+      // Visible Latin-1 and spaces/tabs only: anything else makes fetch throw
+      // before the request is sent, which would read as a network failure.
+      if (typeof v !== 'string' || !/^[\t\x20-\x7e\xa0-\xff]*$/.test(v)) continue;
+      out.set(name.toLowerCase(), [name, v]);
+    }
+  }
+  return Object.fromEntries(Array.from(out.values()));
+}
+
+// Reads a response body as text without throwing.
+export async function readText(res: { text(): Promise<string> }): Promise<string> {
+  try {
+    return await res.text();
+  } catch {
+    return '';
+  }
+}
+
+export function tryParseJson(text: string): unknown {
+  try {
+    return JSON.parse(text);
+  } catch {
+    return undefined;
+  }
+}
+
+// Error code candidates from the common body shapes: {error: {code, type, status}},
+// {code}, {errors: [{code}]}, {error_code}, {err_code}.
+export function errorCodes(body: unknown): string[] {
+  const codes: string[] = [];
+  const push = (v: unknown) => {
+    if (typeof v === 'string' || typeof v === 'number') codes.push(String(v));
+  };
+  if (body && typeof body === 'object') {
+    const b = body as Record<string, any>;
+    // Most specific first: the nested error object, then top-level codes, then the
+    // envelope's own `type` (Anthropic sends type 'error' around the real one).
+    if (b.error && typeof b.error === 'object') {
+      push(b.error.code);
+      push(b.error.type);
+      if (b.error.details && typeof b.error.details === 'object') push(b.error.details.error_code);
+      push(b.error.status);
+    } else {
+      push(b.error);
+    }
+    push(b.code);
+    push(b.error_code);
+    push(b.err_code);
+    if (Array.isArray(b.errors)) for (const e of b.errors) if (e && typeof e === 'object') push(e.code);
+    push(b.type);
+  }
+  return codes;
+}
+
+export function matchSignal(
+  signals: ErrorSignal[] | undefined,
+  status: number | undefined,
+  bodyText: string,
+  body: unknown,
+  headers?: { get(name: string): string | null },
+): ErrorSignal | undefined {
+  if (!signals?.length) return undefined;
+  const codes = errorCodes(body);
+  const lower = bodyText.toLowerCase();
+  return signals.find(s => {
+    if (s.status != null && s.status !== status) return false;
+    if (s.code != null && !codes.includes(s.code)) return false;
+    if (s.contains != null && !lower.includes(s.contains.toLowerCase())) return false;
+    if (s.header != null && !(headers && headers.get(s.header) != null)) return false;
+    return s.status != null || s.code != null || s.contains != null || s.header != null;
+  });
+}
+
+const CONTEXT_WORDS = /context[_ ]length|context window|maximum context|too many tokens|prompt is too long|input is too long|max_tokens.*exceed/i;
+// Only wording that says the account has no money. Not the bare word "billing":
+// error pages and rate-limit messages link to billing settings, and a false
+// 'payment' stops the whole queue.
+const BALANCE_WORDS = /insufficient[_ ](?:balance|funds|account balance)|balance (?:is )?(?:not enough|insufficient|too low)|credit balance is too low|in arrears|arrearage|overdue/i;
+
+// Default mapping from HTTP status (design 5.2), used after the preset's signals.
+// 'context_length' means "this batch is too large": the caller splits it (413 included,
+// design 5.4), and the scheduler does not stop the queue for it.
+export function kindForStatus(status: number, bodyText: string): ErrorKind {
+  if (status === 401 || status === 403) return 'auth';
+  if (status === 402) return 'payment';
+  if (status === 404) return 'not_found';
+  if (status === 408) return 'timeout';
+  if (status === 413) return 'context_length';
+  if (status >= 500) return 'overloaded';
+  if (status === 429) {
+    // OpenAI answers an account without credit with 429 insufficient_quota. Vendors
+    // that use that code for a per-minute limit (Alibaba) say so in their preset.
+    const codes = errorCodes(tryParseJson(bodyText));
+    return codes.includes('insufficient_quota') || BALANCE_WORDS.test(bodyText) ? 'payment' : 'rate_limit';
+  }
+  if (BALANCE_WORDS.test(bodyText)) return 'payment';
+  if (status === 400 || status === 422) return CONTEXT_WORDS.test(bodyText) ? 'context_length' : 'bad_request';
+  return 'bad_request';
+}
+
+// Next 00:00 UTC after `now`, for daily free allowances.
+export function nextUtcMidnight(now: number): number {
+  const d = new Date(now);
+  return Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), d.getUTCDate() + 1);
+}
+
+export function resetAtFor(preset: Preset, now: number): number | undefined {
+  if (preset.free?.resets === 'daily-utc') return nextUtcMidnight(now);
+  return undefined;
+}
+
+// Builds the TranslationError for a non-2xx response.
+export function errorFromResponse(args: {
+  preset: Preset;
+  status: number;
+  bodyText: string;
+  headers?: { get(name: string): string | null };
+  secrets: (string | undefined | null)[];
+  now: number;
+}): TranslationError {
+  const { preset, status, bodyText, headers, secrets, now } = args;
+  const body = tryParseJson(bodyText);
+  const signal = matchSignal(preset.errors, status, bodyText, body, headers);
+  const kind = signal ? signal.kind : kindForStatus(status, bodyText);
+  const codes = errorCodes(body);
+  return new TranslationError(kind, {
+    status,
+    code: codes[0],
+    retryAfterMs: parseRetryAfter(headers, now),
+    resetAt: kind === 'quota' ? resetAtFor(preset, now) : undefined,
+    providerMessage: redact(bodyText, secrets),
+  });
+}
+
+// Maps an exception thrown by fetch: abort (by the caller) or a network failure.
+export function errorFromThrown(e: unknown, signal: AbortSignal | undefined, secrets: (string | undefined | null)[]): TranslationError {
+  if (e instanceof TranslationError) return e;
+  if (signal?.aborted) {
+    const reason = (signal as AbortSignal & { reason?: unknown }).reason;
+    if (reason instanceof TranslationError) return reason;
+    return new TranslationError('aborted');
+  }
+  const name = (e as { name?: string } | null)?.name;
+  if (name === 'AbortError') return new TranslationError('aborted');
+  if (name === 'TimeoutError') return new TranslationError('timeout');
+  return new TranslationError('network', {
+    providerMessage: redact(String((e as { message?: string } | null)?.message ?? e), secrets),
+  });
+}
+
+// Reads the reader's key for one request. A keychain failure (device locked, prompt
+// cancelled) is 'auth' with a fixed message, so the keychain's own text never reaches
+// the UI. Keys are printable ASCII: a pasted line break or zero-width space would make
+// fetch throw while building the request (read as a network failure and retried) or,
+// on Android, go out as is; both read as a bad key instead. allowEmpty is for
+// keyless custom endpoints.
+export async function readProviderKey(
+  deps: AdapterDeps,
+  opts: { signal?: AbortSignal; allowEmpty?: boolean } = {},
+): Promise<string> {
+  let key: string;
+  try {
+    key = String((await deps.getKey()) ?? '').trim();
+  } catch (e) {
+    if (e instanceof TranslationError) throw e;
+    if (opts.signal?.aborted) throw errorFromThrown(e, opts.signal, []);
+    throw new TranslationError('auth', { providerMessage: 'The API key could not be read' });
+  }
+  if (!key && !opts.allowEmpty) throw new TranslationError('auth', { providerMessage: 'No API key' });
+  for (let i = 0; i < key.length; i++) {
+    const c = key.charCodeAt(i);
+    if (c < 0x20 || c > 0x7e) {
+      throw new TranslationError('auth', { providerMessage: 'The stored key contains invalid characters' });
+    }
+  }
+  return key;
+}
+
+const URL_HOST = /^[A-Za-z][A-Za-z0-9+.-]*:\/\/(?:[^/?#@]*@)?(\[[^\]]*\]|[^/?#:]*)/;
+
+function requestUrl(input: unknown): string {
+  if (typeof input === 'string') return input;
+  if (input && typeof (input as { url?: unknown }).url === 'string') return (input as { url: string }).url;
+  return String(input);
+}
+
+// The fetch every adapter uses (the Anthropic SDK included). It sends no cookies (the
+// app's cookie store holds the AO3 session) and asks fetch not to follow redirects, so
+// a key in a custom header or the body never goes to a host the reader did not
+// choose. React Native's fetch ignores `redirect` and its native layer follows
+// redirects: Android keeps custom headers on a cross-host redirect, iOS drops all of
+// them, and both re-send the body on a 307/308 (NiuTrans's key is in the body).
+// Rejecting a reply that came from another host below keeps its content out, but
+// cannot unsend the key; the native fix is a follow-up (design section 12).
+export function guardedFetch(fetchImpl: typeof fetch): typeof fetch {
+  const guarded = async (input: unknown, init?: RequestInit): Promise<Response> => {
+    const res = await fetchImpl(input as never, { ...(init ?? {}), redirect: 'error', credentials: 'omit' });
+    const want = URL_HOST.exec(requestUrl(input))?.[1]?.toLowerCase();
+    const got = res && typeof res.url === 'string' && res.url ? URL_HOST.exec(res.url)?.[1]?.toLowerCase() : undefined;
+    if ((res as Response & { redirected?: boolean }).redirected === true || (want && got && want !== got)) {
+      throw new TranslationError('bad_request', {
+        status: res.status,
+        providerMessage: 'The provider redirected the request to another address; it was not used',
+      });
+    }
+    return res;
+  };
+  return guarded as typeof fetch;
+}

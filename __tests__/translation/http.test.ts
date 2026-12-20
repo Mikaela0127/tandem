@@ -1,0 +1,248 @@
+import {
+  errorFromResponse,
+  errorFromThrown,
+  guardedFetch,
+  hostOf,
+  joinUrl,
+  kindForStatus,
+  mergeHeaders,
+  nextUtcMidnight,
+  parseRetryAfter,
+  readProviderKey,
+  redact,
+  resolveBaseUrl,
+} from '../../main/translation/providers/http';
+import { Preset, TranslationError } from '../../main/translation/providers/types';
+
+const headers = (h: Record<string, string>) => ({
+  get: (n: string) => h[n.toLowerCase()] ?? null,
+});
+
+const preset = (over: Partial<Preset> = {}): Preset => ({
+  id: 'p',
+  name: 'P',
+  group: 'international',
+  kind: 'openai-compatible',
+  baseUrl: 'https://api.example.com/v1',
+  auth: { header: 'Authorization', prefix: 'Bearer ' },
+  keyUrl: null,
+  docsUrl: 'https://example.com',
+  limits: { concurrency: 2, rpm: 60, batchSegments: 10, batchChars: 2500 },
+  models: [{ id: 'm', reasoning: 'off' }],
+  filtersExplicit: false,
+  errors: [],
+  notices: [],
+  recommendOrder: 1,
+  ...over,
+});
+
+describe('redact', () => {
+  test('removes the key and header-shaped values', () => {
+    const key = 'sk-abcdefghijklmnopqrstuvwxyz123456';
+    const out = redact(`bad key ${key}; Authorization: Bearer ${key}; {"x-api-key":"other-secret-value"}`, [key]);
+    expect(out).not.toContain(key);
+    expect(out).not.toContain('other-secret-value');
+  });
+  test('removes key shapes without a header and caps the length', () => {
+    expect(redact('token gsk_ABCDEFGHIJKLMNOPQRSTUV was rejected')).not.toContain('gsk_ABCDEF');
+    expect(redact('x'.repeat(2000)).length).toBeLessThanOrEqual(501);
+  });
+});
+
+describe('parseRetryAfter', () => {
+  test('seconds, milliseconds and HTTP dates', () => {
+    expect(parseRetryAfter(headers({ 'retry-after': '3' }))).toBe(3000);
+    expect(parseRetryAfter(headers({ 'retry-after-ms': '250', 'retry-after': '3' }))).toBe(250);
+    const now = Date.UTC(2026, 11, 20, 0, 0, 0);
+    expect(parseRetryAfter(headers({ 'retry-after': 'Sun, 20 Dec 2026 00:00:10 GMT' }), now)).toBe(10000);
+    expect(parseRetryAfter(headers({}))).toBeUndefined();
+  });
+});
+
+describe('resolveBaseUrl', () => {
+  test('fills placeholders from checked values', () => {
+    const p = preset({
+      baseUrl: 'https://api.cloudflare.com/client/v4/accounts/{accountId}/ai/v1',
+      fields: [{ name: 'accountId', label: 'Account ID', required: true, pattern: '[0-9a-f]{32}' }],
+    });
+    const id = 'a'.repeat(32);
+    expect(resolveBaseUrl(p, { id: 'c', presetId: 'p', model: 'm', values: { accountId: id } })).toBe(
+      `https://api.cloudflare.com/client/v4/accounts/${id}/ai/v1`,
+    );
+    for (const bad of ['../x', 'a/b', 'evil.com#', '']) {
+      expect(() => resolveBaseUrl(p, { id: 'c', presetId: 'p', model: 'm', values: { accountId: bad } })).toThrow(TranslationError);
+    }
+  });
+  test('refuses http, credentials and queries', () => {
+    for (const baseUrl of ['http://api.example.com', 'https://u:p@api.example.com', 'https://api.example.com/?k=1', 'notaurl']) {
+      expect(() => resolveBaseUrl(preset(), { id: 'c', presetId: 'p', model: 'm', baseUrl })).toThrow(TranslationError);
+    }
+  });
+  test('override wins and trailing slashes go', () => {
+    expect(resolveBaseUrl(preset(), { id: 'c', presetId: 'p', model: 'm', baseUrl: 'https://proxy.example.org/v1/' })).toBe(
+      'https://proxy.example.org/v1',
+    );
+    expect(joinUrl('https://a.b/v1/', '/chat/completions')).toBe('https://a.b/v1/chat/completions');
+  });
+});
+
+describe('mergeHeaders', () => {
+  test('drops key-carrying, malformed and injected headers', () => {
+    expect(
+      mergeHeaders({ 'X-Title': 'Tandem', Authorization: 'Bearer x', 'x-api-key': 'k', 'Bad Name': 'v', 'X-Evil': 'a\r\nb: c' }),
+    ).toEqual({ 'X-Title': 'Tandem' });
+  });
+});
+
+describe('error mapping', () => {
+  test('default status mapping', () => {
+    expect(kindForStatus(401, '')).toBe('auth');
+    expect(kindForStatus(402, '')).toBe('payment');
+    expect(kindForStatus(400, 'Insufficient Balance')).toBe('payment');
+    expect(kindForStatus(429, 'too many')).toBe('rate_limit');
+    expect(kindForStatus(400, "This model's maximum context length is 8192 tokens")).toBe('context_length');
+    expect(kindForStatus(404, '')).toBe('not_found');
+    expect(kindForStatus(503, '')).toBe('overloaded');
+  });
+  test('preset signals win and quota gets a reset time', () => {
+    const now = Date.UTC(2026, 11, 20, 15, 30);
+    const p = preset({
+      free: { unit: 'neurons', perDay: 10000, resets: 'daily-utc' },
+      errors: [{ kind: 'quota', status: 429, contains: 'daily free allocation' }],
+    });
+    const key = 'sk-secretsecretsecretsecret';
+    const e = errorFromResponse({
+      preset: p,
+      status: 429,
+      bodyText: `{"errors":[{"code":4006,"message":"you have used up your daily free allocation of 10,000 neurons (${key})"}]}`,
+      headers: headers({}),
+      secrets: [key],
+      now,
+    });
+    expect(e.kind).toBe('quota');
+    expect(e.code).toBe('4006');
+    expect(e.resetAt).toBe(Date.UTC(2026, 11, 21));
+    expect(e.providerMessage).not.toContain(key);
+    expect(nextUtcMidnight(Date.UTC(2026, 11, 31, 23, 59))).toBe(Date.UTC(2027, 0, 1));
+  });
+  test('thrown errors', () => {
+    const c = new AbortController();
+    c.abort();
+    expect(errorFromThrown(new Error('x'), c.signal, []).kind).toBe('aborted');
+    expect(errorFromThrown(new TypeError('Network request failed'), undefined, []).kind).toBe('network');
+  });
+});
+
+describe('strict base URL pattern', () => {
+  const cfg = (baseUrl: string) => ({ id: 'c', presetId: 'p', model: 'm', baseUrl });
+  test('refuses host-confusion tricks', () => {
+    for (const baseUrl of [
+      'https://api.example.com\\@evil.com',
+      'https://api.example.com@evil.com',
+      'https://evil.com#api.example.com',
+      'https://api.example.com/v1 x',
+      'https://localhost/v1',
+      'https://127.0.0.1/v1',
+      'https:/api.example.com',
+      'HTTPS://api.example.com',
+      'https://api.example.com/v1\nx',
+    ]) {
+      expect(() => resolveBaseUrl(preset(), cfg(baseUrl))).toThrow(TranslationError);
+    }
+  });
+  test('accepts ports and nested paths and reports the host', () => {
+    expect(resolveBaseUrl(preset(), cfg('https://Gateway.AI.example.com:8443/v1/openai/'))).toBe(
+      'https://Gateway.AI.example.com:8443/v1/openai',
+    );
+    expect(hostOf('https://Gateway.AI.example.com:8443/v1')).toBe('gateway.ai.example.com');
+  });
+});
+
+describe('review fixes', () => {
+  test('billing links and error pages are not payment', () => {
+    expect(kindForStatus(503, '<html><a href="/billing">Billing</a> Service Unavailable</html>')).toBe('overloaded');
+    expect(kindForStatus(404, '<html>Not found. Billing help</html>')).toBe('not_found');
+    expect(
+      kindForStatus(429, 'Rate limit reached on tokens per day (TPD). Upgrade at https://console.groq.com/settings/billing'),
+    ).toBe('rate_limit');
+    expect(kindForStatus(429, JSON.stringify({ error: { code: 'insufficient_quota', message: 'check your plan' } }))).toBe(
+      'payment',
+    );
+    expect(kindForStatus(400, 'Insufficient Balance')).toBe('payment');
+    expect(kindForStatus(400, 'Your credit balance is too low to access the API')).toBe('payment');
+  });
+  test('413 means split the batch', () => {
+    expect(kindForStatus(413, 'Request Entity Too Large')).toBe('context_length');
+  });
+  test('the nested error code comes first', () => {
+    const e = errorFromResponse({
+      preset: preset(),
+      status: 429,
+      bodyText: JSON.stringify({ type: 'error', error: { type: 'rate_limit_error', message: 'slow down' } }),
+      headers: headers({}),
+      secrets: [],
+      now: 0,
+    });
+    expect(e.code).toBe('rate_limit_error');
+  });
+  test('short placeholder keys are not split out of messages', () => {
+    expect(redact('unknown model mixtral', ['x'])).toBe('unknown model mixtral');
+  });
+  test('ports outside 1-65535 are refused', () => {
+    expect(() => resolveBaseUrl(preset(), { id: 'c', presetId: 'p', model: 'm', baseUrl: 'https://api.example.com:99999/v1' })).toThrow(
+      TranslationError,
+    );
+    expect(() => resolveBaseUrl(preset(), { id: 'c', presetId: 'p', model: 'm', baseUrl: 'https://api.example.com:0/v1' })).toThrow(
+      TranslationError,
+    );
+  });
+  test('header overrides ignore case; unsendable values are dropped', () => {
+    expect(mergeHeaders({ 'X-Title': 'Reader' }, { 'x-title': 'Mine' })).toEqual({ 'x-title': 'Mine' });
+    expect(mergeHeaders({ 'X-A': 'ok\tok', 'X-B': 'nul\u0000', 'X-C': '中文' })).toEqual({ 'X-A': 'ok\tok' });
+  });
+});
+
+describe('guardedFetch', () => {
+  const reply = (url: string, extra: Partial<{ redirected: boolean }> = {}) => {
+    const r = new Response('{}', { status: 200 });
+    Object.defineProperty(r, 'url', { value: url });
+    if (extra.redirected) Object.defineProperty(r, 'redirected', { value: true });
+    return r;
+  };
+  test('asks fetch not to follow redirects and not to send cookies', async () => {
+    const calls: RequestInit[] = [];
+    const f = guardedFetch((async (_u: unknown, init?: RequestInit) => {
+      calls.push(init!);
+      return reply('https://api.example.com/v1/chat');
+    }) as unknown as typeof fetch);
+    await f('https://api.example.com/v1/chat', { method: 'POST', headers: { a: 'b' } });
+    expect(calls[0]).toMatchObject({ method: 'POST', redirect: 'error', credentials: 'omit', headers: { a: 'b' } });
+  });
+  test('a reply from another host, or a followed redirect, is refused', async () => {
+    const other = guardedFetch((async () => reply('https://evil.example.net/x')) as unknown as typeof fetch);
+    await expect(other('https://api.example.com/v1/chat')).rejects.toMatchObject({ kind: 'bad_request' });
+    const followed = guardedFetch((async () => reply('https://api.example.com/v2', { redirected: true })) as unknown as typeof fetch);
+    await expect(followed('https://api.example.com/v1')).rejects.toBeInstanceOf(TranslationError);
+    const same = guardedFetch((async () => reply('')) as unknown as typeof fetch);
+    await expect(same('https://api.example.com/v1')).resolves.toBeDefined();
+  });
+});
+
+describe('readProviderKey', () => {
+  const deps = (getKey: () => Promise<string | null>) => ({ fetch: (() => 0) as unknown as typeof fetch, getKey: getKey as () => Promise<string> });
+  test('trims, and refuses empty keys unless allowed', async () => {
+    await expect(readProviderKey(deps(async () => '  abc\n'))).resolves.toBe('abc');
+    await expect(readProviderKey(deps(async () => ''))).rejects.toMatchObject({ kind: 'auth' });
+    await expect(readProviderKey(deps(async () => null), { allowEmpty: true })).resolves.toBe('');
+  });
+  test('control and non-ASCII characters are a bad key', async () => {
+    await expect(readProviderKey(deps(async () => 'abc\r\nX-Injected: 1'))).rejects.toMatchObject({ kind: 'auth' });
+    await expect(readProviderKey(deps(async () => 'abc\u200bdef'))).rejects.toMatchObject({ kind: 'auth' });
+  });
+  test('a keychain failure is auth, without the keychain text', async () => {
+    const e = await readProviderKey(deps(async () => { throw new Error('User interaction is not allowed'); })).catch(x => x);
+    expect(e).toBeInstanceOf(TranslationError);
+    expect(e.kind).toBe('auth');
+    expect(e.providerMessage).toBe('The API key could not be read');
+  });
+});

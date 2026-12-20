@@ -127,9 +127,11 @@ main/translation/
   presets/providers.json     provider presets (section 4)
   providers/
     types.ts                 shared types and the TranslationError union (section 5)
+    http.ts                  base URL checks, error mapping, Retry-After, key redaction
+    presets.ts               loads and validates presets/providers.json
     openaiCompatible.ts      one adapter for every OpenAI-compatible vendor
-    anthropic.ts             Claude, native Messages API
-    deepl.ts, googleV2.ts, microsoft.ts   machine translation
+    anthropic.ts             Claude, native Messages API (official SDK)
+    deepl.ts, microsoft.ts, niutrans.ts, mtText.ts   machine translation
     registry.ts              preset + user config -> adapter instance
   segment.ts                 chapter DOM -> segments, inline tags <-> placeholders
   batch.ts                   segments -> batches; batch reply -> translations
@@ -211,10 +213,18 @@ names a preset and may override any field.
       }
     }
   ],
-  "moderation": [],                  // error codes or flags that mean "blocked by moderation"
+  "errors": [],                      // vendor error signals: { kind, status?, code?, contains?, header? }
   "notices": []                      // shown in setup, e.g. data-use warnings
 }
 ```
+
+As built (item 3, `main/translation/providers/types.ts`), a preset also carries
+`fields` (non-secret values such as Cloudflare's account id or Microsoft's region,
+each with a validation pattern), `filtersExplicit` (the badge in 4.4),
+`recommendOrder`, `free` (`resets`: `daily-utc`, `monthly`, `once` or `unknown`) and
+`freeTextModel`. The `errors` list replaces the planned `moderation` field: it maps a
+vendor's quota, balance, moderation and other signals to an error kind, checked before
+the default status mapping. `presets.ts` validates every shipped preset in a test.
 
 Machine translation presets use `price.unit: "1M characters"` and add
 `targetCodes: { "zh-Hans": "...", "zh-Hant": "..." }`.
@@ -288,7 +298,7 @@ and AO3 has many explicit and mature works: Alibaba returns
 `finish_reason: content_filter`, MiniMax `input_sensitive` / `output_sensitive` flags
 and sometimes an empty reply. International vendors refuse less often but do refuse
 (Anthropic `stop_reason: "refusal"`, Gemini HTTP 400 with a safety code). Each preset
-lists its moderation signals (`moderation` field) so the adapter maps them to
+lists its moderation signals (`errors` field) so the adapter maps them to
 `content_filter` or `refusal` and the reader sees "blocked by the provider's moderation",
 never a partial or empty translation shown as complete. Presets with documented
 filtering carry a "filters explicit content" badge in setup and are ordered after the
@@ -462,9 +472,11 @@ export interface TranslationAdapter {
 }
 
 export type ErrorKind =
-  | 'auth' | 'payment' | 'rate_limit' | 'overloaded' | 'bad_request' | 'not_found'
-  | 'context_length' | 'refusal' | 'content_filter' | 'bad_output'
+  | 'auth' | 'payment' | 'quota' | 'rate_limit' | 'overloaded' | 'bad_request'
+  | 'not_found' | 'context_length' | 'refusal' | 'content_filter' | 'bad_output'
   | 'network' | 'timeout' | 'aborted';
+// quota: a free allowance is used up until resetAt (4.4).
+// context_length: this batch is too large (413 included); the caller splits it.
 
 export class TranslationError extends Error {
   constructor(
@@ -545,6 +557,10 @@ skill again before implementing.
   `high` or below; step 1 measures whether that saves tokens without losing quality.
   Sonnet 5.5 rejects `disabled`; its off switch is `thinking: {"type": "between_tools"}`
   (no other fields, effort `high` or below).
+- Server-side refusal fallbacks are not sent (decided in item 3): Haiku 5.5 has none,
+  and on Sonnet 5.5 `fallbacks: "default"` retries only the `cyber` and
+  `frontier_llm` categories, not `general_harms`, which explicit fiction would meet.
+  A refusal shows "Translate with another provider" instead.
 - Reply: join the `text` blocks of `content`, skipping `thinking` blocks. Check
   `stop_reason` first: `end_turn` complete, `max_tokens` truncated, `refusal` refused
   (`stop_details.category` says why). Haiku 5.5 has no server-side fallback after a
@@ -570,10 +586,13 @@ skill again before implementing.
   prompts up to 100K tokens (0.50 / 2.50 beyond), 1M context, the default;
   `claude-sonnet-5-5` 2.00 / 10.00 (cache reads 0.10), 1M context, for readers who
   want the best quality.
-- SDK or `fetch`: the project's rule for Claude code is the official TypeScript SDK
-  (`@anthropic-ai/sdk`), non-streaming `messages.create`. The user approved the dependency
-  (13.4); it must first be shown to run under Hermes. If it does not, a `fetch`
-  adapter of about 150 lines with the shape above.
+- SDK: the official TypeScript SDK (`@anthropic-ai/sdk` 1.23.0, approved in 13.4),
+  non-streaming `messages.create`. Shown to run under Hermes on 2026-12-20 with an
+  injected `fetch` (it sends `anthropic-version: 2026-10-21` and returns typed errors
+  with headers). The client is created per request with `maxRetries: 0` (the scheduler
+  retries), `logLevel: 'off'` and no tracing. The SDK sends an API key as
+  `Authorization: Bearer` by default; the adapter sends `x-api-key` as above and clears
+  `Authorization`.
 
 ### 5.4 Machine translation adapters
 
@@ -590,7 +609,7 @@ formatting markers are dropped for machine translation in step 1.
 | Batch limits used | 50 texts, 30,000 characters (limit: 128 KiB per request) | 100 texts, 5,000 characters (limits: 128 texts, 100K bytes, 5K characters recommended) | 100 texts, 20,000 characters (limits: 1,000 elements, 50,000 characters) |
 | Reply | `translations[i].text` | `data.translations[i].translatedText` | `[i].translations[0].text`; `X-metered-usage` header = characters billed |
 | Billed | source characters; tags not billed with `tag_handling` | every character, tags included | every character, tags included |
-| Stop, do not retry | 456 (quota), 403 (key), 413 (split instead) | 403 quota or rate exceeded, 400 | 401, 403 (free quota used) |
+| Stop, do not retry | 456 (quota), 403 (key); 413 means split the batch (`context_length`) | 403 quota or rate exceeded, 400 | 401, 403 (free quota used) |
 | Retry | 429, 529, 5xx with backoff, honour `Retry-After` | 5xx | 429, 5xx |
 
 Notes:
@@ -703,7 +722,7 @@ chosen over the alternatives the studied tools use:
 5. A reply with no `<seg>` tags at all is checked for a refusal: provider refusal
    signals first (Anthropic `stop_reason: "refusal"`, OpenAI-compatible
    `finish_reason: "content_filter"`, the vendor moderation errors listed in the
-   preset's `moderation` field), then refusal-shaped text in English or Chinese.
+   preset's `errors` field), then refusal-shaped text in English or Chinese.
    A refusal is not retried with the same provider; the chapter shows "This provider
    declined part of this chapter" with a choice of provider for the declined
    paragraphs. Explicit works will meet this; nothing switches provider without the
@@ -711,8 +730,13 @@ chosen over the alternatives the studied tools use:
 
 ### 6.3 Batches (machine translation)
 
-No prompt and no context. Batches follow the limits in section 5.4. Results map by
-position, which these APIs guarantee. The echo and length checks above still apply.
+No prompt. DeepL gets the preceding segment's source as `context` (not billed, 5.4);
+the others get no context. Batches follow the limits in section 5.4. Results map by
+position, which these APIs guarantee; a reply with a different number of items is
+`bad_output`. The echo and length checks above still apply. NiuTrans takes several
+segments as `\n`-separated lines in one request (documented); its limits follow its
+own docs (5 requests a second and 5,000 characters per request on the free plan),
+not the figures in 4.4.
 
 ### 6.4 Scheduling and rate limits
 
@@ -734,9 +758,13 @@ One scheduler per provider configuration, shared by every chapter:
     probes before the queue resumes; concurrency halves (minimum 1) and recovers one
     step per 20 successful requests; after 5 consecutive pauses, stop and tell the
     reader;
-  - 401, 403, 402, quota and spend-limit errors (DeepL 456, Anthropic
-    `enforced_spend_limit_reached`), 400 and 404: never retried; the queue stops and
-    the reader sees what to fix.
+  - 401, 403, 402, spend-limit errors (Anthropic `enforced_spend_limit_reached`), 400
+    and 404: never retried; the queue stops and the reader sees what to fix;
+  - a used-up free allowance (`quota`, e.g. DeepL 456, Microsoft 403001, Cloudflare's
+    daily neurons): the queue waits until the reset time when the preset knows it
+    (`daily-utc`), otherwise until the reader resumes;
+  - a batch too large (`context_length`, 413 included): only that batch fails, and
+    the caller splits it (6.2 step 4);
 - **Timeout**: 30 s plus 15 ms per source character, at most 120 s, per request.
 - **Cancellation**: each chapter has an `AbortController`; leaving the chapter aborts
   its queued and in-flight batches. Results that arrive anyway are still cached.
@@ -1278,6 +1306,19 @@ Rules for the code:
 - The key is sent only to the configuration's base URL. Editing the base URL of a
   saved configuration clears its key, so a stored key can never be redirected to a new
   host. A custom base URL shows "Your key will be sent to <host>" before saving.
+- HTTP redirects. Every provider request goes through `guardedFetch` (`http.ts`):
+  `redirect: 'error'`, `credentials: 'omit'` (the app's cookie store holds the AO3
+  session), and a reply that came from another host is refused. React Native's fetch
+  ignores `redirect`, and the native layer follows redirects itself. iOS replaces every
+  request header on a redirect (`RCTHTTPRequestHandler`), so a header key does not
+  travel there; Android's OkHttp keeps every header except `Authorization` on a
+  cross-host redirect. On both, a 307/308 re-sends the body. So a key sent as
+  `x-api-key` (Claude), `Ocp-Apim-Subscription-Key` (Microsoft) or a custom header
+  (Android), or in the body (NiuTrans, both platforms), would follow a redirect from
+  the chosen host to another one. Before the first release, on both platforms, for
+  provider requests only (AO3 pages rely on redirects): refuse a redirect that changes
+  host (Android: a network interceptor; iOS: return nil from
+  `willPerformHTTPRedirection`).
 - `http://` is allowed only for `localhost` and private LAN addresses (Ollama, LM
   Studio), and today neither platform permits it in release builds: Android blocks
   cleartext (CO3 enables it only in the debug manifest), and iOS App Transport Security
