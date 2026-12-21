@@ -3,9 +3,8 @@
 ## Working on
 Public name **Tandem**. Design: `docs/design/translation.md` (13.4, 4.4). 0.1.0 = plan
 steps 1-3, all done. App id `io.github.mikaela0127.tandem`, version V0.1.0 (`fb88433`).
-First push to a new public repo `Mikaela0127/tandem` is in progress (user said push,
-no app release yet). Push reviews running: Gemini T2 on high-risk files, T1 on the rest
-(prompts and output in the session scratchpad `review/`).
+First push to new public repo `Mikaela0127/tandem` in progress (no app release yet).
+Push reviews running: Gemini T2 on high-risk files, T1 on the rest.
 
 ## Next step
 - Read the two Gemini results; fix or answer findings (3 rounds max, same conversation).
