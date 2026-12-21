@@ -88,8 +88,17 @@ yarn-error.log
 # An older iCloud workaround kept them in *.nosync folders
 *.nosync
 
-# Machine-specific notes for coding agents (local paths)
+# Notes and instructions for coding agents, and session hand-overs: kept on the
+# developer's machine, never in the repository
+CLAUDE.md
 CLAUDE.local.md
+AGENTS.md
+GEMINI.md
+# Anchored: git on macOS matches case-insensitively, and a state.md elsewhere is fine
+/STATE.md
+/docs/STATE.md
+.claude/
+.gemini/
 
 # Release signing (scripts/build-release-apk.sh); /dist/ is ignored above
 scripts/local.env
