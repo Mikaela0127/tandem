@@ -1,0 +1,216 @@
+// Per-chapter cost estimate (design 10): token formula, batches, reasoning overhead,
+// caching, machine translation, free and unknown prices, the threshold, and formats.
+import {
+  CHARS_PER_TOKEN_EN,
+  DEFAULT_OVERHEAD_TOKENS,
+  batchOverheadTokens,
+  estimateChapter,
+  formatCount,
+  formatMoney,
+  formatMoneyRange,
+  needsApproval,
+  type ChapterEstimate,
+  type TokenEstimate,
+} from '../../main/translation/estimate';
+import { pricingFor, type ModelPricing } from '../../main/translation/pricing';
+import { DEFAULT_COST_THRESHOLD } from '../../main/translation/readerPrefs';
+import { buildSystemParts } from '../../main/translation/prompt';
+import type { Price } from '../../main/translation/providers/types';
+
+const LIMITS = { batchChars: 2500, batchSegments: 10 };
+
+function priced(e: ChapterEstimate): TokenEstimate {
+  if (e.kind !== 'priced' || e.unit !== 'tokens') throw new Error(`not a token estimate: ${e.kind}`);
+  return e;
+}
+
+// A preset model with its price replaced, for round numbers.
+function withPrice(price: Partial<Price>, reasoning: 'off' | 'minimal' | 'forced' = 'off', reasoningOverhead?: number | null): ModelPricing {
+  const base = pricingFor('deepseek', 'deepseek-flash')!;
+  return {
+    ...base,
+    model: { ...base.model!, reasoning, reasoningOverhead },
+    price: { currency: 'USD', unit: '1M tokens', read: '2026-12-20', ...price },
+  };
+}
+
+describe('estimateChapter: language models', () => {
+  test('source tokens are chars / 4.2, output 1.5 times that; input at the uncached price', () => {
+    const e = priced(
+      estimateChapter({ chars: 4200, segments: 5, pricing: pricingFor('deepseek', 'deepseek-flash'), limits: LIMITS, overheadTokens: 0 }),
+    );
+    expect(e).toMatchObject({ batches: 2, inputTokens: 1000, outputTokens: 1500, tokens: 2500, currency: 'USD', read: '2026-12-20' });
+    // 1000 * 0.30 + 1500 * 1.20 per million
+    expect(e.cost).toBeCloseTo(0.0021, 12);
+    expect(e.low).toBeCloseTo(0.0021 * 0.7, 12);
+    expect(e.high).toBeCloseTo(0.0021 * 1.3, 12);
+    expect(e.rough).toBe(false);
+  });
+
+  test('every batch repeats the overhead; batches close at characters or segments', () => {
+    const pricing = withPrice({ input: 1, output: 0 });
+    const run = (chars: number, segments: number, overheadTokens?: number) =>
+      priced(estimateChapter({ chars, segments, pricing, limits: LIMITS, overheadTokens }));
+    expect(run(4200, 5, 500)).toMatchObject({ batches: 2, inputTokens: 2000 });
+    expect(run(4200, 25, 500)).toMatchObject({ batches: 3, inputTokens: 2500 });
+    expect(run(2500, 1, 0).batches).toBe(1);
+    expect(run(2501, 1, 0).batches).toBe(2);
+    expect(run(0, 0, 500)).toMatchObject({ batches: 0, tokens: 0, cost: 0 });
+    // The default overhead is used when none is given.
+    expect(run(4200, 5).inputTokens).toBe(1000 + 2 * DEFAULT_OVERHEAD_TOKENS);
+  });
+
+  test('the default overhead comes from the real system prompt', () => {
+    const rules = buildSystemParts('zh-Hant', { title: '', fandoms: [], relationships: [], characters: [] }, { hasTerms: false }).rules;
+    expect(DEFAULT_OVERHEAD_TOKENS).toBeGreaterThan(rules.length / CHARS_PER_TOKEN_EN);
+    expect(DEFAULT_OVERHEAD_TOKENS).toBeLessThan(2000);
+    const withInstructions = batchOverheadTokens({ instructions: 'x'.repeat(420) });
+    expect(withInstructions - DEFAULT_OVERHEAD_TOKENS).toBeGreaterThanOrEqual(100);
+    const work = { title: 'T', fandoms: [], relationships: [], characters: [] };
+    expect(batchOverheadTokens({ work })).toBeLessThan(DEFAULT_OVERHEAD_TOKENS);
+  });
+
+  test('a model that always reasons doubles output by default and is rough', () => {
+    const groq = priced(
+      estimateChapter({ chars: 4200, segments: 1, pricing: pricingFor('groq', 'openai/gpt-oss-120b'), limits: LIMITS, overheadTokens: 0 }),
+    );
+    expect(groq).toMatchObject({ inputTokens: 1000, outputTokens: 3000, rough: true });
+    expect(groq.cost).toBeCloseTo((1000 * 0.33 + 3000 * 0.71) / 1e6, 12);
+
+    const given = priced(
+      estimateChapter({ chars: 4200, segments: 1, pricing: withPrice({ input: 1, output: 1 }, 'forced', 3), limits: LIMITS, overheadTokens: 0 }),
+    );
+    expect(given).toMatchObject({ outputTokens: 4500, rough: true });
+
+    // 'minimal' only when the preset gives a multiplier; never rough.
+    const minimal = (o: number | null) =>
+      priced(estimateChapter({ chars: 4200, segments: 1, pricing: withPrice({ input: 1, output: 1 }, 'minimal', o), limits: LIMITS, overheadTokens: 0 }));
+    expect(minimal(null)).toMatchObject({ outputTokens: 1500, rough: false });
+    expect(minimal(1.2)).toMatchObject({ outputTokens: 1800, rough: false });
+  });
+
+  test('caching may lower the price only when the price has a lower cached input', () => {
+    const est = (pricing: ModelPricing | null) =>
+      priced(estimateChapter({ chars: 4200, segments: 5, pricing, limits: LIMITS })).mayBeLowerWithCaching;
+    expect(est(pricingFor('deepseek', 'deepseek-flash'))).toBe(true);
+    expect(est(pricingFor('claude', 'claude-sonnet-5-5'))).toBe(true);
+    expect(est(pricingFor('qwen', 'qwen3.7-flash'))).toBe(false);
+    expect(est(withPrice({ input: 1, cachedInput: 1, output: 1 }))).toBe(false);
+  });
+
+  test('the currency is the price\'s', () => {
+    const qwen = priced(estimateChapter({ chars: 4200, segments: 5, pricing: pricingFor('qwen', 'qwen3.7-flash'), limits: LIMITS }));
+    expect(qwen.currency).toBe('CNY');
+  });
+});
+
+describe('estimateChapter: machine translation, free, unknown', () => {
+  test('machine translation: characters times the price per million', () => {
+    const e = estimateChapter({ chars: 100_000, segments: 300, pricing: pricingFor('microsoft', 'default'), limits: LIMITS });
+    expect(e).toMatchObject({ kind: 'priced', unit: 'characters', characters: 100_000, currency: 'USD', rough: false, mayBeLowerWithCaching: false });
+    expect(e.kind === 'priced' && e.cost).toBeCloseTo(1, 12);
+  });
+
+  test('free models and on this phone are free', () => {
+    expect(estimateChapter({ chars: 9000, segments: 9, pricing: pricingFor('on-device', 'default'), limits: LIMITS })).toEqual({ kind: 'free' });
+    expect(estimateChapter({ chars: 9000, segments: 9, pricing: pricingFor('zhipu', 'glm-4.7-flash'), limits: LIMITS })).toEqual({ kind: 'free' });
+  });
+
+  test('unknown: custom provider, unknown model, no price, a price that cannot price it', () => {
+    const est = (pricing: ModelPricing | null) => estimateChapter({ chars: 9000, segments: 9, pricing, limits: LIMITS }).kind;
+    expect(est(pricingFor('custom:abc', 'my-model'))).toBe('unknown');
+    expect(est(pricingFor('groq', 'not-listed'))).toBe('unknown');
+    expect(est(pricingFor('niutrans', 'default'))).toBe('unknown');
+    // DeepL: a per-character price that is not published.
+    expect(est(pricingFor('deepl', 'default'))).toBe('unknown');
+    expect(est(withPrice({ input: 1, output: undefined }))).toBe('unknown');
+    expect(est(withPrice({ unit: '1M characters', input: 1, output: 1 }))).toBe('unknown');
+  });
+});
+
+describe('needsApproval', () => {
+  const at = (cost: number, currency: 'USD' | 'CNY'): ChapterEstimate => ({
+    kind: 'priced',
+    unit: 'characters',
+    characters: 1,
+    cost,
+    low: cost * 0.7,
+    high: cost * 1.3,
+    currency,
+    read: '2026-12-20',
+    rough: false,
+    mayBeLowerWithCaching: false,
+  });
+
+  test('compares the central cost with the threshold of its currency', () => {
+    const threshold = { ...DEFAULT_COST_THRESHOLD };
+    expect(needsApproval(at(0.2, 'USD'), threshold)).toBe(true);
+    expect(needsApproval(at(0.2, 'CNY'), threshold)).toBe(false);
+    expect(needsApproval(at(0.71, 'CNY'), threshold)).toBe(true);
+    expect(needsApproval(at(0.1, 'USD'), threshold)).toBe(false); // equal is not above
+    // The high end of the range alone does not ask.
+    expect(needsApproval(at(0.09, 'USD'), threshold)).toBe(false);
+    expect(needsApproval(at(0.01, 'USD'), { USD: 0, CNY: 0.7 })).toBe(true);
+    expect(needsApproval(at(0, 'USD'), { USD: 0, CNY: 0.7 })).toBe(false);
+  });
+
+  test('free and unknown never ask; a missing threshold counts as zero', () => {
+    expect(needsApproval({ kind: 'free' }, { USD: 0, CNY: 0 })).toBe(false);
+    expect(needsApproval({ kind: 'unknown' }, { USD: 0, CNY: 0 })).toBe(false);
+    expect(needsApproval(at(0.01, 'CNY'), { USD: 1 })).toBe(true);
+  });
+
+  test('a typical chapter on a cheap model starts without asking; on a dearer one it asks', () => {
+    const chapter = { chars: 28_000, segments: 60, limits: LIMITS };
+    const cheap = estimateChapter({ ...chapter, pricing: pricingFor('deepseek', 'deepseek-flash') });
+    const dear = estimateChapter({ ...chapter, pricing: pricingFor('claude', 'claude-sonnet-5-5') });
+    expect(needsApproval(cheap, DEFAULT_COST_THRESHOLD)).toBe(false);
+    expect(needsApproval(dear, DEFAULT_COST_THRESHOLD)).toBe(true);
+  });
+});
+
+describe('formats', () => {
+  test('formatMoney', () => {
+    expect(formatMoney(0.35, 'USD')).toBe('US$0.35');
+    expect(formatMoney(0.7, 'CNY')).toBe('¥0.70');
+    expect(formatMoney(0.004, 'USD')).toBe('<US$0.01');
+    expect(formatMoney(0.0099, 'CNY')).toBe('<¥0.01');
+    expect(formatMoney(0.01, 'USD')).toBe('US$0.01');
+    expect(formatMoney(0, 'USD')).toBe('US$0.00');
+    expect(formatMoney(9.99, 'USD')).toBe('US$9.99');
+    expect(formatMoney(9.996, 'USD')).toBe('US$10.0');
+    expect(formatMoney(12.34, 'USD')).toBe('US$12.3');
+    expect(formatMoney(99.96, 'USD')).toBe('US$100');
+    expect(formatMoney(123.4, 'CNY')).toBe('¥123');
+    expect(formatMoney(1234.5, 'USD')).toBe('US$1,235');
+    expect(formatMoney(NaN, 'USD')).toBe('US$0.00');
+    expect(formatMoney(-1, 'USD')).toBe('US$0.00');
+  });
+
+  test('formatMoneyRange', () => {
+    expect(formatMoneyRange(0.35, 0.65, 'USD')).toBe('US$0.35–0.65');
+    expect(formatMoneyRange(0.0168, 0.0312, 'USD')).toBe('US$0.02–0.03');
+    expect(formatMoneyRange(0.49, 0.91, 'CNY')).toBe('¥0.49–0.91');
+    expect(formatMoneyRange(8.5, 12.1, 'USD')).toBe('US$8.5–12.1');
+    expect(formatMoneyRange(0.001, 0.004, 'USD')).toBe('<US$0.01');
+    expect(formatMoneyRange(0.351, 0.354, 'USD')).toBe('US$0.35');
+    expect(formatMoneyRange(0.65, 0.35, 'USD')).toBe('US$0.35–0.65');
+  });
+
+  test('formatCount', () => {
+    expect(formatCount(0)).toBe('0');
+    expect(formatCount(950)).toBe('950');
+    expect(formatCount(999.4)).toBe('999');
+    expect(formatCount(999.5)).toBe('1k');
+    expect(formatCount(1000)).toBe('1k');
+    expect(formatCount(1234)).toBe('1.2k');
+    expect(formatCount(9949)).toBe('9.9k');
+    expect(formatCount(9950)).toBe('10k');
+    expect(formatCount(12_345)).toBe('12k');
+    expect(formatCount(999_499)).toBe('999k');
+    expect(formatCount(999_500)).toBe('1M');
+    expect(formatCount(1_100_000)).toBe('1.1M');
+    expect(formatCount(12_300_000)).toBe('12M');
+    expect(formatCount(NaN)).toBe('0');
+  });
+});

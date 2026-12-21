@@ -1,5 +1,6 @@
 // Translation in the chapter reader (translation design 8): the translate button, the
-// progress line, the translation menu and the paragraph sheet, plus the glue between
+// progress line (with the cost estimate when a chapter waits for approval, design 10),
+// the translation menu and the paragraph sheet, plus the glue between
 // the reader WebView (main/reader/translationScript.js) and a reader session
 // (main/translation/readerSession.ts). chapterReader.jsx only forwards `tr:` messages,
 // calls onPageReady, injects `script`, and renders `button` and `overlay`.
@@ -17,7 +18,15 @@ import { activeRuntime } from '../../translation/runtime';
 import { translationCache } from '../../translation/cacheDb';
 import { chapterKey as cacheChapterKey } from '../../translation/cache';
 import { createReaderSession } from '../../translation/readerSession';
-import { loadReaderPrefs, updateReaderPrefs } from '../../translation/readerPrefs';
+import { DEFAULT_COST_THRESHOLD, loadReaderPrefs, updateReaderPrefs } from '../../translation/readerPrefs';
+import { pricingFor } from '../../translation/pricing';
+import {
+  batchOverheadTokens,
+  estimateChapter,
+  formatCount,
+  formatMoneyRange,
+  needsApproval,
+} from '../../translation/estimate';
 import { loadTranslationSettings } from '../../translation/configStore';
 import { adviceFor } from '../../translation/setup';
 
@@ -26,6 +35,21 @@ const MODES = ['bilingual', 'translation', 'original'];
 // lift must not choose an item or close the sheet.
 const SHEET_GUARD_MS = 400;
 const STYLES = ['plain', 'muted', 'bar'];
+
+// The waiting line's text: the estimate, then its notes.
+function estimateLines(info, t) {
+  const e = info?.estimate;
+  if (e?.kind !== 'priced') return { text: t('translation_estimate_ask'), notes: [] };
+  const cost = formatMoneyRange(e.low, e.high, e.currency);
+  const text =
+    e.unit === 'tokens'
+      ? t('translation_estimate_tokens', { count: formatCount(e.tokens), cost, model: info.model, date: e.read })
+      : t('translation_estimate_characters', { count: formatCount(e.characters), cost, model: info.providerName, date: e.read });
+  const notes = [];
+  if (e.mayBeLowerWithCaching) notes.push(t('translation_estimate_caching'));
+  if (e.rough) notes.push(t('translation_estimate_rough'));
+  return { text, notes };
+}
 
 // Work context for the prompt from CO3's stored work. Tags are stored without their
 // type, so only relationship tags (with '/' or ' & ') are recognised.
@@ -52,6 +76,8 @@ export function useChapterTranslation({ webViewRef, workId, chapterID, chapterKe
   const [mode, setMode] = useState('bilingual');
   const [style, setStyle] = useState('plain');
   const [progress, setProgress] = useState(null);
+  // The estimate of the chapter waiting for approval, with the names it is shown with.
+  const [estimate, setEstimate] = useState(null);
   const [startError, setStartError] = useState(null);
   const [menuOpen, setMenuOpen] = useState(false);
   const [sheetSeg, setSheetSeg] = useState(null);
@@ -63,7 +89,7 @@ export function useChapterTranslation({ webViewRef, workId, chapterID, chapterKe
   // change, Fast Refresh) find the page still ready and restart the session.
   const readyKeyRef = useRef(null);
   const enabledRef = useRef(false);
-  const prefsRef = useRef({ mode: 'bilingual', style: 'plain' });
+  const prefsRef = useRef({ mode: 'bilingual', style: 'plain', costThreshold: DEFAULT_COST_THRESHOLD });
   const keyRef = useRef(chapterKey);
   keyRef.current = chapterKey;
 
@@ -85,6 +111,7 @@ export function useChapterTranslation({ webViewRef, workId, chapterID, chapterKe
     sessionRef.current?.dispose();
     sessionRef.current = null;
     setProgress(null);
+    setEstimate(null);
   }, []);
 
   const start = useCallback(async () => {
@@ -95,8 +122,13 @@ export function useChapterTranslation({ webViewRef, workId, chapterID, chapterKe
       if (!rt || key !== keyRef.current || !enabledRef.current) return;
       const db = await translationCache();
       const work = await workContext(workDAO, workId, workTitle);
+      // The threshold may have changed in settings since the reader opened.
+      const prefs = await loadReaderPrefs().catch(() => null);
       if (key !== keyRef.current || !enabledRef.current) return;
+      if (prefs) prefsRef.current = { ...prefsRef.current, costThreshold: prefs.costThreshold };
       stopSession();
+      const pricing = pricingFor(rt.providerId, rt.config.model);
+      const overheadTokens = batchOverheadTokens({ target: rt.target, work, instructions: rt.config.instructions });
       sessionRef.current = createReaderSession(
         {
           key: cacheChapterKey(workId, chapterID, rt.target),
@@ -112,6 +144,15 @@ export function useChapterTranslation({ webViewRef, workId, chapterID, chapterKe
           send: command => sendTo(key, command),
           onProgress: p => {
             if (key === keyRef.current) setProgress(p);
+          },
+          // A chapter whose estimate is above the reader's threshold waits (design 10).
+          approve: ({ chars, segments }) => {
+            const e = estimateChapter({ chars, segments, pricing, limits: rt.limits, overheadTokens });
+            const ask = needsApproval(e, prefsRef.current.costThreshold);
+            if (ask && key === keyRef.current) {
+              setEstimate({ estimate: e, model: rt.config.model, providerName: rt.providerName });
+            }
+            return !ask;
           },
         },
       );
@@ -134,7 +175,7 @@ export function useChapterTranslation({ webViewRef, workId, chapterID, chapterKe
     let alive = true;
     loadReaderPrefs().then(prefs => {
       if (!alive) return;
-      prefsRef.current = { mode: prefs.mode, style: prefs.style };
+      prefsRef.current = { mode: prefs.mode, style: prefs.style, costThreshold: prefs.costThreshold };
       setMode(prefs.mode);
       setStyle(prefs.style);
       const on = prefs.works[String(workId)] === true;
@@ -220,7 +261,7 @@ export function useChapterTranslation({ webViewRef, workId, chapterID, chapterKe
 
   const choose = useCallback(
     async (nextMode, nextStyle) => {
-      prefsRef.current = { mode: nextMode, style: nextStyle };
+      prefsRef.current = { ...prefsRef.current, mode: nextMode, style: nextStyle };
       setMode(nextMode);
       setStyle(nextStyle);
       send({ cmd: 'mode', mode: nextMode, style: nextStyle });
@@ -267,6 +308,8 @@ export function useChapterTranslation({ webViewRef, workId, chapterID, chapterKe
     if (progress.error) {
       const advice = adviceFor(progress.error);
       line = { text: advice.detail ? `${t(advice.key)} ${advice.detail}` : t(advice.key), action: 'settings' };
+    } else if (progress.approval) {
+      line = { ...estimateLines(estimate, t), action: 'approve' };
     } else if (progress.running) {
       line = { text: t('translation_reader_progress', { done: progress.done, total: progress.total }), action: 'stop' };
     } else if (progress.stopped && progress.done < progress.total) {
@@ -293,7 +336,24 @@ export function useChapterTranslation({ webViewRef, workId, chapterID, chapterKe
 
   const overlay = (
     <>
-      {line ? (
+      {line && line.action === 'approve' ? (
+        <View style={[styles.line, styles.lineColumn, { backgroundColor: theme.cardBackground, borderColor: theme.borderColor }]}>
+          <Text style={[styles.estimateText, { color: theme.textColor }]}>{line.text}</Text>
+          {line.notes.map(note => (
+            <Text key={note} style={[styles.estimateNote, { color: theme.secondaryTextColor }]}>
+              {note}
+            </Text>
+          ))}
+          <View style={styles.lineActions}>
+            <TouchableOpacity accessibilityRole="button" onPress={() => sessionRef.current?.stop()}>
+              <Text style={[styles.lineAction, { color: theme.secondaryTextColor }]}>{t('translation_estimate_not_now')}</Text>
+            </TouchableOpacity>
+            <TouchableOpacity accessibilityRole="button" onPress={() => sessionRef.current?.approve()}>
+              <Text style={[styles.lineAction, { color: theme.primaryColor }]}>{t('translation_estimate_translate')}</Text>
+            </TouchableOpacity>
+          </View>
+        </View>
+      ) : line ? (
         <View style={[styles.line, { backgroundColor: theme.cardBackground, borderColor: theme.borderColor }]}>
           <Text style={[styles.lineText, { color: theme.textColor }]} numberOfLines={2}>
             {line.text}
@@ -393,6 +453,10 @@ const styles = StyleSheet.create({
   },
   lineText: { flex: 1, fontSize: 14 },
   lineAction: { fontSize: 14, fontWeight: '600', marginLeft: 12 },
+  lineColumn: { flexDirection: 'column', alignItems: 'stretch' },
+  estimateText: { fontSize: 14, lineHeight: 20 },
+  estimateNote: { fontSize: 13, lineHeight: 18, marginTop: 4 },
+  lineActions: { flexDirection: 'row', justifyContent: 'flex-end', marginTop: 8 },
   backdrop: { flex: 1, backgroundColor: 'rgba(0,0,0,0.4)', justifyContent: 'flex-end' },
   sheet: { borderTopLeftRadius: 16, borderTopRightRadius: 16, paddingVertical: 12, paddingBottom: 32 },
   sheetTitle: { fontSize: 18, fontWeight: '600', paddingHorizontal: 20, paddingVertical: 8 },

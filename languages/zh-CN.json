@@ -709,5 +709,12 @@
   "translation_reader_copy_translation": "复制译文",
   "translation_reader_copy_original": "复制原文",
   "translation_reader_show_original": "显示或隐藏原文",
-  "translation_reader_copied": "已复制"
+  "translation_reader_copied": "已复制",
+  "translation_estimate_tokens": "约 {{count}} token，{{cost}}，使用 {{model}}（价格读取于 {{date}}）",
+  "translation_estimate_characters": "约 {{count}} 字符，{{cost}}，使用 {{model}}（价格读取于 {{date}}）",
+  "translation_estimate_caching": "使用缓存时可能更便宜。",
+  "translation_estimate_rough": "粗略估计：这个模型总会进行推理。",
+  "translation_estimate_ask": "翻译本章剩下的部分？",
+  "translation_estimate_translate": "翻译",
+  "translation_estimate_not_now": "暂不"
 }

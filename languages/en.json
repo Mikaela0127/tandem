@@ -720,5 +720,12 @@
   "translation_reader_copy_translation": "Copy translation",
   "translation_reader_copy_original": "Copy original",
   "translation_reader_show_original": "Show or hide the original",
-  "translation_reader_copied": "Copied"
+  "translation_reader_copied": "Copied",
+  "translation_estimate_tokens": "About {{count}} tokens, {{cost}} with {{model}} (prices read {{date}})",
+  "translation_estimate_characters": "About {{count}} characters, {{cost}} with {{model}} (prices read {{date}})",
+  "translation_estimate_caching": "May be lower with caching.",
+  "translation_estimate_rough": "Rough: this model always reasons.",
+  "translation_estimate_ask": "Translate the rest of this chapter?",
+  "translation_estimate_translate": "Translate",
+  "translation_estimate_not_now": "Not now"
 }

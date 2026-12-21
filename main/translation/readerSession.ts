@@ -7,7 +7,9 @@
 // rest are batched nearest the reader's position first, a few batches at a time so a
 // scroll re-orders what is left; each finished batch is written to the cache, its
 // usage recorded, and applied. Segments a batch did not return are retried in smaller
-// batches before they are marked failed.
+// batches before they are marked failed. With an `approve` dep, a chapter's segments
+// are offered to it before the first one is sent (design 10): when it says no, they
+// wait for approve().
 
 import { makeBatches, plainText } from './batch';
 import { PROMPT_VERSION } from './prompt';
@@ -39,14 +41,22 @@ export type BridgeCommand =
   | { cmd: 'apply'; items: { seg: number; text: string }[] }
   | { cmd: 'state'; items: { seg: number; state: WireState }[] };
 
+// Segments still to translate: source characters as the reader sees them, and the
+// number of segments sent (a long paragraph counts once per part).
+export interface PendingWork {
+  chars: number;
+  segments: number;
+}
+
 export interface SessionProgress {
   total: number; // segments to translate in this chapter
   done: number; // translated or found in the cache
   failed: number;
   declined: number;
-  running: boolean; // batches queued or in flight
+  running: boolean; // batches queued or in flight; false while waiting for approval
   error: TranslationError | null; // a stop: wrong key, no balance, quota used up
   stopped: boolean; // the reader pressed stop
+  approval: PendingWork | null; // waiting for approve() before anything is sent
 }
 
 export interface SessionDeps {
@@ -58,6 +68,9 @@ export interface SessionDeps {
   send: (command: BridgeCommand) => void;
   onProgress: (progress: SessionProgress) => void;
   now?: () => number;
+  // Asked before a segment list (after the cache) or a whole-chapter retranslation is
+  // sent; false keeps it queued until approve(). Single paragraphs never ask.
+  approve?: (pending: PendingWork) => boolean;
 }
 
 export interface SessionInput {
@@ -75,6 +88,7 @@ export interface ReaderSession {
   retranslateChapter(): void;
   stop(): void;
   resume(): void;
+  approve(): void;
   dispose(): void;
   texts(seg: unknown): { source: string; translation: string } | null;
   progress(): SessionProgress;
@@ -147,6 +161,10 @@ export function splitLongText(text: string, max = PART_CHARS): string[] {
   return parts.filter(p => p.length);
 }
 
+function plainChars(text: string): number {
+  return Array.from(plainText(text)).length;
+}
+
 function asSeg(v: unknown): number | null {
   return typeof v === 'number' && Number.isSafeInteger(v) && v >= 0 && v < 1_000_000 ? v : null;
 }
@@ -169,6 +187,8 @@ export function createReaderSession(input: SessionInput, deps: SessionDeps): Rea
   let force = new Set<number>(); // segments to translate even if cached
   let generation = 0; // bumped by stop/retranslate so stale results are dropped
   let listGen = 0; // bumped by each segment list, so an older list waiting on the cache stops
+  let approved = false; // the current list or chapter retranslation was approved
+  let awaiting: PendingWork | null = null; // waiting for approve()
 
   const maxInFlight = Math.max(1, Math.min(8, Math.floor(deps.limits.concurrency) || 1) * 2);
 
@@ -189,9 +209,10 @@ export function createReaderSession(input: SessionInput, deps: SessionDeps): Rea
       done,
       failed,
       declined,
-      running: !stopped && !halt && (queue.length > 0 || inFlight > 0),
+      running: !stopped && !halt && !awaiting && (queue.length > 0 || inFlight > 0),
       error: halt,
       stopped,
+      approval: awaiting ? { ...awaiting } : null,
     };
   }
 
@@ -263,7 +284,7 @@ export function createReaderSession(input: SessionInput, deps: SessionDeps): Rea
   }
 
   function pump() {
-    if (disposed || stopped || halt) return;
+    if (disposed || stopped || halt || awaiting) return;
     while (inFlight < maxInFlight && queue.length) {
       queue.sort((a, b) => distance(a.seg) - distance(b.seg) || a.seg - b.seg || a.id - b.id);
       // Retried parts travel only with parts of the same round, in smaller batches.
@@ -285,7 +306,7 @@ export function createReaderSession(input: SessionInput, deps: SessionDeps): Rea
     inFlight += 1;
     const gen = generation;
     const segments: Segment[] = batch.map(p => ({ index: p.id, text: p.text, hash: segs.get(p.seg)!.hash }));
-    const sourceChars = segments.reduce((n, s) => n + Array.from(plainText(s.text)).length, 0);
+    const sourceChars = segments.reduce((n, s) => n + plainChars(s.text), 0);
     setStates([...new Set(batch.map(p => p.seg))], 'waiting');
     const priority = Math.min(...batch.map(p => distance(p.seg)));
     deps.scheduler
@@ -414,6 +435,29 @@ export function createReaderSession(input: SessionInput, deps: SessionDeps): Rea
     report();
   }
 
+  // Sends the queue. Work not yet approved is first offered to deps.approve; if it
+  // says no (or throws), nothing is sent until approve().
+  function proceed() {
+    awaiting = null;
+    if (deps.approve && !approved && !disposed && !stopped && !halt && queue.length) {
+      const pending: PendingWork = { chars: 0, segments: queue.length };
+      for (const p of queue) pending.chars += plainChars(p.text);
+      let ok = false;
+      try {
+        ok = deps.approve({ ...pending }) === true;
+      } catch {
+        ok = false;
+      }
+      if (!ok) {
+        awaiting = pending;
+        report();
+        return;
+      }
+      approved = true;
+    }
+    pump();
+  }
+
   async function onSegments(raw: unknown) {
     if (disposed || !Array.isArray(raw) || raw.length > MAX_SEGMENTS) return;
     let total = 0;
@@ -425,6 +469,8 @@ export function createReaderSession(input: SessionInput, deps: SessionDeps): Rea
     // A later list replaces this one, even while this one waits for the cache.
     generation += 1;
     const list = ++listGen;
+    approved = false;
+    awaiting = null;
     deps.scheduler.cancelChapter(chapterTag);
     segs.clear();
     order.length = 0;
@@ -475,7 +521,7 @@ export function createReaderSession(input: SessionInput, deps: SessionDeps): Rea
       }
     }
     if (hits.length) send({ cmd: 'apply', items: hits });
-    pump();
+    proceed();
   }
 
   function requeueSegment(seg: number, forced: boolean) {
@@ -515,11 +561,13 @@ export function createReaderSession(input: SessionInput, deps: SessionDeps): Rea
         enqueue(s);
       }
       stopped = false;
-      pump();
+      approved = false;
+      proceed();
     },
     stop() {
       if (stopped) return;
       stopped = true;
+      awaiting = null;
       generation += 1;
       deps.scheduler.cancelChapter(chapterTag);
       report();
@@ -528,7 +576,14 @@ export function createReaderSession(input: SessionInput, deps: SessionDeps): Rea
       stopped = false;
       halt = null;
       deps.scheduler.resume();
-      pump();
+      proceed();
+    },
+    approve() {
+      if (disposed || !awaiting) return;
+      awaiting = null;
+      approved = true;
+      if (halt) report();
+      else pump();
     },
     dispose() {
       if (disposed) return;

@@ -13,6 +13,8 @@ import {
   createReaderSession,
   splitLongText,
   type BridgeCommand,
+  type PendingWork,
+  type SessionDeps,
   type SessionProgress,
 } from '../../main/translation/readerSession';
 import type { Scheduler, SchedulerJob } from '../../main/translation/scheduler';
@@ -77,7 +79,11 @@ async function settle() {
   for (let i = 0; i < 40; i++) await new Promise(r => setImmediate(r));
 }
 
-async function setup(reply: Reply = translateAll, limits = { concurrency: 1, batchSegments: 3, batchChars: 2500 }) {
+async function setup(
+  reply: Reply = translateAll,
+  limits = { concurrency: 1, batchSegments: 3, batchChars: 2500 },
+  extra: Partial<SessionDeps> = {},
+) {
   const db = nodeDb();
   await migrateCache(db);
   const sent: BridgeCommand[] = [];
@@ -104,6 +110,7 @@ async function setup(reply: Reply = translateAll, limits = { concurrency: 1, bat
       send: c => sent.push(c),
       onProgress: p => progress.push(p),
       now: () => 1000,
+      ...extra,
     },
   );
   const applied = () =>
@@ -363,5 +370,176 @@ describe('splitLongText', () => {
   test('falls back to spaces, and keeps text with no break whole', () => {
     expect(splitLongText('aaaa bbbb cccc dddd', 10)).toEqual(['aaaa bbbb', 'cccc dddd']);
     expect(splitLongText('x'.repeat(50), 10)).toEqual(['x'.repeat(50)]);
+  });
+});
+
+describe('approval gate (design 10)', () => {
+  // 'Paragraph N.' is 12 characters for N < 10.
+  function asker(answer: () => boolean = () => false) {
+    const asks: PendingWork[] = [];
+    const approve = (p: PendingWork) => {
+      asks.push(p);
+      return answer();
+    };
+    return { asks, approve };
+  }
+
+  test('waits and sends nothing while the dep says no; approve() sends', async () => {
+    const a = asker();
+    const t = await setup(translateAll, undefined, { approve: a.approve });
+    await t.session.onSegments(segsOf(3));
+    await settle();
+    expect(a.asks).toEqual([{ chars: 36, segments: 3 }]);
+    expect(t.requests.length).toBe(0);
+    expect(t.sent.filter(c => c.cmd === 'state')).toEqual([]);
+    expect(t.last()).toMatchObject({ total: 3, done: 0, running: false, stopped: false, approval: { chars: 36, segments: 3 } });
+    t.session.approve();
+    await settle();
+    expect(t.last()).toMatchObject({ total: 3, done: 3, running: false, approval: null });
+    expect(a.asks.length).toBe(1);
+  });
+
+  test('a dep that says yes sends at once; approve() with nothing waiting is a no-op', async () => {
+    const a = asker(() => true);
+    const t = await setup(translateAll, undefined, { approve: a.approve });
+    t.session.approve();
+    expect(t.progress.length).toBe(0);
+    await t.session.onSegments(segsOf(2));
+    await settle();
+    expect(a.asks.length).toBe(1);
+    expect(t.last()).toMatchObject({ done: 2, approval: null });
+    t.session.approve();
+    await settle();
+    expect(t.requests.length).toBe(1);
+  });
+
+  test('cached paragraphs are not counted; a fully cached chapter never asks', async () => {
+    const a = asker();
+    const t = await setup(translateAll, undefined, { approve: a.approve });
+    const meta = { providerId: 'p0', model: 'm0', promptVersion: 1, now: 1 };
+    await writeTranslations(t.db, KEY, [{ segIndex: 1, hash: segmentHash('Paragraph 1.'), translation: '舊譯' }], meta);
+    await t.session.onSegments(segsOf(3));
+    await settle();
+    expect(a.asks).toEqual([{ chars: 24, segments: 2 }]);
+    expect(t.applied()).toEqual(new Map([[1, '舊譯']]));
+
+    const b = asker();
+    const u = await setup(translateAll, undefined, { approve: b.approve });
+    await writeTranslations(
+      u.db,
+      KEY,
+      segsOf(2).map(s => ({ segIndex: s.seg, hash: segmentHash(s.text), translation: '舊譯' })),
+      meta,
+    );
+    await u.session.onSegments(segsOf(2));
+    await settle();
+    expect(b.asks).toEqual([]);
+    expect(u.last()).toMatchObject({ total: 2, done: 2, approval: null });
+  });
+
+  test('stop while waiting clears the wait; resume asks again', async () => {
+    let answer = false;
+    const a = asker(() => answer);
+    const t = await setup(translateAll, undefined, { approve: a.approve });
+    await t.session.onSegments(segsOf(2));
+    await settle();
+    t.session.stop();
+    expect(t.last()).toMatchObject({ stopped: true, running: false, approval: null, done: 0 });
+    t.session.approve(); // nothing waits any more
+    await settle();
+    expect(t.requests.length).toBe(0);
+    t.session.resume();
+    await settle();
+    expect(a.asks.length).toBe(2);
+    expect(t.last()).toMatchObject({ stopped: false, approval: { chars: 24, segments: 2 } });
+    expect(t.requests.length).toBe(0);
+    answer = true;
+    t.session.stop();
+    t.session.resume();
+    await settle();
+    expect(a.asks.length).toBe(3);
+    expect(t.last()).toMatchObject({ done: 2, approval: null });
+  });
+
+  test('once approved, stop and resume, retry and paragraph retranslation do not ask; the chapter does', async () => {
+    let refuse = true;
+    const a = asker();
+    const t = await setup(
+      req => {
+        const r = translateAll(req);
+        if (refuse) for (const s of req.segments) if (s.text === 'Paragraph 1.') r.translations.delete(s.index);
+        return r;
+      },
+      undefined,
+      { approve: a.approve },
+    );
+    await t.session.onSegments(segsOf(3));
+    await settle();
+    t.session.approve();
+    await settle();
+    expect(t.last()).toMatchObject({ done: 2, failed: 1 });
+    refuse = false;
+    t.session.retry(1);
+    await settle();
+    t.session.retranslate(0);
+    await settle();
+    t.session.stop();
+    t.session.resume();
+    await settle();
+    expect(a.asks.length).toBe(1);
+    expect(t.last()).toMatchObject({ done: 3, failed: 0, approval: null });
+    const before = t.requests.length;
+    t.session.retranslateChapter();
+    await settle();
+    expect(a.asks.length).toBe(2);
+    expect(a.asks[1]).toEqual({ chars: 36, segments: 3 });
+    expect(t.requests.length).toBe(before);
+    expect(t.last()).toMatchObject({ running: false, approval: { chars: 36, segments: 3 } });
+    t.session.approve();
+    await settle();
+    expect(t.requests.length).toBeGreaterThan(before);
+    expect(t.last()).toMatchObject({ done: 3, approval: null });
+  });
+
+  test('a new segment list asks again; a dep that throws counts as no', async () => {
+    let calls = 0;
+    const t = await setup(translateAll, undefined, {
+      approve: () => {
+        calls += 1;
+        if (calls === 1) return true;
+        throw new Error('estimate failed');
+      },
+    });
+    await t.session.onSegments(segsOf(1));
+    await settle();
+    expect(t.last()).toMatchObject({ done: 1 });
+    await t.session.onSegments(segsOf(2, 5));
+    await settle();
+    expect(calls).toBe(2);
+    expect(t.requests.length).toBe(1);
+    expect(t.last()).toMatchObject({ total: 2, done: 0, approval: { chars: 24, segments: 2 } });
+  });
+
+  test('a long paragraph counts once per part', async () => {
+    const a = asker();
+    const sentence = 'This sentence is about forty characters. ';
+    const long = sentence.repeat(150).trim();
+    const t = await setup(translateAll, undefined, { approve: a.approve });
+    await t.session.onSegments([{ seg: 0, text: long, kind: 'body' }]);
+    await settle();
+    expect(a.asks.length).toBe(1);
+    expect(a.asks[0].segments).toBe(splitLongText(long).length);
+    expect(a.asks[0].chars).toBe(splitLongText(long).reduce((n, p) => n + p.length, 0));
+  });
+
+  test('without the dep nothing waits', async () => {
+    const t = await setup();
+    await t.session.onSegments(segsOf(3));
+    await settle();
+    t.session.retranslateChapter();
+    await settle();
+    expect(t.progress.every(p => p.approval === null)).toBe(true);
+    expect(t.last()).toMatchObject({ done: 3, approval: null });
+    expect(t.requests.length).toBe(2);
   });
 });
