@@ -1317,6 +1317,35 @@ cost per provider and month, from `translation_usage`, computed on the device.
 Step 1: usage recording, the per-chapter estimate in the "Translate chapter" sheet, the
 threshold. Step 2: the whole-work dialog, calibration, the monthly budget.
 
+### 10.1 As built (step 1 item 8, 2026-12-21)
+
+- **Files.** `main/translation/pricing.ts` (list price of a preset model, cost of
+  recorded usage), `estimate.ts` (chapter estimate, `needsApproval`, money and count
+  formats), `usage.ts` (month ranges in local time, usage rows per provider and model);
+  screens `TranslationUsageScreen.jsx`, `TranslationStorageScreen.jsx`; the threshold
+  inputs and links in `TranslationSettingsScreen.jsx`.
+- **Constants.** 4.2 characters per token, 1.5 output tokens per source token,
+  previous context 300 tokens, the per-batch overhead from the real system prompt
+  (about 770 tokens for zh-Hant). Range -30% to +30%; the central figure is compared
+  with the threshold. Tags (`<seg>`, about 5-8%) and retries are not counted.
+- **Who asks.** Priced estimate above the threshold of its currency: asks. Free (on
+  this phone, free models) and free-plan presets (group `free` priced at the paid
+  rate: Groq, Cloudflare, Microsoft F0): never ask. A paid preset (china,
+  international, mt) whose model has no price, including a model id typed in advanced
+  settings and DeepL's unpublished rate: always asks, saying the cost cannot be
+  estimated. Custom providers: never ask (no price to compare).
+- **Gate.** `readerSession` offers each new segment list, and a chapter
+  retranslation, to the `approve` dep after the cache lookup; nothing is sent until
+  the reader taps Translate. Not now stops; Continue asks again. Single-paragraph
+  retry and retranslate never ask. The reader screen rereads the threshold at each
+  chapter start.
+- **Usage screen.** Costs at list price per month, with the date the price was read;
+  free-plan rows note that a free plan may cover them. The share of a free allowance
+  (above) is step 2.
+- **Checked.** Android emulator: settings threshold saved, usage and storage screens,
+  delete one work, the gate with Not now / Continue / Translate (with a temporary
+  priced stand-in for the on-device provider). iOS screens not checked yet.
+
 ---
 
 ## 11. Glossary
