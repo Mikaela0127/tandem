@@ -1,0 +1,117 @@
+# Privacy
+
+Tandem is a free, open-source, unofficial reader for Archive of Our Own (AO3). It runs
+no server and has no accounts of its own. Its developers receive nothing from the app:
+there are no analytics, no crash reports, no advertising and no tracking.
+
+This page describes what the app keeps on your device, what it sends, and to whom. It
+describes the code in this repository; if the two ever disagree, the code is what
+runs, and the page is a bug.
+
+## What stays on your device
+
+| What | Where |
+|---|---|
+| Your library, categories, reading history and positions, kudos history, statistics, work update checks and your glossaries | A SQLite database in the app's private storage (`library.db`) |
+| Chapters you download | Files in the app's private storage |
+| Translated paragraphs and AO3 tags, usage records (provider, model, characters and tokens of each request, its time, and the work and chapter it was for) and whole-work translation jobs | A second SQLite database (`translations.db`) |
+| App and reader settings, search presets, word replacer rules, and translation settings (the provider, its address, the model, any extra headers and your extra instructions; never the key) | The app's key-value store (AsyncStorage) |
+| The keys of your translation providers | The iOS Keychain or the Android Keystore, for this device only; on iOS they are not synced through iCloud Keychain |
+| Your AO3 login: the session, your user name and the time of your last login, and your password only if you ask the app to remember it (then protected by your device's biometrics or passcode) | The iOS Keychain or the Android Keystore |
+| AO3's session cookies | The system cookie store used by the app's requests |
+
+Backups:
+
+- Android: the app opts out of Android's cloud backup.
+- iOS: both databases are kept in a folder that is excluded from iCloud backups. Other
+  app files, such as downloaded chapters, can be part of your device backup like
+  those of any other app.
+- **Create backup** (More > Data and storage) saves a zip file in the Download folder
+  on Android, or in the app's Documents folder on iOS. It holds your library database
+  (with your glossaries), your downloaded chapters and the app's settings, including
+  translation settings. It never contains provider keys, your AO3 login or any
+  translation. What happens to the file after that is up to you.
+
+Logs: the translation code never writes chapter text, translations or keys to the
+device's system log. Some code inherited from CO3 writes diagnostic messages there,
+which can include your AO3 user name and the addresses of pages you open. That log
+stays on the device unless you share it, for example in a bug report.
+
+## What leaves your device, and where it goes
+
+**AO3.** Browsing, searching, reading, downloading, logging in, kudos, bookmarks,
+comments and the library update check (which can also run in the background on
+Android) are requests to `archiveofourown.org`, as in a web browser. When you
+are logged in they carry your AO3 session. AO3's own privacy policy applies. Images
+and other media that a work embeds load from wherever their author hosts them.
+
+**The translation provider you choose.** When you translate with an account provider
+(for example Cloudflare, Groq, Microsoft, OpenAI, Anthropic, DeepSeek or a custom
+address you entered), the app sends, directly from your device to that provider:
+
+- the text being translated: the chapter's paragraphs, including the chapter title and
+  the summary and notes shown with it, or the AO3 tags shown on a work's details;
+- a little context about the work: its title, its rating and its relationship tags;
+- the glossary entries that occur in that text, and the extra instructions you wrote
+  for that provider;
+- your key for that provider, which is sent only to the address it was saved with.
+
+The provider receives this under its own terms and privacy policy, which differ: some
+keep text for a while, and some free plans use it for training. Setup shows the notes
+on data use that the project found for many providers; the provider's own policy is
+what counts. Your AO3 login and cookies are never sent to a provider, and nothing is
+sent anywhere else. Like any internet service, AO3 and the provider see your IP
+address.
+
+**On-device translation ("On this phone").** The text is translated on your device and
+is not sent to any provider.
+
+- Android uses Google ML Kit. The language model (about 30 MB) is downloaded from
+  Google once. ML Kit also sends Google usage information about the feature, such as
+  device and app information and the size of the models; according to Google's
+  documentation this does not include the text being translated. Its translations are
+  marked "Translated by Google", as Google's terms require.
+- iOS uses Apple's Translation framework. iOS manages the language downloads, which
+  are shared with other apps, and Apple's privacy policy covers the framework. The
+  "High fidelity" option uses Apple Intelligence on devices that have it.
+
+**Shared glossaries.** When you import a glossary from a link, browse the community
+glossary index or check an imported glossary for updates, the app downloads it from
+`raw.githubusercontent.com` or `cdn.jsdelivr.net`. Nothing is uploaded.
+
+**Links.** Links you open, such as a provider's key page or the project's pages, open
+in the system's in-app browser, under that site's own policies.
+
+**Notifications** are created on the device; the app uses no push service.
+
+## Translations are never uploaded or shared
+
+Translations stay in `translations.db` on your device. Tandem never uploads, publishes,
+syncs or shares them, never puts them in backups, and nothing trains on them. You can
+copy one paragraph for your own use with a long press, as with the original text.
+
+## Deleting your data
+
+- **Translations:** More > Translation > Stored translations deletes the translations
+  of one work or all of them, AO3 tag translations included. Usage records are kept
+  until the app's data is deleted.
+- **Provider keys:** removing a provider configuration deletes its key.
+- **Glossaries:** each glossary's screen has **Delete the glossary**.
+- **AO3 login:** logging out (More > Account) deletes the session, the cookies and the
+  saved user name and password. The time of your last login is kept.
+- **Downloads and stored works:** More > Data and storage deletes all downloads and
+  clears stored works that are not in your library.
+- **Everything:** delete the app, or on Android clear its storage in the system's app
+  settings. This removes both databases, the settings, the downloads and ML Kit's
+  language models.
+  - On iOS, the system can keep Keychain items after an app is deleted. Tandem deletes
+    leftover provider keys the first time it starts after a reinstall. To remove a
+    saved AO3 login, log out before deleting the app.
+  - Backup files you created are ordinary files outside the app; delete them like any
+    other file.
+  - Apple's translation languages belong to iOS; remove them in the iOS Settings app.
+
+## Questions
+
+Open an issue in this project's repository. Tandem's developers cannot see your data,
+so they cannot look it up or delete it for you; the steps above are the only copies.
