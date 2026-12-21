@@ -48,8 +48,9 @@ Tandem 是 tbvns 所开发的 [CO3](https://github.com/tbvns/CO3)（“Client of
 
 Tandem 没有服务器，不收集任何数据：没有统计分析，没有崩溃报告，没有追踪。翻译服务的密钥保存在
 iOS 钥匙串或 Android Keystore 中，只会发给它所属的服务。你翻译的文字从你的设备直接发给你选择的服务，
-适用该服务自己的条款。在本机翻译不会发送文字，但 Android 上的 Google ML Kit 会向 Google 报告使用情况
-（不含文字）。存储了什么、发送了什么、如何删除，请见 [PRIVACY.md](PRIVACY.md)（英文）。
+适用该服务自己的条款。目前还有一处没有解决：如果服务把请求重定向到别的地址，系统可能在应用拒绝之前就把
+请求转发过去（见 PRIVACY.md 的 “Redirects” 一节）。在本机翻译不会发送文字，但 Android 上的 Google ML Kit
+会向 Google 报告使用情况（不含文字）。存储了什么、发送了什么、如何删除，请见 [PRIVACY.md](PRIVACY.md)（英文）。
 
 ## 翻译与 AI
 
@@ -62,7 +63,8 @@ iOS 钥匙串或 Android Keystore 中，只会发给它所属的服务。你翻�
 
 ## 从源代码构建
 
-需要 Node.js 18 或更高版本，以及 React Native 开发环境：Android 需要 Android SDK 和 JDK，
+需要 Node.js 22（22.13 或更高）或 24（24.3 或更高），这是 React Native 0.85 和单元测试的要求
+（测试使用 Node 内置的 SQLite），以及 React Native 开发环境：Android 需要 Android SDK 和 JDK，
 iOS 需要装有 Xcode 和 CocoaPods 的 Mac。应用支持 Android 7.0 及以上、iOS 15.1 及以上。
 
 ```sh
@@ -80,7 +82,9 @@ xcodebuild -workspace ios/CO3.xcworkspace -scheme CO3 -configuration Debug \
 npx jest
 ```
 
-iOS 工程目前仍沿用 CO3 的名称。iOS 上的本机翻译需要运行 iOS 18 或更高版本的真机，模拟器无法使用。
+在完成改名之前，用本仓库构建出的应用在两个平台上都仍叫 CO3，并使用 CO3 的图标：Android 包名为
+`com.co3`，Xcode workspace 和 scheme 为 `CO3`，备份文件名为 `CO3-backup-….zip`。iOS 上的本机翻译
+需要运行 iOS 18 或更高版本的真机，模拟器无法使用。
 
 ## 许可证
 
@@ -94,7 +98,7 @@ Copyright (C) 2026 the Tandem contributors（自 2026 年 12 月从 CO3 V0.1.0-R
 详情请参阅 GNU 通用公共许可证。
 
 “CO3”（“Client Of Our Own”）这一名称和 CO3 的标志版权归 Tbvns 所有，不在 GPL 授权范围内。
-Tandem 不以该名称或标志发布。
+Tandem 不会以该名称或标志发布：源代码目前仍带有两者（见“从源代码构建”），会在首次发布前替换。
 
 ## 致谢
 

@@ -33,9 +33,12 @@ Backups:
   translation. What happens to the file after that is up to you.
 
 Logs: the translation code never writes chapter text, translations or keys to the
-device's system log. Some code inherited from CO3 writes diagnostic messages there,
-which can include your AO3 user name and the addresses of pages you open. That log
-stays on the device unless you share it, for example in a bug report.
+device's system log. Code inherited from CO3 does write diagnostic messages there, and
+some of them contain whole AO3 pages the app fetched (search, tag and listing pages, and
+the login page) and can include a chapter's content. The log can therefore show the
+addresses of pages you open, what you searched for and read, and your AO3 user name. It
+stays on the device unless you share it, for example in a bug report or by connecting
+the device to a computer for debugging.
 
 ## What leaves your device, and where it goes
 
@@ -54,14 +57,28 @@ address you entered), the app sends, directly from your device to that provider:
 - a little context about the work: its title, its rating and its relationship tags;
 - the glossary entries that occur in that text, and the extra instructions you wrote
   for that provider;
-- your key for that provider, which is sent only to the address it was saved with.
+- your key for that provider, which is sent only to the address it was saved with
+  (but see "Redirects" below).
 
 The provider receives this under its own terms and privacy policy, which differ: some
 keep text for a while, and some free plans use it for training. Setup shows the notes
 on data use that the project found for many providers; the provider's own policy is
-what counts. Your AO3 login and cookies are never sent to a provider, and nothing is
-sent anywhere else. Like any internet service, AO3 and the provider see your IP
-address.
+what counts. Your AO3 login and cookies are never sent to a provider, and apart from
+the redirect case below, nothing is sent anywhere else. Like any internet service, AO3
+and the provider see your IP address.
+
+**Redirects.** The app asks the system not to follow a provider's redirects, and it
+refuses any reply that comes from a host other than the one you chose. Until a fix in
+the app's native network code is finished, the system can still follow a redirect
+before the app sees the reply. So if a provider, or a custom address you entered,
+redirects a translation request to another host, the request can reach that host:
+
+- on Android, with a key sent in a provider-specific header (Claude and Microsoft
+  Translator send theirs that way, as can an extra header you added; the standard
+  `Authorization` header is dropped);
+- on Android and iOS, when the redirect asks for the request to be resent as it was
+  (HTTP 307 or 308), with its content: the text, its glossary entries and your
+  instructions, and NiuTrans's key, which is part of the content.
 
 **On-device translation ("On this phone").** The text is translated on your device and
 is not sent to any provider.

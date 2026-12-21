@@ -55,11 +55,14 @@ translation is included but does not cover the translation features.
 ## Privacy
 
 Tandem runs no server and collects nothing: no analytics, no crash reports, no
-tracking. Provider keys stay in the iOS Keychain or Android Keystore and go only to the
-provider they belong to. The text you translate goes from your device straight to the
-provider you chose, under that provider's terms. On-device translation sends no text,
-though Google's ML Kit on Android reports usage information (not the text) to Google.
-See [PRIVACY.md](PRIVACY.md) for what is stored, what is sent and how to delete it.
+tracking. Provider keys stay in the iOS Keychain or Android Keystore and are sent only
+to the provider they belong to. The text you translate goes from your device straight
+to the provider you chose, under that provider's terms. One gap is still open: if a
+provider redirects a request to another address, the system can pass the request on
+before the app refuses it (see PRIVACY.md, "Redirects"). On-device translation sends no
+text, though Google's ML Kit on Android reports usage information (not the text) to
+Google. See [PRIVACY.md](PRIVACY.md) for what is stored, what is sent and how to delete
+it.
 
 ## Translation and AI
 
@@ -75,9 +78,10 @@ translated at all. Tandem is a personal reading aid:
 
 ## Building from source
 
-You need Node.js 18 or later and the React Native toolchain: the Android SDK and a JDK
-for Android, and a Mac with Xcode and CocoaPods for iOS. The app supports Android 7.0
-and iOS 15.1 or later.
+You need Node.js 22 (22.13 or later) or 24 (24.3 or later), as React Native 0.85 and
+the tests require (the tests use Node's built-in SQLite), and the React Native
+toolchain: the Android SDK and a JDK for Android, and a Mac with Xcode and CocoaPods for
+iOS. The app supports Android 7.0 and iOS 15.1 or later.
 
 ```sh
 npm install
@@ -94,8 +98,10 @@ xcodebuild -workspace ios/CO3.xcworkspace -scheme CO3 -configuration Debug \
 npx jest
 ```
 
-The iOS project still carries CO3's names. On-device translation on iOS needs a real
-device with iOS 18 or later; the Simulator cannot run it.
+Until the rename, the app built from this repository is still called CO3 on both
+platforms and uses CO3's icon: the Android package is `com.co3`, the Xcode workspace and
+scheme are `CO3`, and backups are named `CO3-backup-….zip`. On-device translation on
+iOS needs a real device with iOS 18 or later; the Simulator cannot run it.
 
 ## Licence
 
@@ -111,7 +117,9 @@ WARRANTY; without even the implied warranty of MERCHANTABILITY or FITNESS FOR A
 PARTICULAR PURPOSE. See the GNU General Public License for more details.
 
 The name "CO3" ("Client Of Our Own") and the CO3 logo are copyright © Tbvns and are not
-covered by the GPL. Tandem is not published under that name or logo.
+covered by the GPL. Tandem will not be released under that name or logo: the source
+still carries both (see "Building from source"), and they are replaced before the first
+release.
 
 ## Credits
 
