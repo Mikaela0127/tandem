@@ -253,6 +253,16 @@ describe('request', () => {
     expect(JSON.stringify(c.system)).toBe(JSON.stringify(JSON.parse(a).system));
   });
 
+  test('a tag batch gets the tag prompt in place of the work (design 11.1)', () => {
+    const body = buildAnthropicBody('claude-haiku-5-5', preset().models[0], request({ purpose: 'tags' }));
+    const parts = buildSystemParts('zh-Hant', WORK, { hasTerms: false, purpose: 'tags' });
+    expect(body.system).toEqual([
+      { type: 'text', text: parts.rules },
+      { type: 'text', text: parts.work, cache_control: { type: 'ephemeral' } },
+    ]);
+    expect(parts.rules).toContain('You translate tags');
+  });
+
   test('terms, context and reader preferences reach the prompt', () => {
     const body = buildAnthropicBody(
       'claude-haiku-5-5',

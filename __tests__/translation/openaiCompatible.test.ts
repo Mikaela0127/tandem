@@ -151,6 +151,17 @@ describe('request', () => {
     expect(Object.keys(t.body())).toEqual(['model', 'messages', 'max_tokens', 'temperature', 'stream']);
   });
 
+  test('a tag batch is sent with the tag prompt (design 11.1)', async () => {
+    const t = setup([json(completion('<seg id="1">甜文</seg>\n<end/>'))]);
+    const req = request({ segments: [{ index: 0, text: 'Fluff', hash: '' }], purpose: 'tags' });
+    const result = await t.adapter.translateBatch(req);
+    const sys = buildSystemParts('zh-Hant', WORK, { hasTerms: false, purpose: 'tags' });
+    expect(t.body().messages[0].content).toBe(`${sys.rules}\n\n${sys.work}`);
+    expect(t.body().messages[0].content).toContain('You translate tags');
+    expect(t.body().messages[0].content).not.toContain('A Title');
+    expect(result.translations.get(0)).toBe('甜文');
+  });
+
   test('term rules are included only when the request has terms', async () => {
     const t = setup([json(completion(GOOD_REPLY))]);
     const req = request({ terms: [{ source: 'Mara', target: '瑪拉' }] });

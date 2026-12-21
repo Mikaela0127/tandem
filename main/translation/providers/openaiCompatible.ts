@@ -228,6 +228,7 @@ export function createOpenAICompatibleAdapter(
       instructions: req.instructions,
       // The term rules appear exactly when the user message has a <terms> block.
       hasTerms: hasTermBlock(req.terms),
+      purpose: req.purpose,
     });
     const body: Json = {
       model: modelId,

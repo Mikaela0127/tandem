@@ -59,3 +59,16 @@ describe('cost threshold preference', () => {
     expect(parseReaderPrefs(JSON.stringify({ costThreshold: { USD: 0 } })).costThreshold.USD).toBe(0);
   });
 });
+
+describe('translate tags preference (design 11.1, decision D4)', () => {
+  test('off unless saved as true', () => {
+    expect(parseReaderPrefs(null).translateTags).toBe(false);
+    expect(parseReaderPrefs('not json').translateTags).toBe(false);
+    expect(parseReaderPrefs(JSON.stringify({ translateTags: 'yes' })).translateTags).toBe(false);
+    expect(parseReaderPrefs(JSON.stringify({ translateTags: 1 })).translateTags).toBe(false);
+    expect(parseReaderPrefs(JSON.stringify({ translateTags: true, mode: 'original' }))).toMatchObject({
+      translateTags: true,
+      mode: 'original',
+    });
+  });
+});

@@ -1,5 +1,6 @@
 // Reader preferences for translation (translation design 8.1): whether translation is
-// on for a work, the display mode and the style. Kept in AsyncStorage; no text.
+// on for a work, the display mode and the style, and whether AO3 tags are translated
+// (11.1). Kept in AsyncStorage; no text.
 
 import AsyncStorage from '@react-native-async-storage/async-storage';
 
@@ -16,6 +17,9 @@ export interface ReaderPrefs {
   // A chapter whose estimate is above this, in the provider's currency, asks first
   // (translation design 10).
   costThreshold: Record<Currency, number>;
+  // "Translate tags" in translation settings: off until the reader turns it on
+  // (decision D4).
+  translateTags: boolean;
 }
 
 export const DEFAULT_COST_THRESHOLD: Readonly<Record<Currency, number>> = { USD: 0.1, CNY: 0.7 };
@@ -31,6 +35,7 @@ export function parseReaderPrefs(text: string | null): ReaderPrefs {
     style: 'plain',
     works: {},
     costThreshold: { ...DEFAULT_COST_THRESHOLD },
+    translateTags: false,
   };
   let raw: any = null;
   try {
@@ -41,6 +46,7 @@ export function parseReaderPrefs(text: string | null): ReaderPrefs {
   if (!raw || typeof raw !== 'object') return prefs;
   if (raw.mode === 'translation' || raw.mode === 'original' || raw.mode === 'bilingual') prefs.mode = raw.mode;
   if (raw.style === 'muted' || raw.style === 'bar' || raw.style === 'plain') prefs.style = raw.style;
+  prefs.translateTags = raw.translateTags === true;
   if (raw.costThreshold && typeof raw.costThreshold === 'object') {
     for (const c of ['USD', 'CNY'] as const) {
       const v = raw.costThreshold[c];

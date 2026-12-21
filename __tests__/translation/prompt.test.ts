@@ -423,3 +423,34 @@ describe('rules text for PROMPT_VERSION 1', () => {
     );
   });
 });
+
+describe('tag batches (design 11.1)', () => {
+  it('get the tag rules and a fixed note in place of the work', () => {
+    const chapter = buildSystemParts('zh-Hans', work(), { hasTerms: false });
+    const tags = buildSystemParts('zh-Hans', work(), { hasTerms: false, purpose: 'tags' });
+    expect(tags.rules.startsWith('You translate tags from Archive of Our Own (AO3) into Simplified Chinese.')).toBe(true);
+    // Chapter rule 7 would copy character tags untranslated.
+    expect(tags.rules).toContain('Translate names too, even when a segment is only a name');
+    expect(tags.rules).not.toContain('is copied as is');
+    expect(tags.rules).toContain('keep "/" and " & " between the names');
+    expect(tags.rules).toContain('Use Simplified characters and mainland Chinese usage and punctuation (“”).');
+    // The same reply format as chapters, so the same parser reads it.
+    const format = chapter.rules.slice(chapter.rules.indexOf('Format:'));
+    expect(tags.rules.endsWith(format)).toBe(true);
+    expect(tags.work.startsWith('About these segments:\nThey are tags from AO3 work listings')).toBe(true);
+    expect(tags.work).not.toContain('The Blue Spirit');
+  });
+
+  it('keep term rules, the reader’s preferences and the Traditional script rule', () => {
+    const { rules } = buildSystemParts('zh-Hant', work(), { hasTerms: true, instructions: 'Keep honorifics.', purpose: 'tags' });
+    expect(rules).toContain('into Traditional Chinese (Taiwan).');
+    expect(rules).toContain('Taiwan punctuation (「」)');
+    expect(rules).toContain('Term list rules:');
+    expect(rules.endsWith("Reader's preferences:\nKeep honorifics.")).toBe(true);
+  });
+
+  it('leave chapter prompts byte-identical', () => {
+    const opts = { hasTerms: true, instructions: 'x' };
+    expect(buildSystemParts('zh-Hant', work(), { ...opts, purpose: 'chapter' })).toEqual(buildSystemParts('zh-Hant', work(), opts));
+  });
+});
