@@ -46,7 +46,8 @@ tbvns, licensed under GPL-3.0. It is free: no paid tiers and no ads.
 - **AO3 tag translation** on a work's details, off until you turn it on.
 - **Search result translation**: titles, and summaries if you choose, of works in
   search results and other lists, with a provider you pick (free or paid). Off until
-  you turn it on.
+  you turn it on. A work's own page, chapter titles included, follows the same setting
+  or its menu, and any comment can be translated with a tap.
 - **Cost estimates** before a long chapter or a whole work, usage and estimated cost by
   month, the share of a free allowance a job needs, and an optional monthly budget.
 - Translations are kept on the device, so a paragraph is paid for once; paragraphs

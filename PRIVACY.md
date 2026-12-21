@@ -14,7 +14,7 @@ runs, and the page is a bug.
 |---|---|
 | Your library, categories, reading history and positions, kudos history, statistics, work update checks and your glossaries | A SQLite database in the app's private storage (`library.db`) |
 | Chapters you download | Files in the app's private storage |
-| Translated paragraphs and AO3 tags, usage records (provider, model, characters and tokens of each request, its time, and the work and chapter it was for) and whole-work translation jobs | A second SQLite database (`translations.db`) |
+| Translated paragraphs, AO3 tags, titles, summaries, chapter titles and comments, usage records (provider, model, characters and tokens of each request, its time, and the work and chapter it was for) and whole-work translation jobs | A second SQLite database (`translations.db`) |
 | App and reader settings, search presets, word replacer rules, and translation settings (the provider, its address, the model, any extra headers and your extra instructions; never the key) | The app's key-value store (AsyncStorage) |
 | AO3 tags a provider declined to translate, with that provider, model and a hash of your instructions, kept 30 days so they are not sent again | The app's key-value store (AsyncStorage); part of a backup |
 | The keys of your translation providers | The iOS Keychain or the Android Keystore, for this device only; on iOS they are not synced through iCloud Keychain |
@@ -58,8 +58,16 @@ and other media that a work embeds load from wherever their author hosts them.
 address you entered), the app sends, directly from your device to that provider:
 
 - the text being translated: the chapter's paragraphs, including the chapter title and
-  the summary and notes shown with it, or the AO3 tags shown on a work's details;
-- a little context about the work: its title, its rating and its relationship tags;
+  the summary and notes shown with it, or, with "Translate tags" on, the AO3 tags on a
+  work's details and in search suggestions;
+- with "Translate search results" on: the titles (and summaries, if you choose) of the
+  works in search results and other lists, and the title, summary and chapter titles of
+  a work whose page you open. "Translate this screen" in a work's menu sends the same
+  for that work alone;
+- a comment, when you tap "Translate this comment" under it: its text, without the
+  commenter's name;
+- with a chapter's text, a little context about the work: its title, its rating and its
+  relationship tags;
 - the glossary entries that occur in that text, and the extra instructions you wrote
   for that provider;
 - your key for that provider, which is sent only to the address it was saved with.
@@ -106,12 +114,13 @@ copy one paragraph for your own use with a long press, as with the original text
 ## Deleting your data
 
 - **Translations:** More > Translation > Stored translations deletes the translations
-  of one work or all of them, AO3 tag translations included. Usage records are kept
+  of one work or all of them. Deleting all of them includes AO3 tags, titles, summaries
+  and comments. Usage records are kept
   until the app's data is deleted.
 - **Provider keys:** removing a provider configuration deletes its key.
 - **Glossaries:** each glossary's screen has **Delete the glossary**.
-- **AO3 login:** logging out (More > Account) deletes the session, the cookies and the
-  saved user name and password. The time of your last login is kept.
+- **AO3 login:** logging out (More > Account) deletes the session, the cookies, the
+  saved user name and password, and the time of your last login.
 - **Downloads and stored works:** More > Data and storage deletes all downloads and
   clears stored works that are not in your library.
 - **Everything:** delete the app, or on Android clear its storage in the system's app
