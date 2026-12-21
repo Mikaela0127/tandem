@@ -11,25 +11,30 @@
 // its currency has reached the reader's monthly budget. Works already in Chinese are
 // never sent, and engines that read only English get only English works.
 //
+// A work's own page follows the same setting for its title, summary and chapter titles.
+// There the reader can also ask by hand ("Translate this screen"), which works with the
+// setting off: `asked` below. The provider, budget and language rules stay the same.
+//
 // Taps, links and AO3 searches keep using the original text. Nothing here logs.
 
 import React, { useEffect, useState } from 'react';
 import { Platform, StyleSheet, Text } from 'react-native';
 import { useTranslation } from 'react-i18next';
-import { activeRuntime, runtimeFor } from '../../translation/runtime';
+import { activeRuntime, forgetRuntime, runtimeFor } from '../../translation/runtime';
 import { translationCache } from '../../translation/cacheDb';
 import { loadTranslationSettings } from '../../translation/configStore';
 import { loadReaderPrefs } from '../../translation/readerPrefs';
 import { usageTotals } from '../../translation/cache';
 import { pricingFor } from '../../translation/pricing';
 import { budgetWarning, monthRanges, usageRows } from '../../translation/usage';
-import { createTagTranslator, resultKind } from '../../translation/tags/translator';
+import { createTagTranslator, readsOnlyEnglish, resultKind } from '../../translation/tags/translator';
 import { providerNeedsGoogleAttribution } from '../../translation/attribution';
 import { showsResult, workLanguage } from '../../translation/resultLanguage';
 
 export { showsResult, workLanguage };
 
-const translators = { title: null, summary: null };
+// By field, and `${field}:asked` for what the reader asked for by hand.
+const translators = {};
 
 // The budget is checked at most this often: one usage query per screenful of cards.
 // A changed budget or provider is checked at once.
@@ -81,6 +86,8 @@ async function resultsContext() {
     }
     return {
       target: rt.target,
+      overBudget: over,
+      configId: rt.config.id,
       provider: over
         ? null
         : {
@@ -97,12 +104,15 @@ async function resultsContext() {
 }
 
 // The app's translator for one field, shared by every card so that a text two screens
-// ask for at once is sent once.
-export function resultTranslator(field) {
-  if (!translators[field]) {
-    translators[field] = createTagTranslator({
+// ask for at once is sent once. `asked`: for a text the reader asked for by hand,
+// whatever the setting says. Both use the same stored translations.
+export function resultTranslator(field, asked = false) {
+  const key = asked ? `${field}:asked` : field;
+  if (!translators[key]) {
+    translators[key] = createTagTranslator({
       kind: resultKind(field),
       enabled: async () => {
+        if (asked) return true;
         const prefs = await loadReaderPrefs();
         if (prefs.translateResults !== true) return false;
         return field === 'title' || prefs.resultsScope === 'titles_summaries';
@@ -112,14 +122,33 @@ export function resultTranslator(field) {
       fixed: () => null,
     });
   }
-  return translators[field];
+  return translators[key];
 }
+
+// Before texts are asked for by hand: null when they can be sent, or why not:
+// 'provider' (none set up), 'budget' (this month's is spent) or 'language' (the engine
+// reads only English). A queue stopped by an earlier error starts afresh, and texts
+// that failed earlier are asked for again.
+export async function prepareAsked(lang) {
+  const context = await resultsContext();
+  if (!context.provider) return context.overBudget ? 'budget' : 'provider';
+  if (lang !== 'en' && readsOnlyEnglish(context.provider.adapter.kind)) return 'language';
+  if (context.provider.scheduler.state().status === 'stopped') forgetRuntime(context.configId);
+  for (const key of Object.keys(translators)) if (key.endsWith(':asked')) translators[key].retryFailed();
+  return null;
+}
+
+// The language key that says why prepareAsked refused.
+export const ASKED_PROBLEM_KEYS = {
+  provider: 'whole_work_no_provider',
+  budget: 'translation_ask_budget',
+  language: 'translation_ask_language',
+};
 
 // After the reader deletes stored translations, titles and summaries read earlier are
 // not shown again.
 export function forgetResultTranslations() {
-  translators.title?.forget();
-  translators.summary?.forget();
+  for (const translator of Object.values(translators)) translator.forget();
 }
 
 // What arrived for each field, with the text it translates: a card given another work
@@ -129,29 +158,41 @@ const NONE = { title: null, summary: null };
 // The translations of a listed work's title (unless `title` is false) and of its
 // summary while `summary` is true (the summary is on screen), and which providers made
 // them. Null until they arrive, and while the setting is off; a work already in Chinese
-// is never sent.
-export function useResultTranslation(work, { title: wantTitle = true, summary = false } = {}) {
+// is never sent. `asked`: the reader asked for them by hand, whatever the setting says;
+// `failed` is then true once one of them could not be translated. A new number in
+// `asked`, or another `revision` (of the settings they depend on), asks again.
+export function useResultTranslation(
+  work,
+  { title: wantTitle = true, summary = false, asked = 0, revision = '' } = {},
+) {
   const [state, setState] = useState(NONE);
+  const [failed, setFailed] = useState(false);
   const title = wantTitle && typeof work?.title === 'string' ? work.title : '';
   const description = summary && typeof work?.description === 'string' ? work.description : '';
   const lang = workLanguage(work);
   const chinese = lang === 'zh'; // never asked for
 
   useEffect(() => {
+    setFailed(false);
     if (chinese || (!title && !description)) return undefined;
     let live = true;
     // Aborted when the card is no longer shown: what no other card waits for is then
     // not sent.
     const shown = new AbortController();
     const ask = (field, text) => {
-      if (!text) return;
-      resultTranslator(field)
+      if (!text.trim()) return;
+      resultTranslator(field, asked > 0)
         .translate({ tags: [text], signal: shown.signal, sourceLanguage: lang }, (map, sources) => {
           if (!live || !map.has(text)) return;
           const got = { src: text, text: map.get(text), by: sources.madeBy.get(text) ?? null };
           setState(prev => ({ ...prev, [field]: got }));
         })
-        .catch(() => {});
+        .then(map => {
+          if (live && asked && !map.has(text)) setFailed(true);
+        })
+        .catch(() => {
+          if (live && asked) setFailed(true);
+        });
     };
     ask('title', title);
     ask('summary', description);
@@ -159,12 +200,12 @@ export function useResultTranslation(work, { title: wantTitle = true, summary = 
       live = false;
       shown.abort();
     };
-  }, [title, description, lang, chinese]);
+  }, [title, description, lang, chinese, asked, revision]);
 
   const pick = (field, text) => (!chinese && text && state[field]?.src === text ? state[field] : null);
   const t = pick('title', title);
   const d = pick('summary', description);
-  return { title: t?.text ?? null, summary: d?.text ?? null, madeBy: [t?.by, d?.by].filter(Boolean) };
+  return { title: t?.text ?? null, summary: d?.text ?? null, madeBy: [t?.by, d?.by].filter(Boolean), failed };
 }
 
 // A title: its translation with the original after it in smaller, fainter text, or

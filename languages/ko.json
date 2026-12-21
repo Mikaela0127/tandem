@@ -894,7 +894,7 @@
   "translation_notice_e88db251": "입력한 주소로 키와 텍스트가 전송됩니다.",
   "translation_results_section": "검색 결과",
   "translation_results_switch": "검색 결과 번역",
-  "translation_results_note": "검색 결과와 그 밖의 작품 목록에서 작품 제목을 번역 언어로 표시하고 뒤에 원문을 붙입니다. 원하면 요약도 번역할 수 있습니다. 이미 중국어인 작품은 보내지 않습니다. 번역은 이 기기에 저장되므로 같은 작품을 다시 만나도 비용이 들지 않습니다. 검색의 태그 추천은 '태그 번역' 설정을 따릅니다.",
+  "translation_results_note": "검색 결과와 그 밖의 작품 목록에서 작품 제목을 번역 언어로 표시하고 뒤에 원문을 붙입니다. 원하면 요약도 번역할 수 있습니다. 이미 중국어인 작품은 보내지 않습니다. 번역은 이 기기에 저장되므로 같은 작품을 다시 만나도 비용이 들지 않습니다. 검색의 태그 추천은 '태그 번역' 설정을 따릅니다. 작품 페이지(챕터 제목 포함)도 이 설정을 따릅니다.",
   "translation_results_scope": "번역할 내용",
   "translation_results_scope_titles": "제목만",
   "translation_results_scope_summaries": "제목과 요약",
@@ -924,5 +924,9 @@
   "bookmark_visibility_private": "비공개",
   "screen_work_chapter_order_newest": "최신순",
   "screen_work_chapter_order_oldest": "1장부터",
-  "screen_work_chapter_order_change": "챕터 순서 변경"
+  "screen_work_chapter_order_change": "챕터 순서 변경",
+  "screen_work_translate_screen": "이 화면 번역",
+  "translation_ask_failed": "번역하지 못했습니다. '더보기 > 번역'에서 제공업체를 확인한 뒤 다시 시도하세요.",
+  "translation_ask_budget": "이번 달 지출이 월 예산에 도달하여 보내지 않았습니다.",
+  "translation_ask_language": "선택한 제공업체는 영어만 읽을 수 있는데, 이 작품은 영어로 등록되어 있지 않습니다."
 }

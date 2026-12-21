@@ -1580,6 +1580,13 @@ names found in it; a character list drafted by the model (IDEA.md, "Later").
   translation, source, provider_id, model, glossary_key, created_at, PRIMARY KEY
   (field, text, target_lang))`, cache schema 4. Shown and deleted with the other
   translations in Storage.
+- **A work's own page.** Its title, summary and chapter titles follow the same switch,
+  provider, budget and language rules, and share the cache. Only the chapters near the
+  screen are asked for. The number stays out ("12. "), and AO3's own "Chapter N" is
+  written without a provider. A chapter row is one line: the original follows the
+  translation only when both fit. "Translate this screen" in the page's menu does it with
+  the switch off, for this visit; it says why when nothing can be sent, and turns into
+  "Show original" once the page is translated.
 
 ## 12. Keys, provider setup and onboarding
 

@@ -76,7 +76,7 @@ function resultsRulesText(target: TargetLang): string {
     `You translate the titles and summaries of works listed on Archive of Our Own (AO3) into ${name}, so a reader can decide what to open.`,
     '',
     'Rules:',
-    '1. Each segment is the title or the summary of one work, on its own; neighbouring segments belong to other works. Translate each one completely and faithfully, whatever language it is in. Add nothing and leave nothing out.',
+    '1. Each segment is the title or the summary of one work, or the title of one chapter, on its own; neighbouring segments may belong to other works. Translate each one completely and faithfully, whatever language it is in. Add nothing and leave nothing out.',
     '2. Keep a title short, as a title. Keep the line breaks of a summary.',
     `3. Use the wording ${name}-speaking fandom already uses for fandom names, tropes, genres and ship notation. Words fans leave in English, such as "AU" or "OOC", stay in English.`,
     `4. Use the established ${name} rendering of names when the fandom has one; otherwise transliterate.`,

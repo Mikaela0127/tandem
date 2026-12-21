@@ -894,7 +894,7 @@
   "translation_notice_e88db251": "入力したアドレスにキーとテキストが送信されます。",
   "translation_results_section": "検索結果",
   "translation_results_switch": "検索結果を翻訳",
-  "translation_results_note": "検索結果やその他の作品一覧で、作品のタイトルを翻訳先の言語で表示し、後ろに原文を添えます。あらすじも翻訳するよう選べます。すでに中国語の作品は送信しません。翻訳はこの端末に保存されるため、同じ作品に再び出会っても費用はかかりません。検索のタグ候補は「タグを翻訳」の設定に従います。",
+  "translation_results_note": "検索結果やその他の作品一覧で、作品のタイトルを翻訳先の言語で表示し、後ろに原文を添えます。あらすじも翻訳するよう選べます。すでに中国語の作品は送信しません。翻訳はこの端末に保存されるため、同じ作品に再び出会っても費用はかかりません。検索のタグ候補は「タグを翻訳」の設定に従います。作品のページ(章のタイトルを含む)もこの設定に従います。",
   "translation_results_scope": "翻訳する内容",
   "translation_results_scope_titles": "タイトルのみ",
   "translation_results_scope_summaries": "タイトルとあらすじ",
@@ -924,5 +924,9 @@
   "bookmark_visibility_private": "非公開",
   "screen_work_chapter_order_newest": "新しい順",
   "screen_work_chapter_order_oldest": "第1章から",
-  "screen_work_chapter_order_change": "章の並び順を変更"
+  "screen_work_chapter_order_change": "章の並び順を変更",
+  "screen_work_translate_screen": "この画面を翻訳",
+  "translation_ask_failed": "翻訳できませんでした。「その他 > 翻訳」でプロバイダーを確認して、もう一度お試しください。",
+  "translation_ask_budget": "今月の費用が月の予算に達したため、送信しませんでした。",
+  "translation_ask_language": "選択中のプロバイダーは英語だけを読めますが、この作品は英語として登録されていません。"
 }

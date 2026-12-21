@@ -6,7 +6,8 @@ import Animated, {
   useSharedValue,
   withTiming,
 } from 'react-native-reanimated';
-import React, { useCallback, useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import { useTranslation } from 'react-i18next';
 import { StyleSheet, Text, TouchableOpacity, View } from 'react-native';
 import HtmlTextRenderer from '../common/HtmlTextRenderer';
 import { LinearGradient } from 'react-native-linear-gradient';
@@ -14,7 +15,14 @@ import Icon from 'react-native-vector-icons/MaterialIcons';
 
 const COLLAPSED_HEIGHT = 90;
 
-export const WorkDescription = React.memo(({ work, currentTheme, jsonSettings }) => {
+// `translation`: the summary's translation, shown in its place with a switch back to
+// the original; null when there is none.
+export const WorkDescription = React.memo(({ work, currentTheme, jsonSettings, translation = null }) => {
+  const { t } = useTranslation();
+  const [showOriginal, setShowOriginal] = useState(false);
+  const hasTranslation = !!translation;
+  useEffect(() => setShowOriginal(false), [hasTranslation]);
+  const translated = translation && !showOriginal ? translation : null;
   const HTML_TAG_STYLES = {
     p: {
       fontSize: 14,
@@ -73,7 +81,9 @@ export const WorkDescription = React.memo(({ work, currentTheme, jsonSettings })
   const renderedContent = useMemo(() => {
     return (
       <View style={styles.contentPadding}>
-        {jsonSettings?.preferHtml ? (
+        {translated ? (
+          <Text style={[styles.description, { color: currentTheme.textColor }]}>{translated}</Text>
+        ) : jsonSettings?.preferHtml ? (
           <HtmlTextRenderer
             currentTheme={currentTheme}
             html={work.descriptionHTML}
@@ -86,7 +96,7 @@ export const WorkDescription = React.memo(({ work, currentTheme, jsonSettings })
         )}
       </View>
     );
-  }, [work.descriptionHTML, work.description, currentTheme, jsonSettings?.preferHtml]);
+  }, [work.descriptionHTML, work.description, currentTheme, jsonSettings?.preferHtml, translated]);
 
   const isActuallyTall = fullHeight > COLLAPSED_HEIGHT;
 
@@ -131,6 +141,18 @@ export const WorkDescription = React.memo(({ work, currentTheme, jsonSettings })
           />
         </TouchableOpacity>
       )}
+
+      {translation ? (
+        <TouchableOpacity
+          onPress={() => setShowOriginal(v => !v)}
+          accessibilityRole="button"
+          hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
+        >
+          <Text style={[styles.toggle, { color: currentTheme.primaryColor }]}>
+            {t(showOriginal ? 'translation_results_show_translation' : 'translation_results_show_original')}
+          </Text>
+        </TouchableOpacity>
+      ) : null}
     </View>
   );
 });
@@ -161,6 +183,7 @@ const styles = StyleSheet.create({
     fontSize: 14,
     lineHeight: 20,
   },
+  toggle: { fontSize: 13, marginTop: 4 },
   descriptionGradient: {
     position: 'absolute',
     bottom: 0,

@@ -952,7 +952,7 @@
   "screen_storage_msg_backup_3": "备份不包含翻译服务及其密钥。导入备份时会保留本机的翻译设置。",
   "translation_results_section": "搜索结果",
   "translation_results_switch": "翻译搜索结果",
-  "translation_results_note": "把搜索结果和其他作品列表里的作品标题显示为翻译语言，每个后面附上原文；也可以选择同时翻译简介。已经是中文的作品不会发送。译文保存在本机，再次遇到同一作品不再花费。搜索中的标签建议跟随“翻译标签”设置。",
+  "translation_results_note": "把搜索结果和其他作品列表里的作品标题显示为翻译语言，每个后面附上原文；也可以选择同时翻译简介。已经是中文的作品不会发送。译文保存在本机，再次遇到同一作品不再花费。搜索中的标签建议跟随“翻译标签”设置。作品页面（包括章节标题）也跟随此设置。",
   "translation_results_scope": "翻译内容",
   "translation_results_scope_titles": "仅标题",
   "translation_results_scope_summaries": "标题和简介",
@@ -982,5 +982,9 @@
   "bookmark_visibility_private": "私人",
   "screen_work_chapter_order_newest": "最新在前",
   "screen_work_chapter_order_oldest": "第一章在前",
-  "screen_work_chapter_order_change": "更改章节顺序"
+  "screen_work_chapter_order_change": "更改章节顺序",
+  "screen_work_translate_screen": "翻译此页面",
+  "translation_ask_failed": "翻译失败。请在“更多 > 翻译”中检查服务商，然后重试。",
+  "translation_ask_budget": "本月花费已达到每月预算，因此没有发送。",
+  "translation_ask_language": "这里选择的服务商只能读英文，而这部作品没有标为英文。"
 }

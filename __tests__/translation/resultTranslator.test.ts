@@ -27,7 +27,7 @@ function answer(req: BatchRequest): BatchResult {
   };
 }
 
-async function harness(field: 'title' | 'summary', kind: AdapterKind = 'openai-compatible') {
+async function harness(field: 'title' | 'summary', kind: AdapterKind = 'openai-compatible', reply = answer) {
   const db = nodeDb();
   await migrateCache(db);
   const calls: BatchRequest[] = [];
@@ -46,7 +46,7 @@ async function harness(field: 'title' | 'summary', kind: AdapterKind = 'openai-c
     model: 'm1',
     async translateBatch(req) {
       calls.push(req);
-      return answer(req);
+      return reply(req);
     },
     async test() {
       throw new Error('not used');
@@ -220,5 +220,21 @@ describe('workLanguage', () => {
     expect(showsResult('Home', ' Home ')).toBe(false);
     expect(showsResult('Home', '')).toBe(false);
     expect(showsResult('Home', null)).toBe(false);
+  });
+
+  test('a title that failed is asked for again at once only after retryFailed', async () => {
+    const h = await harness('title', 'openai-compatible', req => ({ ...answer(req), translations: new Map() }));
+    const ask = async () => {
+      const result = h.translator.translate({ tags: ['Home'], sourceLanguage: 'en' });
+      await h.flush();
+      return (await result).has('Home');
+    };
+    expect(await ask()).toBe(false);
+    const sent = h.calls.length;
+    expect(await ask()).toBe(false);
+    expect(h.calls).toHaveLength(sent);
+    h.translator.retryFailed();
+    expect(await ask()).toBe(false);
+    expect(h.calls.length).toBeGreaterThan(sent);
   });
 });

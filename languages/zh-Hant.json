@@ -894,7 +894,7 @@
   "screen_storage_msg_backup_3": "備份不包含翻譯服務及其金鑰。匯入備份時會保留本機的翻譯設定。",
   "translation_results_section": "搜尋結果",
   "translation_results_switch": "翻譯搜尋結果",
-  "translation_results_note": "把搜尋結果和其他作品列表裡的作品標題顯示為翻譯語言，每個後面附上原文；也可以選擇同時翻譯簡介。已經是中文的作品不會發送。譯文儲存在本機，再次遇到同一作品不再花費。搜尋中的標籤建議跟隨「翻譯標籤」設定。",
+  "translation_results_note": "把搜尋結果和其他作品列表裡的作品標題顯示為翻譯語言，每個後面附上原文；也可以選擇同時翻譯簡介。已經是中文的作品不會發送。譯文儲存在本機，再次遇到同一作品不再花費。搜尋中的標籤建議跟隨「翻譯標籤」設定。作品頁面（包括章節標題）也跟隨此設定。",
   "translation_results_scope": "翻譯內容",
   "translation_results_scope_titles": "僅標題",
   "translation_results_scope_summaries": "標題和簡介",
@@ -924,5 +924,9 @@
   "bookmark_visibility_private": "私人",
   "screen_work_chapter_order_newest": "最新在前",
   "screen_work_chapter_order_oldest": "第一章在前",
-  "screen_work_chapter_order_change": "更改章節順序"
+  "screen_work_chapter_order_change": "更改章節順序",
+  "screen_work_translate_screen": "翻譯此頁面",
+  "translation_ask_failed": "翻譯失敗。請在「更多 > 翻譯」中檢查服務商，然後重試。",
+  "translation_ask_budget": "本月花費已達到每月預算，因此沒有傳送。",
+  "translation_ask_language": "這裡選擇的服務商只能讀英文，而這部作品沒有標為英文。"
 }

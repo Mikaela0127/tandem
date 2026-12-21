@@ -182,6 +182,11 @@ const ENGLISH_ONLY: ReadonlySet<AdapterKind> = new Set<AdapterKind>([
   'on-device',
 ]);
 
+// Whether an engine translates only English, so other works are not sent to it.
+export function readsOnlyEnglish(kind: AdapterKind): boolean {
+  return ENGLISH_ONLY.has(kind);
+}
+
 export interface TagProvider {
   adapter: TranslationAdapter;
   scheduler: Scheduler;
@@ -255,6 +260,8 @@ export interface TagTranslator {
   // Drops translations held in memory, after the reader deleted the stored ones, and
   // the declined tags (kept ones included): every tag may be asked for again.
   forget(): void;
+  // Texts that failed may be asked for again at once: the reader asked by hand.
+  retryFailed(): void;
 }
 
 // A provider's translation, and the provider id that made it (null for a stored row
@@ -853,7 +860,7 @@ export function createTagTranslator(deps: TagTranslatorDeps): TagTranslator {
     const toSend = needed.filter(r => !result.has(r.original));
     const provider = context.provider;
     if (!toSend.length || !provider || !db) return result;
-    if (ENGLISH_ONLY.has(provider.adapter.kind) && req.sourceLanguage !== undefined && !isEnglish(req.sourceLanguage)) {
+    if (readsOnlyEnglish(provider.adapter.kind) && req.sourceLanguage !== undefined && !isEnglish(req.sourceLanguage)) {
       return result;
     }
     await loadDeclined();
@@ -883,5 +890,9 @@ export function createTagTranslator(deps: TagTranslatorDeps): TagTranslator {
     saveDeclined();
   }
 
-  return { translate, forget };
+  function retryFailed(): void {
+    failedAt.clear();
+  }
+
+  return { translate, forget, retryFailed };
 }

@@ -919,7 +919,7 @@
   "screen_storage_msg_backup_3": "Translation providers and their keys are not included. Importing a backup keeps this device's translation settings.",
   "translation_results_section": "Search results",
   "translation_results_switch": "Translate search results",
-  "translation_results_note": "Shows the titles of works in search results and other work lists in your translation language, with the original after each, and their summaries if you choose. Works already in Chinese are never sent. Translations are kept on this phone, so a work you meet again costs nothing. Tag suggestions in search follow \"Translate tags\".",
+  "translation_results_note": "Shows the titles of works in search results and other work lists in your translation language, with the original after each, and their summaries if you choose. Works already in Chinese are never sent. Translations are kept on this phone, so a work you meet again costs nothing. Tag suggestions in search follow \"Translate tags\". The page of a work follows this setting too, chapter titles included.",
   "translation_results_scope": "What to translate",
   "translation_results_scope_titles": "Titles only",
   "translation_results_scope_summaries": "Titles and summaries",
@@ -949,5 +949,9 @@
   "bookmark_visibility_private": "Private",
   "screen_work_chapter_order_newest": "Newest first",
   "screen_work_chapter_order_oldest": "First chapter first",
-  "screen_work_chapter_order_change": "Change chapter order"
+  "screen_work_chapter_order_change": "Change chapter order",
+  "screen_work_translate_screen": "Translate this screen",
+  "translation_ask_failed": "Could not translate. Check the provider in More > Translation, then try again.",
+  "translation_ask_budget": "This month's spending has reached your monthly budget, so nothing was sent.",
+  "translation_ask_language": "The provider chosen for this reads only English, and this work is not listed as English."
 }

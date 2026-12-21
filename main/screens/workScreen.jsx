@@ -17,6 +17,7 @@ import {
   StyleSheet,
   Text,
   TouchableOpacity,
+  useWindowDimensions,
   View,
 } from 'react-native';
 import Icon from 'react-native-vector-icons/MaterialIcons';
@@ -51,6 +52,18 @@ import { noticeUnlessShown, showPauseNotice } from '../web/pauseNotice';
 import { useTranslation } from 'react-i18next';
 import { StackActions, useFocusEffect, useNavigation } from '@react-navigation/native';
 import { WholeWorkDialog, WholeWorkStrip, useWholeWork } from './translation/WholeWorkPanel';
+import {
+  ASKED_PROBLEM_KEYS,
+  prepareAsked,
+  ResultAttribution,
+  ResultTitle,
+  showsResult,
+  useResultTranslation,
+  workLanguage,
+} from './translation/resultTranslation';
+import { loadReaderPrefs } from '../translation/readerPrefs';
+import { loadTranslationSettings } from '../translation/configStore';
+import { fitsWithOriginal, numberedChapterTitle, splitChapterName } from '../translation/chapterName';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import InAppBrowser from 'react-native-inappbrowser-reborn';
 
@@ -59,8 +72,54 @@ const NATIVE_DOWNLOAD_FORMATS = ['azw3', 'epub', 'mobi', 'pdf', 'html'];
 const ITEM_HEIGHT_COMPACT = 56;
 const ITEM_HEIGHT_EXPANDED = 72;
 
+// A chapter's title in its one-line row: the translation with the original after it, or
+// the translation alone when both do not fit. `translate`: null, or how to ask for it
+// (chapterTranslate in ChapterInfoScreen).
+const ChapterTitle = ({ name, translate, reservedWidth, style }) => {
+  const parts = splitChapterName(name);
+  const result = useResultTranslation(
+    translate && !parts.numbered ? { title: parts.title, language: translate.language } : null,
+    { asked: translate?.asked, revision: translate?.revision },
+  );
+  const madeBy = result.madeBy[0];
+  const { onMadeBy, onFailed } = translate ?? {};
+  useEffect(() => {
+    if (madeBy) onMadeBy?.(madeBy);
+  }, [madeBy, onMadeBy]);
+  useEffect(() => {
+    if (result.failed) onFailed?.();
+  }, [result.failed, onFailed]);
+
+  const translation = parts.numbered
+    ? translate?.numbered
+      ? numberedChapterTitle(parts.numbered)
+      : null
+    : result.title;
+  if (!showsResult(parts.title, translation)) {
+    return (
+      <Text numberOfLines={1} style={style}>
+        {name}
+      </Text>
+    );
+  }
+  const shown = `${parts.prefix}${translation}`;
+  const withOriginal =
+    !parts.numbered &&
+    fitsWithOriginal(shown, parts.title, {
+      width: translate.width - reservedWidth,
+      fontSize: 16 * translate.fontScale,
+      originalFontSize: 12 * translate.fontScale,
+    });
+  return (
+    <Text numberOfLines={1} style={style} accessibilityLabel={`${shown}, ${parts.title}`}>
+      {shown}
+      {withOriginal ? <Text style={styles.chapterOriginal}>{` ${parts.title}`}</Text> : null}
+    </Text>
+  );
+};
+
 const ChapterItem = React.memo(
-  ({ chapter, index, currentTheme, onPress, showDate, translated }) => {
+  ({ chapter, index, currentTheme, onPress, showDate, translated, translate }) => {
     const { t } = useTranslation();
     const [isInQueue, setIsInQueue] = useState(false);
     const [hasFailed, setHasFailed] = useState(false);
@@ -250,8 +309,11 @@ const ChapterItem = React.memo(
         onPress={onPress}
       >
         <View style={styles.chapterContent}>
-          <Text
-            numberOfLines={1}
+          <ChapterTitle
+            name={chapter.name || `Chapter ${index + 1}`}
+            translate={translate}
+            // The row's padding and icons, the "translated" mark and the progress.
+            reservedWidth={104 + (translated ? 22 : 0) + (!showDate && hasProgress ? 43 : 0)}
             style={[
               styles.chapterTitle,
               {
@@ -260,9 +322,7 @@ const ChapterItem = React.memo(
                   : currentTheme.textColor,
               },
             ]}
-          >
-            {chapter.name || `Chapter ${index + 1}`}
-          </Text>
+          />
           {showDate && (
             <Text
               numberOfLines={1}
@@ -530,6 +590,107 @@ const ChapterInfoScreen = ({ route }) => {
       reloadWholeWork();
     }, [reloadWholeWork]),
   );
+  // Translating this page (translation design 11.2). 'auto' follows "Translate search
+  // results"; the menu turns it on for this page alone, or off to read the original.
+  const [results, setResults] = useState({ on: false, summaries: true, revision: '' });
+  const [screenMode, setScreenMode] = useState('auto');
+  // Counts the times the reader asked, so that asking again after a failure does.
+  const [attempt, setAttempt] = useState(0);
+  useFocusEffect(
+    useCallback(() => {
+      let live = true;
+      Promise.all([loadReaderPrefs(), loadTranslationSettings()])
+        .then(([prefs, settings]) => {
+          if (!live) return;
+          const next = {
+            on: prefs.translateResults,
+            summaries: prefs.resultsScope === 'titles_summaries',
+            // What a translation shown here depends on, beyond the switch.
+            revision: `${settings.target}|${prefs.resultsConfigId ?? settings.activeId}`,
+          };
+          setResults(p => (JSON.stringify(p) === JSON.stringify(next) ? p : next));
+        })
+        .catch(() => undefined);
+      return () => {
+        live = false;
+      };
+    }, []),
+  );
+  const workLang = workLanguage(work);
+  const asked = screenMode === 'on' ? attempt : 0;
+  const translating = workLang !== 'zh' && (asked > 0 || (screenMode === 'auto' && results.on));
+  const wantSummary = asked > 0 || results.summaries;
+  const pageTranslation = useResultTranslation(translating ? work : null, {
+    summary: wantSummary,
+    asked,
+    revision: results.revision,
+  });
+  const pageMadeBy = pageTranslation.madeBy.join('\n');
+  const titleDone = pageTranslation.title != null;
+  // The menu offers the original once the page is translated, or on its way after the
+  // reader asked; a failure offers translating again.
+  const pageTranslated =
+    translating &&
+    (asked > 0
+      ? titleDone || !pageTranslation.failed
+      : titleDone && (!wantSummary || !work?.description?.trim() || pageTranslation.summary != null));
+  // Who made the chapter titles' translations, for the credit under the header.
+  const [chaptersMadeBy, setChaptersMadeBy] = useState([]);
+  const addMadeBy = useCallback(id => setChaptersMadeBy(p => (p.includes(id) ? p : [...p, id])), []);
+  const [chaptersFailed, setChaptersFailed] = useState(false);
+  const addFailed = useCallback(() => setChaptersFailed(true), []);
+  useEffect(() => {
+    if (!translating) setChaptersMadeBy([]);
+  }, [translating]);
+  useEffect(() => setChaptersFailed(false), [translating, asked]);
+  const { width, fontScale } = useWindowDimensions();
+  // AO3's own "Chapter N" follows the rest of the page: not where nothing can be sent.
+  const numbered = asked > 0 || titleDone;
+  const chapterTranslate = useMemo(
+    () =>
+      translating
+        ? {
+            language: work?.language,
+            asked,
+            revision: results.revision,
+            numbered,
+            width,
+            fontScale,
+            onMadeBy: addMadeBy,
+            onFailed: addFailed,
+          }
+        : null,
+    [translating, work?.language, asked, results.revision, numbered, width, fontScale, addMadeBy, addFailed],
+  );
+  const translateFailed = translating && (pageTranslation.failed || chaptersFailed);
+  useEffect(() => {
+    if (translateFailed) showToast(t('translation_ask_failed'));
+  }, [translateFailed]);
+  const handleTranslateScreen = async () => {
+    setMenuVisible(false);
+    if (pageTranslated) {
+      setScreenMode('off');
+      return;
+    }
+    // Back to what the setting shows.
+    if (screenMode === 'off' && results.on) {
+      setScreenMode('auto');
+      return;
+    }
+    let problem;
+    try {
+      problem = await prepareAsked(workLang);
+    } catch {
+      showToast(t('translation_ask_failed'));
+      return;
+    }
+    if (problem) {
+      showToast(t(ASKED_PROBLEM_KEYS[problem]));
+      return;
+    }
+    setAttempt(n => n + 1);
+    setScreenMode('on');
+  };
   const [chapterProgress, setChapterProgress] = useState({});
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
@@ -1089,6 +1250,26 @@ const ChapterInfoScreen = ({ route }) => {
               {t('whole_work_menu')}
             </Text>
           </TouchableOpacity>
+
+          {workLang !== 'zh' ? (
+            <>
+              <View
+                style={[
+                  styles.menuDivider,
+                  { backgroundColor: currentTheme.borderColor },
+                ]}
+              />
+
+              <TouchableOpacity style={styles.menuItem} onPress={handleTranslateScreen}>
+                <Icon name="description" size={20} color={currentTheme.textColor} />
+                <Text
+                  style={[styles.menuItemText, { color: currentTheme.textColor }]}
+                >
+                  {t(pageTranslated ? 'translation_results_show_original' : 'screen_work_translate_screen')}
+                </Text>
+              </TouchableOpacity>
+            </>
+          ) : null}
         </View>
       </Pressable>
     </Modal>
@@ -1362,9 +1543,10 @@ const ChapterInfoScreen = ({ route }) => {
         onPress={() => handleChapterPress(item, item.originalIndex)}
         showDate={showDate}
         translated={wholeWork.translated.has(String(item.id))}
+        translate={chapterTranslate}
       />
     ),
-    [currentTheme, handleChapterPress, chapterProgress, showDate, workId, wholeWork.translated],
+    [currentTheme, handleChapterPress, chapterProgress, showDate, workId, wholeWork.translated, chapterTranslate],
   );
 
   const getItemLayout = useCallback(
@@ -1378,9 +1560,11 @@ const ChapterInfoScreen = ({ route }) => {
   const ListHeaderComponent = useMemo(
     () => (
       <View style={styles.workInfo}>
-        <Text style={[styles.workTitle, { color: currentTheme.textColor }]}>
-          {work?.title}
-        </Text>
+        <ResultTitle
+          original={work?.title}
+          translation={pageTranslation.title}
+          style={[styles.workTitle, { color: currentTheme.textColor }]}
+        />
         <TouchableOpacity
           onPress={() => {
             navigation.push('User', {
@@ -1413,7 +1597,14 @@ const ChapterInfoScreen = ({ route }) => {
           work={work}
           currentTheme={currentTheme}
           jsonSettings={jsonSettings}
+          translation={showsResult(work?.description, pageTranslation.summary) ? pageTranslation.summary : null}
         />
+        {translating ? (
+          <ResultAttribution
+            madeBy={[...pageMadeBy.split('\n'), ...chaptersMadeBy]}
+            style={[styles.pageAttribution, { color: currentTheme.secondaryTextColor }]}
+          />
+        ) : null}
 
         <View
           style={[
@@ -1465,6 +1656,11 @@ const ChapterInfoScreen = ({ route }) => {
       likeLoading,
       setScreens,
       t,
+      translating,
+      pageTranslation.title,
+      pageTranslation.summary,
+      pageMadeBy,
+      chaptersMadeBy,
     ],
   );
 
@@ -1779,8 +1975,10 @@ const ChapterInfoScreen = ({ route }) => {
         }
         ListHeaderComponent={ListHeaderComponent}
         initialNumToRender={10}
-        maxToRenderPerBatch={5}
-        windowSize={21}
+        // Rows mounted together have their titles translated in one request, and rows
+        // far from the screen are not mounted, so not asked for.
+        maxToRenderPerBatch={20}
+        windowSize={7}
         getItemLayout={getItemLayout}
         contentContainerStyle={styles.chaptersListContentContainer}
         showsVerticalScrollIndicator={false}
@@ -1955,6 +2153,8 @@ const styles = StyleSheet.create({
     fontWeight: '600',
   },
   translatedMark: { marginRight: 6 },
+  chapterOriginal: { fontSize: 12, fontWeight: 'normal', opacity: 0.7 },
+  pageAttribution: { paddingHorizontal: 16 },
   chapterCount: {
     fontSize: 14,
   },
