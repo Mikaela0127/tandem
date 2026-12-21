@@ -1,1 +1,1 @@
-Feature riche, open source, AO3 mobile client
+A free, unofficial AO3 reader with bilingual translation

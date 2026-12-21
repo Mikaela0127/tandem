@@ -1,14 +1,18 @@
-A free reader app for Archive of Our Own (AO3).
+Tandem is a free, open-source reader for Archive of Our Own (AO3) with built-in bilingual translation: each paragraph of a chapter is shown with its translation right below it.
 
-Built because other AO3 apps charge money for features that should be free.
+Translation uses your own key for a mainstream AI or machine-translation provider, or the translation built into your phone. Tandem runs no server. Your keys stay in the Android Keystore or the iOS Keychain and go only to the provider you chose, together with the text to translate. Translations are kept on your device and are never published, shared or used for training.
 
 <b>Features:</b>
 <ul>
-<li>Custom library with favorites</li>
-<li>Category management and organization</li>
-<li>Reading history with filters</li>
-<li>Native AMOLED support</li>
+<li>Bilingual reading, original and translation paragraph by paragraph</li>
+<li>Your own provider key, or on-device translation</li>
+<li>A cost estimate before a chapter or a whole work is translated</li>
+<li>Glossaries for names and terms</li>
+<li>Translated AO3 tags</li>
+<li>Library with favourites and categories, reading history with filters</li>
 <li>Offline reading</li>
 </ul>
 
-<b>No subscriptions, no ads, ever.</b>
+<b>No subscriptions, no ads.</b>
+
+Tandem is an unofficial app. It is not affiliated with or endorsed by AO3 or the Organization for Transformative Works. It is a fork of CO3 by tbvns and, like CO3, is licensed under the GNU GPL-3.0.
