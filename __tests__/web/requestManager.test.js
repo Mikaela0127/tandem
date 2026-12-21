@@ -23,8 +23,12 @@ jest.mock('../../main/storage/Credentials', () => ({
 jest.mock('react-native-toast-message', () => ({ show: jest.fn(), hide: jest.fn() }));
 jest.mock('i18next', () => ({ t: key => key }));
 jest.mock('../../main/app', () => ({ navigationRef: { navigate: jest.fn() } }));
-jest.mock('../../main/web/account/login', () => ({ handleLogin: jest.fn() }));
-jest.mock('../../main/web/account/logout', () => ({ clearLocalSession: jest.fn(async () => {}) }));
+jest.mock('../../main/web/account/login', () => ({
+  handleLogin: jest.fn(),
+  isLoginInProgress: jest.fn(() => false),
+  loginStamp: jest.fn(() => 0),
+}));
+jest.mock('../../main/web/account/logout', () => ({ endLocalSession: jest.fn(async () => {}) }));
 
 import ky from 'ky';
 import AsyncStorage from '@react-native-async-storage/async-storage';
@@ -133,6 +137,7 @@ describe('two-week re-login notice', () => {
     });
     return { check: mod.checkStaleLogin, getUrl: mod.default, m };
   };
+  const OUT = '<a href="/users/login">Log In</a>';
   const staleIso = () => new Date(Date.now() - LOGIN_LIFETIME_MS - 60000).toISOString();
   // isolateModules gives the fresh module its own copies of the mocks.
   const mocks = () => ({
@@ -150,14 +155,15 @@ describe('two-week re-login notice', () => {
     m.Credentials.getCredsPasswd.mockResolvedValue({ username: 'reader', password: 'pw', service: 'creds_passwd' });
     m.login.handleLogin.mockResolvedValue(undefined);
 
-    await expect(check()).resolves.toBe(true);
+    await expect(check(OUT)).resolves.toBe(true);
     expect(m.Toast.show).toHaveBeenCalledTimes(1);
     expect(m.Toast.show.mock.calls[0][0].text2).toBe('login_stale_body_relogin');
-    expect(m.logout.clearLocalSession).not.toHaveBeenCalled();
+    // The session ends here (the password stays: endLocalSession keeps it).
+    expect(m.logout.endLocalSession).toHaveBeenCalledTimes(1);
 
     await m.Toast.show.mock.calls[0][0].onPress();
     expect(m.login.handleLogin).toHaveBeenCalledWith('reader', 'pw');
-    expect(m.logout.clearLocalSession).not.toHaveBeenCalled();
+    expect(m.logout.endLocalSession).toHaveBeenCalledTimes(1);
   });
 
   test('a failed re-login says so and keeps the saved password', async () => {
@@ -167,11 +173,11 @@ describe('two-week re-login notice', () => {
     m.Credentials.getCredsPasswd.mockResolvedValue({ username: 'reader', password: 'pw' });
     m.login.handleLogin.mockRejectedValue('Login failed');
 
-    await check();
+    await check(OUT);
     await m.Toast.show.mock.calls[0][0].onPress();
     expect(m.Toast.show).toHaveBeenCalledTimes(2);
     expect(m.Toast.show.mock.calls[1][0].text2).toBe('Login failed');
-    expect(m.logout.clearLocalSession).not.toHaveBeenCalled();
+    expect(m.logout.endLocalSession).toHaveBeenCalledTimes(1);
   });
 
   test('a second tap while signing in sends nothing more', async () => {
@@ -182,7 +188,7 @@ describe('two-week re-login notice', () => {
     let finish;
     m.login.handleLogin.mockReturnValue(new Promise(r => (finish = r)));
 
-    await check();
+    await check(OUT);
     const { onPress } = m.Toast.show.mock.calls[0][0];
     const first = onPress();
     await onPress();
@@ -198,8 +204,8 @@ describe('two-week re-login notice', () => {
       .mockResolvedValueOnce(new Date().toISOString());
     m.Credentials.hasSavedPassword.mockResolvedValue(false);
 
-    await check();
-    expect(m.logout.clearLocalSession).not.toHaveBeenCalled();
+    await check(OUT);
+    expect(m.logout.endLocalSession).not.toHaveBeenCalled();
     expect(m.Toast.show).not.toHaveBeenCalled();
   });
 
@@ -208,18 +214,66 @@ describe('two-week re-login notice', () => {
     m.Credentials.getLastLogin.mockResolvedValue(staleIso());
     m.Credentials.hasSavedPassword.mockResolvedValue(false);
 
-    await check();
-    expect(m.logout.clearLocalSession).toHaveBeenCalledTimes(1);
+    await check(OUT);
+    expect(m.logout.endLocalSession).toHaveBeenCalledTimes(1);
     await m.Toast.show.mock.calls[0][0].onPress();
     expect(m.Credentials.getCredsPasswd).not.toHaveBeenCalled();
     expect(m.login.handleLogin).not.toHaveBeenCalled();
     expect(m.app.navigationRef.navigate).toHaveBeenCalledWith('Account', {});
   });
 
+  test('a login under way is left alone', async () => {
+    const { check, m } = fresh();
+    m.Credentials.getLastLogin.mockResolvedValue(staleIso());
+    m.login.isLoginInProgress.mockReturnValue(true);
+    await check(OUT);
+    expect(m.logout.endLocalSession).not.toHaveBeenCalled();
+    expect(m.Toast.show).not.toHaveBeenCalled();
+  });
+
+  test('an old stored time with a signed-in page (a reader upgrading): renewed, nothing cleared', async () => {
+    const { getUrl: get, m } = fresh();
+    m.Credentials.getLastLogin.mockResolvedValue(staleIso());
+    require('ky').default.get.mockReturnValue({ text: () => Promise.resolve('<a href="/users/logout">Log Out</a>') });
+    await get(URL_, true, { bulk: false });
+    await new Promise(r => setImmediate(r));
+    expect(m.logout.endLocalSession).not.toHaveBeenCalled();
+    expect(m.Toast.show).not.toHaveBeenCalled();
+    expect(m.Credentials.setLastLogin).toHaveBeenCalledTimes(1);
+  });
+
+  test('a login starting while the stored time is read is left alone', async () => {
+    const { check, m } = fresh();
+    m.Credentials.getLastLogin.mockResolvedValue(staleIso());
+    m.login.isLoginInProgress.mockReturnValueOnce(false).mockReturnValue(true);
+    await check(OUT);
+    expect(m.logout.endLocalSession).not.toHaveBeenCalled();
+  });
+
+  test('a page whose request began before or during a login is not checked', async () => {
+    const { getUrl: get, m } = fresh();
+    m.Credentials.getLastLogin.mockResolvedValue(staleIso());
+    const ky_ = require('ky').default;
+    ky_.get.mockReturnValue({ text: () => Promise.resolve(OUT) });
+    m.login.loginStamp.mockReturnValueOnce(0).mockReturnValueOnce(1); // a login started meanwhile
+    await get(URL_, true, { bulk: false });
+    m.login.loginStamp.mockReturnValueOnce(null).mockReturnValueOnce(1); // sent during a login
+    await get(URL_, true, { bulk: false });
+    await new Promise(r => setImmediate(r));
+    expect(m.Credentials.getLastLogin).not.toHaveBeenCalled();
+    expect(m.logout.endLocalSession).not.toHaveBeenCalled();
+  });
+
+  test('ky sends the session cookie', async () => {
+    kyAnswers('<html>work</html>');
+    await getUrl(URL_);
+    expect(ky.get.mock.calls[0][1].credentials).toBe('include');
+  });
+
   test('a recent login shows nothing', async () => {
     const { check, m } = fresh();
     m.Credentials.getLastLogin.mockResolvedValue(new Date().toISOString());
-    await expect(check()).resolves.toBe(false);
+    await expect(check(OUT)).resolves.toBe(false);
     expect(m.Credentials.getLastLogin).toHaveBeenCalledTimes(1);
     expect(m.Toast.show).not.toHaveBeenCalled();
   });
@@ -241,12 +295,14 @@ describe('two-week re-login notice', () => {
   test('background requests run the check; reader requests do not', async () => {
     const { getUrl: getUrlFresh, m } = fresh();
     m.Credentials.getLastLogin.mockResolvedValue(null);
-    require('ky').default.get.mockReturnValue({ text: () => Promise.resolve('<html>work</html>') });
+    require('ky').default.get.mockReturnValue({ text: () => Promise.resolve(OUT) });
     await getUrlFresh(URL_);
+    await new Promise(r => setImmediate(r));
     expect(m.Credentials.getLastLogin).not.toHaveBeenCalled();
     await getUrlFresh(URL_, true, { bulk: false });
+    await new Promise(r => setImmediate(r));
     expect(m.Credentials.getLastLogin).toHaveBeenCalledTimes(1);
     expect(m.Toast.show).not.toHaveBeenCalled();
-    expect(m.logout.clearLocalSession).not.toHaveBeenCalled();
+    expect(m.logout.endLocalSession).not.toHaveBeenCalled();
   });
 });

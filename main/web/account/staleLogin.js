@@ -27,9 +27,11 @@ export function isLoginStale(stored, now) {
   return at !== null && now - at > LOGIN_LIFETIME_MS;
 }
 
-// Returns check(): reads the last login (getLastLogin) at most once per
-// intervalMs and calls onStale() when it is too old. Calls that come together
-// share one read.
+// Returns check(html), run on each page a background request got from AO3. Only a
+// page AO3 served signed out can show that the session has ended: on any other
+// page (signed in, a Cloudflare check) nothing is read. On a signed-out page it
+// reads the stored time (getLastLogin) at most once per intervalMs and calls
+// onStale() when it is too old; other calls in that interval return false at once.
 export function createStaleLoginCheck({
   getLastLogin,
   onStale,
@@ -37,7 +39,8 @@ export function createStaleLoginCheck({
   intervalMs = CHECK_INTERVAL_MS,
 }) {
   let lastCheck = -Infinity;
-  return async function check() {
+  return async function check(html) {
+    if (!looksSignedOut(html)) return false;
     const t = now();
     // A clock set back (t < lastCheck) does not silence the check.
     if (t >= lastCheck && t - lastCheck < intervalMs) return false;

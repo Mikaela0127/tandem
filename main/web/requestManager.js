@@ -15,10 +15,11 @@ import {
 import Toast from 'react-native-toast-message';
 import i18n from 'i18next';
 import { navigationRef } from '../app';
-import { handleLogin } from './account/login';
-import { clearLocalSession } from './account/logout';
+import { handleLogin, isLoginInProgress, loginStamp } from './account/login';
+import { endLocalSession } from './account/logout';
 import { createSessionSeen, createStaleLoginCheck, isLoginStale } from './account/staleLogin';
 
+const AO3_HOST = 'archiveofourown.org';
 const CF_STORAGE_KEY = 'cf_domains';
 const CF_MODE_DURATION = 24 * 60 * 60 * 1000; // 24 hours
 
@@ -81,19 +82,21 @@ const NO_RETRY = { limit: 0 };
 
 const goToAccount = () => navigationRef.navigate('Account', {});
 
-// Two weeks after AO3 last renewed the session it has most likely ended. A reader
-// with a saved password can sign in again from the notice; anyone else is logged
-// out on this phone (session, cookies, username) and signs in from Account.
+// AO3 served a background request signed out, and no signed-in page has been seen
+// for two weeks: the session has ended, so it ends on this phone too (session
+// token, cookies, last-login time). A saved password and the username are kept: a
+// reader with a saved password can sign in again from the notice, anyone else
+// from Account.
 let reloginInFlight = false;
 
 async function onLoginStale() {
   const t = i18n.t;
+  // The check runs beside other requests: a login made or under way is kept.
+  if (isLoginInProgress()) return;
+  const stored = await getLastLogin();
+  if (isLoginInProgress() || !isLoginStale(stored, Date.now())) return;
+  await endLocalSession();
   const canSignInAgain = await hasSavedPassword();
-  if (!canSignInAgain) {
-    // The check runs beside other requests: a login made meanwhile is kept.
-    if (!isLoginStale(await getLastLogin(), Date.now())) return;
-    await clearLocalSession();
-  }
   Toast.show({
     type: 'error',
     text1: t('login_stale_title'),
@@ -139,10 +142,7 @@ const noteSessionSeen = createSessionSeen({ getLastLogin, setLastLogin });
 // (RequestCancelledError) and never reaches AO3.
 export default async function getUrl(url, noWebview = false, { bulk = noWebview, signal } = {}) {
   const { hostname } = new URL(url);
-
-  if (noWebview) {
-    checkStaleLogin().catch(error => console.error(error));
-  }
+  const stampBefore = loginStamp();
 
   const html = await ao3Pacer.run(() => fetchPage(url, hostname, noWebview, bulk), {
     bulk,
@@ -150,7 +150,14 @@ export default async function getUrl(url, noWebview = false, { bulk = noWebview,
     onBlocked: showPauseNotice,
     signal,
   });
-  noteSessionSeen(html);
+  // What the page shows about the session: a signed-in page renews the stored
+  // time; a signed-out one, from a background request, may end the session here.
+  if (hostname === AO3_HOST) {
+    noteSessionSeen(html);
+    // Not for a request sent before or during a login: it carried the old cookie.
+    const sameLogin = stampBefore !== null && stampBefore === loginStamp();
+    if ((noWebview || bulk) && sameLogin) checkStaleLogin(html).catch(error => console.error(error));
+  }
   return html;
 }
 
@@ -173,7 +180,12 @@ async function fetchPage(url, hostname, noWebview, bulk = false) {
     // slot, and a library update over a struggling AO3 would send three requests
     // per work. The pacer's own attempts are spaced like any other bulk request.
     html = await ky
-      .get(url, { retry: bulk ? NO_RETRY : KY_RETRY, headers: { 'User-Agent': AO3_USER_AGENT } })
+      .get(url, {
+        retry: bulk ? NO_RETRY : KY_RETRY,
+        // Send the session cookie as the reader actions (pacedFetch) do.
+        credentials: 'include',
+        headers: { 'User-Agent': AO3_USER_AGENT },
+      })
       .text();
   } catch (err) {
     if (!cloudflareErrorCodes.includes(err?.response?.status)) throw err;

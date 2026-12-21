@@ -16,6 +16,7 @@ import {
   cancelCookieSweep,
   clearLocalSession,
   COOKIE_SWEEP_MS,
+  endLocalSession,
   findLogoutToken,
   LOGOUT_URL,
   logout,
@@ -206,6 +207,22 @@ describe('scheduleCookieSweep', () => {
     expect(await run(true)).not.toHaveBeenCalled();
   });
 
+  test('a login starting while the sweep is already checking stops it', async () => {
+    let fire;
+    let answer;
+    const clearCookies = jest.fn(async () => {});
+    scheduleCookieSweep({
+      setTimer: fn => (fire = fn),
+      hasSession: () => new Promise(r => (answer = r)),
+      clearCookies,
+    });
+    fire();
+    cancelCookieSweep();
+    answer(false);
+    await new Promise(r => setImmediate(r));
+    expect(clearCookies).not.toHaveBeenCalled();
+  });
+
   test('one sweep at a time, and cancelCookieSweep (called when a login starts) stops it', () => {
     const timers = [];
     const setTimer = jest.fn(fn => timers.push(fn) - 1);
@@ -218,6 +235,16 @@ describe('scheduleCookieSweep', () => {
     expect(clearTimer).toHaveBeenLastCalledWith(1);
     cancelCookieSweep();
     expect(clearTimer).toHaveBeenCalledTimes(2);
+  });
+});
+
+describe('endLocalSession', () => {
+  test('keeps the saved password and username', async () => {
+    const Keychain = require('react-native-keychain');
+    Keychain.resetGenericPassword.mockClear();
+    await endLocalSession();
+    const services = Keychain.resetGenericPassword.mock.calls.map(([o]) => o.service);
+    expect(services).toEqual(['creds_token', 'creds_timestamp']);
   });
 });
 

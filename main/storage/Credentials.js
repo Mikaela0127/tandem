@@ -133,7 +133,7 @@ export async function deleteCredsPasswd() {
 }
 
 // Runs every step, even after one fails; throws the first failure at the end.
-async function runAll(steps) {
+export async function runAll(steps) {
   let firstError = null;
   for (const step of steps) {
     try {

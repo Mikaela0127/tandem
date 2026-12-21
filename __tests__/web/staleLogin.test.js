@@ -48,6 +48,7 @@ describe('isLoginStale', () => {
 
 describe('createStaleLoginCheck', () => {
   const old = new Date(NOW - LOGIN_LIFETIME_MS - 1).toISOString();
+  const OUT = '<a href="/users/login">Log In</a>';
 
   test('a stale login calls onStale once for a run of requests', async () => {
     let t = NOW;
@@ -55,13 +56,13 @@ describe('createStaleLoginCheck', () => {
     const onStale = jest.fn(async () => {});
     const check = createStaleLoginCheck({ getLastLogin, onStale, now: () => t });
 
-    await Promise.all([check(), check(), check()]);
-    await check();
+    await Promise.all([check(OUT), check(OUT), check(OUT)]);
+    await check(OUT);
     expect(getLastLogin).toHaveBeenCalledTimes(1);
     expect(onStale).toHaveBeenCalledTimes(1);
 
     t += CHECK_INTERVAL_MS;
-    await expect(check()).resolves.toBe(true);
+    await expect(check(OUT)).resolves.toBe(true);
     expect(onStale).toHaveBeenCalledTimes(2);
   });
 
@@ -72,7 +73,18 @@ describe('createStaleLoginCheck', () => {
       onStale,
       now: () => NOW,
     });
-    await expect(check()).resolves.toBe(false);
+    await expect(check(OUT)).resolves.toBe(false);
+    expect(onStale).not.toHaveBeenCalled();
+  });
+
+  test('only a signed-out page is checked: a signed-in page or a Cloudflare check reads nothing', async () => {
+    const getLastLogin = jest.fn(async () => old);
+    const onStale = jest.fn();
+    const check = createStaleLoginCheck({ getLastLogin, onStale, now: () => NOW });
+    await expect(check('<a href="/users/logout">Log Out</a>')).resolves.toBe(false);
+    await expect(check('<script>window._cf_chl_opt={}</script>')).resolves.toBe(false);
+    await expect(check(undefined)).resolves.toBe(false);
+    expect(getLastLogin).not.toHaveBeenCalled();
     expect(onStale).not.toHaveBeenCalled();
   });
 
@@ -80,9 +92,9 @@ describe('createStaleLoginCheck', () => {
     let t = NOW;
     const getLastLogin = jest.fn(async () => null);
     const check = createStaleLoginCheck({ getLastLogin, onStale: jest.fn(), now: () => t });
-    await check();
+    await check(OUT);
     t -= 24 * 60 * 60 * 1000;
-    await check();
+    await check(OUT);
     expect(getLastLogin).toHaveBeenCalledTimes(2);
   });
 });

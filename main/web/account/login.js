@@ -51,9 +51,19 @@ export const handleLogin = async (username, password) => {
 };
 
 
+// Logins under way, and logins started so far. The two-week check leaves the
+// session alone while one runs, and ignores a page whose request began before or
+// during a login (loginStamp() changed, or was null, meanwhile).
+let loginsInProgress = 0;
+let loginsStarted = 0;
+export const isLoginInProgress = () => loginsInProgress > 0;
+export const loginStamp = () => (loginsInProgress > 0 ? null : loginsStarted);
+
 export default async function login(username, password) {
   // A cookie sweep left from a recent logout must not clear this login's cookies.
   cancelCookieSweep();
+  loginsStarted += 1;
+  loginsInProgress += 1;
   try {
     // Prepare the form data
     const formData = new FormData();
@@ -118,6 +128,8 @@ export default async function login(username, password) {
   } catch (error) {
     console.error('Login error:', error);
     throw error;
+  } finally {
+    loginsInProgress -= 1;
   }
 }
 

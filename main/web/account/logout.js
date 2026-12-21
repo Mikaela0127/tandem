@@ -15,6 +15,7 @@ import {
   deleteCredsToken,
   deleteLastLogin,
   getCredsToken,
+  runAll,
 } from '../../storage/Credentials';
 
 const DomParser = require('react-native-html-parser').DOMParser;
@@ -112,27 +113,20 @@ export async function sendAo3Logout({
 }
 
 // Removes the session, the saved password and username, the last-login time and
-// every cookie from this phone. Each step runs even if one before it failed; the
-// first failure is thrown at the end. deleteCredsToken clears the cookies too;
-// they are cleared again in case its keychain part fails first.
+// every cookie from this phone. Each step runs even if one before it failed (in
+// deleteCredsToken, the cookies are cleared even if the keychain fails); the
+// first failure is thrown at the end.
 export async function clearLocalSession({
-  steps = [
-    deleteCredsToken,
-    clearAllCookies,
-    deleteCredsPasswd,
-    deleteLastLogin,
-  ],
+  steps = [deleteCredsToken, deleteCredsPasswd, deleteLastLogin],
 } = {}) {
   endSessionGeneration();
-  let firstError = null;
-  for (const step of steps) {
-    try {
-      await step();
-    } catch (error) {
-      firstError = firstError || error;
-    }
-  }
-  if (firstError) throw firstError;
+  await runAll(steps);
+}
+
+// Ends the session on this phone after AO3 has shown it ended: the session token,
+// cookies and last-login time go; a saved password and the username stay.
+export function endLocalSession() {
+  return clearLocalSession({ steps: [deleteCredsToken, deleteLastLogin] });
 }
 
 // Clears the cookies once more after COOKIE_SWEEP_MS, unless a session token is
@@ -140,8 +134,12 @@ export async function clearLocalSession({
 // calls cancelCookieSweep), so it cannot clear the cookies of a login under way.
 let sweepTimer = null;
 let clearSweepTimer = clearTimeout;
+// Bumped by every cancel, so a sweep already running when a login starts stops
+// before it clears anything.
+let sweepGeneration = 0;
 
 export function cancelCookieSweep() {
+  sweepGeneration += 1;
   if (sweepTimer !== null) clearSweepTimer(sweepTimer);
   sweepTimer = null;
 }
@@ -157,8 +155,11 @@ export function scheduleCookieSweep({
   clearSweepTimer = clearTimer;
   sweepTimer = setTimer(() => {
     sweepTimer = null;
+    const generation = sweepGeneration;
     (async () => {
-      if (!(await hasSession())) await clearCookies();
+      if (await hasSession()) return;
+      if (generation !== sweepGeneration) return;
+      await clearCookies();
     })().catch(error => console.error('Cookie sweep failed:', error));
   }, delayMs);
 }
