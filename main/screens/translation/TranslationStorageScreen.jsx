@@ -13,6 +13,7 @@ import { deleteAllTranslations, deleteWork, storageByWork } from '../../translat
 import { translationCache } from '../../translation/cacheDb';
 import { formatBytes } from '../../translation/usage';
 import { Button, Header, Message, SectionTitle, styles } from './common';
+import { forgetTagTranslations } from './tagTranslation';
 
 async function libraryTitle(workDAO, workId) {
   if (!workDAO) return null;
@@ -82,7 +83,15 @@ export default function TranslationStorageScreen() {
   const confirmDeleteAll = () => {
     Alert.alert(t('translation_storage_delete_all_title'), t('translation_storage_delete_all_message'), [
       { text: t('general_cancel'), style: 'cancel' },
-      { text: t('general_delete'), style: 'destructive', onPress: () => remove(db => deleteAllTranslations(db)) },
+      {
+        text: t('general_delete'),
+        style: 'destructive',
+        onPress: () =>
+          remove(async db => {
+            await deleteAllTranslations(db);
+            forgetTagTranslations();
+          }),
+      },
     ]);
   };
 

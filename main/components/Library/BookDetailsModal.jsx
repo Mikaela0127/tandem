@@ -14,6 +14,7 @@ import Icon from 'react-native-vector-icons/MaterialIcons';
 import { useTranslation } from 'react-i18next';
 import { getTempPreset, setTempPreset } from '../../storage/jsonSearches';
 import { AppContext } from '../../app';
+import { TagText, useTagTranslations } from '../../screens/translation/tagTranslation';
 
 const windowHeight = Dimensions.get('window').height;
 
@@ -43,6 +44,21 @@ const BookDetailsModal = ({
   const showWarningsSection = mode === 'summary' || mode === 'full';
   const showDescriptionSection = mode === 'summary' || mode === 'full';
   const showMetadataSection = mode === 'full';
+
+  const allTags = Array.isArray(book?.tags) ? book.tags : [];
+  const shownTags =
+    (mode === 'summary' || mode === 'full') &&
+    allTags.length > MAX_TAGS_IN_SUMMARY_MODAL
+      ? allTags.slice(0, MAX_TAGS_IN_SUMMARY_MODAL)
+      : allTags;
+  // Translated tags (translation design 11.1), only while the sheet is open and only
+  // the tags it shows. Taps and filters below keep using the original tag.
+  const tagTranslations = useTagTranslations(showTagsSection ? shownTags : [], {
+    enabled: isOpen,
+    workId: book?.id,
+    vocabulary:
+      showWarningsSection && Array.isArray(book?.warnings) ? book.warnings : [],
+  });
 
   const { t } = useTranslation();
 
@@ -203,11 +219,7 @@ const BookDetailsModal = ({
                         </View>
                         {book.tags && book.tags.length > 0 ? (
                           <View style={styles.tagsContainer}>
-                            {((mode === 'summary' || mode === 'full') &&
-                            book.tags.length > MAX_TAGS_IN_SUMMARY_MODAL
-                              ? book.tags.slice(0, MAX_TAGS_IN_SUMMARY_MODAL)
-                              : book.tags
-                            ).map((tag, index) => (
+                            {shownTags.map((tag, index) => (
                               <TouchableOpacity
                                 key={index}
                                 style={[
@@ -231,7 +243,9 @@ const BookDetailsModal = ({
                                 onLongPress={() => tagLongedPressed(tag)}
                                 activeOpacity={0.7}
                               >
-                                <Text
+                                <TagText
+                                  tag={tag}
+                                  translation={tagTranslations.get(tag)}
                                   style={[
                                     styles.tagText,
                                     {
@@ -243,9 +257,7 @@ const BookDetailsModal = ({
                                           : theme.tagTextColor,
                                     },
                                   ]}
-                                >
-                                  {tag}
-                                </Text>
+                                />
                               </TouchableOpacity>
                             ))}
                             {(mode === 'summary' || mode === 'full') &&
@@ -315,14 +327,14 @@ const BookDetailsModal = ({
                                     },
                                   ]}
                                 >
-                                  <Text
+                                  <TagText
+                                    tag={warning}
+                                    translation={tagTranslations.get(warning)}
                                     style={[
                                       styles.warningText,
                                       { color: theme.warningTextColor },
                                     ]}
-                                  >
-                                    {warning}
-                                  </Text>
+                                  />
                                 </View>
                               ))}
                             </View>
