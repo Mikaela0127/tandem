@@ -3,10 +3,9 @@
 ## Working on
 Public name **Tandem** (not renamed yet). Design: `docs/design/translation.md`
 (decisions 13.4, free-first 4.4). 0.1.0 = full plan steps 1-3 (decision 7). Parked
-ideas: design doc 13.5. Step 1: items 1-5 committed; item 6 next.
+ideas: design doc 13.5. Step 1 (13.1): items 1-5 committed (last `509f3fa`).
 
 ## Next step
-- Step 1 (design doc 13.1): items 1-5 committed (last `509f3fa`, keys and setup).
 - Next: item 6 "Cache" (design doc section 9): `translations.db`, lookup, write,
   usage rows; new file `main/translation/cache.ts`. Not high-risk.
 - Before release: native redirect guard for provider requests (design section 12).
