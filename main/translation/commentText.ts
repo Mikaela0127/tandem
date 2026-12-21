@@ -55,9 +55,10 @@ export function splitComment(text: string, max = COMMENT_PART_CHARS): { parts: s
       if (/[\ud800-\udbff]/.test(rest[end - 1])) end -= 1;
     }
     const tail = rest.slice(end);
-    parts.push(rest.slice(0, end).trimEnd());
+    const part = rest.slice(0, end).trimEnd();
+    parts.push(part);
     joins.push(join);
-    join = /^\s*/.exec(tail)![0];
+    join = rest.slice(part.length, end) + /^\s*/.exec(tail)![0];
     rest = tail.trimStart();
   }
   return { parts, joins };

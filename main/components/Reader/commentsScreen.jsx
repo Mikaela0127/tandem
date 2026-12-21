@@ -40,7 +40,7 @@ export const CommentsScreen = ({
   const [preferHTML, setPreferHTML] = useState(false);
   const [minusList, setMinusList] = useState([]);
   const [page, setPage] = useState(1);
-  const translatedIds = useRef(new Set()).current;
+  const keptTranslations = useRef(new Map()).current;
 
   const { t } = useTranslation();
 
@@ -197,7 +197,7 @@ export const CommentsScreen = ({
                 {t('component_comments_reduced')}
               </Text>
             ) : (
-              <CommentTranslation comment={comment} theme={currentTheme} translatedIds={translatedIds}>
+              <CommentTranslation comment={comment} theme={currentTheme} kept={keptTranslations}>
                 {preferHTML ? (
                   <HtmlTextRenderer
                     extraTagsStyles={{

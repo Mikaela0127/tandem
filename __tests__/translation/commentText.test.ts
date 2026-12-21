@@ -17,6 +17,13 @@ test('a long comment is cut between paragraphs and put back together', () => {
   expect(joinComment(parts, joins)).toBe(text);
 });
 
+test('spaces around a cut are kept', () => {
+  const text = `${'a'.repeat(50)}  \n  ${'b'.repeat(50)}`;
+  const { parts, joins } = splitComment(text, 60);
+  expect(parts).toEqual(['a'.repeat(50), 'b'.repeat(50)]);
+  expect(joinComment(parts, joins)).toBe(text);
+});
+
 test('one paragraph is cut after a sentence or a word, never inside an emoji', () => {
   const sentences = 'This is a sentence. '.repeat(20).trim();
   const a = splitComment(sentences, 100);

@@ -627,21 +627,28 @@ const ChapterInfoScreen = ({ route }) => {
   });
   const pageMadeBy = pageTranslation.madeBy.join('\n');
   const titleDone = pageTranslation.title != null;
+  const [chaptersFailed, setChaptersFailed] = useState(false);
   // The menu offers the original once the page is translated, or on its way after the
   // reader asked; a failure offers translating again.
   const pageTranslated =
     translating &&
     (asked > 0
-      ? titleDone || !pageTranslation.failed
+      ? !pageTranslation.failed && !chaptersFailed
       : titleDone && (!wantSummary || !work?.description?.trim() || pageTranslation.summary != null));
   // Who made the chapter titles' translations, for the credit under the header.
   const [chaptersMadeBy, setChaptersMadeBy] = useState([]);
   const addMadeBy = useCallback(id => setChaptersMadeBy(p => (p.includes(id) ? p : [...p, id])), []);
-  const [chaptersFailed, setChaptersFailed] = useState(false);
   const addFailed = useCallback(() => setChaptersFailed(true), []);
+  useEffect(() => setChaptersMadeBy([]), [translating, results.revision]);
+  // Asking covers the provider and language of that moment: with another one, nothing
+  // more is sent until the reader asks again.
+  const revisionRef = useRef('');
   useEffect(() => {
-    if (!translating) setChaptersMadeBy([]);
-  }, [translating]);
+    if (revisionRef.current && revisionRef.current !== results.revision) {
+      setScreenMode(mode => (mode === 'on' ? 'auto' : mode));
+    }
+    revisionRef.current = results.revision;
+  }, [results.revision]);
   useEffect(() => setChaptersFailed(false), [translating, asked]);
   const { width, fontScale } = useWindowDimensions();
   // AO3's own "Chapter N" follows the rest of the page: not where nothing can be sent.

@@ -71,7 +71,7 @@ export async function fetchChapterWithTheme(workId, chapterId, currentTheme = nu
     : fetchChapter;
 
   const content = await dataSource(workId, chapterId);
-  if (!content) throw new Error(`No chapter text on the page for work ${workId}`);
+  if (!content) throw new Error(`No chapter text for work ${workId}`);
   const [rawHtml, cssStyles] = content;
   const chapterHtml = isDL ? sanitizeStoredHtml(rawHtml) : rawHtml;
 

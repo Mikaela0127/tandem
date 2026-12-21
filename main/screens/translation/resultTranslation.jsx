@@ -185,7 +185,7 @@ export function useResultTranslation(
       resultTranslator(field, asked > 0)
         .translate({ tags: [text], signal: shown.signal, sourceLanguage: lang }, (map, sources) => {
           if (!live || !map.has(text)) return;
-          const got = { src: text, text: map.get(text), by: sources.madeBy.get(text) ?? null };
+          const got = { src: text, revision, text: map.get(text), by: sources.madeBy.get(text) ?? null };
           setState(prev => ({ ...prev, [field]: got }));
         })
         .then(map => {
@@ -203,7 +203,7 @@ export function useResultTranslation(
     };
   }, [title, description, lang, chinese, asked, revision]);
 
-  const pick = (field, text) => (!chinese && text && state[field]?.src === text ? state[field] : null);
+  const pick = (field, text) => (!chinese && text && state[field]?.src === text && state[field].revision === revision ? state[field] : null);
   const t = pick('title', title);
   const d = pick('summary', description);
   return { title: t?.text ?? null, summary: d?.text ?? null, madeBy: [t?.by, d?.by].filter(Boolean), failed };
