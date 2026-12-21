@@ -266,10 +266,16 @@ function asSeg(v: unknown): number | null {
   return typeof v === 'number' && Number.isSafeInteger(v) && v >= 0 && v < 1_000_000 ? v : null;
 }
 
+let sessionCount = 0;
+
 export function createReaderSession(input: SessionInput, deps: SessionDeps): ReaderSession {
   const now = deps.now ?? (() => Date.now());
   const key = input.key;
   const chapterTag = `${deps.tagPrefix ?? ''}${key.workId}:${key.chapterId}:${key.target}`;
+  // What this session's scheduler waiters are cancelled by: its own, so a second session
+  // of the same chapter (the reader opened on it twice) never cancels this one's
+  // requests. Request keys stay per chapter, so identical batches still go once.
+  const cancelTag = `${chapterTag}#${++sessionCount}`;
   const kinds = input.kinds ?? KINDS;
   let glossary = input.glossary;
   const segs = new Map<number, SegInfo>();
@@ -472,7 +478,7 @@ export function createReaderSession(input: SessionInput, deps: SessionDeps): Rea
     deps.scheduler
       .submit({
         key: `${chapterTag}:${batch.map(p => `${segs.get(p.seg)!.hash}/${p.id}`).join(',')}`,
-        chapterId: chapterTag,
+        chapterId: cancelTag,
         priority,
         sourceChars,
         run: signal => {
@@ -611,9 +617,18 @@ export function createReaderSession(input: SessionInput, deps: SessionDeps): Rea
     if (disposed) return;
     const e = error instanceof TranslationError ? error : new TranslationError('bad_output');
     const current = batch.filter(live);
-    if (e.kind === 'aborted' || gen !== generation) {
-      // Stopped, superseded or cancelled: back to pending, without a status line.
+    if (gen !== generation) {
+      // Stopped, superseded or cancelled by this session: back to pending, without a
+      // status line.
       backToPending(current);
+    } else if (e.kind === 'aborted') {
+      // Aborted by something other than this session, whose own stop, cancel and new
+      // list bump the generation first: a disposed scheduler, or an engine that gave up
+      // by itself. Sending again may be refused at once, every time, so the paragraphs
+      // fail instead of going back to the queue; the reader can retry them.
+      const failed = [...new Set(current.map(p => p.seg))];
+      queue = queue.filter(p => !failed.includes(p.seg));
+      setStates(failed, 'failed');
     } else if (HALTING.has(e.kind)) {
       halt = e;
       backToPending(current);
@@ -659,7 +674,7 @@ export function createReaderSession(input: SessionInput, deps: SessionDeps): Rea
     const list = ++listGen;
     approved = false;
     awaiting = null;
-    deps.scheduler.cancelChapter(chapterTag);
+    deps.scheduler.cancelChapter(cancelTag);
     segs.clear();
     order.length = 0;
     partsById.clear();
@@ -749,7 +764,7 @@ export function createReaderSession(input: SessionInput, deps: SessionDeps): Rea
     },
     retranslateChapter() {
       generation += 1;
-      deps.scheduler.cancelChapter(chapterTag);
+      deps.scheduler.cancelChapter(cancelTag);
       queue = [];
       for (const seg of order) {
         const s = segs.get(seg)!;
@@ -766,7 +781,7 @@ export function createReaderSession(input: SessionInput, deps: SessionDeps): Rea
       stopped = true;
       awaiting = null;
       generation += 1;
-      deps.scheduler.cancelChapter(chapterTag);
+      deps.scheduler.cancelChapter(cancelTag);
       report();
     },
     resume() {
@@ -785,7 +800,7 @@ export function createReaderSession(input: SessionInput, deps: SessionDeps): Rea
     dispose() {
       if (disposed) return;
       generation += 1;
-      deps.scheduler.cancelChapter(chapterTag);
+      deps.scheduler.cancelChapter(cancelTag);
       disposed = true;
     },
     setGlossary(next) {

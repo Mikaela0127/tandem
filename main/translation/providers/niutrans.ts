@@ -15,7 +15,7 @@
 // line count; nothing is ever assigned to a segment unless the counts agree.
 
 import { testBatchRequest } from '../prompt';
-import { joinUrl, matchSignal, redact, resolveBaseUrl } from './http';
+import { joinUrl, matchSignal, pickErrorCode, redact, requestSecrets, resolveBaseUrl } from './http';
 import {
   collectMtTranslations,
   mtHeaders,
@@ -117,6 +117,16 @@ function bodyCode(body: unknown): string | undefined {
   if (!body || typeof body !== 'object') return undefined;
   const v = (body as { error_code?: unknown }).error_code;
   return typeof v === 'string' || typeof v === 'number' ? String(v) : undefined;
+}
+
+// What the reader sees of a NiuTrans error: error_code and error_msg only. The rest of
+// the body echoes the request (src_text), so it is never shown; a body without
+// error_code shows nothing.
+function errorText(body: unknown): string | undefined {
+  const code = bodyCode(body);
+  if (code === undefined) return undefined;
+  const msg = (body as { error_msg?: unknown }).error_msg;
+  return typeof msg === 'string' && msg ? `${code}: ${msg}` : `NiuTrans error ${code}`;
 }
 
 // The documented request limit is 5,000 ("支持请求长度：5000", error 10003 "request too
@@ -236,6 +246,8 @@ export function createNiuTransAdapter(
         signal,
         key,
         deps,
+        describeError: errorText,
+        extraHeaders: config.extraHeaders,
       });
     } catch (e) {
       if (e instanceof TranslationError && e.kind === 'content_filter') return { filtered: e.providerMessage };
@@ -245,13 +257,16 @@ export function createNiuTransAdapter(
     const body = reply.body;
     const code = bodyCode(body);
     if (code !== undefined) {
-      // An error reported in a 2xx body.
-      const text = JSON.stringify(body);
-      const signalMatch = matchSignal(signals(), undefined, text, body);
-      const msg = (body as { error_msg?: unknown }).error_msg;
-      const providerMessage = redact(typeof msg === 'string' && msg ? `${code}: ${msg}` : text, [key]);
+      // An error reported in a 2xx body. The whole body is only matched against the
+      // signals, never shown.
+      const signalMatch = matchSignal(signals(), undefined, JSON.stringify(body), body);
+      const secrets = requestSecrets(key, config.extraHeaders);
+      const providerMessage = redact(errorText(body) ?? '', secrets);
       if (signalMatch?.kind === 'content_filter') return { filtered: providerMessage };
-      throw new TranslationError(signalMatch?.kind ?? 'bad_request', { code, providerMessage });
+      throw new TranslationError(signalMatch?.kind ?? 'bad_request', {
+        code: pickErrorCode([code], secrets),
+        providerMessage,
+      });
     }
     const tgt = body && typeof body === 'object' ? (body as { tgt_text?: unknown }).tgt_text : undefined;
     if (typeof tgt !== 'string') {

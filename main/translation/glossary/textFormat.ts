@@ -32,39 +32,44 @@ export class GlossaryFormatError extends Error {
 
 type Section = 'name' | 'term' | 'keep' | 'regex' | null;
 
-const SECTIONS: Record<string, Section> = {
-  词条: 'name',
-  terms: 'name',
-  通用词条: 'term',
-  'general terms': 'term',
-  禁翻词条: 'keep',
-  'forbidden terms': 'keep',
-  正则表达式: 'regex',
-  regex: 'regex',
-};
+// Maps, not object literals: a line such as "constructor" must not find a prototype
+// member and be taken for a section.
+const SECTIONS = new Map<string, Section>([
+  ['词条', 'name'],
+  ['terms', 'name'],
+  ['通用词条', 'term'],
+  ['general terms', 'term'],
+  ['禁翻词条', 'keep'],
+  ['forbidden terms', 'keep'],
+  ['正则表达式', 'regex'],
+  ['regex', 'regex'],
+]);
 
-const META: Record<string, 'version' | 'maintainer' | 'updated'> = {
-  版本号: 'version',
-  version: 'version',
-  维护者: 'maintainer',
-  maintainer: 'maintainer',
-  更新时间: 'updated',
-  last_updated: 'updated',
-};
+const META = new Map<string, 'version' | 'maintainer' | 'updated'>([
+  ['版本号', 'version'],
+  ['version', 'version'],
+  ['维护者', 'maintainer'],
+  ['maintainer', 'maintainer'],
+  ['更新时间', 'updated'],
+  ['last_updated', 'updated'],
+]);
 
 const SEPARATORS = new Set([':', '：', '=', '＝']);
 const QUOTES: Record<string, string> = { '"': '"', '“': '”', "'": "'" };
 
-// Where the search for a separator or a comment may start: after the closing quote
-// when the line opens with one (a quoted source), else at the start. A quote inside
-// a word is an apostrophe ("Girls' School").
-function afterQuotedSource(line: string): number {
-  const lead = line.length - line.trimStart().length;
+// Where a part that opens with a quote at `from` (after spaces) ends: after its first
+// closing quote. `from` when the part is not quoted or the quote is never closed. A
+// quote inside a word is an apostrophe ("Girls' School").
+function afterQuoted(line: string, from: number): number {
+  const lead = line.length - line.slice(from).trimStart().length;
   const close = QUOTES[line[lead]];
-  if (!close) return 0;
+  if (!close) return from;
   const end = line.indexOf(close, lead + 1);
-  return end < 0 ? 0 : end + 1;
+  return end < 0 ? from : end + 1;
 }
+
+// Where the search for a separator or a comment may start: after a quoted source.
+const afterQuotedSource = (line: string) => afterQuoted(line, 0);
 
 // Splits at the first separator outside a quoted source: [source, separator, target].
 function splitEntry(line: string): [string, string, string] | null {
@@ -80,16 +85,24 @@ function unquote(s: string): string {
   return close && t.length >= 2 && t.endsWith(close) ? t.slice(1, -1) : t;
 }
 
-// Comments: a line starting with //, or // after a space outside a quoted source.
+// Comments: a line starting with //, or // after a space outside a quoted source or
+// a quoted target (the export quotes a target that holds " //").
 function stripComment(line: string): string {
   if (/^\s*\/\//.test(line)) return '';
+  let split = false;
   for (let i = Math.max(1, afterQuotedSource(line)); i < line.length - 1; i++) {
     if (line[i] === '/' && line[i + 1] === '/' && /\s/.test(line[i - 1])) return line.slice(0, i);
+    if (!split && SEPARATORS.has(line[i])) {
+      split = true;
+      i = afterQuoted(line, i + 1) - 1;
+    }
   }
   return line;
 }
 
 const trimEnd = (s: string) => s.trim().replace(/[,，]+$/, '').trim();
+
+const sectionOf = (line: string) => SECTIONS.get(line.toLowerCase()) ?? SECTIONS.get(line);
 
 function tryEntry(e: NewEntry, out: NewEntry[]): boolean {
   try {
@@ -111,18 +124,18 @@ export function parseGlossaryText(text: string): ParsedGlossary {
   let skippedRegex = 0;
   let skippedLines = 0;
 
-  for (const rawLine of String(text ?? '').replace(/^﻿/, '').split(/\r\n?|\n/)) {
+  for (const rawLine of String(text ?? '').replace(/^\uFEFF/, '').split(/\r\n?|\n/)) {
     const line = trimEnd(stripComment(rawLine));
     if (!line) continue;
 
-    const header = SECTIONS[line.toLowerCase()] ?? SECTIONS[line];
+    const header = sectionOf(line);
     if (header !== undefined) {
       section = header;
       continue;
     }
 
     const split = splitEntry(line);
-    const metaKey = split ? META[split[0].trim().toLowerCase()] ?? META[split[0].trim()] : undefined;
+    const metaKey = split ? META.get(split[0].trim().toLowerCase()) ?? META.get(split[0].trim()) : undefined;
     if (split && metaKey && section === null) {
       meta[metaKey] = split[2].trim() || null;
       continue;
@@ -166,21 +179,55 @@ export function parseGlossaryText(text: string): ParsedGlossary {
   return { version: meta.version, maintainer: meta.maintainer, updated: meta.updated, entries, skippedRegex, skippedLines };
 }
 
+// A value in quotes the reader takes off again: the first pair whose closing mark the
+// value does not hold, since a quoted part ends at its first closing mark. null when
+// it holds all three.
+function quoted(s: string): string | null {
+  const pair = Object.entries(QUOTES).find(([, close]) => !s.includes(close));
+  return pair ? `${pair[0]}${s}${pair[1]}` : null;
+}
+
+// The line format has no escapes: a line break inside a value becomes a space.
+const oneLine = (s: string) => s.replace(/\s*[\r\n]+\s*/g, ' ');
+
+// A source is quoted when it holds punctuation, as the community does, and a keep
+// entry also when it reads as a section name. A source that holds all three closing
+// marks goes unquoted when the reader can take it as written; failing that (the
+// format cannot hold it), it loses its straight quotes.
+function writeSource(s: string, keep: boolean): string {
+  if (!/[:：=＝"“”'/,，]/.test(s) && !(keep && sectionOf(s) !== undefined)) return s;
+  const plain =
+    !/(^|\s)\/\//.test(s) &&
+    !QUOTES[s[0]] &&
+    (keep ? !/[,，]$/.test(s) && sectionOf(s) === undefined : ![...s].some(c => SEPARATORS.has(c)));
+  return quoted(s) ?? (plain ? s : `"${s.replace(/"/g, '')}"`);
+}
+
+// A target is quoted only when the reader would otherwise change it: a trailing comma
+// (stripped), " //" (a comment) or a leading quote mark (taken off). One that holds
+// all three closing marks and " //" still loses its end: the format cannot hold it.
+function writeTarget(s: string): string {
+  if (!/[,，]$/.test(s) && !/\s\/\//.test(s) && !QUOTES[s[0]]) return s;
+  return quoted(s) ?? `"${s}"`;
+}
+
 // Writes entries in the same format, so the reader's glossaries can be shared back.
+// The format keeps no case setting and no note: on import, names and keep entries
+// match case and terms ignore it, as their section says.
 export function formatGlossaryText(
   meta: { version: string; maintainer?: string | null; updated?: string | null },
   entries: NewEntry[],
 ): string {
-  const q = (s: string) => (/[:：=＝"“”'/,，]/.test(s) ? `"${s.replace(/"/g, '')}"` : s);
-  const lines = [`版本号：${meta.version}`];
-  if (meta.maintainer) lines.push(`维护者：${meta.maintainer}`);
-  if (meta.updated) lines.push(`更新时间：${meta.updated}`);
+  const lines = [`版本号：${oneLine(meta.version)}`];
+  if (meta.maintainer) lines.push(`维护者：${oneLine(meta.maintainer)}`);
+  if (meta.updated) lines.push(`更新时间：${oneLine(meta.updated)}`);
   const block = (title: string, kind: NewEntry['kind'], render: (e: NewEntry) => string) => {
     const list = entries.filter(e => e.kind === kind);
     if (list.length) lines.push('', title, ...list.map(render));
   };
-  block('词条', 'name', e => `${q(e.source)}：${e.target}`);
-  block('通用词条', 'term', e => `${q(e.source)}：${e.target}`);
-  block('禁翻词条', 'keep', e => q(e.source));
+  const pair = (e: NewEntry) => `${writeSource(oneLine(e.source), false)}：${writeTarget(oneLine(e.target))}`;
+  block('词条', 'name', pair);
+  block('通用词条', 'term', pair);
+  block('禁翻词条', 'keep', e => writeSource(oneLine(e.source), true));
   return `${lines.join('\n')}\n`;
 }

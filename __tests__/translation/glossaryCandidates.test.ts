@@ -20,4 +20,12 @@ describe('nameCandidates', () => {
   it('handles accented names', () => {
     expect(nameCandidates('They met Zoë and Ángel.')).toEqual(['Zoë', 'Ángel']);
   });
+
+  it('keeps multi-word names together in decomposed (NFD) text', () => {
+    const nfc = 'They met Zoé Martin today. Then Zoé Martin left with René Dubois.';
+    const nfd = nfc.normalize('NFD');
+    expect(nfd).not.toBe(nfc);
+    expect(nameCandidates(nfc)).toEqual(['Zoé Martin', 'René Dubois']);
+    expect(nameCandidates(nfd)).toEqual(['Zoé Martin', 'René Dubois']);
+  });
 });

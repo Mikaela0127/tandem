@@ -14,12 +14,13 @@ import {
   errorFromResponse,
   errorFromThrown,
   guardedFetch,
-  readProviderKey,
   joinUrl,
   matchSignal,
   mergeHeaders,
+  readProviderKey,
   readText,
   redact,
+  requestSecrets,
   resolveBaseUrl,
   tryParseJson,
 } from './http';
@@ -219,8 +220,12 @@ export function createOpenAICompatibleAdapter(
     return out;
   }
 
-  // An empty key is allowed: some custom endpoints need none.
-  const readKey = (signal: AbortSignal): Promise<string> => readProviderKey(deps, { signal, allowEmpty: true });
+  // An empty key is allowed only where a preset may be keyless (a custom endpoint or a
+  // local server, as keyRequired in setup.ts, which cannot be imported here: it imports
+  // registry.ts, which imports this file). Elsewhere a missing key is 'No API key',
+  // and no chapter text is sent to a provider that would only answer 401.
+  const allowEmpty = preset.group === 'custom' || preset.group === 'local';
+  const readKey = (signal: AbortSignal): Promise<string> => readProviderKey(deps, { signal, allowEmpty });
   const send = guardedFetch(deps.fetch);
 
   function buildBody(req: BatchRequest): Json {
@@ -285,7 +290,7 @@ export function createOpenAICompatibleAdapter(
     const payload = JSON.stringify(buildBody(req));
 
     const key = await readKey(req.signal);
-    const secrets = [key];
+    const secrets = requestSecrets(key, config.extraHeaders);
     let res: Response;
     let bodyText: string;
     try {
@@ -311,11 +316,13 @@ export function createOpenAICompatibleAdapter(
       );
     if (res.status < 200 || res.status > 299) return mapError(res.status);
 
+    // Fixed messages for unreadable replies: the body may hold translated or echoed
+    // chapter text, which does not belong in an error line.
     const parsed = tryParseJson(bodyText);
     if (!isPlainObject(parsed)) {
       throw new TranslationError('bad_output', {
         status: res.status,
-        providerMessage: redact(bodyText, secrets),
+        providerMessage: 'The reply could not be read',
       });
     }
     const body = parsed;
@@ -337,13 +344,13 @@ export function createOpenAICompatibleAdapter(
     if (!isPlainObject(choice) || content === undefined) {
       throw new TranslationError('bad_output', {
         status: res.status,
-        providerMessage: redact(bodyText, secrets),
+        providerMessage: 'The reply has no message content',
       });
     }
 
     const usage = readUsage(body, preset);
     const finishReason = typeof choice.finish_reason === 'string' ? choice.finish_reason.toLowerCase() : '';
-    const parsedReply = parseBatchReply(content, req.segments, req.target, req.purpose);
+    const parsedReply = parseBatchReply(content, req.segments, req.target, req.purpose, req.terms);
     const translations = parsedReply.translations;
 
     // 6.2 step 5: provider signals first, then refusal-shaped text.
@@ -385,7 +392,7 @@ export function createOpenAICompatibleAdapter(
     const base = resolveBaseUrl(preset, config);
     const url = joinUrl(base, preset.modelsPath as string);
     const key = await readKey(signal);
-    const secrets = [key];
+    const secrets = requestSecrets(key, config.extraHeaders);
     let res: Response;
     let bodyText: string;
     try {
@@ -400,7 +407,7 @@ export function createOpenAICompatibleAdapter(
     }
     const body = tryParseJson(bodyText);
     if (!isPlainObject(body) || !Array.isArray(body.data)) {
-      throw new TranslationError('bad_output', { status: res.status, providerMessage: redact(bodyText, secrets) });
+      throw new TranslationError('bad_output', { status: res.status, providerMessage: 'The reply has no model list' });
     }
     const ids: string[] = [];
     const seen = new Set<string>();

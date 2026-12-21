@@ -1,5 +1,6 @@
 // AO3 tag translation (design 11.1, decision D4): sources in order, provider batches
-// through the shared scheduler, de-duplication, the off switch and halting errors.
+// through the shared scheduler, de-duplication, the off switch, halting errors, declined
+// tags kept across restarts, and tags no screen waits for any more.
 import { nodeDb } from './helpers/nodeDb';
 import { migrateCache } from '../../main/translation/cache';
 import type { GlossaryEntry } from '../../main/translation/glossary/match';
@@ -15,6 +16,7 @@ import {
 import { writeTagTranslations } from '../../main/translation/tags/store';
 import {
   createTagTranslator,
+  DECLINED_FOR_MS,
   RETRY_AFTER_MS,
   TAG_CHAPTER_ID,
   TAG_PRIORITY,
@@ -79,6 +81,11 @@ async function harness(opts: { enabled?: boolean; target?: TargetLang; limits?: 
     enabled: opts.enabled ?? true,
     target: opts.target ?? ('zh-Hans' as TargetLang),
     hasProvider: true,
+    providerId: 'deepseek',
+    model: 'm1',
+    instructions: 'Keep honorifics.' as string | undefined,
+    // What the app keeps across restarts (declinedStore).
+    stored: null as string | null,
     clock: NOW,
     reply: (req: BatchRequest): Promise<BatchResult> | BatchResult => answer(req),
     scheduler: newScheduler(),
@@ -86,7 +93,9 @@ async function harness(opts: { enabled?: boolean; target?: TargetLang; limits?: 
   const jobs: SchedulerJob[] = [];
   const adapter: TranslationAdapter = {
     kind: 'openai-compatible',
-    model: 'm1',
+    get model() {
+      return state.model;
+    },
     async translateBatch(req) {
       calls.push(req);
       return state.reply(req);
@@ -124,14 +133,20 @@ async function harness(opts: { enabled?: boolean; target?: TargetLang; limits?: 
               adapter,
               scheduler: recording,
               limits: { batchSegments: 10, batchChars: 2500, ...opts.limits },
-              providerId: 'deepseek',
-              instructions: 'Keep honorifics.',
+              providerId: state.providerId,
+              instructions: state.instructions,
             }
           : null,
       };
     }),
     db: jest.fn(async () => db),
     fixed: jest.fn((key: string, target: TargetLang): string | null => FIXED[target][key] ?? null),
+    declinedStore: {
+      load: jest.fn(async () => state.stored),
+      save: jest.fn(async (text: string) => {
+        state.stored = text;
+      }),
+    },
     now: () => state.clock,
     setTimer: (fn: () => void) => {
       timers.push(fn);
@@ -345,7 +360,7 @@ describe('provider requests', () => {
     // Terms only for the glossary entries that occur in the tags.
     expect(req.terms.map(h => [h.source, h.target])).toEqual([['Harry Potter', '哈利']]);
     expect(t.jobs).toHaveLength(1);
-    expect(t.jobs[0]).toMatchObject({ chapterId: TAG_CHAPTER_ID, priority: TAG_PRIORITY });
+    expect(t.jobs[0]).toMatchObject({ chapterId: `${TAG_CHAPTER_ID}:1`, priority: TAG_PRIORITY });
     expect(t.jobs[0].sourceChars).toBe('Harry Potter/Original Character'.length + 'Coffee Shops & Cafés'.length + 5);
   });
 
@@ -385,6 +400,42 @@ describe('provider requests', () => {
     expect(Object.fromEntries(await a)).toEqual({ Fluff: '甜文', Angst: '虐' });
     expect(Object.fromEntries(await b)).toEqual({ Angst: '虐', ' Angst ': '虐', Smut: '肉' });
     expect(sent(t.calls)).toEqual([['Fluff', 'Angst', 'Smut']]);
+  });
+
+  test('tags asked for with different glossaries never share a request', async () => {
+    const t = await harness();
+    // Translated with the term when the request carries it.
+    t.state.reply = req => ({
+      translations: new Map(
+        req.segments.map(s => [s.index, req.terms.some(h => h.target === '蓝湛') ? `蓝湛 ${s.text}` : `兰湛 ${s.text}`]),
+      ),
+      finish: 'complete',
+      model: 'm1',
+    });
+    const withTerm = [entry('Lan Zhan', '蓝湛')];
+    // Two sheets at once: one work's glossary names Lan Zhan, the other has none.
+    const a = t.translator.translate({ tags: ['Lan Zhan Is Whipped'], glossary: async () => withTerm });
+    const b = t.translator.translate({ tags: ['Lan Zhan Is Clueless'] });
+    await t.run();
+    expect((await a).get('Lan Zhan Is Whipped')).toBe('蓝湛 Lan Zhan Is Whipped');
+    expect((await b).get('Lan Zhan Is Clueless')).toBe('兰湛 Lan Zhan Is Clueless');
+    // Two requests, each with only its own glossary's terms (in either order).
+    const byTag = Object.fromEntries(t.calls.map(c => [c.segments.map(s => s.text).join('|'), c.terms.map(h => h.target)]));
+    expect(byTag).toEqual({ 'Lan Zhan Is Whipped': ['蓝湛'], 'Lan Zhan Is Clueless': [] });
+    // The tag of the work without the name is stored as made without terms.
+    const row = t.db.raw.prepare('SELECT glossary_key FROM tag_translation WHERE tag = ?').get('Lan Zhan Is Clueless') as any;
+    expect(row.glossary_key).toBeNull();
+  });
+
+  test('tags asked for with equal glossaries still share a request', async () => {
+    const t = await harness();
+    const glossary = () => [{ ...entry('Harry Potter', '哈利'), id: 900 }];
+    const a = t.translator.translate({ tags: ['Fluff'], glossary: async () => glossary() });
+    const b = t.translator.translate({ tags: ['Angst'], glossary: async () => glossary() });
+    await t.run();
+    expect(Object.fromEntries(await a)).toEqual({ Fluff: '甜文' });
+    expect(Object.fromEntries(await b)).toEqual({ Angst: '虐' });
+    expect(sent(t.calls)).toEqual([['Fluff', 'Angst']]);
   });
 
   test('a tag in flight is not sent again', async () => {
@@ -497,6 +548,48 @@ describe('failures', () => {
     }
   });
 
+  test('a queue stopped by repeated rate limits halts tags without holding them back after resume', async () => {
+    const t = await harness();
+    // Its own clock, so that the pauses do not also age the translator's retry wait.
+    let clock = NOW;
+    const scheduler = createScheduler({
+      limits: { concurrency: 1, rpm: Infinity },
+      now: () => clock,
+      setTimer: () => 0,
+      clearTimer: () => undefined,
+    });
+    t.state.scheduler = scheduler;
+    const chapter = scheduler.submit({
+      key: 'chapter',
+      chapterId: '1:1:zh-Hans',
+      priority: 0,
+      sourceChars: 1,
+      run: async () => {
+        throw new TranslationError('rate_limit', { status: 429 });
+      },
+    });
+    chapter.catch(() => undefined);
+    for (let i = 0; i < 10 && scheduler.state().status !== 'stopped'; i++) {
+      await settle();
+      clock += 300_000; // past any pause; state() then lets the probe go
+    }
+    expect(scheduler.state()).toMatchObject({ status: 'stopped', error: { kind: 'rate_limit' } });
+
+    const first = await t.translate(['Fluff']);
+    expect(first.result.size).toBe(0);
+    expect(t.jobs).toHaveLength(1);
+    // Halted: other screens send nothing more, not even to the queue.
+    await t.translate(['Angst']);
+    expect(t.jobs).toHaveLength(1);
+    expect(t.calls).toHaveLength(0);
+
+    // The reader resumed the queue: the tags go at once, not after RETRY_AFTER_MS.
+    scheduler.resume();
+    const { result } = await t.translate(['Fluff', 'Angst']);
+    expect(Object.fromEntries(result)).toEqual({ Fluff: '甜文', Angst: '虐' });
+    expect(sent(t.calls)).toEqual([['Fluff', 'Angst']]);
+  });
+
   test('a queue stopped by the reader before any tag request sends nothing either', async () => {
     const t = await harness();
     const scheduler = t.state.scheduler;
@@ -588,6 +681,7 @@ describe('failures', () => {
 
     // Another provider is asked.
     t.state.scheduler = newScheduler();
+    t.state.providerId = 'qwen';
     await t.translate([declined]);
     expect(sent(t.calls).slice(6)).toEqual([[declined]]);
   });
@@ -662,7 +756,7 @@ describe('failures', () => {
     u.state.reply = () => hanging.promise;
     const p = u.translator.translate({ tags: ['Angst'] });
     await u.run();
-    u.state.scheduler.dispose(); // the active configuration changed
+    u.state.scheduler.dispose(); // the scheduler was disposed
     expect((await p).size).toBe(0);
     u.state.reply = answer;
     u.state.scheduler = newScheduler();
@@ -756,5 +850,208 @@ describe('failures', () => {
     const { result } = await t.translate(['Fluff', 'Draco Malfoy'], { glossary: [entry('Draco Malfoy', '德拉科')] });
     expect(Object.fromEntries(result)).toEqual({ 'Draco Malfoy': '德拉科' });
     expect(t.calls).toHaveLength(0);
+  });
+});
+
+describe('declined tags across restarts (6.2 step 5)', () => {
+  const refuse = () => {
+    throw new TranslationError('refusal');
+  };
+
+  // The app restarted: a new translator with the same database and kept list.
+  async function restarted(t: Awaited<ReturnType<typeof harness>>, tags: string[]) {
+    const again = createTagTranslator(t.deps);
+    const p = again.translate({ tags });
+    await t.run();
+    return { result: await p };
+  }
+
+  test('a declined tag is not sent to the same provider, model and instructions after a restart', async () => {
+    const t = await harness();
+    t.state.reply = refuse;
+    await t.translate(['Smut']);
+    expect(t.calls).toHaveLength(1);
+    await settle();
+    expect(t.deps.declinedStore.save).toHaveBeenCalledTimes(1);
+    expect(t.state.stored).not.toBeNull();
+
+    t.state.reply = answer;
+    await restarted(t, ['Smut']);
+    expect(t.calls).toHaveLength(1);
+
+    // Another model, other instructions or another provider are asked.
+    t.state.model = 'm2';
+    expect((await restarted(t, ['Smut'])).result.get('Smut')).toBe('肉');
+    expect(t.calls).toHaveLength(2);
+    t.db.raw.exec('DELETE FROM tag_translation');
+    t.state.model = 'm1';
+    t.state.instructions = 'Translate everything.';
+    await restarted(t, ['Smut']);
+    expect(t.calls).toHaveLength(3);
+  });
+
+  test('a declined tag is asked for again after DECLINED_FOR_MS', async () => {
+    const t = await harness();
+    t.state.reply = refuse;
+    await t.translate(['Smut']);
+    await settle();
+    t.state.reply = answer;
+    t.state.clock += DECLINED_FOR_MS - 1;
+    await t.translate(['Smut']);
+    await restarted(t, ['Smut']);
+    expect(t.calls).toHaveLength(1);
+    t.state.clock += 1;
+    expect((await t.translate(['Smut'])).result.get('Smut')).toBe('肉');
+    expect(t.calls).toHaveLength(2);
+  });
+
+  test('tags declined after a restart are kept with the earlier ones', async () => {
+    const t = await harness();
+    t.state.reply = refuse;
+    await t.translate(['Smut']);
+    await settle();
+    await restarted(t, ['Angst']);
+    await settle();
+    expect(t.calls).toHaveLength(2);
+    expect(JSON.parse(t.state.stored!).tags).toHaveLength(2);
+    t.state.reply = answer;
+    await restarted(t, ['Smut', 'Angst']);
+    expect(t.calls).toHaveLength(2);
+  });
+
+  test('forget drops the kept ones too', async () => {
+    const t = await harness();
+    t.state.reply = refuse;
+    await t.translate(['Smut']);
+    await settle();
+    t.translator.forget(); // the reader deleted every stored translation
+    await settle();
+    expect(JSON.parse(t.state.stored!)).toEqual({ v: 1, tags: [] });
+    t.state.reply = answer;
+    expect((await restarted(t, ['Smut'])).result.get('Smut')).toBe('肉');
+    expect(t.calls).toHaveLength(2);
+  });
+
+  test('a kept list that cannot be read or loaded is no reason not to translate', async () => {
+    for (const stored of ['not json', '{"v":2,"tags":[]}', '{"v":1,"tags":[[1,2],"x"]}']) {
+      const t = await harness();
+      t.state.stored = stored;
+      expect((await t.translate(['Fluff'])).result.get('Fluff')).toBe('甜文');
+    }
+    const t = await harness();
+    t.deps.declinedStore.load.mockRejectedValue(new Error('locked'));
+    expect((await t.translate(['Fluff'])).result.get('Fluff')).toBe('甜文');
+  });
+});
+
+describe('tags no screen waits for any more', () => {
+  test('the screen closed before the tags were asked for: nothing is sent', async () => {
+    const t = await harness();
+    const screen = new AbortController();
+    const p = t.translator.translate({ tags: ['Fluff'], signal: screen.signal });
+    screen.abort();
+    await t.run();
+    expect((await p).size).toBe(0);
+    expect(t.jobs).toHaveLength(0);
+    expect(t.calls).toHaveLength(0);
+  });
+
+  test('closed before the batch left: not sent, and asked for again at once later', async () => {
+    const t = await harness();
+    const screen = new AbortController();
+    const p = t.translator.translate({ tags: ['Fluff', 'Angst'], signal: screen.signal });
+    await settle();
+    expect(t.timers).toHaveLength(1); // waiting for the flush
+    screen.abort();
+    await t.run();
+    expect((await p).size).toBe(0);
+    expect(t.jobs).toHaveLength(0);
+    // Not counted as a failure.
+    const { result } = await t.translate(['Fluff']);
+    expect(result.get('Fluff')).toBe('甜文');
+    expect(sent(t.calls)).toEqual([['Fluff']]);
+  });
+
+  test('a tag another screen still waits for is sent', async () => {
+    const t = await harness();
+    const closed = new AbortController();
+    const a = t.translator.translate({ tags: ['Fluff'], signal: closed.signal });
+    const b = t.translator.translate({ tags: ['Fluff', 'Angst'] });
+    await settle();
+    closed.abort();
+    await t.run();
+    expect(Object.fromEntries(await b)).toEqual({ Fluff: '甜文', Angst: '虐' });
+    await a; // settles too; the closed screen ignores it
+    expect(sent(t.calls)).toEqual([['Fluff', 'Angst']]);
+  });
+
+  test('a batch waiting in the queue is taken back; one sharing a tag with an open screen is not', async () => {
+    const t = await harness();
+    const scheduler = newScheduler(1);
+    t.state.scheduler = scheduler;
+    const blocker = deferred<BatchResult>();
+    const busy = scheduler.submit({ key: 'chapter', chapterId: '1:1:zh-Hans', priority: 0, sourceChars: 10, run: () => blocker.promise });
+    await settle();
+
+    const closed = new AbortController();
+    const p = t.translator.translate({ tags: ['Fluff'], signal: closed.signal });
+    await t.run();
+    expect(t.jobs).toHaveLength(1); // queued behind the chapter
+    closed.abort();
+    expect((await p).size).toBe(0);
+
+    // Two screens in one batch; one closes, the other still waits.
+    const other = new AbortController();
+    const c = t.translator.translate({ tags: ['Angst'], signal: other.signal });
+    const d = t.translator.translate({ tags: ['Smut'] });
+    await t.run();
+    expect(t.jobs).toHaveLength(2);
+    other.abort();
+
+    blocker.resolve({ translations: new Map(), finish: 'complete', model: 'm1' });
+    await busy;
+    await t.run();
+    expect(sent(t.calls)).toEqual([['Angst', 'Smut']]);
+    expect((await d).get('Smut')).toBe('肉');
+    expect((await c).get('Angst')).toBe('虐');
+
+    // The tag taken back goes at once when asked for again.
+    const { result } = await t.translate(['Fluff']);
+    expect(result.get('Fluff')).toBe('甜文');
+    expect(sent(t.calls)).toEqual([['Angst', 'Smut'], ['Fluff']]);
+  });
+
+  test('a request already sent is not taken back: it may be billed, so its result is kept', async () => {
+    const t = await harness();
+    const gate = deferred<BatchResult>();
+    t.state.reply = () => gate.promise;
+    const closed = new AbortController();
+    const p = t.translator.translate({ tags: ['Fluff'], signal: closed.signal });
+    await t.run();
+    expect(t.calls).toHaveLength(1);
+    closed.abort();
+    gate.resolve(answer(t.calls[0]));
+    await settle();
+    expect((await p).get('Fluff')).toBe('甜文');
+    const row = t.db.raw.prepare("SELECT translation FROM tag_translation WHERE tag = 'Fluff'").get() as any;
+    expect(row.translation).toBe('甜文');
+  });
+
+  test('tags left out of a reply are not sent again once no screen waits for them', async () => {
+    const t = await harness();
+    const gate = deferred<BatchResult>();
+    t.state.reply = () => gate.promise;
+    const closed = new AbortController();
+    const p = t.translator.translate({ tags: ['Fluff', 'Angst', 'Smut'], signal: closed.signal });
+    await t.run();
+    closed.abort();
+    gate.resolve({ ...answer(t.calls[0]), translations: new Map([[0, '甜文']]), finish: 'truncated' });
+    await t.run();
+    expect(Object.fromEntries(await p)).toEqual({ Fluff: '甜文' });
+    expect(t.calls).toHaveLength(1);
+    // Not counted as failures either.
+    t.state.reply = answer;
+    await t.translate(['Angst']);
+    expect(t.calls).toHaveLength(2);
   });
 });

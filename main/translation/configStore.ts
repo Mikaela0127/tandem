@@ -24,6 +24,11 @@ import { Limits, Preset, ProviderConfig, TargetLang, TranslationError } from './
 export const TRANSLATION_SETTINGS_KEY = 'TranslationSettings';
 export const INSTALL_MARKER_KEY = 'TranslationInstallMarker';
 
+// AsyncStorage keys that stay with this device: a backup neither carries them nor
+// replaces them (storage/Backups.js). The settings name hosts and may hold header
+// values such as gateway tokens; the marker vouches for this install's keychain items.
+export const DEVICE_ONLY_STORAGE_KEYS: readonly string[] = [TRANSLATION_SETTINGS_KEY, INSTALL_MARKER_KEY];
+
 export const MAX_INSTRUCTIONS = 2000;
 
 export interface TranslationSettings {
@@ -143,6 +148,14 @@ async function read(): Promise<{ settings: TranslationSettings; ok: boolean }> {
   return parseSettings(await AsyncStorage.getItem(TRANSLATION_SETTINGS_KEY));
 }
 
+// For changes: settings that exist but cannot be read (corrupt, or written by a newer
+// version) must not be replaced by defaults plus the change, which would lose them.
+async function readForChange(): Promise<TranslationSettings> {
+  const { settings, ok } = await read();
+  if (!ok) throw bad('Saved translation settings cannot be read');
+  return settings;
+}
+
 async function write(settings: TranslationSettings): Promise<void> {
   await AsyncStorage.setItem(TRANSLATION_SETTINGS_KEY, JSON.stringify(settings));
 }
@@ -224,7 +237,7 @@ export async function saveProviderConfig(input: ProviderConfig, opts: SaveOption
 
   await initTranslationKeys();
   return serial(async () => {
-    const { settings } = await read();
+    const settings = await readForChange();
     const previous = settings.configs.find(c => c.id === config.id);
     // Key first: an endpoint change or an explicit removal deletes it before the new
     // configuration exists anywhere.
@@ -244,8 +257,8 @@ export async function deleteProviderConfig(id: string): Promise<void> {
   if (!CONFIG_ID.test(id)) throw bad('Invalid configuration id');
   await initTranslationKeys();
   return serial(async () => {
+    const settings = await readForChange();
     await deleteKey(id);
-    const { settings } = await read();
     const configs = settings.configs.filter(c => c.id !== id);
     const activeId = settings.activeId === id ? null : settings.activeId;
     await write({ ...settings, configs, activeId });
@@ -254,7 +267,7 @@ export async function deleteProviderConfig(id: string): Promise<void> {
 
 export function setActiveConfig(id: string | null): Promise<void> {
   return serial(async () => {
-    const { settings } = await read();
+    const settings = await readForChange();
     if (id !== null && !settings.configs.some(c => c.id === id)) throw bad('Unknown configuration');
     await write({ ...settings, activeId: id });
   });
@@ -263,7 +276,7 @@ export function setActiveConfig(id: string | null): Promise<void> {
 export function setTargetLang(target: TargetLang): Promise<void> {
   if (target !== 'zh-Hans' && target !== 'zh-Hant') return Promise.reject(bad('Invalid target'));
   return serial(async () => {
-    const { settings } = await read();
+    const settings = await readForChange();
     await write({ ...settings, target });
   });
 }

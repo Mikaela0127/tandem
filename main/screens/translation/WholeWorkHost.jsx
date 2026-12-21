@@ -47,10 +47,16 @@ export default function WholeWorkHost({ workDAO, settingsDAO, theme }) {
   depsRef.current = { workDAO, settingsDAO, theme };
 
   useEffect(() => {
-    // One chapter at a time; a newer request replaces an older one.
-    const segments = async (workId, chapterId) => {
+    // One chapter at a time; a newer request replaces an older one. Once `signal`
+    // fires (the job was paused, cancelled or sent to the background), nothing more
+    // is fetched or rendered for it.
+    const segments = async (workId, chapterId, signal) => {
+      const stopIfCancelled = () => {
+        if (signal?.aborted) throw new Error('Cancelled');
+      };
       if (!(await isDownloaded(workId, chapterId))) {
-        await downloadChapter(workId, chapterId);
+        stopIfCancelled();
+        await downloadChapter(workId, chapterId, signal);
         // CO3's save swallows its errors.
         if (!(await isDownloaded(workId, chapterId))) throw new Error('Chapter was not saved');
         // The work page's chapter list shows it as downloaded, as for CO3's own queue.
@@ -59,6 +65,7 @@ export default function WholeWorkHost({ workDAO, settingsDAO, theme }) {
       const { settingsDAO: dao, theme: th } = depsRef.current;
       if (!dao) throw new Error('Settings are not ready');
       const html = await applyWordReplaceRules(await fetchChapterWithTheme(workId, chapterId, th, dao));
+      stopIfCancelled();
       return new Promise((resolve, reject) => {
         pendingRef.current?.fail(new Error('Replaced'));
         seqRef.current += 1;
@@ -67,16 +74,19 @@ export default function WholeWorkHost({ workDAO, settingsDAO, theme }) {
           const p = pendingRef.current;
           if (!p || p.key !== key) return;
           clearTimeout(p.timer);
+          signal?.removeEventListener('abort', onAbort);
           pendingRef.current = null;
           setPage(null);
           settle(value);
         };
+        const onAbort = () => finish(reject, new Error('Cancelled'));
         pendingRef.current = {
           key,
           timer: setTimeout(() => finish(reject, new Error('Segmenting timed out')), SEGMENT_TIMEOUT_MS),
           done: segs => finish(resolve, segs),
           fail: e => finish(reject, e),
         };
+        signal?.addEventListener('abort', onAbort);
         setPage({ key, html: withPagePolicy(html), js: pageScript(key) });
       });
     };

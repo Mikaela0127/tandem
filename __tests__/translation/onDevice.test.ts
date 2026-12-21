@@ -2,6 +2,7 @@ import { TEST_SAMPLE } from '../../main/translation/prompt';
 import {
   createOnDeviceAdapter,
   deleteOnDeviceModel,
+  isOnDeviceError,
   onDeviceError,
   onDeviceInfo,
   onDeviceStatus,
@@ -337,6 +338,28 @@ describe('native errors', () => {
   test('onDeviceError passes a TranslationError through', () => {
     const e = new TranslationError('timeout');
     expect(onDeviceError(e)).toBe(e);
+  });
+
+  test.each(['toString', 'constructor', '__proto__', 'hasOwnProperty'])(
+    'a reject code named after an Object.prototype member (%s) is internal',
+    code => {
+      const e = onDeviceError(nativeReject(code));
+      expect(e).toBeInstanceOf(TranslationError);
+      expect(e).toMatchObject({ kind: 'overloaded', code: 'on_device_internal' });
+      expect(typeof e.providerMessage).toBe('string');
+    },
+  );
+
+  test('errors built here are marked as on-device; others with the same code are not', async () => {
+    const { adapter } = setup(fakeNative('apple', { translate: jest.fn(async () => Promise.reject(nativeReject('E_NOT_INSTALLED'))) }));
+    const e = await adapter.translateBatch(request(ONE)).catch(x => x);
+    expect(e).toMatchObject({ code: 'on_device_not_installed' });
+    expect(isOnDeviceError(e)).toBe(true);
+    expect(isOnDeviceError(onDeviceError(nativeReject('E_UNSUPPORTED')))).toBe(true);
+    // A remote provider's error carrying an on-device code.
+    expect(isOnDeviceError(new TranslationError('not_found', { code: 'on_device_not_installed' }))).toBe(false);
+    expect(isOnDeviceError({ code: 'on_device_not_installed' })).toBe(false);
+    expect(isOnDeviceError(null)).toBe(false);
   });
 });
 

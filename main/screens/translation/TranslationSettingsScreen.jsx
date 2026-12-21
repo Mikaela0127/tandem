@@ -2,7 +2,7 @@
 // section 12), "Translate tags" (11.1), the cost threshold (section 10) and the usage
 // and storage screens. Keys are never read here, only whether one is saved.
 
-import React, { useCallback, useContext, useState } from 'react';
+import React, { useCallback, useContext, useEffect, useRef, useState } from 'react';
 import { Alert, ScrollView, StyleSheet, Switch, Text, TextInput, TouchableOpacity, View } from 'react-native';
 import { useFocusEffect, useNavigation } from '@react-navigation/native';
 import { useTranslation } from 'react-i18next';
@@ -119,6 +119,23 @@ export default function TranslationSettingsScreen() {
     }
   };
 
+  // Leaving with an amount field still focused: Back is outside the ScrollView, so the
+  // tap does not end editing first, and the field's onBlur arrives after the screen is
+  // gone. Commit both fields here instead, with the latest text (the writes finish after
+  // the screen unmounts). An unchanged field writes nothing.
+  const commits = useRef(null);
+  commits.current = { commitThreshold, commitBudget };
+  useEffect(
+    () =>
+      navigation.addListener('beforeRemove', () => {
+        for (const currency of CURRENCIES) {
+          commits.current.commitThreshold(currency);
+          commits.current.commitBudget(currency);
+        }
+      }),
+    [navigation],
+  );
+
   // Off by default (decision D4); on, tags are translated with the provider in use.
   const toggleTags = async value => {
     setTranslateTags(value);
@@ -156,13 +173,16 @@ export default function TranslationSettingsScreen() {
     }, [reload, loadThreshold]),
   );
 
+  // The error is set after the reload, which clears any earlier one when it succeeds.
   const run = async fn => {
+    let failed = false;
     try {
       await fn();
     } catch {
-      setError(t('translation_save_failed'));
+      failed = true;
     }
-    reload();
+    await reload();
+    if (failed) setError(t('translation_save_failed'));
   };
 
   const confirmRemove = (config, name) => {

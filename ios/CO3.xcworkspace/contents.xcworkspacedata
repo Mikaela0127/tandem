@@ -5,6 +5,6 @@
       location = "group:CO3.xcodeproj">
    </FileRef>
    <FileRef
-      location = "group:Pods.nosync/Pods.xcodeproj">
+      location = "group:Pods/Pods.xcodeproj">
    </FileRef>
 </Workspace>

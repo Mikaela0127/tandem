@@ -1,11 +1,14 @@
 import {
   Alert,
+  Platform,
   ScrollView,
+  Share,
   StyleSheet,
   Text,
   TouchableOpacity,
   View,
 } from 'react-native';
+import RNFS from 'react-native-fs';
 import Icon from 'react-native-vector-icons/MaterialIcons';
 import Toast from 'react-native-toast-message';
 import { exportDb } from '../../storage/DatabaseManager';
@@ -125,17 +128,41 @@ export default function StorageScreen({ route }) {
   }
 
   async function createBackup() {
-    exportBackup(databaseObj).then(() => {
+    try {
+      const path = await exportBackup();
+      if (Platform.OS === 'ios') {
+        // The file is temporary: the reader keeps it through the share sheet (Save to
+        // Files, AirDrop and so on), and it is deleted once the sheet closes.
+        let result;
+        try {
+          result = await Share.share({ url: `file://${path}` });
+        } finally {
+          RNFS.unlink(path).catch(() => {});
+        }
+        if (result.action === Share.sharedAction) {
+          Toast.show({
+            type: 'success',
+            text1: t('screen_storage_button_create_backup_success_1'),
+          });
+        }
+        return;
+      }
       Toast.show({
         type: 'success',
-        text1: "yay it worked"
-      })
-    }).catch(err => {
-      Toast.show({
-        type: 'success',
-        text1: 'noooo it broke',
+        text1: t('screen_storage_button_create_backup_success_1'),
+        text2: t('screen_storage_button_create_backup_success_2'),
       });
-    })
+    } catch (err) {
+      // Android 10 and older cannot write to the Download folder this way; the reason
+      // is shown rather than hidden.
+      Toast.show({
+        type: 'error',
+        text1: t('screen_storage_button_create_backup_err_1'),
+        text2: t('screen_storage_button_create_backup_err_2', {
+          error: err?.message ?? String(err),
+        }),
+      });
+    }
   }
 
   async function onImportBackup() {
@@ -163,7 +190,7 @@ export default function StorageScreen({ route }) {
               });
 
               const zipPath = file.uri.replace('file://', '');
-              await importBackup(databaseObj, zipPath);
+              await importBackup(zipPath);
 
               Toast.show({
                 type: 'success',
@@ -187,6 +214,8 @@ export default function StorageScreen({ route }) {
                   text1: t('screen_storage_button_import_backup_err_1'),
                   text2: t('screen_storage_button_import_backup_err_2', { error: err.message }),
                 });
+                // The restored database is in place but closed: only a restart opens it.
+                if (err?.restartNeeded) setTimeout(() => RNRestart.restart(), 2500);
               }
             }
           },
@@ -354,6 +383,11 @@ export default function StorageScreen({ route }) {
           style={[styles.text, { color: currentTheme.secondaryTextColor, paddingTop: 10 }]}
         >
           {t('screen_storage_msg_backup_2')}
+        </Text>
+        <Text
+          style={[styles.text, { color: currentTheme.secondaryTextColor, paddingTop: 10 }]}
+        >
+          {t('screen_storage_msg_backup_3')}
         </Text>
       </ScrollView>
       <CustomToast currentTheme={currentTheme} />

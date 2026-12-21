@@ -75,7 +75,9 @@ function showPauseNotice(retryAt) {
 
 // `bulk`: a background request (downloads, library updates, whole-work jobs),
 // paced by ao3Pace. Requests that cannot show a WebView are background ones.
-export default async function getUrl(url, noWebview = false, { bulk = noWebview } = {}) {
+// `signal`: a bulk request still waiting for its turn when it fires is dropped
+// (RequestCancelledError) and never reaches AO3.
+export default async function getUrl(url, noWebview = false, { bulk = noWebview, signal } = {}) {
   const { hostname } = new URL(url);
 
   if (noWebview) {
@@ -129,6 +131,7 @@ export default async function getUrl(url, noWebview = false, { bulk = noWebview 
     bulk,
     url,
     onBlocked: showPauseNotice,
+    signal,
   });
 }
 

@@ -22,6 +22,18 @@ export class GlossaryImportError extends Error {
   }
 }
 
+const ERROR_KEYS: Record<GlossaryImportError['reason'], string> = {
+  url: 'glossary_import_error_url',
+  network: 'glossary_import_error_network',
+  'too-large': 'glossary_import_error_size',
+  format: 'glossary_import_error_format',
+};
+
+// The i18n key that explains an import error, for both the import and the update.
+export function importErrorKey(e: GlossaryImportError): string {
+  return ERROR_KEYS[e.reason] ?? ERROR_KEYS.network;
+}
+
 // The hosts ao3-chinese itself accepts: GitHub raw files and jsDelivr's GitHub mirror.
 export function isAllowedGlossaryUrl(raw: string): boolean {
   let url: URL;

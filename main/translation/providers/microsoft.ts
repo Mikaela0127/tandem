@@ -98,6 +98,7 @@ export function createMicrosoftAdapter(
       signal: req.signal,
       key,
       deps,
+      extraHeaders: config.extraHeaders,
     });
 
     if (!Array.isArray(reply.body)) {

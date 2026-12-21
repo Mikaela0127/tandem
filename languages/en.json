@@ -913,5 +913,8 @@
   "screen_about_licence_link": "The GNU GPL-3.0 licence",
   "component_side_menu_donate_ao3": "Donate to AO3",
   "translation_attribution_google": "Translated by Google",
-  "translation_reader_failed_one": "{{count}} paragraph could not be translated. Tap Retry under it."
+  "translation_reader_failed_one": "{{count}} paragraph could not be translated. Tap Retry under it.",
+  "whole_work_upper_bound": "The figures below are an upper bound: what translating the whole work from the start would cost. Paragraphs already translated are not paid for again.",
+  "whole_work_partly_done": "Chapters that already have some translation are not counted here; finishing any that are only partly translated adds to this.",
+  "screen_storage_msg_backup_3": "Translation providers and their keys are not included. Importing a backup keeps this device's translation settings."
 }

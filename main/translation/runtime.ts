@@ -1,6 +1,7 @@
 // The active provider at run time: one adapter and one scheduler per saved
 // configuration, shared by every chapter (translation design 3, 6.4). Rebuilt when the
-// active configuration changes.
+// active configuration changes; sessions and jobs started before the change keep the
+// ones they were given until they end.
 
 import { loadTranslationSettings } from './configStore';
 import { appAdapterDeps } from './appDeps';
@@ -32,7 +33,9 @@ export async function activeRuntime(): Promise<TranslationRuntime | null> {
     const preset = findPreset(config.presetId);
     const adapter = createAdapter(config, appAdapterDeps(config));
     const limits = effectiveLimits(preset!, config);
-    current?.runtime.scheduler.dispose();
+    // The old scheduler is not disposed: an open reader session or a whole-work job may
+    // still hold it, and a disposed scheduler refuses everything at once. It goes on
+    // serving them, drains when they end, and is collected once nothing refers to it.
     current = {
       signature,
       runtime: {

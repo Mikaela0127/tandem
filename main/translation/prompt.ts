@@ -5,7 +5,7 @@
 // first batch of a chapter, and the cache can store PROMPT_VERSION with every
 // translation. Any change to the text below must bump PROMPT_VERSION.
 
-import { BatchPurpose, BatchRequest, Segment, TargetLang, WorkContext } from './providers/types';
+import { BatchPurpose, BatchRequest, GlossaryHit, Segment, TargetLang, WorkContext } from './providers/types';
 
 export const PROMPT_VERSION = 1;
 
@@ -162,10 +162,11 @@ function referenceText(s: string): string {
 // The glossary entries that go into <terms>: one per source (the first usable entry
 // wins), longest source first, at most 40. A null target means KEEP ORIGINAL; an empty
 // or blank target is an unfinished entry and is left out, never sent as KEEP ORIGINAL.
-// Entries whose text is empty once rendered for the block are left out too.
-function termEntries(terms: BatchRequest['terms']): { source: string; line: string }[] {
+// Entries whose text is empty once rendered for the block are left out too. `keep`:
+// the line tells the model to write the source unchanged.
+function termEntries(terms: readonly GlossaryHit[] | undefined): { source: string; line: string; keep: boolean }[] {
   const seen = new Set<string>();
-  const entries: { source: string; line: string }[] = [];
+  const entries: { source: string; line: string; keep: boolean }[] = [];
   for (const t of terms ?? []) {
     const source = oneLine(t?.source);
     if (!source || seen.has(source)) continue;
@@ -177,7 +178,7 @@ function termEntries(terms: BatchRequest['terms']): { source: string; line: stri
       if (!tgt) continue;
     }
     seen.add(source);
-    entries.push({ source, line: `${src} => ${tgt}` });
+    entries.push({ source, line: `${src} => ${tgt}`, keep: t.target == null || oneLine(t.target) === source });
   }
   // Longest first; ties in code-unit order so the result never depends on input order.
   entries.sort((a, b) => {
@@ -193,6 +194,15 @@ function termEntries(terms: BatchRequest['terms']): { source: string; line: stri
 // does (7.2: a batch without terms is byte-identical to one without a glossary).
 export function hasTermBlock(terms: BatchRequest['terms']): boolean {
   return termEntries(terms).length > 0;
+}
+
+// The sources the <terms> block tells the model to write unchanged ("A => KEEP
+// ORIGINAL", or a target equal to the source), as plain text. The reply check accepts a
+// segment that is only one of them coming back as is (batch.ts, validateTranslation).
+export function keptTermSources(terms: readonly GlossaryHit[] | undefined): string[] {
+  return termEntries(terms)
+    .filter(e => e.keep)
+    .map(e => e.source);
 }
 
 function termsBlock(terms: BatchRequest['terms']): string {

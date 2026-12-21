@@ -473,10 +473,22 @@ describe('headers and key', () => {
     expect(t.headers()).toEqual({ 'Content-Type': 'application/json', 'X-Custom-Key': KEY, 'X-Tandem-Guard': '1' });
   });
 
-  test('an empty key sends no auth header (keyless custom endpoints)', async () => {
-    const t = setup([json(completion(GOOD_REPLY))], { key: '   ' });
-    await t.adapter.translateBatch(request());
-    expect(t.headers()).toEqual({ 'Content-Type': 'application/json', 'X-Tandem-Guard': '1' });
+  test('an empty key sends no auth header (keyless custom endpoints and local servers)', async () => {
+    for (const group of ['custom', 'local'] as const) {
+      const t = setup([json(completion(GOOD_REPLY))], { key: '   ', preset: { group } });
+      await t.adapter.translateBatch(request());
+      expect(t.headers()).toEqual({ 'Content-Type': 'application/json', 'X-Tandem-Guard': '1' });
+    }
+  });
+
+  test('a preset that needs a key sends nothing without one', async () => {
+    for (const key of ['', '   ']) {
+      const t = setup([json(completion(GOOD_REPLY)), json({ object: 'list', data: [{ id: 'm1' }] })], { key });
+      const e = await caught(t.adapter.translateBatch(request()));
+      expect(e).toMatchObject({ kind: 'auth', providerMessage: 'No API key' });
+      expect((await caught(t.adapter.listModels!(new AbortController().signal))).kind).toBe('auth');
+      expect(t.fetchMock).not.toHaveBeenCalled();
+    }
   });
 
   test('a key with a line break inside is refused before sending', async () => {
@@ -780,12 +792,11 @@ describe('reply', () => {
 });
 
 describe('unreadable replies', () => {
-  test('a 200 body that is not JSON is bad_output, redacted', async () => {
-    const t = setup([new Response(`<html>gateway ${KEY}</html>`, { status: 200 })]);
+  test('a 200 body that is not JSON is bad_output, with a fixed message', async () => {
+    const t = setup([new Response(`data: {"choices":[{"delta":{"content":"她沒有回頭"}}]} ${KEY}`, { status: 200 })]);
     const e = await caught(t.adapter.translateBatch(request()));
     expect(e.kind).toBe('bad_output');
-    expect(e.providerMessage).toContain('gateway');
-    expect(e.providerMessage).not.toContain(KEY);
+    expect(e.providerMessage).toBe('The reply could not be read');
   });
 
   test('an empty 200 body is bad_output', async () => {
@@ -804,6 +815,15 @@ describe('unreadable replies', () => {
     const t = setup([json(completion(42)), json({ choices: [{ index: 0, finish_reason: 'stop' }] })]);
     expect((await caught(t.adapter.translateBatch(request()))).kind).toBe('bad_output');
     expect((await caught(t.adapter.translateBatch(request()))).kind).toBe('bad_output');
+  });
+
+  test('an unreadable reply never puts the body in the message', async () => {
+    const t = setup([json(completion({ text: '她沒有回頭。' })), json({ id: 'x', echo: 'She did not look back.' })]);
+    for (let i = 0; i < 2; i++) {
+      const e = await caught(t.adapter.translateBatch(request()));
+      expect(e.kind).toBe('bad_output');
+      expect(e.providerMessage).toBe('The reply has no message content');
+    }
   });
 });
 
@@ -1168,7 +1188,8 @@ describe('listModels', () => {
   test('an unreadable list is bad_output', async () => {
     const t = setup([json({ models: [] }), new Response('nope', { status: 200 })]);
     expect((await caught(t.adapter.listModels!(new AbortController().signal))).kind).toBe('bad_output');
-    expect((await caught(t.adapter.listModels!(new AbortController().signal))).kind).toBe('bad_output');
+    const e = await caught(t.adapter.listModels!(new AbortController().signal));
+    expect(e).toMatchObject({ kind: 'bad_output', providerMessage: 'The reply has no model list' });
   });
 
   test('a network failure is network', async () => {

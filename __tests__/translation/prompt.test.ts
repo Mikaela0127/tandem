@@ -2,6 +2,7 @@ import {
   buildSystemParts,
   buildUserMessage,
   hasTermBlock,
+  keptTermSources,
   PROMPT_VERSION,
   TEST_SAMPLE,
   testBatchRequest,
@@ -230,6 +231,24 @@ describe('buildUserMessage', () => {
       previous: [],
     });
     expect(msg).toBe('<terms>\nZuko => 祖寇\n</terms>\n<seg id="1">x</seg>');
+  });
+
+  it('names the terms the block tells the model to keep unchanged', () => {
+    const terms = [
+      { source: 'Zuko', target: '祖寇' },
+      { source: 'Order of the White Lotus', target: null },
+      { source: 'Fire  Nation\nArmy', target: 'Fire Nation Army' },
+      { source: 'Sokka', target: '' },
+      // The first usable entry for a source wins, as in the block.
+      { source: 'Kyoshi Warriors', target: '京氏島戰士' },
+      { source: 'Kyoshi Warriors', target: null },
+    ];
+    expect(keptTermSources(terms)).toEqual(['Order of the White Lotus', 'Fire Nation Army']);
+    const block = buildUserMessage({ segments: [seg(0, 'x')], terms, previous: [] });
+    expect(block).toContain('Order of the White Lotus => KEEP ORIGINAL');
+    expect(block).toContain('Kyoshi Warriors => 京氏島戰士');
+    expect(keptTermSources([])).toEqual([]);
+    expect(keptTermSources(undefined)).toEqual([]);
   });
 
   it('escapes terms so they cannot close the block or look like tags', () => {

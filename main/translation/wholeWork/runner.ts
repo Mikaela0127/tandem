@@ -16,6 +16,7 @@ import { updateJob, type TranslationJob } from './jobStore';
 export const JOB_PRIORITY = 1_000_000;
 export const FETCH_ATTEMPTS = 3;
 const BACKOFF_MS = 5_000;
+const ABORTED = Symbol('aborted');
 
 // What the job translates with: the active provider, read when the job (re)starts.
 export interface Prepared {
@@ -29,8 +30,9 @@ export interface RunnerDeps {
   db: SqlDb;
   now(): number;
   sleep(ms: number): Promise<void>;
-  // The segments of one chapter, as the reader's page would send them.
-  segments(workId: number, chapterId: string): Promise<unknown>;
+  // The segments of one chapter, as the reader's page would send them. `signal` fires
+  // when the run stops; the runner no longer waits for the result then.
+  segments(workId: number, chapterId: string, signal?: AbortSignal): Promise<unknown>;
   onChange(job: TranslationJob): void;
   createSession?: typeof createReaderSession;
 }
@@ -133,9 +135,30 @@ export async function runJob(
   const save = async (patch: Partial<TranslationJob>) => {
     job = { ...job, ...patch, updatedAt: deps.now() };
     // Only this job's row: a restart replaces it with a newer one.
-    await updateJob(deps.db, job.workId, job.target, patch, job.updatedAt, job.createdAt);
+    await updateJob(deps.db, job.workId, job.target, patch, job.updatedAt, { createdAt: job.createdAt });
     deps.onChange(job);
   };
+  // One canceller for the whole run, so a pause, a restart or the background never
+  // waits on a chapter fetch (AO3's pacing can hold one for minutes) or a backoff. A
+  // fetch already under way may still finish; its result is dropped.
+  const abort = new AbortController();
+  const stopped = new Promise<typeof ABORTED>(resolve => {
+    abort.signal.addEventListener('abort', () => resolve(ABORTED));
+  });
+  let stopChapter: () => void = () => undefined;
+  control.onAbort(() => {
+    abort.abort();
+    stopChapter();
+  });
+  if (control.aborted()) abort.abort();
+  const chapterControl: JobControl = {
+    aborted: () => control.aborted(),
+    onAbort: cancel => {
+      stopChapter = cancel;
+    },
+  };
+  const unlessAborted = <T>(p: Promise<T>) => Promise.race([p, stopped]);
+
   // The state stays as the controller set it: a pause written meanwhile must stand.
   await save({ error: null, providerId: prepared.providerId, model: prepared.model });
 
@@ -145,8 +168,11 @@ export async function runJob(
 
     let segments: unknown = null;
     for (let attempt = 0; attempt < FETCH_ATTEMPTS; attempt++) {
+      if (control.aborted()) return job;
       try {
-        segments = await deps.segments(job.workId, chapterId);
+        const got = await unlessAborted(deps.segments(job.workId, chapterId, abort.signal));
+        if (got === ABORTED) return job;
+        segments = got;
         break;
       } catch {
         if (control.aborted()) return job;
@@ -154,15 +180,18 @@ export async function runJob(
           await save({ state: 'paused', error: 'fetch' });
           return job;
         }
-        await deps.sleep(BACKOFF_MS * 2 ** attempt);
+        if ((await unlessAborted(deps.sleep(BACKOFF_MS * 2 ** attempt))) === ABORTED) return job;
       }
     }
     if (control.aborted()) return job;
 
-    let outcome = await translateChapter(job, chapterId, segments, prepared, deps, control);
-    // One more pass for paragraphs that failed: the rest come from the cache.
-    if (outcome.kind === 'done' && outcome.failed > 0) {
-      outcome = await translateChapter(job, chapterId, segments, prepared, deps, control);
+    let outcome = await translateChapter(job, chapterId, segments, prepared, deps, chapterControl);
+    // One more pass for paragraphs that failed: the rest come from the cache. Not when
+    // every paragraph failed: that pass would repeat all of the chapter's retries
+    // (billed) and end the same way.
+    if (outcome.kind === 'done' && outcome.failed > 0 && outcome.failed < outcome.total) {
+      if (control.aborted()) return job;
+      outcome = await translateChapter(job, chapterId, segments, prepared, deps, chapterControl);
     }
     if (outcome.kind === 'aborted') return job;
     if (outcome.kind === 'halt') {

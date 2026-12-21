@@ -104,6 +104,10 @@ commits, because translation builds on them:
 4. *Word replacement runs on the raw HTML string*, tags and CSS included. Translation
    hashes and sends the text after replacement (so a rule like "Y/N" to a name reaches
    the model), and its own markup is added afterwards, out of the replacer's reach.
+   Fixed in `main/reader/wordRules.js`: rules change only text inside `<body>`. They
+   see decoded text (`&`, `<`, `>`), their output is escaped, and they never match
+   tags, attributes, the head or styles. Literal rules insert `$` sequences as
+   written; regex rules keep `$1`.
 
 **Not touched by step 1**: AO3 fetching, login, downloads, the Android background
 updater. Fetching more chapters for whole-work translation (step 2) must add pacing:
@@ -570,6 +574,9 @@ in the preset (section 4).
 
 - `POST {baseUrl}{chatPath}`; headers `Content-Type: application/json`, the preset's
   auth header (normally `Authorization: Bearer <key>`), and the preset's `extraHeaders`.
+  A request without a key is sent only for keyless presets (group `custom` or
+  `local`); for every other preset a missing key fails as `No API key` before any
+  text is sent.
 - Body:
   ```json
   {
@@ -593,7 +600,8 @@ in the preset (section 4).
   `reasoning_content` is ignored. Usage from `usage.prompt_tokens` and
   `usage.completion_tokens`; cached tokens from the field the preset names
   (`usage.prompt_tokens_details.cached_tokens` on OpenAI,
-  `usage.prompt_cache_hit_tokens` on DeepSeek).
+  `usage.prompt_cache_hit_tokens` on DeepSeek). A 2xx reply that cannot be read
+  reports a fixed message, never the body.
 - Errors: 401/403 auth; 402, or a body naming insufficient balance, payment; 429
   rate_limit with `Retry-After`; 5xx overloaded; 400 mentioning context length
   context_length; other 400 bad_request; 404 not_found (wrong model or path).
@@ -780,7 +788,11 @@ chosen over the alternatives the studied tools use:
 3. Per segment, reject the translation and treat it as missing when:
    - it is empty;
    - it equals the source and the source has at least three words (the model echoed
-     instead of translating);
+     instead of translating), unless the segment is a name (up to five capitalised
+     words, initials allowed), one word repeated as a sound, or a term the term list
+     keeps (`KEEP ORIGINAL`, or a target equal to the source), which prompt rule 7 and
+     the term rules ask to be copied. Both LLM adapters pass the batch's terms to
+     `parseBatchReply` for this;
    - its length is under 10% or over 300% of the source's character count;
    - it contains no Han characters when the source has at least three words.
 4. Missing segments are requeued as a new, smaller batch, at most twice, then one by
@@ -804,11 +816,16 @@ position, which these APIs guarantee; a reply with a different number of items i
 `bad_output`. The echo and length checks above still apply. NiuTrans takes several
 segments as `\n`-separated lines in one request (documented); its limits follow its
 own docs (5 requests a second and 5,000 characters per request on the free plan),
-not the figures in 4.4.
+not the figures in 4.4. Of a NiuTrans error the reader sees only
+`error_code: error_msg` (or `NiuTrans error <code>`); the rest of the body, which
+echoes `src_text`, is never shown, for 2xx and non-2xx replies alike.
 
 ### 6.4 Scheduling and rate limits
 
-One scheduler per provider configuration, shared by every chapter:
+One scheduler per provider configuration, shared by every chapter. A configuration
+change builds a new adapter and scheduler for sessions started after it; sessions and
+whole-work jobs started before it keep the old ones until they end, and the old
+scheduler is not disposed.
 
 - **Concurrency and pace**: at most `concurrency` requests in flight (default 2 for
   LLMs, 1 for DeepL Free, 4 for others), and a token bucket of `rpm` per minute with a
@@ -821,11 +838,12 @@ One scheduler per provider configuration, shared by every chapter:
 - **Retries**, following Read Frog's policy with fixes:
   - network errors, timeouts, 408, 5xx and Anthropic 529: up to 2 retries after
     1 s and 2 s, plus up to 10% jitter;
-  - 429: pause the whole provider queue for `Retry-After` (or `retry-after-ms`), else
-    5 s doubling per consecutive 429, at most 5 minutes; after a pause one request
-    probes before the queue resumes; concurrency halves (minimum 1) and recovers one
-    step per 20 successful requests; after 5 consecutive pauses, stop and tell the
-    reader;
+  - 429: pause the whole provider queue for `Retry-After` (or `retry-after-ms`), at
+    most 15 minutes, else 5 s doubling per consecutive 429, at most 5 minutes; a 429
+    from a request sent before the pause began may extend the pause, also by at most
+    15 minutes from when it arrives; after a pause one request probes before the
+    queue resumes; concurrency halves (minimum 1) and recovers one step per 20
+    successful requests; after 5 consecutive pauses, stop and tell the reader;
   - 401, 403, 402, spend-limit errors (Anthropic `enforced_spend_limit_reached`), 400
     and 404: never retried; the queue stops and the reader sees what to fix;
   - a used-up free allowance (`quota`, e.g. DeepL 456, Microsoft 403001, Cloudflare's
@@ -834,8 +852,10 @@ One scheduler per provider configuration, shared by every chapter:
   - a batch too large (`context_length`, 413 included): only that batch fails, and
     the caller splits it (6.2 step 4);
 - **Timeout**: 30 s plus 15 ms per source character, at most 120 s, per request.
-- **Cancellation**: each chapter has an `AbortController`; leaving the chapter aborts
-  its queued and in-flight batches. Results that arrive anyway are still cached.
+- **Cancellation**: per reader session. Each session tags its scheduler requests with
+  its own id, so two sessions of the same chapter, or a whole-work job and the reader,
+  never cancel each other's requests. Leaving the chapter aborts its session's queued
+  and in-flight batches. Results that arrive anyway are still cached.
 - **One request for identical text**: two chapters can share a paragraph (repeated
   author notes); the scheduler keeps one in-flight promise per cache key.
 
@@ -1051,6 +1071,12 @@ block, not as a sibling:
   `small`, created fresh without attributes), `br` for line breaks. Nothing from a
   provider is ever assigned to `innerHTML`. Model output is untrusted input to a
   WebView that runs JavaScript.
+- The page itself runs no scripts: its first child of `<head>` is a CSP
+  `script-src 'none'; object-src 'none'` (`READER_PAGE_POLICY` in `fetchChapter.js`),
+  and everything the reader needs is injected by React Native. The `tdm-` id, name and
+  class prefix is reserved for the reader scripts and stripped from chapter HTML, which
+  keeps `name` only on `<a>`. Font settings from the database are validated before
+  they reach the page's styles.
 
 **Styles** (setting, applied by a class on `body`, so switching needs no reload):
 
@@ -1259,11 +1285,14 @@ Decisions:
   only the affected paragraphs.
 - **Size**: a 100,000-word work is roughly 150,000-200,000 Chinese characters, about
   0.5 MB in UTF-8. Settings shows the total and per-work size with "Delete
-  translations of this work" and "Delete all translations". Nothing is evicted
-  automatically, because every row cost the reader money.
+  translations of this work" and "Delete all translations". Deleting a work's
+  translations first cancels its whole-work jobs for both scripts, and "Delete all"
+  cancels every whole-work job; a running job is stopped before anything is deleted.
+  Nothing is evicted automatically, because every row cost the reader money.
 - **Privacy**: the separate file keeps translations out of CO3's backup zip and out of
-  OS backups (above). Its schema has its own `user_version` and idempotent
-  migrations, and no foreign keys to `library.db`, so CO3's work replacement
+  OS backups (above). The translation settings and install marker stay out of the
+  backup zip as well (section 12). Its schema has its own `user_version` and
+  idempotent migrations, and no foreign keys to `library.db`, so CO3's work replacement
   (`INSERT OR REPLACE INTO works`, which cascades) cannot delete translations.
 
 Step 1: both tables, lookup and write, retranslate paragraph and chapter, the storage
@@ -1312,7 +1341,10 @@ output_tokens  = source_tokens * zh_ratio[provider, model]     (start: 1.5)
 overhead       = system_tokens + terms_tokens + previous_tokens
 batch_cost     = (overhead * p_in_or_cached + source_tokens * p_in
                   + output_tokens * p_out) / 1e6
-work_cost      = sum over batches; batches = ceil(chars / batch_chars)
+work_cost      = sum over batches
+batches        = sum over chapters of max(ceil(chars / batch_chars),
+                                          ceil(segments / batch_segments))
+                 (batches never span chapters)
 ```
 
 - `zh_ratio` (Chinese output tokens per English input token) differs by tokenizer, so
@@ -1358,12 +1390,15 @@ threshold. Step 2: the whole-work dialog, calibration, the monthly budget.
   previous context 300 tokens, the per-batch overhead from the real system prompt
   (about 770 tokens for zh-Hant). Range -30% to +30%; the central figure is compared
   with the threshold. Tags (`<seg>`, about 5-8%) and retries are not counted.
-- **Who asks.** Priced estimate above the threshold of its currency: asks. Free (on
-  this phone, free models) and free-plan presets (group `free` priced at the paid
-  rate: Groq, Cloudflare, Microsoft F0): never ask. A paid preset (china,
-  international, mt) whose model has no price, including a model id typed in advanced
-  settings and DeepL's unpublished rate: always asks, saying the cost cannot be
-  estimated. Custom providers: never ask (no price to compare).
+- **Who asks.** Priced estimate above the threshold of its currency: asks. That
+  includes free-plan presets (group `free` priced at the paid rate: Groq, Cloudflare,
+  Microsoft F0), because the reader's own plan may be a paid one (the user's decision
+  of 2026-12-21); their prompt adds "Within the provider's free plan this may cost
+  nothing; the price is for use beyond it." Free (on this phone, free models): never
+  ask. A paid preset (china, international, mt) whose model has no price, including a
+  model id typed in advanced settings and DeepL's unpublished rate: always asks,
+  saying the cost cannot be estimated. Custom providers: never ask (no price to
+  compare).
 - **Gate.** `readerSession` offers each new segment list, and a chapter
   retranslation, to the `approve` dep after the cache lookup; nothing is sent until
   the reader taps Translate. Not now stops; Continue asks again. Single-paragraph
@@ -1408,8 +1443,8 @@ CREATE TABLE IF NOT EXISTS glossary (
 CREATE TABLE IF NOT EXISTS glossary_entry (
   id             INTEGER PRIMARY KEY,
   glossary_id    INTEGER NOT NULL REFERENCES glossary(id) ON DELETE CASCADE,
-  source         TEXT NOT NULL,
-  target         TEXT NOT NULL,   -- equals source for kind 'keep'
+  source         TEXT NOT NULL,   -- one line: line breaks become one space when saved
+  target         TEXT NOT NULL,   -- one line too; equals source for kind 'keep'
   kind           TEXT NOT NULL CHECK (kind IN ('name', 'term', 'keep')),
   case_sensitive INTEGER NOT NULL,
   note           TEXT
@@ -1468,7 +1503,9 @@ EDGE
 
 Parsing rules copied from theirs: separators `:` `：` `=` `＝` (first one outside
 quotes), quotes protect punctuation in the source, `//` comments, trailing `,` or `，`
-stripped, a missing version rejects the file.
+stripped, a missing version rejects the file. A quoted target is protected too: a `//`
+inside it is not a comment, and quoting keeps a trailing `,` or `，` and quote marks
+around the target.
 
 - Where from: a pasted URL (only `raw.githubusercontent.com` and
   `cdn.jsdelivr.net/gh/...`, as ao3-chinese allows) or a local file. A "Browse" list
@@ -1480,7 +1517,12 @@ stripped, a missing version rejects the file.
 - On import the reader picks the scope; fandom scope is preselected when the index
   `tags` or the file name match the current work's fandom.
 - The reader's own glossaries export in the same text format, so they can be shared
-  back to that community.
+  back to that community. Sources are quoted when they hold punctuation, and keep
+  entries also when they read as a section name; targets only for a trailing comma,
+  ` //` or a leading quote mark. The quote pair is `"…"`, then `“…”`, then `'…'`,
+  whichever closing mark the value does not contain. Line breaks in values are written
+  as spaces. The format keeps no case setting and no note: on import, names and keep
+  entries match case and terms ignore it.
 
 Later: "Add to glossary" from a paragraph's long-press menu, offering the capitalised
 names found in it; a character list drafted by the model (IDEA.md, "Later").
@@ -1501,8 +1543,9 @@ names found in it; a character list drafted by the model (IDEA.md, "Later").
   match a whole tag. (2) Relationship tags (`A/B`, `A & B`) are split and each name
   looked up the same way, then joined with the same separator. (3) Imported tag
   dictionaries in the ao3-chinese format, if the community publishes them (to check).
-  (4) The provider, for what is left: all untranslated tags of the screen in one batch
-  (tags are short; one request per screen), using the batch format of section 6 with
+  (4) The provider, for what is left: tags asked for within 50 ms (a screen's tags) go
+  in one batch per provider, target and glossary (tags are short; tags of works with
+  different glossaries never share a batch), using the batch format of section 6 with
   each tag as a segment and a system note that these are fandom tags.
 - **Cache.** In `translations.db`: `tag_translation(tag TEXT, target TEXT, translation
   TEXT, source /* glossary|dictionary|provider */, provider_id, model, created_at,
@@ -1541,13 +1584,20 @@ Rules for the code:
 - The key is read from the keychain right before a request and is not kept in React
   state, AsyncStorage, SQLite, logs, error reports (CO3's `JSErrorScreen`) or the
   reader WebView. Error text from a provider passes through a redactor that removes
-  the key and any `Authorization` / `x-api-key` value before it is shown.
-- The key is sent only to the configuration's base URL. Editing the base URL of a
-  saved configuration clears its key, so a stored key can never be redirected to a new
-  host. A custom base URL shows "Your key will be sent to <host>" before saving.
+  the key (also as a JSON string echo writes it: `"` and `\` escaped, `/` as `\/`) and
+  any `Authorization`, `x-api-key`, `apikey` or `api_key` value before it is shown.
+  `TranslationError.code` holds only identifier-shaped codes
+  (`/^[A-Za-z0-9_.:-]{1,64}$/` or a number), never free-form provider text and never a
+  value that contains the key.
+- The key is sent only to the configuration's base URL, and a preset that needs a key
+  sends no text without one (5.2). Editing the base URL of a saved configuration
+  clears its key, so a stored key can never be redirected to a new host. A custom base
+  URL shows "Your key will be sent to <host>" before saving.
 - HTTP redirects. Every provider request goes through `guardedFetch` (`http.ts`):
   `redirect: 'error'`, `credentials: 'omit'` (the app's cookie store holds the AO3
-  session), and a reply that came from another host is refused. React Native's fetch
+  session), and a reply from another origin (scheme, host or effective port), or over
+  anything but https, is refused. This JS check only refuses the reply; stopping the
+  re-sent request is the job of the native guards below. React Native's fetch
   ignores `redirect`, and the native layer follows redirects itself. iOS replaces every
   request header on a redirect (`RCTHTTPRequestHandler`), so a header key does not
   travel there; Android's OkHttp keeps every header except `Authorization` on a
@@ -1609,7 +1659,9 @@ setup sheet:
 **Advanced options** (collapsed): base URL, free-text model id, temperature (hidden for
 Anthropic, which rejects it), concurrency, requests per minute, batch size, "extra
 instructions" appended to the system prompt (for example "use 你, not 您"), and extra
-headers for proxies.
+headers for proxies. Header names are limited to letters, digits and `-`, and values to
+tab, printable ASCII and Latin-1 `\xa0`-`\xff`, the same rule `mergeHeaders` applies
+when sending.
 
 Step 1: everything in this section except the model-list button and multiple saved
 configurations per work (one active configuration is enough to start).
@@ -1635,6 +1687,11 @@ As built (step 1 item 5, 2026-12-20):
   `tandem.translation.*` item is deleted; on later launches items with no
   configuration are deleted, but only if the stored settings parsed. If that start-up
   step fails, nothing is deleted, saving a key is refused, and the next save retries.
+  Changes refuse to touch settings that exist but cannot be read (`ok === false`):
+  they throw `bad_request` "Saved translation settings cannot be read" rather than
+  replace them with defaults. `TranslationSettings` and `TranslationInstallMarker` are
+  device-only (`DEVICE_ONLY_STORAGE_KEYS`): never exported in a backup zip and never
+  replaced on import.
 - Setup is two screens, not a sheet: `TranslationSettings` (More > Translation) lists
   configurations (in use, key saved or missing, use / edit / remove) and the target
   script; `TranslationSetup` walks intro > provider > configure, and editing opens
@@ -1647,8 +1704,9 @@ As built (step 1 item 5, 2026-12-20):
   100,000 words: that needs item 8's estimate) and the date read. Preset names and
   notices are translated by keys derived from their English (`presetText.ts`, item 9).
 - Test uses the typed key if any, else the saved one; 90 s timeout. Errors map to
-  advice keys (`setup.ts` `adviceFor`); the provider's message is shown after
-  redaction of the typed key.
+  advice keys (`setup.ts` `adviceFor`); on-device advice is given only for errors
+  raised by the on-device adapter, not for a remote provider's error that uses the
+  same code. The provider's message is shown after redaction of the typed key.
 - Checked on the Android emulator with fake keys: the key is in no app file in plain
   text and not in logcat; editing the base URL removes the keychain item; removing the
   configuration removes it too. On the iOS Simulator: a leftover item from an earlier
@@ -1847,7 +1905,10 @@ its own commit, as in step 1; sizes are rough (S a day or less, M a few days, L 
    - bulk requests (`noWebview` callers: downloads, library update; whole-work jobs
      will pass `{ bulk: true }`) run one at a time, 2 s apart at least (half of AO3's
      budget), wait out a pause up to 10 min, retry once after a 429, and give up on a
-     request that has not answered in 3 min;
+     request that has not answered in 3 min; they accept an `AbortSignal`, and one
+     cancelled before it is sent is dropped without reaching AO3;
+   - gaps and 429 pauses run on an elapsed clock that never goes backwards, so a wall
+     clock set back cannot stretch them;
    - ky no longer retries 429 itself (it waited out `Retry-After` without limit) and
      waits at most 30 s on other `Retry-After` statuses.
    Review found that a failed or error-page fetch made `fetchWorkFromWorkID` take its
@@ -1886,8 +1947,10 @@ its own commit, as in step 1; sizes are rough (S a day or less, M a few days, L 
    imported glossary when its version changes, delete). Import from a GitHub raw or
    jsDelivr link, a text file or the community index. The parser
    (`glossary/textFormat.ts`) was written from the documented format, not ported, so no
-   ao3-chinese code is copied; a quote protects only a quoted source (an apostrophe in
-   "Girls' School" is not a quote). Checked against their BanG Dream file: 217 entries.
+   ao3-chinese code is copied; a quote protects a quoted source, and a quoted target
+   from `//` comments (an apostrophe in "Girls' School" is not a quote). A line named
+   like an Object prototype member (`constructor`, `__proto__`) is read as an entry,
+   not a section. Checked against their BanG Dream file: 217 entries.
    The paragraph sheet offers the paragraph's capitalised names (`candidates.ts`) for
    the work's own glossary, which the session takes for the next batches
    (`setGlossary`). The reader menu links to the glossaries with the work's tags. CO3
@@ -1912,30 +1975,39 @@ its own commit, as in step 1; sizes are rough (S a day or less, M a few days, L 
    store, the runner (one reader session per chapter at `priorityBase` 1,000,000 with
    its own scheduler tag, so the job and the reader never cancel each other's requests)
    and the controller (one job at a time, oldest first; runner writes guarded by the
-   job's `created_at`; the runner never writes `running`, so a pause stands).
-   `WholeWorkHost` at the app root segments in a hidden WebView whose page has
-   `default-src 'none'` and only the reader's injected scripts; the word replacer moved
-   to `main/reader/wordRules.js` so both see the same text. A chapter whose paragraphs
-   still fail after the scheduler's retries gets one more pass; at most 2% of its
+   job's `created_at`; the runner never writes `running`, so a pause stands). Pause
+   changes only a running job. After a pass fails (for example the database refuses
+   writes), the loop backs off 5 s, doubling up to 5 min; a kick (start, resume,
+   foreground) or the background ends the wait early. `WholeWorkHost` at the app root
+   segments in a hidden WebView whose page has `default-src 'none'` and only the
+   reader's injected scripts; the word replacer moved to `main/reader/wordRules.js` so
+   both see the same text. A chapter whose paragraphs still fail after the scheduler's
+   retries gets one more pass, unless every paragraph failed; at most 2% of its
    paragraphs (at least 1, under half) may then stay failed, more pauses the job
    (`failed`). The dialog (work page menu) estimates from AO3's word count at 5.5
    characters a word and 300 a paragraph (`estimateWork`), counting chapters with any
-   translation as done; the monthly budget is a new setting (`monthlyBudget`, 0 is none).
+   translation as done, and then notes that partly translated chapters are not counted.
+   When every chapter already has some translation, it shows the whole-work estimate as
+   an upper bound for Check again, with the allowance and budget checks. The per-batch
+   overhead uses the work's own context, the same as the job's. The monthly budget is a
+   new setting (`monthlyBudget`, 0 is none).
    Checked on emulator-5554 with on-device translation: 8 chapters, pause, resume,
    background stop and return, and the reader opening a job's chapter sends nothing.
 8. **Estimate calibration and free allowances (S-M). Done 2026-12-21.** After five calls with a model,
    the output ratio comes from `translation_usage` (`recentOutputRatios`); free presets
    show the share of their allowance used today or this month ("at least", 10).
    As built: `calibratedOutputRatio` (output tokens per source character over the last
-   20 calls, clamped to 0.05-5) replaces both the start ratio and the reasoning
-   multiplier, since providers report billed reasoning in their output tokens; such an
-   estimate is not marked rough. `allowance.ts` counts a daily allowance from 00:00
-   UTC and a monthly one from the first of the calendar month in UTC (the provider
-   does not say which day); neurons come from per-model `neurons` rates in the preset
-   (required for, and only for, a neurons allowance). The whole-work dialog shows the
-   allowance, what the job needs of it and a warning when that is more than is left;
-   the usage screen lists each free preset used in its current period. The reader
-   asks no question for a free plan, so it shows no share.
+   20 calls, skipping calls that report zero output tokens, clamped to 0.05-5)
+   replaces both the start ratio and the reasoning multiplier, since providers report
+   billed reasoning in their output tokens; such an estimate is not marked rough.
+   `allowance.ts` counts a daily allowance from 00:00 UTC and a monthly one from the
+   first of the calendar month in UTC (the provider does not say which day); neurons
+   come from per-model `neurons` rates in the preset (required for, and only for, a
+   neurons allowance). The whole-work dialog shows the allowance for any model of a
+   preset with a free allowance, priced or not, what the job needs of it and a warning
+   when that is more than is left; the usage screen lists each free preset used in its
+   current period. The reader asks about a free-plan preset like any priced one
+   (10.1), and its prompt shows no share.
 9. **AO3 tag translation (M-L). Done 2026-12-21.** As designed in item 1. As built:
    `main/translation/tags/` (vocabulary, resolve, store, translator) and
    `screens/translation/tagTranslation.jsx` (`useTagTranslations`, `TagText`), wired
@@ -1946,11 +2018,17 @@ its own commit, as in step 1; sizes are rough (S a day or less, M a few days, L 
    every side is in the glossary is computed when shown and never stored; the rest
    goes to `tag_translation` (schema version 3, keyed by tag and target, with the
    glossary terms the tag got as `glossary_key`) and then to the provider: tags asked
-   for within 50 ms in one batch with `purpose: 'tags'` (its own prompt rules; the
-   prose checks of 6.2 do not apply), priority 1 in the shared scheduler, usage
-   recorded without work or chapter. A declined tag is not sent to that provider
-   again this session; other failures wait 10 minutes; a halting error stops tag
-   requests until the provider changes or the scheduler runs again. The storage
+   for within 50 ms in one batch per provider, target and glossary, with
+   `purpose: 'tags'` (its own prompt rules; the prose checks of 6.2 do not apply),
+   priority 1 in the shared scheduler, usage recorded without work or chapter. A
+   declined tag is not sent to the same provider, model and instructions again for 30
+   days, kept across restarts in AsyncStorage (`TranslationDeclinedTags`); deleting all
+   translations clears it. Other failures wait 10 minutes. A halting error, including a
+   scheduler stopped by repeated rate limits (`rate_limit`), stops tag requests until
+   the provider changes or the scheduler runs again, instead of the 10-minute wait.
+   Tags no open screen still waits for are not sent: a batch still queued in the
+   scheduler is taken back (each tag batch has its own scheduler chapter id,
+   `ao3-tags:<n>`), and a request already sent is left to finish and cached. The storage
    screen counts and deletes tag translations. Checked on emulator-5554 with on-device
    translation; its quality on fandom names is poor ("Related Fandoms").
 

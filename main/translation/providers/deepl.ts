@@ -62,7 +62,8 @@ function deeplEndpoint(base: string, key: string): string {
   const host = hostOf(url);
   if (host === FREE_HOST || host === PAID_HOST) {
     const wanted = key.endsWith(':fx') ? FREE_HOST : PAID_HOST;
-    url = url.replace(/^https:\/\/[^/]+/, `https://${wanted}`);
+    // Only the host name: an explicit port stays, as it is in the URL the key is bound to.
+    url = url.replace(/^https:\/\/[^/:]+/, `https://${wanted}`);
   }
   if (/\/v2\/translate$/i.test(url)) return url;
   if (/\/v2$/i.test(url)) return joinUrl(url, 'translate');
@@ -115,6 +116,7 @@ export function createDeepLAdapter(
       signal: req.signal,
       key,
       deps,
+      extraHeaders: config.extraHeaders,
     });
 
     const list = (reply.body as { translations?: unknown } | null)?.translations;

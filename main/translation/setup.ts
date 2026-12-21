@@ -3,6 +3,7 @@
 
 import { normalizeKey } from './keys';
 import { FORBIDDEN_EXTRA_HEADERS, hostOf, redact, resolveBaseUrl } from './providers/http';
+import { isOnDeviceError } from './providers/onDevice';
 import { PRESETS } from './providers/presets';
 import { createAdapter } from './providers/registry';
 import {
@@ -42,8 +43,9 @@ export function presetSections(presets: Preset[] = PRESETS): { id: SectionId; pr
 // Configurations.
 
 export function keyRequired(preset: Preset): boolean {
-  // Custom endpoints may be keyless (a proxy that adds its own key).
-  return preset.kind !== 'on-device' && preset.group !== 'custom';
+  // Custom endpoints may be keyless (a proxy that adds its own key), and so may local
+  // servers; the OpenAI-compatible adapter sends no key for either.
+  return preset.kind !== 'on-device' && preset.group !== 'custom' && preset.group !== 'local';
 }
 
 export function defaultModel(preset: Preset): string {
@@ -52,6 +54,14 @@ export function defaultModel(preset: Preset): string {
 
 export function defaultConfig(preset: Preset, id: string): ProviderConfig {
   return { id, presetId: preset.id, model: defaultModel(preset) };
+}
+
+// The setup form's two model fields for a saved model. One of the preset's models is
+// picked from its list; any other ID was typed under Advanced and is shown there again,
+// with the recommended model taking over if that field is cleared.
+export function modelFields(preset: Preset, model: string): { model: string; advModel: string } {
+  if (!preset.models.length || preset.models.some(m => m.id === model)) return { model, advModel: '' };
+  return { model: defaultModel(preset), advModel: model };
 }
 
 // The host a configuration sends its key and text to, when the reader should be told
@@ -68,7 +78,10 @@ export function customHost(preset: Preset, config: ProviderConfig): string {
   }
 }
 
-const HEADER_NAME = /^[!#$%&'*+.^_`|~0-9A-Za-z-]{1,100}$/;
+// Exactly what mergeHeaders in providers/http.ts sends: a line accepted here but dropped
+// there would be saved and never sent. Keep the two in step.
+const HEADER_NAME = /^[A-Za-z0-9-]{1,100}$/;
+const HEADER_VALUE_BAD = /[^\t\x20-\x7e\xa0-\xff]/;
 
 // "Name: value" lines -> headers. Header names that carry keys or cookies are refused
 // (mergeHeaders drops them anyway); problems are reported by line number.
@@ -82,7 +95,7 @@ export function parseHeaderLines(text: string): { headers: Record<string, string
       const colon = line.indexOf(':');
       const name = colon > 0 ? line.slice(0, colon).trim() : '';
       const value = colon > 0 ? line.slice(colon + 1).trim() : '';
-      if (!HEADER_NAME.test(name) || !value || value.length > 1000 || FORBIDDEN_EXTRA_HEADERS.has(name.toLowerCase()) || /[^\t\x20-\x7e\x80-\xff]/.test(value)) {
+      if (!HEADER_NAME.test(name) || !value || value.length > 1000 || FORBIDDEN_EXTRA_HEADERS.has(name.toLowerCase()) || HEADER_VALUE_BAD.test(value)) {
         badLines.push(i + 1);
         return;
       }
@@ -156,12 +169,19 @@ const KIND_ADVICE: Record<string, string> = {
   aborted: 'translation_advice_aborted',
 };
 
+// Codes and kinds can come from a provider's response body, so own keys only: 'toString'
+// must not find a function on Object.prototype and hand it to t() as a key.
+function lookup(table: Record<string, string>, name: string | undefined): string | undefined {
+  return typeof name === 'string' && Object.prototype.hasOwnProperty.call(table, name) ? table[name] : undefined;
+}
+
 export function adviceFor(e: unknown, secrets: (string | undefined | null)[] = []): Advice {
   if (!(e instanceof TranslationError)) return { key: 'translation_advice_unknown' };
-  const onDevice = e.code ? ON_DEVICE_ADVICE[e.code] : undefined;
+  // Only for errors the on-device adapter built; a remote provider may send the same code.
+  const onDevice = isOnDeviceError(e) ? lookup(ON_DEVICE_ADVICE, e.code) : undefined;
   if (onDevice) return { key: onDevice };
   if (e.kind === 'auth' && e.providerMessage === 'No API key') return { key: 'translation_advice_no_key' };
-  const key = KIND_ADVICE[e.kind] ?? 'translation_advice_unknown';
+  const key = lookup(KIND_ADVICE, e.kind) ?? 'translation_advice_unknown';
   const detail = e.providerMessage ? redact(e.providerMessage, secrets) : undefined;
   return detail ? { key, detail } : { key };
 }

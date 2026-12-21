@@ -40,6 +40,31 @@ SQLite.enablePromise(true);
 
 let instance = null;
 
+// A backup restore (storage/Backups.js) moves library.db to library.db.old, then the
+// restored file into place. If the app was killed between the two moves, put the old
+// database back instead of letting SQLite create an empty one; a leftover restore file
+// is removed. This runs once per process, before the first open: a later open could
+// fall between the two moves of a restore in progress and undo it.
+let restoreChecked = false;
+
+async function recoverInterruptedRestore() {
+  const dbPath = databasePath('library.db');
+  let missing = false;
+  try {
+    missing = !(await RNFS.exists(dbPath)) && (await RNFS.exists(`${dbPath}.old`));
+  } catch (e) {
+    console.error('Could not check for an interrupted restore:', e);
+  }
+  // A failure here must not fall through to opening: SQLite would create an empty
+  // library.db and the old one would never be recovered.
+  if (missing) await RNFS.moveFile(`${dbPath}.old`, dbPath);
+  try {
+    if (await RNFS.exists(`${dbPath}.restore`)) await RNFS.unlink(`${dbPath}.restore`);
+  } catch (e) {
+    console.error('Could not remove a leftover restore file:', e);
+  }
+}
+
 class DatabaseManager {
   constructor() {
     if (!instance) {
@@ -70,6 +95,10 @@ class DatabaseManager {
 
   async _doOpen() {
     if (Platform.OS === 'ios' || Platform.OS === 'android') {
+      if (!restoreChecked) {
+        await recoverInterruptedRestore();
+        restoreChecked = true;
+      }
       this.db = await SQLite.openDatabase({
         name: 'library.db',
         location: 'default',
@@ -102,6 +131,9 @@ class DatabaseManager {
   }
 
   async close() {
+    // Whoever closes the database is about to manage its file (a backup or restore):
+    // the startup recovery must not run in the middle of that.
+    restoreChecked = true;
     if (this.db) {
       if (this.db.close) {
         await this.db.close();

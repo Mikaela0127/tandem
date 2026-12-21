@@ -2,114 +2,116 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import { Platform } from 'react-native';
 import RNFS from 'react-native-fs';
 import JSZip from 'jszip';
+import { database } from './DatabaseManager';
 import { databasePath } from './dbPath';
-
-async function dumpAsyncStorage() {
-  try {
-    const keys = await AsyncStorage.getAllKeys();
-    const result = await AsyncStorage.multiGet(keys);
-
-    const dump = Object.fromEntries(result);
-    console.log(JSON.stringify(dump, null, 2));
-    return dump;
-  } catch (e) {
-    console.error('Failed to dump AsyncStorage', e);
-  }
-}
-
-async function restoreAsyncStorage(dataObject, { clearFirst = false } = {}) {
-  try {
-    if (clearFirst) {
-      await AsyncStorage.clear();
-    }
-
-    const pairs = Object.entries(dataObject).map(([key, value]) => [
-      key,
-      typeof value === 'string' ? value : JSON.stringify(value),
-    ]);
-
-    await AsyncStorage.multiSet(pairs);
-    console.log(`Restored ${pairs.length} keys`);
-  } catch (e) {
-    console.error('Failed to restore AsyncStorage', e);
-  }
-}
-
-function getDbPath() {
-  return databasePath('library.db');
-}
-
-export async function exportDbBytes(db) {
-  const dbWasOpen = !!db.db;
-
-  try {
-    if (db.db) {
-      await db.close();
-    }
-
-    const dbPath = getDbPath();
-    const base64 = await RNFS.readFile(dbPath, 'base64');
-
-    if (dbWasOpen) {
-      await db.open();
-    }
-
-    return base64;
-  } catch (error) {
-    console.error('Database export (bytes) failed:', error);
-    if (dbWasOpen) {
-      try {
-        await db.open();
-      } catch (reopenError) {
-        console.error('Failed to reopen database:', reopenError);
-      }
-    }
-    throw error;
-  }
-}
-
-export async function importDbBytes(db, base64) {
-  const dbWasOpen = !!db.db;
-
-  try {
-    if (db.db) {
-      await db.close();
-    }
-
-    const dbPath = getDbPath();
-
-    const dbDir = dbPath.substring(0, dbPath.lastIndexOf('/'));
-    await RNFS.mkdir(dbDir);
-
-    await RNFS.writeFile(dbPath, base64, 'base64');
-
-    return true;
-  } catch (error) {
-    console.error('Database import (bytes) failed:', error);
-    if (dbWasOpen) {
-      try {
-        await db.open();
-      } catch (reopenError) {
-        console.error('Failed to reopen database:', reopenError);
-      }
-    }
-    throw error;
-  }
-}
+import { DEVICE_ONLY_STORAGE_KEYS } from '../translation/configStore';
 
 const STORAGE_ENTRY = 'async-storage.json';
 const DB_ENTRY = 'library.db';
 const DOWNLOADS_ENTRY_PREFIX = 'downloads/';
 
+const SQLITE_HEADER = 'SQLite format 3\u0000';
+// Files SQLite keeps next to the database. Left beside a replaced file, a stale one
+// would be applied to it and corrupt it.
+const DB_SIDE_FILE_SUFFIXES = ['-wal', '-shm', '-journal'];
+
+function getDbPath() {
+  return databasePath('library.db');
+}
+
+// Android: the public Download folder. iOS: a temporary file that StorageScreen hands
+// to the share sheet and then deletes, since Documents is not reachable by the reader
+// and is part of the iCloud device backup.
 function getBackupDir() {
   return Platform.select({
     android: RNFS.DownloadDirectoryPath,
-    ios: RNFS.DocumentDirectoryPath,
+    ios: (RNFS.TemporaryDirectoryPath || '').replace(/\/+$/, ''),
   });
 }
 
 function getDownloadsDir() {
   return `${RNFS.DocumentDirectoryPath}/CO3/downloads`;
+}
+
+const isDeviceOnlyKey = key => DEVICE_ONLY_STORAGE_KEYS.includes(key);
+
+// library.db is closed and reopened through DatabaseManager, which owns the connection;
+// screens only hold the raw handle it returned. A closed database has everything in its
+// file (WAL checkpointed), so it is safe to copy or replace. Handles opened earlier work
+// again after the reopen, since the SQLite plugin tracks open databases by name.
+async function reopenDb() {
+  try {
+    await database.open();
+  } catch (reopenError) {
+    console.error('Failed to reopen database:', reopenError);
+  }
+}
+
+async function readDbBase64() {
+  await database.close();
+  try {
+    return await RNFS.readFile(getDbPath(), 'base64');
+  } finally {
+    await reopenDb();
+  }
+}
+
+// Moves `from` onto `to`. iOS refuses to move onto an existing file, so the old one is
+// moved aside first and put back if the move fails.
+async function replaceFile(from, to) {
+  const aside = `${to}.old`;
+  if (await RNFS.exists(aside)) await RNFS.unlink(aside);
+  const hadOld = await RNFS.exists(to);
+  if (hadOld) await RNFS.moveFile(to, aside);
+  try {
+    await RNFS.moveFile(from, to);
+  } catch (error) {
+    if (hadOld) {
+      await RNFS.moveFile(aside, to).catch(restoreError => {
+        console.error('Failed to put the old database back:', restoreError);
+      });
+    }
+    throw error;
+  }
+  if (hadOld) await RNFS.unlink(aside).catch(() => {});
+}
+
+// Puts the checked file at `tmpPath` in place of library.db. The database stays closed
+// on success: the screen restarts the app, which opens the restored file.
+async function swapInDb(tmpPath) {
+  const dbPath = getDbPath();
+  await database.close();
+  try {
+    for (const suffix of DB_SIDE_FILE_SUFFIXES) {
+      if (await RNFS.exists(dbPath + suffix)) await RNFS.unlink(dbPath + suffix);
+    }
+    await replaceFile(tmpPath, dbPath);
+  } catch (error) {
+    await reopenDb();
+    throw error;
+  }
+}
+
+const BASE64_DIGITS =
+  'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/';
+
+// The first `count` bytes of base64 `text`, one character per byte.
+function base64Head(text, count) {
+  let out = '';
+  let buffer = 0;
+  let bits = 0;
+  for (let i = 0; i < text.length && out.length < count; i++) {
+    const digit = BASE64_DIGITS.indexOf(text[i]);
+    if (digit < 0) break;
+    // Kept small: at most the low 12 bits are ever read.
+    buffer = (buffer * 64 + digit) % 65536;
+    bits += 6;
+    if (bits >= 8) {
+      bits -= 8;
+      out += String.fromCharCode(Math.floor(buffer / 2 ** bits) % 256);
+    }
+  }
+  return out;
 }
 
 async function addDirToZip(zip, dirPath, entryPrefix) {
@@ -131,30 +133,13 @@ async function addDirToZip(zip, dirPath, entryPrefix) {
   }
 }
 
-async function extractDirFromZip(zip, entryPrefix, destDir) {
-  const entries = Object.keys(zip.files).filter(
-    (name) => name.startsWith(entryPrefix) && !zip.files[name].dir
-  );
-
-  for (const entryName of entries) {
-    const relativePath = entryName.slice(entryPrefix.length);
-    const outPath = `${destDir}/${relativePath}`;
-    const outDir = outPath.substring(0, outPath.lastIndexOf('/'));
-
-    await RNFS.mkdir(outDir);
-
-    const content = await zip.file(entryName).async('string');
-    await RNFS.writeFile(outPath, content, 'utf8');
-  }
-}
-
-export async function exportBackup(db) {
+export async function exportBackup() {
   try {
-    const keys = await AsyncStorage.getAllKeys();
+    const keys = (await AsyncStorage.getAllKeys()).filter(key => !isDeviceOnlyKey(key));
     const pairs = await AsyncStorage.multiGet(keys);
-    const storageDump = Object.fromEntries(pairs);
+    const storageDump = Object.fromEntries(pairs.filter(([, value]) => value != null));
 
-    const dbBytes = await exportDbBytes(db);
+    const dbBytes = await readDbBase64();
 
     const zip = new JSZip();
     zip.file(STORAGE_ENTRY, JSON.stringify(storageDump, null, 2));
@@ -165,7 +150,7 @@ export async function exportBackup(db) {
     const zipBase64 = await zip.generateAsync({ type: 'base64' });
 
     const backupDir = getBackupDir();
-    await RNFS.mkdir(backupDir, { NSURLIsExcludedFromBackupKey: false });
+    await RNFS.mkdir(backupDir);
 
     const fileName = `Tandem-backup-${Date.now()}.zip`;
     const outputPath = `${backupDir}/${fileName}`;
@@ -179,40 +164,118 @@ export async function exportBackup(db) {
   }
 }
 
-export async function importBackup(db, zipPath) {
+// Reads and checks every part of a backup without changing anything.
+async function readBackup(zipPath) {
+  const zipBase64 = await RNFS.readFile(zipPath, 'base64');
+  // checkCRC32: a damaged entry is refused here, not found after the swap.
+  const zip = await JSZip.loadAsync(zipBase64, { base64: true, checkCRC32: true });
+
+  const storageFile = zip.file(STORAGE_ENTRY);
+  const dbFile = zip.file(DB_ENTRY);
+  if (!storageFile && !dbFile) throw new Error('This file is not a backup');
+
+  let storagePairs = null;
+  if (storageFile) {
+    let dump;
+    try {
+      dump = JSON.parse(await storageFile.async('string'));
+    } catch {
+      throw new Error(`${STORAGE_ENTRY} is not valid JSON`);
+    }
+    if (!dump || typeof dump !== 'object' || Array.isArray(dump)) {
+      throw new Error(`${STORAGE_ENTRY} is not a set of keys and values`);
+    }
+    storagePairs = Object.entries(dump)
+      .filter(([key, value]) => value != null && !isDeviceOnlyKey(key))
+      .map(([key, value]) => [key, typeof value === 'string' ? value : JSON.stringify(value)]);
+  }
+
+  let dbBase64 = null;
+  if (dbFile) {
+    dbBase64 = await dbFile.async('base64');
+    if (base64Head(dbBase64, SQLITE_HEADER.length) !== SQLITE_HEADER) {
+      throw new Error(`${DB_ENTRY} is not an SQLite database`);
+    }
+  }
+
+  const downloads = Object.keys(zip.files).filter(
+    name => name.startsWith(DOWNLOADS_ENTRY_PREFIX) && !zip.files[name].dir,
+  );
+  const downloadSet = new Set(downloads);
+  for (const name of downloads) {
+    const parts = name.slice(DOWNLOADS_ENTRY_PREFIX.length).split('/');
+    // No '..', no empty or '.' part (which would name the folder itself), and no
+    // file that is also a folder of another entry: each would fail half way through.
+    if (parts.some(p => p === '' || p === '.' || p === '..')) throw new Error(`Bad entry name: ${name}`);
+    for (let i = 1; i < parts.length; i++) {
+      if (downloadSet.has(DOWNLOADS_ENTRY_PREFIX + parts.slice(0, i).join('/'))) {
+        throw new Error(`Bad entry name: ${name}`);
+      }
+    }
+    // Inflated here only to prove it can be; the restore inflates each entry again,
+    // so the downloads are never all in memory at once.
+    await zip.file(name).async('string');
+  }
+
+  return { zip, storagePairs, dbBase64, downloads };
+}
+
+async function writeDownloads(zip, entryNames) {
+  const destDir = getDownloadsDir();
+  await RNFS.mkdir(destDir);
+  for (const entryName of entryNames) {
+    const outPath = `${destDir}/${entryName.slice(DOWNLOADS_ENTRY_PREFIX.length)}`;
+    await RNFS.mkdir(outPath.substring(0, outPath.lastIndexOf('/')));
+    await RNFS.writeFile(outPath, await zip.file(entryName).async('string'), 'utf8');
+  }
+}
+
+// Writes the backup's keys, then removes the device's other keys, except the ones
+// that stay with the device. Writing first means a failure leaves the old values.
+async function replaceStorage(pairs) {
+  if (pairs.length) await AsyncStorage.multiSet(pairs);
+  const restored = new Set(pairs.map(([key]) => key));
+  const stale = (await AsyncStorage.getAllKeys()).filter(
+    key => !restored.has(key) && !isDeviceOnlyKey(key),
+  );
+  if (stale.length) await AsyncStorage.multiRemove(stale);
+}
+
+// Everything is checked before anything changes. Then, from least to most disruptive:
+// the database goes to a temporary file, downloads are added (they only add or
+// replace chapter files), the database file is swapped in, and AsyncStorage is last.
+export async function importBackup(zipPath) {
   try {
-    const zipBase64 = await RNFS.readFile(zipPath, 'base64');
-    const zip = await JSZip.loadAsync(zipBase64, { base64: true });
+    const backup = await readBackup(zipPath);
 
-    const storageFile = zip.file(STORAGE_ENTRY);
-    if (storageFile) {
-      const storageJson = await storageFile.async('string');
-      const storageDump = JSON.parse(storageJson);
-
-      const pairs = Object.entries(storageDump).map(([key, value]) => [
-        key,
-        typeof value === 'string' ? value : JSON.stringify(value),
-      ]);
-
-      await AsyncStorage.clear();
-      await AsyncStorage.multiSet(pairs);
-    } else {
-      console.warn(
-        `No ${STORAGE_ENTRY} found in backup, skipping AsyncStorage restore`,
-      );
+    let tmpDbPath = null;
+    try {
+      if (backup.dbBase64) {
+        const dbPath = getDbPath();
+        await RNFS.mkdir(dbPath.substring(0, dbPath.lastIndexOf('/')));
+        tmpDbPath = `${dbPath}.restore`;
+        await RNFS.writeFile(tmpDbPath, backup.dbBase64, 'base64');
+        backup.dbBase64 = null;
+      }
+      await writeDownloads(backup.zip, backup.downloads);
+      if (tmpDbPath) await swapInDb(tmpDbPath);
+    } catch (error) {
+      if (tmpDbPath) await RNFS.unlink(tmpDbPath).catch(() => {});
+      throw error;
     }
 
-    const dbFile = zip.file(DB_ENTRY);
-    if (dbFile) {
-      const dbBase64 = await dbFile.async('base64');
-      await importDbBytes(db, dbBase64);
-    } else {
-      console.warn(`No ${DB_ENTRY} found in backup, skipping db restore`);
+    if (backup.storagePairs) {
+      try {
+        await replaceStorage(backup.storagePairs);
+      } catch (error) {
+        // The database is already replaced and closed: the app has to restart to
+        // open it, whether or not the settings came through.
+        if (!tmpDbPath) throw error;
+        const err = error instanceof Error ? error : new Error(String(error));
+        err.restartNeeded = true;
+        throw err;
+      }
     }
-
-    const downloadsDir = getDownloadsDir();
-    await RNFS.mkdir(downloadsDir);
-    await extractDirFromZip(zip, DOWNLOADS_ENTRY_PREFIX, downloadsDir);
 
     return true;
   } catch (error) {

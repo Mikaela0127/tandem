@@ -3,7 +3,14 @@ import { chapterKey, lookupChapter, migrateCache } from '../../main/translation/
 import type { Scheduler, SchedulerJob } from '../../main/translation/scheduler';
 import { TranslationError, type BatchRequest, type BatchResult } from '../../main/translation/providers/types';
 import { getJob, startJob } from '../../main/translation/wholeWork/jobStore';
-import { JOB_PRIORITY, failuresTolerated, runJob, type Prepared, type RunnerDeps } from '../../main/translation/wholeWork/runner';
+import {
+  JOB_PRIORITY,
+  failuresTolerated,
+  runJob,
+  translateChapter,
+  type Prepared,
+  type RunnerDeps,
+} from '../../main/translation/wholeWork/runner';
 
 function scheduler(): Scheduler & { jobs: SchedulerJob[] } {
   const jobs: SchedulerJob[] = [];
@@ -72,6 +79,29 @@ async function setup(reply: (r: BatchRequest) => BatchResult | Promise<BatchResu
   const control = { aborted: () => false, onAbort: () => undefined };
   const job = await startJob(db, { workId: 9, target: 'zh-Hans', providerId: 'p0', model: 'm0', chapters: ['11', '12'] }, 1);
   return { db, requests, sched, prepared, deps, control, job, fetched, sleeps, failNext: (n: number) => (failFirst = n) };
+}
+
+// A control the test aborts, as the controller does: set the flag, then cancel.
+function abortable() {
+  let aborted = false;
+  let cancel: () => void = () => undefined;
+  return {
+    control: {
+      aborted: () => aborted,
+      onAbort: (fn: () => void) => {
+        cancel = fn;
+      },
+    },
+    abort: () => {
+      aborted = true;
+      cancel();
+    },
+  };
+}
+
+// Settles with `p`, or with 'stuck' if `p` has not settled within a few timer turns.
+function settlesSoon<T>(p: Promise<T>): Promise<T | 'stuck'> {
+  return Promise.race([p, new Promise<'stuck'>(r => setTimeout(() => r('stuck'), 50))]);
 }
 
 describe('whole-work runner', () => {
@@ -162,5 +192,50 @@ describe('whole-work runner', () => {
     };
     const left = await runJob(t.job, t.prepared, t.deps, slow);
     expect(left).toMatchObject({ state: 'running', nextIndex: 0 });
+  });
+
+  it('stops waiting on a chapter fetch when aborted, and tells the fetch', async () => {
+    const t = await setup();
+    const a = abortable();
+    let signal: AbortSignal | undefined;
+    t.deps.segments = (_w, ch, sig) => {
+      t.fetched.push(ch);
+      signal = sig;
+      return new Promise(() => undefined); // held by AO3's pacing
+    };
+    const left = runJob(t.job, t.prepared, t.deps, a.control);
+    for (let i = 0; i < 50 && !t.fetched.length; i++) await new Promise(r => setTimeout(r, 1));
+    expect(t.fetched).toEqual(['11']);
+    a.abort();
+    expect(await settlesSoon(left)).toMatchObject({ state: 'running', nextIndex: 0 });
+    expect(signal?.aborted).toBe(true);
+  });
+
+  it('stops during a backoff after a failed fetch, without fetching again', async () => {
+    const t = await setup();
+    const a = abortable();
+    t.failNext(1);
+    t.deps.sleep = ms => {
+      t.sleeps.push(ms);
+      return new Promise(() => undefined);
+    };
+    const left = runJob(t.job, t.prepared, t.deps, a.control);
+    for (let i = 0; i < 50 && !t.sleeps.length; i++) await new Promise(r => setTimeout(r, 1));
+    expect(t.sleeps).toEqual([5000]);
+    a.abort();
+    expect(await settlesSoon(left)).toMatchObject({ state: 'running', nextIndex: 0 });
+    expect(t.fetched).toEqual(['11']);
+  });
+
+  it('does not repeat a chapter in which every paragraph failed', async () => {
+    const none = () => ({ translations: new Map(), finish: 'complete', model: 'm1', usage: { inputTokens: 1, outputTokens: 1 } }) as any;
+    // What one pass over chapter 11 sends.
+    const once = await setup(none);
+    const segs = await once.deps.segments(9, '11');
+    const outcome = await translateChapter(once.job, '11', segs, once.prepared, once.deps, once.control);
+    expect(outcome).toMatchObject({ kind: 'done', failed: 2, total: 2 });
+    const t = await setup(none);
+    expect(await runJob(t.job, t.prepared, t.deps, t.control)).toMatchObject({ state: 'paused', error: 'failed', nextIndex: 0 });
+    expect(t.requests.length).toBe(once.requests.length);
   });
 });

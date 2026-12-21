@@ -946,5 +946,8 @@
   "screen_about_licence_link": "GNU GPL-3.0 许可证",
   "component_side_menu_donate_ao3": "向 AO3 捐款",
   "translation_attribution_google": "由 Google 翻译",
-  "translation_reader_failed_one": "有 {{count}} 段未能翻译。点段落下方的“重试”。"
+  "translation_reader_failed_one": "有 {{count}} 段未能翻译。点段落下方的“重试”。",
+  "whole_work_upper_bound": "以下数字是上限，即整部作品从头翻译的费用。已翻译的段落不会再次计费。",
+  "whole_work_partly_done": "已有译文的章节不计入此估算；其中只翻译了一部分的章节，补完时会另外产生费用。",
+  "screen_storage_msg_backup_3": "备份不包含翻译服务及其密钥。导入备份时会保留本机的翻译设置。"
 }

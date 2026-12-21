@@ -129,11 +129,15 @@ function cleanGlossary(g: NewGlossary): Required<NewGlossary> {
   };
 }
 
+// A term is one line: line breaks inside it become one space, so a stored entry can
+// always be written back to the line-based text format.
+const oneLine = (s: string) => s.replace(/\s*[\r\n]+\s*/g, ' ').trim();
+
 export function cleanEntry(e: NewEntry): NewEntry {
-  const source = e.source.trim();
+  const source = oneLine(e.source);
   if (!source) throw new GlossaryError('An entry needs a source term');
   if (!KINDS.includes(e.kind)) throw new GlossaryError(`Unknown kind ${e.kind}`);
-  const target = e.kind === 'keep' ? source : e.target.trim();
+  const target = e.kind === 'keep' ? source : oneLine(e.target);
   if (!target) throw new GlossaryError('An entry needs a translation');
   return { source, target, kind: e.kind, caseSensitive: !!e.caseSensitive, note: e.note?.trim() || null };
 }

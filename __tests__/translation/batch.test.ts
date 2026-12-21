@@ -164,10 +164,27 @@ describe('parseBatchReply', () => {
     expect(r.translations.get(1)).toBe('Zuko');
     expect(r.translations.get(2)).toBe('* * *');
   });
+
+  it('accepts a segment that is only a term the list keeps, coming back unchanged', () => {
+    const segs = [seg(1, 'Order of the White Lotus'), seg(2, 'The order of the white lotus')];
+    const reply = '<seg id="1">Order of the White Lotus</seg><seg id="2">The order of the white lotus</seg><end/>';
+    expect(parseBatchReply(reply, segs, 'zh-Hant').translations.size).toBe(0);
+    const keep = [{ source: 'Order of the White Lotus', target: null }];
+    const r = parseBatchReply(reply, segs, 'zh-Hant', undefined, keep);
+    expect(r.translations.get(1)).toBe('Order of the White Lotus');
+    // Only the term itself: a sentence around it still has to be translated.
+    expect(r.translations.has(2)).toBe(false);
+    // A term with a translation does not let the source through.
+    expect(parseBatchReply(reply, segs, 'zh-Hant', undefined, [{ source: 'Order of the White Lotus', target: '白蓮會' }]).translations.size).toBe(0);
+  });
 });
 
 describe('canonicalizeTranslation', () => {
   const src = 'She <i1>did not</i1> look <b2>back</b2>.';
+
+  it('decodes &nbsp; to a no-break space (U+00A0)', () => {
+    expect(canonicalizeTranslation('x', '好&nbsp;的')).toBe('好\u00a0的');
+  });
 
   it('keeps markers when the set matches, balanced and nested', () => {
     expect(canonicalizeTranslation(src, '她<b2>沒有</b2><i1>回頭</i1>看。')).toBe('她<b2>沒有</b2><i1>回頭</i1>看。');
@@ -266,6 +283,57 @@ describe('validateTranslation', () => {
     expect(validateTranslation('Uh-huh.', 'Uh-huh.', 'zh-Hans')).toBe(true);
   });
 
+  it('accepts an echo of a longer name, as prompt rule 7 asks', () => {
+    for (const name of [
+      'Harry James Potter',
+      'Mary-Jane O\'Neill Watson',
+      'Mary-Jane O’Neill Watson',
+      'J. R. R. Tolkien',
+      'Harry J. Potter',
+      'Minerva <i1>McGonagall</i1> Ross',
+      'Albus Percival Wulfric Brian Dumbledore',
+      'Аркадий Николаевич Кирсанов',
+    ]) {
+      expect([name, validateTranslation(name, name, 'zh-Hant')]).toEqual([name, true]);
+    }
+  });
+
+  it('accepts an echo of a sound, one word over and over', () => {
+    for (const sound of ['Ha ha ha', 'Ha ha ha!', 'Knock, knock, knock.', 'BANG BANG BANG', 'Thump… thump… thump…', 'Ha-ha-ha-ha']) {
+      expect([sound, validateTranslation(sound, sound, 'zh-Hant')]).toEqual([sound, true]);
+    }
+  });
+
+  it('still rejects untranslated prose that only looks a little like a name or a sound', () => {
+    for (const prose of [
+      'She did not look back.',
+      'Harry looked at Ginny.',
+      'Hogwarts School of Witchcraft and Wizardry',
+      'Albus Percival Wulfric Brian Dumbledore Junior',
+      'Harry, Ron, Hermione',
+      'Harry James Potter.',
+      'Mr. Fitzwilliam Darcy',
+      'WHERE ARE YOU',
+      'Fate/Grand Order',
+      '“Ha ha ha!”',
+      'Ha ha ha, he said.',
+      'אני אוהב אותך',
+    ]) {
+      expect([prose, validateTranslation(prose, prose, 'zh-Hant')]).toEqual([prose, false]);
+    }
+    // A name that comes back with something added is not an echo: it still needs Han.
+    expect(validateTranslation('Harry James Potter', 'Harry James Potter.', 'zh-Hant')).toBe(false);
+    expect(validateTranslation('Harry James Potter', '哈利·詹姆斯·波特', 'zh-Hant')).toBe(true);
+  });
+
+  it('accepts an echo of a term the list keeps, whatever its shape, and nothing else', () => {
+    const kept = ['the order of the white lotus', 'Ba Sing Se University'];
+    expect(validateTranslation('The Order of the White Lotus', 'The Order of the White Lotus', 'zh-Hant', undefined, kept)).toBe(true);
+    expect(validateTranslation('The Order of the White Lotus', 'The Order of the White Lotus', 'zh-Hant')).toBe(false);
+    expect(validateTranslation('The Order of the White Lotus.', 'The Order of the White Lotus.', 'zh-Hant', undefined, kept)).toBe(false);
+    expect(validateTranslation('She went to Ba Sing Se University', 'She went to Ba Sing Se University', 'zh-Hant', undefined, kept)).toBe(false);
+  });
+
   it('rejects translations under 10% of the source length', () => {
     const source = 'a b c ' + 'x'.repeat(94); // 100 characters
     expect(validateTranslation(source, '好'.repeat(9), 'zh-Hans')).toBe(false);
@@ -309,6 +377,16 @@ describe('validateTranslation', () => {
   it('counts letters in other scripts', () => {
     expect(validateTranslation('Я тебя люблю', 'Я тебя люблю', 'zh-Hans')).toBe(false);
     expect(validateTranslation('Я тебя люблю', '我愛你', 'zh-Hant')).toBe(true);
+  });
+
+  it('counts every Han block as Han, and nothing next to them (U+3400-4DBF, 4E00-9FFF, F900-FAFF, planes 2-3)', () => {
+    const source = 'She looked back.';
+    for (const han of ['\u3400', '\u4dbf', '\u4e00', '\u9fff', '\uf900', '\ufa00', '\ufaff', '\ud840\udc00', '\ud8bf\udfff']) {
+      expect([han, validateTranslation(source, han + han, 'zh-Hant')]).toEqual([han, true]);
+    }
+    for (const other of ['\u33ff', '\u4dc0', '\ua000', '\uf8ff', '\ufb00', '\u3041', '\uac00']) {
+      expect([other, validateTranslation(source, other + other, 'zh-Hant')]).toEqual([other, false]);
+    }
   });
 
   it('AO3 tags only need some text: short names and names kept in English pass (design 11.1)', () => {
@@ -493,5 +571,60 @@ describe('splitForRetry', () => {
         expect(splitForRetry(list, attempt).every(b => b.length > 0)).toBe(true);
       }
     }
+  });
+});
+
+describe('letter runs on an engine without Unicode property escapes', () => {
+  // Such an engine uses the class written out in batch.ts. Load a copy of the module
+  // with \p{...} patterns made to throw, as they would there.
+  let fallback: typeof import('../../main/translation/batch');
+  beforeAll(() => {
+    const g = globalThis as unknown as { RegExp: RegExpConstructor };
+    const Real = g.RegExp;
+    g.RegExp = function (pattern: string | RegExp, flags?: string) {
+      if (typeof pattern === 'string' && pattern.includes('\\p{')) throw new SyntaxError('no property escapes');
+      return new Real(pattern, flags);
+    } as unknown as RegExpConstructor;
+    try {
+      jest.isolateModules(() => {
+        fallback = require('../../main/translation/batch');
+      });
+    } finally {
+      g.RegExp = Real;
+    }
+  });
+
+  it('is the fallback class: Georgian is outside it', () => {
+    const georgian = 'გამარჯობა როგორ ხარ';
+    expect(validateTranslation(georgian, georgian, 'zh-Hant')).toBe(false);
+    expect(fallback.validateTranslation(georgian, georgian, 'zh-Hant')).toBe(true);
+  });
+
+  it('counts words in every script the class covers', () => {
+    for (const text of [
+      'Ça été dérangé',
+      'Ægir Øyvind ørret',
+      'Γεια σου κόσμε',
+      'Привет мой друг',
+      'אני אוהב אותך',
+      'مرحبا يا صديقي',
+      'สวัสดี ครับ ผม',
+      'あいう カキク さしす',
+      '你好 世界 再见',
+      '豈豈 更更 﨎﨎',
+      '안녕 하세 요',
+    ]) {
+      expect([text, fallback.validateTranslation(text, text, 'zh-Hant')]).toEqual([text, false]);
+      const two = text.split(' ').slice(0, 2).join(' ');
+      expect([two, fallback.validateTranslation(two, two, 'zh-Hant')]).toEqual([two, true]);
+    }
+    // ª µ º are letters too: three one-letter words.
+    expect(fallback.validateTranslation('ª µ º', 'ª µ º', 'zh-Hant')).toBe(false);
+  });
+
+  it('still recognises names and sounds', () => {
+    expect(fallback.validateTranslation('Harry James Potter', 'Harry James Potter', 'zh-Hant')).toBe(true);
+    expect(fallback.validateTranslation('Ha ha ha!', 'Ha ha ha!', 'zh-Hant')).toBe(true);
+    expect(fallback.validateTranslation('Harry looked at Ginny.', 'Harry looked at Ginny.', 'zh-Hant')).toBe(false);
   });
 });

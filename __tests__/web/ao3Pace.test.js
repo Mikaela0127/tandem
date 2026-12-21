@@ -4,7 +4,9 @@ import {
   DEFAULT_BLOCK_MS,
   MAX_BLOCK_MS,
   MIN_BLOCK_MS,
+  MAX_WAIT_MS,
   RateLimitedError,
+  RequestCancelledError,
   RequestTimeoutError,
   createPacer,
   retryAfterMs,
@@ -276,5 +278,101 @@ describe('bulk requests', () => {
     await expect(pacer.run(async () => 'screen')).resolves.toBe('screen');
     release('bulk');
     await expect(slow).resolves.toBe('bulk');
+  });
+});
+
+describe('a wall clock set back', () => {
+  const HOUR = 60 * 60 * 1000;
+
+  it('does not stretch the gap between bulk requests', async () => {
+    const c = clock();
+    const pacer = createPacer(c);
+    await pacer.run(async () => 'a', { bulk: true });
+    c.t -= HOUR;
+    await expect(pacer.run(async () => 'b', { bulk: true })).resolves.toBe('b');
+    expect(Math.max(...c.sleeps)).toBeLessThanOrEqual(BULK_GAP_MS);
+  });
+
+  it('does not stretch a pause, and reports its end in the new wall time', async () => {
+    const c = clock();
+    const pacer = createPacer(c);
+    await pacer.run(async () => { throw kyError(429, '120'); }).catch(() => {});
+    c.t -= HOUR;
+    const err = await pacer.run(async () => 'page').catch(e => e);
+    expect(err).toBeInstanceOf(RateLimitedError);
+    expect(err.retryAt).toBe(c.t + 120_000);
+    expect(pacer.blockedUntil()).toBe(c.t + 120_000);
+    c.t += 120_000;
+    await expect(pacer.run(async () => 'page')).resolves.toBe('page');
+    expect(pacer.blockedUntil()).toBe(0);
+  });
+
+  it('while a bulk request waits out a pause, does not make it wait again', async () => {
+    const c = clock();
+    // The wait runs its full length on the device's timer, but the wall clock
+    // moves back an hour meanwhile.
+    c.sleep = async ms => {
+      c.sleeps.push(ms);
+      c.t += ms - HOUR;
+    };
+    const pacer = createPacer(c);
+    await pacer.run(async () => { throw kyError(429, '30'); }).catch(() => {});
+    await expect(pacer.run(async () => 'page', { bulk: true })).resolves.toBe('page');
+    expect(c.sleeps).toHaveLength(1);
+    expect(c.sleeps[0]).toBeLessThanOrEqual(MAX_WAIT_MS);
+  });
+});
+
+describe('a cancelled bulk request', () => {
+  it('is dropped from the queue before it reaches AO3', async () => {
+    const c = clock();
+    const pacer = createPacer(c);
+    let release;
+    const first = pacer.run(() => new Promise(resolve => { release = resolve; }), { bulk: true });
+    const ac = new AbortController();
+    const dropped = jest.fn(async () => 'dropped');
+    const cancelled = pacer.run(dropped, { bulk: true, url: 'u', signal: ac.signal });
+    const next = pacer.run(async () => 'next', { bulk: true });
+    await new Promise(r => setImmediate(r));
+    expect(typeof release).toBe('function');
+    ac.abort();
+    release('first');
+    await expect(first).resolves.toBe('first');
+    const err = await cancelled.catch(e => e);
+    expect(err).toBeInstanceOf(RequestCancelledError);
+    expect(err.url).toBe('u');
+    expect(dropped).not.toHaveBeenCalled();
+    await expect(next).resolves.toBe('next');
+  });
+
+  it('stops waiting out a pause at once', async () => {
+    const c = clock();
+    c.sleep = ms => {
+      c.sleeps.push(ms);
+      return new Promise(() => {}); // a long pause
+    };
+    const pacer = createPacer(c);
+    await pacer.run(async () => { throw kyError(429, '300'); }).catch(() => {});
+    const ac = new AbortController();
+    const task = jest.fn(async () => 'page');
+    const waiting = pacer.run(task, { bulk: true, signal: ac.signal });
+    await new Promise(r => setImmediate(r));
+    expect(c.sleeps).toHaveLength(1);
+    ac.abort();
+    await expect(waiting).rejects.toBeInstanceOf(RequestCancelledError);
+    expect(task).not.toHaveBeenCalled();
+  });
+
+  it('is not stopped once it was sent', async () => {
+    const c = clock();
+    const pacer = createPacer(c);
+    const ac = new AbortController();
+    let release;
+    const sent = pacer.run(() => new Promise(resolve => { release = resolve; }), { bulk: true, signal: ac.signal });
+    await new Promise(r => setImmediate(r));
+    expect(typeof release).toBe('function');
+    ac.abort();
+    release('page');
+    await expect(sent).resolves.toBe('page');
   });
 });

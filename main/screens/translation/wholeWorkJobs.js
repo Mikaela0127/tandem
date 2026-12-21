@@ -6,7 +6,7 @@ import { translationCache } from '../../translation/cacheDb';
 import { activeRuntime } from '../../translation/runtime';
 import { loadGlossary, workContext } from './glossaryShared';
 
-let host = null; // { segments(workId, chapterId), workDAO }
+let host = null; // { segments(workId, chapterId, signal), workDAO }
 
 export function attachWholeWorkHost(next) {
   host = next;
@@ -32,8 +32,8 @@ export const wholeWorkJobs = createJobController({
       input: { work, instructions: rt.config.instructions, glossary },
     };
   },
-  segments(workId, chapterId) {
+  segments(workId, chapterId, signal) {
     if (!host) return Promise.reject(new Error('No chapter segmenter'));
-    return host.segments(workId, chapterId);
+    return host.segments(workId, chapterId, signal);
   },
 });

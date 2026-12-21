@@ -9,6 +9,7 @@
 
 import React, { useEffect, useState } from 'react';
 import { Platform, StyleSheet, Text } from 'react-native';
+import AsyncStorage from '@react-native-async-storage/async-storage';
 import i18n from 'i18next';
 import { useTranslation } from 'react-i18next';
 import { activeRuntime } from '../../translation/runtime';
@@ -21,6 +22,10 @@ import { providerNeedsGoogleAttribution } from '../../translation/attribution';
 import { loadGlossary } from './glossaryShared';
 
 let translator = null;
+
+// The tags providers declined (translator declinedStore), kept on the device: tag texts
+// with provider ids and models, no translations.
+const DECLINED_TAGS_KEY = 'TranslationDeclinedTags';
 
 // The app's one tag translator, shared by every screen so that a tag asked for by two
 // screens at once is sent once.
@@ -57,12 +62,17 @@ export function tagTranslator() {
         const text = i18n.getFixedT(target)(key);
         return typeof text === 'string' && text !== key ? text : null;
       },
+      declinedStore: {
+        load: () => AsyncStorage.getItem(DECLINED_TAGS_KEY),
+        save: text => AsyncStorage.setItem(DECLINED_TAGS_KEY, text),
+      },
     });
   }
   return translator;
 }
 
-// After the reader deletes stored translations, tags read earlier are not shown again.
+// After the reader deletes stored translations, tags read earlier are not shown again,
+// and tags a provider declined may be asked for again.
 export function forgetTagTranslations() {
   translator?.forget();
 }
@@ -96,6 +106,9 @@ export function useTagTranslations(tags, { enabled = true, workId, vocabulary } 
     }
     let live = true;
     let sources = null;
+    // Aborted when the screen stops showing these tags: what no other screen waits for
+    // is then not sent (translator TagRequest.signal).
+    const shown = new AbortController();
     const update = map => {
       if (!live) return;
       if (sources) SOURCES.set(map, sources);
@@ -107,6 +120,7 @@ export function useTagTranslations(tags, { enabled = true, workId, vocabulary } 
           tags: list,
           vocabulary: vocab,
           glossary: async () => (await loadGlossary(work, list))?.entries,
+          signal: shown.signal,
         },
         (map, next) => {
           sources = next;
@@ -116,6 +130,7 @@ export function useTagTranslations(tags, { enabled = true, workId, vocabulary } 
       .then(update, () => {});
     return () => {
       live = false;
+      shown.abort();
     };
   }, [enabled, tagsKey, vocabularyKey, work]);
 

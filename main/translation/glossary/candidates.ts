@@ -36,12 +36,14 @@ export function nameCandidates(text: string, known: Iterable<string> = [], limit
     else counts.set(name, { n: 1, first: at });
   };
 
-  // Words are grouped into runs; a run ends at a lower-case word or punctuation.
+  // Words are grouped into runs; a run ends at a lower-case word or punctuation. The
+  // gaps are read from the same normalised text the match indices refer to.
+  const s = String(text ?? '').normalize('NFC');
   let run: string[] = [];
   let runAt = 0;
   let last = 0;
-  for (const m of String(text ?? '').normalize('NFC').matchAll(WORD)) {
-    const gap = text.slice(last, m.index);
+  for (const m of s.matchAll(WORD)) {
+    const gap = s.slice(last, m.index);
     if (run.length && /[^\s]/.test(gap)) {
       add(run, runAt);
       run = [];

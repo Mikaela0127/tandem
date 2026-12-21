@@ -36,7 +36,8 @@ if [[ ! -f "$env_file" ]]; then
 fi
 # shellcheck source=/dev/null
 source "$env_file"
-# Whatever local.env did, nothing set below is exported or traced.
+# Whatever local.env did, nothing below is traced and allexport is off. set +a does not
+# clear an export attribute a variable already has; see the unset before signing.
 set +ax
 
 for name in KEYSTORE KEY_ALIAS KEYCHAIN_SERVICE RELEASE_CERT_SHA256 ANDROID_HOME JAVA_HOME BUILD_TOOLS_VERSION; do
@@ -84,18 +85,21 @@ if [[ ${#apks[@]} -eq 0 ]]; then
 fi
 
 work="$(mktemp -d)"
-pass=""
-trap 'pass=""; rm -rf "$work"' EXIT
+# A caller or local.env may have exported a variable named pass; an assignment keeps
+# that attribute and child processes (basename, apksigner's java) would see the
+# password. unset drops it, so the assignment below makes a plain shell variable.
+unset pass
+trap 'unset pass; rm -rf "$work"' EXIT
 mkdir -p "$out_dir"
 
-# Unexported; read once, after the build, and cleared as soon as signing is done.
+# Unexported; read once, after the build, and removed as soon as signing is done.
 pass="$(security find-generic-password -a "$USER" -s "$KEYCHAIN_SERVICE" -w)"
 for apk in "${apks[@]}"; do
   printf '%s\n' "$pass" |
     "$apksigner" sign --ks "$KEYSTORE" --ks-key-alias "$KEY_ALIAS" --ks-pass stdin \
       --out "$work/$(basename "$apk")" "$apk"
 done
-pass=""
+unset pass
 
 status=0
 for apk in "${apks[@]}"; do

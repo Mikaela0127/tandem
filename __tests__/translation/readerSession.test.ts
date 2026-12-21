@@ -22,7 +22,7 @@ import {
 } from '../../main/translation/readerSession';
 import type { GlossaryEntry } from '../../main/translation/glossary/match';
 import { PROMPT_VERSION } from '../../main/translation/prompt';
-import type { Scheduler, SchedulerJob } from '../../main/translation/scheduler';
+import { createScheduler, type Scheduler, type SchedulerJob } from '../../main/translation/scheduler';
 import { TranslationError, type BatchRequest, type BatchResult } from '../../main/translation/providers/types';
 
 const KEY = chapterKey(42, 7, 'zh-Hant');
@@ -240,7 +240,9 @@ describe('reader session', () => {
     t.session.stop();
     release();
     await settle();
-    expect(t.scheduler.cancelled).toContain('42:7:zh-Hant');
+    // By the tag its requests went with: the chapter's, made unique to this session.
+    expect(t.scheduler.jobs[0].chapterId.startsWith('42:7:zh-Hant#')).toBe(true);
+    expect(t.scheduler.cancelled).toContain(t.scheduler.jobs[0].chapterId);
     expect(t.last()).toMatchObject({ done: 0, stopped: true, running: false });
     t.session.resume();
     await settle();
@@ -358,6 +360,93 @@ describe('reader session', () => {
     await settle();
     expect(t.session.texts(0)).toEqual({ source: 'She ran & hid.', translation: '她跑了。' });
     expect(t.session.texts(9)).toBeNull();
+  });
+});
+
+// Past `cap` submits nothing settles any more, so a session that resubmits for ever
+// stops there and the test fails on the count instead of hanging.
+function counting(inner: Scheduler, cap = 200): Scheduler & { submits: () => number } {
+  let submits = 0;
+  return {
+    ...inner,
+    submit(job) {
+      submits += 1;
+      if (submits > cap) return new Promise<BatchResult>(() => undefined);
+      return inner.submit(job);
+    },
+    submits: () => submits,
+  };
+}
+
+describe('aborts the session did not cause', () => {
+  test('a disposed scheduler fails the paragraphs once instead of resending them for ever', async () => {
+    const real = createScheduler({ limits: { concurrency: 1, rpm: Infinity } });
+    const scheduler = counting(real);
+    const t = await setup(() => new Promise<BatchResult>(() => undefined), undefined, { scheduler });
+    await t.session.onSegments(segsOf(5));
+    await settle();
+    // Two batches out (3 + 2 paragraphs): one in flight, one queued in the scheduler.
+    expect(scheduler.submits()).toBe(2);
+    real.dispose();
+    await settle();
+    expect(scheduler.submits()).toBe(2);
+    expect(t.last()).toMatchObject({ total: 5, done: 0, failed: 5, running: false, error: null });
+    expect(t.states('failed').sort()).toEqual([0, 1, 2, 3, 4]);
+    // A retry is refused at once and fails again; nothing goes round.
+    t.session.retry(0);
+    await settle();
+    expect(scheduler.submits()).toBe(3);
+    expect(t.last()).toMatchObject({ failed: 5, running: false });
+  });
+
+  test('an engine that aborts by itself fails the batch; it is not sent again and again', async () => {
+    let calls = 0;
+    const t = await setup(() => {
+      calls += 1;
+      if (calls > 200) return new Promise<BatchResult>(() => undefined);
+      throw new TranslationError('aborted');
+    });
+    await t.session.onSegments(segsOf(5));
+    await settle();
+    expect(t.requests.length).toBe(2);
+    expect(t.last()).toMatchObject({ total: 5, failed: 5, running: false });
+  });
+
+  test("a second session of the same chapter does not cancel the first one's requests", async () => {
+    let release: () => void = () => undefined;
+    const gate = new Promise<void>(r => (release = r));
+    const t = await setup(async req => {
+      await gate;
+      return translateAll(req);
+    });
+    await t.session.onSegments(segsOf(3));
+    await settle();
+    expect(t.requests.length).toBe(1);
+    const other = createReaderSession(
+      { key: KEY, work: WORK },
+      {
+        adapter: {
+          kind: 'openai-compatible',
+          model: 'm1',
+          translateBatch: async (req: BatchRequest) => translateAll(req),
+          testConnection: async () => ({ sample: '', ms: 0 }),
+        } as any,
+        scheduler: t.scheduler,
+        limits: { concurrency: 1, batchSegments: 3, batchChars: 2500 },
+        db: t.db,
+        providerId: 'p1',
+        send: () => undefined,
+        onProgress: () => undefined,
+        now: () => 1000,
+      },
+    );
+    // Its segment list cancels its own requests, never the first session's.
+    await other.onSegments(segsOf(3));
+    other.dispose();
+    release();
+    await settle();
+    expect(t.requests.length).toBe(1);
+    expect(t.last()).toMatchObject({ total: 3, done: 3, failed: 0 });
   });
 });
 

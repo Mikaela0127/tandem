@@ -3,7 +3,7 @@ import { migrateCache, type SqlDb } from '../../main/translation/cache';
 import type { Scheduler, SchedulerJob } from '../../main/translation/scheduler';
 import type { BatchRequest, BatchResult } from '../../main/translation/providers/types';
 import { getJob, startJob as storeStart } from '../../main/translation/wholeWork/jobStore';
-import { createJobController, type JobEvent } from '../../main/translation/wholeWork/controller';
+import { RETRY_MS, createJobController, type JobEvent } from '../../main/translation/wholeWork/controller';
 import type { Prepared } from '../../main/translation/wholeWork/runner';
 
 function scheduler(): Scheduler {
@@ -71,6 +71,22 @@ async function setup(opts: { gate?: boolean; noProvider?: boolean } = {}) {
 }
 
 const job = (workId: number, chapters: string[]) => ({ workId, target: 'zh-Hans' as const, providerId: 'p0', model: 'm0', chapters });
+
+const segs = (ch: string) => [{ seg: 0, text: `Text of ${ch}.`, kind: 'body' }];
+
+// Settles with `p`, or with 'stuck' if `p` has not settled within a few timer turns.
+function settlesSoon<T>(p: Promise<T>): Promise<T | 'stuck'> {
+  return Promise.race([p, new Promise<'stuck'>(r => setTimeout(() => r('stuck'), 50))]);
+}
+
+// The cache database with writes that fail while `broken()` is true (a full disk).
+function failingWrites(raw: SqlDb, broken: () => boolean): SqlDb {
+  return {
+    executeSql: (sql, params) =>
+      broken() && !/^\s*SELECT/i.test(sql) ? Promise.reject(new Error('SQLITE_FULL')) : raw.executeSql(sql, params),
+    sqlBatch: statements => raw.sqlBatch(statements),
+  };
+}
 
 describe('whole-work controller', () => {
   it('runs jobs one after another to the end', async () => {
@@ -175,5 +191,136 @@ describe('whole-work controller', () => {
     await u.c.start(job(7, ['70']));
     await until(async () => (await getJob(u.db, 7, 'zh-Hans'))?.state === 'paused');
     expect((await getJob(u.db, 7, 'zh-Hans'))?.error).toBe('provider');
+  });
+
+  it('pause, restart and cancel do not wait for a chapter fetch to come back', async () => {
+    const t = await setup({ gate: true }); // the fetch never comes back unless released
+    await t.c.start(job(10, ['100', '101']));
+    await until(() => t.fetched.length === 1);
+    expect(await settlesSoon(t.c.pause(10, 'zh-Hans'))).toBeUndefined();
+    await t.c.resume(10, 'zh-Hans');
+    await until(() => t.fetched.length === 2);
+    expect(await settlesSoon(t.c.start(job(10, ['102'])))).toMatchObject({ chapters: ['102'] });
+    await until(() => t.fetched.length === 3);
+    expect(await settlesSoon(t.c.cancel(10, 'zh-Hans'))).toBeUndefined();
+    expect(t.fetched).toEqual(['100', '100', '102']);
+  });
+
+  it('a pause that lands after the job finished leaves it done', async () => {
+    const t = await setup();
+    await t.c.start(job(11, ['110']));
+    await until(async () => (await getJob(t.db, 11, 'zh-Hans'))?.state === 'done');
+    await t.c.pause(11, 'zh-Hans');
+    expect(await getJob(t.db, 11, 'zh-Hans')).toMatchObject({ state: 'done', nextIndex: 1, error: null });
+    expect(t.events[t.events.length - 1].job).toMatchObject({ state: 'done' });
+  });
+
+  it('does not start a job when the app went to the background during the read', async () => {
+    const raw = nodeDb();
+    await migrateCache(raw);
+    const fetched: string[] = [];
+    let armed = false;
+    const db: SqlDb = {
+      async executeSql(sql, params) {
+        const res = await raw.executeSql(sql, params);
+        if (armed && /WHERE state = \?/.test(sql)) {
+          armed = false;
+          c.setActive(false);
+        }
+        return res;
+      },
+      sqlBatch: statements => raw.sqlBatch(statements),
+    };
+    const c = createJobController({
+      db: async () => db,
+      now: () => 5,
+      sleep: async () => undefined,
+      prepare: async () => prepared(),
+      segments: async (_w, ch) => {
+        fetched.push(ch);
+        return segs(ch);
+      },
+    });
+    armed = true;
+    await c.start(job(12, ['120']));
+    await new Promise(r => setTimeout(r, 5));
+    expect(fetched).toEqual([]);
+    expect(await getJob(raw, 12, 'zh-Hans')).toMatchObject({ state: 'running', nextIndex: 0 });
+    c.setActive(true);
+    await until(async () => (await getJob(raw, 12, 'zh-Hans'))?.state === 'done');
+  });
+
+  it('waits longer after each pass the database fails, rather than spin; a kick ends the wait', async () => {
+    const raw = nodeDb();
+    await migrateCache(raw);
+    let broken = false;
+    let breakOnPrepare = true;
+    let passes = 0;
+    const sleeps: number[] = [];
+    let wakeUp: () => void = () => undefined;
+    const c = createJobController({
+      db: async () => failingWrites(raw, () => broken),
+      now: () => 5,
+      sleep: ms => {
+        sleeps.push(ms);
+        return new Promise<void>(r => (wakeUp = r));
+      },
+      prepare: async () => {
+        passes += 1;
+        if (breakOnPrepare) broken = true;
+        if (passes > 5) c.setActive(false); // ends a spinning loop
+        return prepared();
+      },
+      segments: async (_w, ch) => segs(ch),
+    });
+    await c.start(job(13, ['130']));
+    await until(() => sleeps.length === 1);
+    expect([passes, sleeps]).toEqual([1, [RETRY_MS]]);
+    expect((await getJob(raw, 13, 'zh-Hans'))?.state).toBe('running');
+    wakeUp();
+    await until(() => sleeps.length === 2);
+    expect([passes, sleeps]).toEqual([2, [RETRY_MS, 2 * RETRY_MS]]);
+    // The disk has room again; resuming (a kick) goes on at once.
+    broken = false;
+    breakOnPrepare = false;
+    c.kick();
+    await until(async () => (await getJob(raw, 13, 'zh-Hans'))?.state === 'done');
+    expect(passes).toBe(3);
+  });
+
+  it('waits before trying again when init cannot write', async () => {
+    const raw = nodeDb();
+    await migrateCache(raw);
+    await storeStart(raw, job(14, ['140']), 1); // left running by a killed app
+    let inits = 0;
+    const sleeps: number[] = [];
+    let wakeUp: () => void = () => undefined;
+    const c = createJobController({
+      db: async () => ({
+        executeSql: (sql, params) => {
+          if (/SET state = 'paused'/.test(sql)) {
+            inits += 1;
+            if (inits > 5) c.setActive(false); // ends a spinning loop
+            return Promise.reject(new Error('SQLITE_FULL'));
+          }
+          return raw.executeSql(sql, params);
+        },
+        sqlBatch: statements => raw.sqlBatch(statements),
+      }),
+      now: () => 5,
+      sleep: ms => {
+        sleeps.push(ms);
+        return new Promise<void>(r => (wakeUp = r));
+      },
+      prepare: async () => prepared(),
+      segments: async (_w, ch) => segs(ch),
+    });
+    c.kick();
+    await until(() => sleeps.length === 1);
+    expect([inits, sleeps]).toEqual([1, [RETRY_MS]]);
+    wakeUp();
+    await until(() => sleeps.length === 2);
+    expect([inits, sleeps]).toEqual([2, [RETRY_MS, 2 * RETRY_MS]]);
+    c.setActive(false);
   });
 });

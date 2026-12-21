@@ -6,8 +6,10 @@ export function buildPath(workId, chapterId) {
   return `${RNFS.DocumentDirectoryPath}/CO3/downloads/${workId}/${chapterId}`;
 }
 
-export async function downloadChapter(workId, chapterId) {
-  const [html, css] = await fetchChapter(workId, chapterId, true);
+// `signal` (optional): cancels the download while it waits for its turn at AO3; the
+// rejection propagates and nothing is saved.
+export async function downloadChapter(workId, chapterId, signal) {
+  const [html, css] = await fetchChapter(workId, chapterId, true, signal);
   await saveFile(html, css, workId, chapterId);
 }
 

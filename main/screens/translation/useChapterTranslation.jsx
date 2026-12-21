@@ -34,6 +34,11 @@ const MODES = ['bilingual', 'translation', 'original'];
 const SHEET_GUARD_MS = 400;
 const STYLES = ['plain', 'muted', 'bar'];
 
+// What a session takes from the translation settings: the active configuration and the
+// target language. runtime.ts compares configurations by the same JSON.
+function settingsSignature(config, target) {
+  return JSON.stringify([config ?? null, target]);
+}
 
 export function useChapterTranslation({ webViewRef, workId, chapterID, chapterKey, workTitle, workDAO, theme, t }) {
   const navigation = useNavigation();
@@ -52,6 +57,10 @@ export function useChapterTranslation({ webViewRef, workId, chapterID, chapterKe
   const sessionRef = useRef(null);
   // The work's tags and the glossary the session uses, to reload it after a change.
   const tagsRef = useRef([]);
+  // Another work's tags must not reach this one's glossary screen.
+  useEffect(() => {
+    tagsRef.current = [];
+  }, [workId]);
   const glossaryRef = useRef(undefined);
   const sheetOpenedAtRef = useRef(0);
   // The chapter whose page has reported ready (webview-ready). Compared with the
@@ -62,6 +71,14 @@ export function useChapterTranslation({ webViewRef, workId, chapterID, chapterKe
   const prefsRef = useRef({ mode: 'bilingual', style: 'plain', costThreshold: DEFAULT_COST_THRESHOLD });
   const keyRef = useRef(chapterKey);
   keyRef.current = chapterKey;
+  // Each start() takes a number; only the latest may make a session or show an error,
+  // so overlapping starts make one session and a start left over from a switch-off or
+  // an unmount makes none.
+  const startGenRef = useRef(0);
+  // The settings the running session was made with (settingsSignature), to rebuild it
+  // when they change.
+  const sessionSignatureRef = useRef(null);
+  const savingRef = useRef(false);
 
   // The page acts only on commands carrying its own chapter key. Commands from a session
   // carry the key of the chapter it was made for, so a late one cannot reach the next
@@ -85,23 +102,32 @@ export function useChapterTranslation({ webViewRef, workId, chapterID, chapterKe
   }, []);
 
   const start = useCallback(async () => {
+    const gen = ++startGenRef.current;
     const key = keyRef.current;
+    const current = () => gen === startGenRef.current && key === keyRef.current && enabledRef.current;
     setStartError(null);
     try {
       const rt = await activeRuntime();
-      if (!rt || key !== keyRef.current || !enabledRef.current) return;
+      if (!current()) return;
+      // No active configuration any more: a running session would go on with the one
+      // the reader removed.
+      if (!rt) {
+        stopSession();
+        return;
+      }
       const db = await translationCache();
       const { tags, ...work } = await workContext(workDAO, workId, workTitle);
       const glossary = await loadGlossary(workId, tags);
-      tagsRef.current = tags;
-      glossaryRef.current = glossary;
       // The threshold may have changed in settings since the reader opened.
       const prefs = await loadReaderPrefs().catch(() => null);
       // Output per source character measured on this model's recent calls (design 10).
       const outputRatio = await recentOutputRatios(db, rt.providerId, rt.config.model).then(calibratedOutputRatio, () => null);
-      if (key !== keyRef.current || !enabledRef.current) return;
+      if (!current()) return;
+      tagsRef.current = tags;
+      glossaryRef.current = glossary;
       if (prefs) prefsRef.current = { ...prefsRef.current, costThreshold: prefs.costThreshold };
       stopSession();
+      sessionSignatureRef.current = settingsSignature(rt.config, rt.target);
       const pricing = pricingFor(rt.providerId, rt.config.model);
       const overheadTokens = batchOverheadTokens({ target: rt.target, work, instructions: rt.config.instructions });
       sessionRef.current = createReaderSession(
@@ -157,31 +183,46 @@ export function useChapterTranslation({ webViewRef, workId, chapterID, chapterKe
         },
       });
     } catch (e) {
+      // A newer start, a switch-off or another chapter has taken over.
+      if (!current()) return;
+      // The session must match the settings or not run (see !rt above). A failed start
+      // thus leaves no session, which is what makes coming back start again.
+      stopSession();
       const advice = adviceFor(e);
       setStartError(advice.detail ? `${t(advice.key)} ${advice.detail}` : t(advice.key));
     }
   }, [workDAO, workId, workTitle, chapterID, sendTo, stopSession, t]);
 
-  // Per-work switch and display preferences.
+  // Per-work switch and display preferences. Unreadable preferences leave the defaults
+  // and translation off.
   useEffect(() => {
     let alive = true;
-    loadReaderPrefs().then(prefs => {
-      if (!alive) return;
-      prefsRef.current = { mode: prefs.mode, style: prefs.style, costThreshold: prefs.costThreshold };
-      setMode(prefs.mode);
-      setStyle(prefs.style);
-      const on = prefs.works[String(workId)] === true;
-      enabledRef.current = on;
-      setEnabled(on);
-      if (on && readyKeyRef.current === keyRef.current) start();
-    });
+    loadReaderPrefs()
+      .then(prefs => {
+        if (!alive) return;
+        prefsRef.current = { mode: prefs.mode, style: prefs.style, costThreshold: prefs.costThreshold };
+        setMode(prefs.mode);
+        setStyle(prefs.style);
+        const on = prefs.works[String(workId)] === true;
+        enabledRef.current = on;
+        setEnabled(on);
+        if (on && readyKeyRef.current === keyRef.current) start();
+      })
+      .catch(() => {});
     return () => {
       alive = false;
     };
   }, [workId, start]);
 
-  // A new chapter: the old session stops; the new page reports ready.
-  useEffect(() => () => stopSession(), [chapterKey, stopSession]);
+  // A new chapter: the old session stops, and a start still waiting gives up; the new
+  // page reports ready.
+  useEffect(
+    () => () => {
+      startGenRef.current += 1;
+      stopSession();
+    },
+    [chapterKey, stopSession],
+  );
 
   const onPageReady = useCallback(() => {
     readyKeyRef.current = keyRef.current;
@@ -227,11 +268,16 @@ export function useChapterTranslation({ webViewRef, workId, chapterID, chapterKe
   const setOn = useCallback(
     async on => {
       enabledRef.current = on;
+      // A start still waiting gives up, even if the switch is back on before it resumes.
+      if (!on) startGenRef.current += 1;
       setEnabled(on);
+      // A storage failure loses only the saved switch; the session still follows it.
       await updateReaderPrefs(p => {
         if (on) p.works[String(workId)] = true;
         else delete p.works[String(workId)];
-      });
+      }).catch(() => {});
+      // Switched again while the preference was saved: the later call decides.
+      if (enabledRef.current !== on) return;
       if (on) {
         if (readyKeyRef.current === keyRef.current) start();
       } else {
@@ -245,8 +291,10 @@ export function useChapterTranslation({ webViewRef, workId, chapterID, chapterKe
 
   const onButtonPress = useCallback(async () => {
     if (!enabled) {
-      const settings = await loadTranslationSettings();
-      if (!settings.activeId) {
+      // Unreadable settings turn translation on anyway; start() then shows why it
+      // cannot run, with a way to the settings.
+      const settings = await loadTranslationSettings().catch(() => null);
+      if (settings && !settings.activeId) {
         navigation.navigate('TranslationSetup');
         return;
       }
@@ -260,10 +308,11 @@ export function useChapterTranslation({ webViewRef, workId, chapterID, chapterKe
       setMode(nextMode);
       setStyle(nextStyle);
       send({ cmd: 'mode', mode: nextMode, style: nextStyle });
+      // The page has changed already; a storage failure only loses the saved choice.
       await updateReaderPrefs(p => {
         p.mode = nextMode;
         p.style = nextStyle;
-      });
+      }).catch(() => {});
     },
     [send],
   );
@@ -288,10 +337,41 @@ export function useChapterTranslation({ webViewRef, workId, chapterID, chapterKe
     sessionRef.current?.setGlossary(glossary);
   }, [workId]);
 
+  // Back from the settings, setup or glossary screens (the reader stays mounted under
+  // them, so nothing else would act before the next chapter). The session is rebuilt
+  // when the last start failed or found no configuration, or when the active
+  // configuration or target language changed since it was made.
+  const onFocus = useCallback(async () => {
+    if (!enabledRef.current || readyKeyRef.current !== keyRef.current) return;
+    const session = sessionRef.current;
+    if (!session) {
+      start();
+      return;
+    }
+    let signature = sessionSignatureRef.current;
+    try {
+      const settings = await loadTranslationSettings();
+      signature = settingsSignature(settings.configs.find(c => c.id === settings.activeId), settings.target);
+    } catch {
+      // Unreadable settings: keep the session, which start() could not replace anyway.
+    }
+    if (session !== sessionRef.current) return;
+    if (signature !== sessionSignatureRef.current) {
+      start();
+      return;
+    }
+    await reloadGlossary();
+    // A halting error (wrong key, no balance, quota) waits for the reader to act, and
+    // the overlay offers only the settings. Same configuration: the key is read per
+    // request, so retry here. resume() also lifts the stop on the provider's shared
+    // queue, which a new session from start() would be refused by.
+    if (session === sessionRef.current && session.progress().error) session.resume();
+  }, [start, reloadGlossary]);
+
   useFocusEffect(
     useCallback(() => {
-      reloadGlossary();
-    }, [reloadGlossary]),
+      onFocus();
+    }, [onFocus]),
   );
 
   const openAddName = useCallback(() => {
@@ -306,7 +386,10 @@ export function useChapterTranslation({ webViewRef, workId, chapterID, chapterKe
     const entry = addName;
     const source = entry?.source.trim() ?? '';
     const target = entry?.kind === 'keep' ? source : entry?.target.trim() ?? '';
-    if (!source || !target) return;
+    // The sheet stays open until the save is done; a second tap must not add the
+    // entry, or the work's glossary, twice.
+    if (!source || !target || savingRef.current) return;
+    savingRef.current = true;
     try {
       const store = await glossaryStore();
       const own = (await store.listGlossaries()).find(
@@ -325,6 +408,8 @@ export function useChapterTranslation({ webViewRef, workId, chapterID, chapterKe
       Toast.show({ type: 'success', text1: t('glossary_reader_added', { source }) });
     } catch {
       Toast.show({ type: 'error', text1: t('glossary_save_failed') });
+    } finally {
+      savingRef.current = false;
     }
   }, [addName, reloadGlossary, t, workId, workTitle]);
 
@@ -442,8 +527,13 @@ export function useChapterTranslation({ webViewRef, workId, chapterID, chapterKe
             setMenuOpen(false);
             onButtonPress();
           })}
-          {item(t('glossary_title'), () => {
+          {item(t('glossary_title'), async () => {
             setMenuOpen(false);
+            // start() reads the tags, but it has not run while translation is off; the
+            // glossary screen suggests a fandom from them on import.
+            if (!tagsRef.current.length) {
+              tagsRef.current = await workContext(workDAO, workId, workTitle).then(w => w.tags, () => []);
+            }
             navigation.navigate('GlossaryList', { workId: String(workId), workTitle, tags: tagsRef.current });
           })}
           {item(t('translation_reader_settings'), () => {

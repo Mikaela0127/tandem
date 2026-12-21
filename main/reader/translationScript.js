@@ -26,9 +26,12 @@ export const TRANSLATION_SCRIPT_BODY = `
     const TDM_TR_LETTERS = /\\p{L}/gu;
     const TDM_TR_HAN = /\\p{Script=Han}/gu;
     const TDM_TR_LONG_PRESS_MS = 550;
+    // styleEl and attrEl: the nodes this script made. Chapter HTML may carry the same
+    // ids, so they are never looked up by id alone.
     const tdmTr = {
       inited: false, target: 'zh-Hant', mode: 'bilingual', style: 'plain',
       labels: { retry: 'Retry', declined: 'Declined', stale: 'Update', attribution: '' }, segs: {}, suppressClick: false,
+      styleEl: null, attrEl: null,
     };
 
     function tdmTrPost(message) {
@@ -204,8 +207,10 @@ export const TRANSLATION_SCRIPT_BODY = `
     // the reader's place.
     function tdmTrAttribution(doc, text, create) {
       let line = doc.getElementById('tdm-tr-attr');
+      if (line !== tdmTr.attrEl) line = null;
       if (!text) {
         if (line) line.remove();
+        tdmTr.attrEl = null;
         return;
       }
       if (!line) {
@@ -216,6 +221,7 @@ export const TRANSLATION_SCRIPT_BODY = `
         const root = doc.getElementById('workskin');
         if (root && root.parentNode) root.parentNode.insertBefore(line, root);
         else doc.body.insertBefore(line, doc.body.firstChild);
+        tdmTr.attrEl = line;
       }
       if (line.textContent !== text) line.textContent = text;
     }
@@ -281,9 +287,10 @@ export const TRANSLATION_SCRIPT_BODY = `
     }
 
     function tdmTrInstallStyle() {
-      if (document.getElementById('tdm-tr-style')) return;
+      if (tdmTr.styleEl) return;
       const style = document.createElement('style');
       style.id = 'tdm-tr-style';
+      tdmTr.styleEl = style;
       style.textContent = [
         'body { overflow-anchor: none; }',
         '#workskin .tdm-tr { display: block; margin-top: 0.35em; line-height: 1.75; }',
@@ -379,7 +386,7 @@ export const TRANSLATION_SCRIPT_BODY = `
               // Optional: a sender without it shows no credit line.
               attribution: typeof cmd.labels.attribution === 'string' ? cmd.labels.attribution : '',
             };
-            if (document.getElementById('tdm-tr-attr')) {
+            if (tdmTr.attrEl) {
               tdmTrKeepPlace(function () { tdmTrAttribution(document, tdmTr.labels.attribution, false); });
             }
           }

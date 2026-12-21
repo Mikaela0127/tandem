@@ -149,3 +149,18 @@ describe('GlossaryStore', () => {
     expect(off).toBeGreaterThan(0);
   });
 });
+
+describe('cleanEntry', () => {
+  const { cleanEntry } = require('../../main/translation/glossary/store');
+
+  it('turns line breaks inside a term into one space, so the entry stays one line', () => {
+    const e = cleanEntry({ source: ' Tony\r\n  Stark ', target: '托尼\n斯塔克', kind: 'name' });
+    expect(e.source).toBe('Tony Stark');
+    expect(e.target).toBe('托尼 斯塔克');
+  });
+
+  it('keeps a keep entry equal to its cleaned source', () => {
+    const e = cleanEntry({ source: 'Avengers\nTower', target: '', kind: 'keep' });
+    expect(e.target).toBe('Avengers Tower');
+  });
+});

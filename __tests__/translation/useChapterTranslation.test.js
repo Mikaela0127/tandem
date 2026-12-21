@@ -1,0 +1,445 @@
+// The reader's translation hook (main/screens/translation/useChapterTranslation.jsx):
+// when a session is started, rebuilt or left alone. React Native, navigation and the
+// translation modules are replaced by stand-ins; the hook runs in react-test-renderer.
+
+import React from 'react';
+import { act, create } from 'react-test-renderer';
+
+jest.mock('react-native', () => ({
+  Modal: 'Modal',
+  Platform: { OS: 'android' },
+  Pressable: 'Pressable',
+  StyleSheet: { create: s => s, hairlineWidth: 1 },
+  Text: 'Text',
+  TextInput: 'TextInput',
+  TouchableOpacity: 'TouchableOpacity',
+  View: 'View',
+}));
+jest.mock('react-native-vector-icons/MaterialIcons', () => 'Icon');
+jest.mock('@react-native-clipboard/clipboard', () => ({ setString: jest.fn() }));
+jest.mock('react-native-toast-message', () => ({ show: jest.fn() }));
+jest.mock('@react-navigation/native', () => {
+  const { useEffect } = require('react');
+  return {
+    useNavigation: () => mockNavigation,
+    // Runs on mount like the real one; a test calls mockFocus.current() to come back to
+    // the screen.
+    useFocusEffect: cb => {
+      mockFocus.current = cb;
+      useEffect(() => {
+        cb();
+      }, [cb]);
+    },
+  };
+});
+jest.mock('../../main/reader/translationScript', () => ({
+  TRANSLATION_SCRIPT_BODY: '',
+  translationCommandJs: command => JSON.stringify(command),
+}));
+jest.mock('../../main/translation/runtime', () => ({ activeRuntime: jest.fn() }));
+jest.mock('../../main/translation/cacheDb', () => ({ translationCache: jest.fn() }));
+jest.mock('../../main/translation/cache', () => ({
+  chapterKey: (workId, chapterId, target) => `${workId}/${chapterId}/${target}`,
+  recentOutputRatios: jest.fn(async () => []),
+}));
+jest.mock('../../main/translation/readerSession', () => ({ createReaderSession: jest.fn() }));
+jest.mock('../../main/translation/readerPrefs', () => ({
+  DEFAULT_COST_THRESHOLD: { USD: 0.1, CNY: 0.7 },
+  loadReaderPrefs: jest.fn(),
+  updateReaderPrefs: jest.fn(),
+}));
+jest.mock('../../main/translation/pricing', () => ({ pricingFor: () => null }));
+jest.mock('../../main/translation/estimate', () => ({
+  batchOverheadTokens: () => 0,
+  calibratedOutputRatio: () => null,
+  estimateChapter: () => ({}),
+  needsApproval: () => false,
+}));
+jest.mock('../../main/translation/configStore', () => ({ loadTranslationSettings: jest.fn() }));
+jest.mock('../../main/translation/setup', () => ({
+  adviceFor: e => ({ key: 'advice', detail: e?.message }),
+}));
+jest.mock('../../main/screens/translation/glossaryShared', () => ({
+  glossaryStore: jest.fn(),
+  loadGlossary: jest.fn(async () => ({ entries: [] })),
+  workContext: jest.fn(async () => ({ tags: ['Fandom A'], title: 'Work' })),
+}));
+jest.mock('../../main/screens/translation/estimateText', () => ({ estimateLines: () => ({ text: '', notes: [] }) }));
+jest.mock('../../main/translation/glossary/candidates', () => ({ nameCandidates: () => ['Harry'] }));
+jest.mock('../../main/translation/attribution', () => ({ providerNeedsGoogleAttribution: () => false }));
+
+import { useChapterTranslation } from '../../main/screens/translation/useChapterTranslation';
+import { activeRuntime } from '../../main/translation/runtime';
+import { translationCache } from '../../main/translation/cacheDb';
+import { createReaderSession } from '../../main/translation/readerSession';
+import { loadReaderPrefs, updateReaderPrefs } from '../../main/translation/readerPrefs';
+import { loadTranslationSettings } from '../../main/translation/configStore';
+import { glossaryStore, workContext } from '../../main/screens/translation/glossaryShared';
+
+const mockNavigation = { navigate: jest.fn() };
+const mockFocus = { current: null };
+
+const t = key => key;
+const theme = {};
+const workDAO = {};
+const webViewRef = { current: { injectJavaScript: jest.fn() } };
+
+const CONFIG = { id: 'c1', presetId: 'openai', model: 'm1', instructions: '' };
+
+function runtime(config = CONFIG, target = 'zh-Hans') {
+  return { config, providerName: 'P', providerId: 'p', adapter: {}, scheduler: {}, limits: {}, target };
+}
+
+function settings(config = CONFIG, target = 'zh-Hans') {
+  return { version: 1, configs: [config], activeId: config.id, target };
+}
+
+function prefs(on) {
+  return {
+    mode: 'bilingual',
+    style: 'plain',
+    costThreshold: { USD: 0.1, CNY: 0.7 },
+    works: on ? { 7: true } : {},
+  };
+}
+
+function fakeSession() {
+  let error = null;
+  return {
+    dispose: jest.fn(),
+    setGlossary: jest.fn(),
+    resume: jest.fn(() => {
+      error = null;
+    }),
+    progress: () => ({ total: 3, done: 0, failed: 0, declined: 0, running: !error, error, stopped: false, approval: null, stale: 0 }),
+    texts: () => ({ source: 'Harry ran.', translation: 'x' }),
+    halt(e) {
+      error = e;
+    },
+  };
+}
+
+function deferred() {
+  let resolve;
+  let reject;
+  const promise = new Promise((res, rej) => {
+    resolve = res;
+    reject = rej;
+  });
+  return { promise, resolve, reject };
+}
+
+async function flush() {
+  await act(async () => {
+    for (let i = 0; i < 5; i++) await new Promise(r => setImmediate(r));
+  });
+}
+
+let hook;
+let renderer;
+let sessions;
+
+function Harness(props) {
+  hook = useChapterTranslation(props);
+  return React.createElement(React.Fragment, null, hook.button, hook.overlay);
+}
+
+async function mount() {
+  await act(async () => {
+    renderer = create(
+      React.createElement(Harness, { webViewRef, workId: 7, chapterID: 11, chapterKey: '7:11', workTitle: 'Work', workDAO, theme, t }),
+    );
+  });
+  await flush();
+}
+
+async function pageReady() {
+  await act(async () => {
+    hook.onPageReady();
+  });
+  await flush();
+}
+
+async function focus() {
+  await act(async () => {
+    mockFocus.current();
+  });
+  await flush();
+}
+
+// The TouchableOpacity whose label is `label` (the t stand-in returns the key).
+function pressable(label) {
+  return renderer.root.findAll(
+    n => n.type === 'TouchableOpacity' && n.findAll(c => c.type === 'Text' && c.props.children === label).length > 0,
+  )[0];
+}
+
+function lineTexts() {
+  return renderer.root.findAll(n => n.type === 'Text' && n.props.numberOfLines === 2).map(n => n.props.children);
+}
+
+beforeAll(() => {
+  global.IS_REACT_ACT_ENVIRONMENT = true;
+  // Silences react-test-renderer's deprecation notice.
+  global.IS_REACT_NATIVE_TEST_ENVIRONMENT = true;
+});
+
+beforeEach(() => {
+  jest.clearAllMocks();
+  sessions = [];
+  createReaderSession.mockImplementation(() => {
+    const s = fakeSession();
+    sessions.push(s);
+    return s;
+  });
+  activeRuntime.mockImplementation(async () => runtime());
+  translationCache.mockResolvedValue({});
+  loadReaderPrefs.mockResolvedValue(prefs(true));
+  updateReaderPrefs.mockResolvedValue(prefs(true));
+  loadTranslationSettings.mockResolvedValue(settings());
+});
+
+afterEach(async () => {
+  if (renderer) {
+    await act(async () => {
+      renderer.unmount();
+    });
+    renderer = null;
+  }
+});
+
+describe('coming back to the reader', () => {
+  it('starts again after a failed start, and the error goes', async () => {
+    activeRuntime.mockRejectedValueOnce(new Error('bad url'));
+    await mount();
+    await pageReady();
+    expect(sessions).toHaveLength(0);
+    expect(lineTexts()).toEqual(['advice bad url']);
+
+    await focus();
+    expect(activeRuntime).toHaveBeenCalledTimes(2);
+    expect(sessions).toHaveLength(1);
+    expect(lineTexts()).toEqual([]);
+  });
+
+  it('only reloads the glossary when nothing changed', async () => {
+    await mount();
+    await pageReady();
+    expect(sessions).toHaveLength(1);
+
+    await focus();
+    expect(sessions).toHaveLength(1);
+    expect(sessions[0].setGlossary).toHaveBeenCalledTimes(1);
+    expect(sessions[0].resume).not.toHaveBeenCalled();
+  });
+
+  it('retries a halted session when the configuration is the same', async () => {
+    await mount();
+    await pageReady();
+    await act(async () => sessions[0].halt(Object.assign(new Error('wrong key'), { kind: 'auth' })));
+
+    await focus();
+    expect(sessions).toHaveLength(1);
+    expect(sessions[0].resume).toHaveBeenCalledTimes(1);
+  });
+
+  it('rebuilds the session when the active configuration changed', async () => {
+    await mount();
+    await pageReady();
+    const next = { ...CONFIG, model: 'm2' };
+    loadTranslationSettings.mockResolvedValue(settings(next));
+    activeRuntime.mockImplementation(async () => runtime(next));
+
+    await focus();
+    expect(sessions).toHaveLength(2);
+    expect(sessions[0].dispose).toHaveBeenCalled();
+    expect(createReaderSession.mock.calls[1][1].providerId).toBe('p');
+  });
+
+  it('rebuilds a halted session when the target language changed', async () => {
+    await mount();
+    await pageReady();
+    await act(async () => sessions[0].halt(Object.assign(new Error('no balance'), { kind: 'payment' })));
+    loadTranslationSettings.mockResolvedValue(settings(CONFIG, 'zh-Hant'));
+    activeRuntime.mockImplementation(async () => runtime(CONFIG, 'zh-Hant'));
+
+    await focus();
+    expect(sessions).toHaveLength(2);
+    expect(sessions[0].resume).not.toHaveBeenCalled();
+    expect(createReaderSession.mock.calls[1][0].key).toBe('7/11/zh-Hant');
+  });
+
+  it('stops the session when the active configuration was removed', async () => {
+    await mount();
+    await pageReady();
+    loadTranslationSettings.mockResolvedValue({ version: 1, configs: [], activeId: null, target: 'zh-Hans' });
+    activeRuntime.mockResolvedValue(null);
+
+    await focus();
+    expect(sessions).toHaveLength(1);
+    expect(sessions[0].dispose).toHaveBeenCalled();
+  });
+
+  it('does nothing while translation is off', async () => {
+    loadReaderPrefs.mockResolvedValue(prefs(false));
+    await mount();
+    await pageReady();
+    await focus();
+    expect(activeRuntime).not.toHaveBeenCalled();
+  });
+});
+
+describe('overlapping starts', () => {
+  it('make one session when translation is turned off and on during a start', async () => {
+    loadReaderPrefs.mockResolvedValue(prefs(false));
+    const first = deferred();
+    activeRuntime.mockImplementationOnce(() => first.promise);
+    await mount();
+    await pageReady();
+
+    await act(async () => {
+      hook.button.props.onPress();
+    });
+    await flush();
+    expect(activeRuntime).toHaveBeenCalledTimes(1);
+
+    // Off, then on again while the first start still waits.
+    await act(async () => {
+      pressable('translation_reader_turn_off').props.onPress();
+    });
+    await flush();
+    await act(async () => {
+      pressable('translation_reader_turn_on').props.onPress();
+    });
+    await flush();
+    expect(sessions).toHaveLength(1);
+
+    first.resolve(runtime());
+    await flush();
+    expect(sessions).toHaveLength(1);
+    expect(sessions[0].dispose).not.toHaveBeenCalled();
+  });
+
+  it('a start that fails after a newer one began shows no error', async () => {
+    const first = deferred();
+    activeRuntime.mockImplementationOnce(() => first.promise);
+    await mount();
+    await pageReady();
+    await act(async () => {
+      hook.onPageReady();
+    });
+    await flush();
+    expect(sessions).toHaveLength(1);
+
+    first.reject(new Error('late'));
+    await flush();
+    expect(lineTexts()).toEqual([]);
+    expect(sessions[0].dispose).not.toHaveBeenCalled();
+  });
+
+  it('a start that resumes after the reader closed makes no session', async () => {
+    const first = deferred();
+    activeRuntime.mockImplementationOnce(() => first.promise);
+    await mount();
+    await pageReady();
+    await act(async () => {
+      renderer.unmount();
+    });
+    renderer = null;
+
+    first.resolve(runtime());
+    await flush();
+    expect(translationCache).not.toHaveBeenCalled();
+    expect(createReaderSession).not.toHaveBeenCalled();
+  });
+});
+
+describe('storage failures', () => {
+  it('turning translation on still starts when the switch cannot be saved', async () => {
+    loadReaderPrefs.mockResolvedValue(prefs(false));
+    updateReaderPrefs.mockRejectedValue(new Error('disk'));
+    await mount();
+    await pageReady();
+
+    await act(async () => {
+      hook.button.props.onPress();
+    });
+    await flush();
+    expect(sessions).toHaveLength(1);
+  });
+
+  it('turning translation on with unreadable settings starts and shows why', async () => {
+    loadReaderPrefs.mockResolvedValue(prefs(false));
+    loadTranslationSettings.mockRejectedValue(new Error('disk'));
+    activeRuntime.mockRejectedValue(new Error('disk'));
+    await mount();
+    await pageReady();
+
+    await act(async () => {
+      hook.button.props.onPress();
+    });
+    await flush();
+    expect(mockNavigation.navigate).not.toHaveBeenCalled();
+    expect(lineTexts()).toEqual(['advice disk']);
+  });
+
+  it('unreadable reader preferences leave translation off', async () => {
+    loadReaderPrefs.mockRejectedValue(new Error('disk'));
+    await mount();
+    await pageReady();
+    expect(activeRuntime).not.toHaveBeenCalled();
+    expect(hook.button.props.accessibilityState).toEqual({ selected: false });
+  });
+});
+
+describe('the glossary', () => {
+  it('opens with the work tags while translation is off', async () => {
+    loadReaderPrefs.mockResolvedValue(prefs(false));
+    await mount();
+    await act(async () => {
+      await pressable('glossary_title').props.onPress();
+    });
+    expect(workContext).toHaveBeenCalledWith(workDAO, 7, 'Work');
+    expect(mockNavigation.navigate).toHaveBeenCalledWith('GlossaryList', {
+      workId: '7',
+      workTitle: 'Work',
+      tags: ['Fandom A'],
+    });
+  });
+
+  it('a second tap on Save while saving adds the name once', async () => {
+    const store = {
+      listGlossaries: jest.fn(async () => []),
+      createGlossary: jest.fn(async () => 1),
+      addEntry: jest.fn(async () => {}),
+    };
+    glossaryStore.mockResolvedValue(store);
+    let now = 1_000_000;
+    const nowSpy = jest.spyOn(Date, 'now').mockImplementation(() => now);
+    try {
+      await mount();
+      await pageReady();
+      await act(async () => {
+        hook.onMessage({ type: 'tr:longpress', key: '7:11', seg: 2 });
+      });
+      now += 1000;
+      await act(async () => {
+        pressable('glossary_reader_add').props.onPress();
+      });
+      await act(async () => {
+        pressable('glossary_kind_keep').props.onPress();
+      });
+      const save = pressable('glossary_reader_save').props.onPress;
+      await act(async () => {
+        save();
+        save();
+      });
+      await flush();
+      expect(store.createGlossary).toHaveBeenCalledTimes(1);
+      expect(store.addEntry).toHaveBeenCalledTimes(1);
+      expect(store.addEntry).toHaveBeenCalledWith(1, { source: 'Harry', target: 'Harry', kind: 'keep', caseSensitive: true });
+    } finally {
+      nowSpy.mockRestore();
+    }
+  });
+});

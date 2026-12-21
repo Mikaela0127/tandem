@@ -93,6 +93,22 @@ describe('serializeElement', () => {
     );
   });
 
+  test('keeps name on links only, where it cannot shadow document built-ins', () => {
+    expect(
+      serialize('<a name="fn1">1</a><img name="addEventListener" src="https://e.example/1.png"><p name="body">x</p>'),
+    ).toBe(wrap('<a name="fn1">1</a><img src="https://e.example/1.png"><p>x</p>'));
+  });
+
+  test('drops ids, names and classes in the reader scripts\' tdm- namespace', () => {
+    expect(
+      serialize(
+        '<span id="tdm-tr-attr" class="landmark">a</span><div id="TDM-tr-style">b</div><a name="tdm-x">c</a><p class="tdm-tr x Tdm-st">d</p><p class="tdm-tr">e</p><p id="tdmx" class="xtdm-y">f</p>',
+      ),
+    ).toBe(
+      wrap('<span class="landmark">a</span><div>b</div><a>c</a><p class="x">d</p><p>e</p><p id="tdmx" class="xtdm-y">f</p>'),
+    );
+  });
+
   test('keeps non-breaking spaces and other decoded characters as text', () => {
     expect(serialize('<p>caf&eacute;&nbsp;&#8212;</p>')).toBe(wrap('<p>café —</p>'));
   });

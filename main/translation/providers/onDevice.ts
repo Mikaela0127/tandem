@@ -84,9 +84,20 @@ const NATIVE_ERRORS: Record<string, { kind: ErrorKind; code?: string; message: s
   },
 };
 
+// Every error built from NATIVE_ERRORS. The setup screen gives on-device advice only for
+// these: a remote provider can send any error code, but cannot add to this set.
+const ON_DEVICE_ERRORS = new WeakSet<TranslationError>();
+
+export function isOnDeviceError(e: unknown): boolean {
+  return e instanceof TranslationError && ON_DEVICE_ERRORS.has(e);
+}
+
 function nativeError(code: string): TranslationError {
-  const e = NATIVE_ERRORS[code] ?? NATIVE_ERRORS.E_INTERNAL;
-  return new TranslationError(e.kind, { code: e.code, providerMessage: e.message });
+  // Own keys only: a reject code such as 'toString' must not find Object.prototype.
+  const e = Object.prototype.hasOwnProperty.call(NATIVE_ERRORS, code) ? NATIVE_ERRORS[code] : NATIVE_ERRORS.E_INTERNAL;
+  const error = new TranslationError(e.kind, { code: e.code, providerMessage: e.message });
+  ON_DEVICE_ERRORS.add(error);
+  return error;
 }
 
 // Any rejection from the native module as a TranslationError; unknown codes and

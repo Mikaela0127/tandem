@@ -40,6 +40,10 @@ const ALLOWED_ATTRIBUTES = new Set([
 
 const URL_ATTRIBUTES = new Set(['href', 'src', 'cite']);
 
+// The reader's own scripts find their nodes by "tdm-" ids and classes, so content may
+// not use that prefix.
+const RESERVED_PREFIX = /^tdm-/i;
+
 const ATTRIBUTE_NAME = /^[a-z][a-z-]*$/i;
 const TAG_NAME = /^[a-z][a-z0-9]*$/;
 
@@ -80,7 +84,19 @@ function serializeAttributes(tag, element) {
     if (!ATTRIBUTE_NAME.test(name)) continue;
     const lower = name.toLowerCase();
     if (!ALLOWED_ATTRIBUTES.has(lower)) continue;
+    // As on AO3, name only on links: on an <img> (and other elements) it would shadow
+    // document built-ins such as document.addEventListener, which the reader uses.
+    if (lower === 'name' && tag !== 'a') continue;
+    if ((lower === 'id' || lower === 'name') && RESERVED_PREFIX.test(String(value))) continue;
     if (URL_ATTRIBUTES.has(lower) && !isSafeUrl(value, { allowMailto: tag === 'a' })) continue;
+    if (lower === 'class' && /(^|\s)tdm-/i.test(String(value))) {
+      const classes = String(value)
+        .split(/\s+/)
+        .filter(c => c && !RESERVED_PREFIX.test(c))
+        .join(' ');
+      if (classes) out += ` class="${escapeAttribute(classes)}"`;
+      continue;
+    }
     out += ` ${lower}="${escapeAttribute(value)}"`;
   }
   return out;

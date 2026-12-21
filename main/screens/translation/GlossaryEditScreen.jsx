@@ -9,7 +9,7 @@ import { useTranslation } from 'react-i18next';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { AppContext } from '../../app';
 import { formatGlossaryText } from '../../translation/glossary/textFormat';
-import { GlossaryImportError, updateFromSource } from '../../translation/glossary/importer';
+import { GlossaryImportError, importErrorKey, updateFromSource } from '../../translation/glossary/importer';
 import { Button, Header, Message, RadioRow, SectionTitle, styles } from './common';
 import { glossaryStore } from './glossaryShared';
 
@@ -66,7 +66,7 @@ export default function GlossaryEditScreen() {
     try {
       await task(await glossaryStore());
     } catch (e) {
-      setError(e instanceof GlossaryImportError ? t('glossary_import_error_network') : t('glossary_save_failed'));
+      setError(e instanceof GlossaryImportError ? t(importErrorKey(e)) : t('glossary_save_failed'));
     } finally {
       setBusy(false);
     }
@@ -160,12 +160,37 @@ export default function GlossaryEditScreen() {
   const inputStyle = [styles.input, { color: theme.textColor, borderColor: theme.borderColor }];
   const card = [styles.card, { backgroundColor: theme.cardBackground, borderColor: theme.borderColor }];
   const kindLabel = k => t(`glossary_kind_${k}`);
+  // The open work's title only when the glossary is not kept for another work.
+  const workDetail =
+    glossary?.scope === 'work' && glossary.scopeKey !== work?.id
+      ? t('glossary_scope_work_id', { id: glossary.scopeKey ?? '' })
+      : work?.title || t('glossary_scope_work_id', { id: work?.id ?? '' });
 
-  if (id != null && !glossary && !error) {
+  // Until the glossary is read, no editor: its empty form would save over the stored
+  // name and scope.
+  if (id != null && !glossary) {
     return (
       <SafeAreaView style={[styles.container, { backgroundColor: theme.backgroundColor }]} edges={['top', 'left', 'right']}>
         <Header theme={theme} title={t('glossary_title')} onBack={() => navigation.goBack()} />
-        <ActivityIndicator color={theme.primaryColor} style={local.spinner} />
+        {error ? (
+          <View style={styles.content}>
+            <Message theme={theme} kind="warn">
+              {error}
+            </Message>
+            <Button
+              theme={theme}
+              kind="secondary"
+              icon="refresh"
+              title={t('general_retry')}
+              onPress={() => {
+                setError('');
+                load();
+              }}
+            />
+          </View>
+        ) : (
+          <ActivityIndicator color={theme.primaryColor} style={local.spinner} />
+        )}
       </SafeAreaView>
     );
   }
@@ -237,7 +262,7 @@ export default function GlossaryEditScreen() {
               theme={theme}
               selected={form.scope === 'work'}
               label={t('glossary_scope_this_work')}
-              detail={work?.title ?? t('glossary_scope_work_id', { id: glossary?.scopeKey ?? '' })}
+              detail={workDetail}
               onPress={() => setForm(f => ({ ...f, scope: 'work' }))}
             />
           ) : null}

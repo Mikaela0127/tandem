@@ -4,7 +4,7 @@ import { escapeStyleText, sanitizeStoredHtml, serializeElement } from './seriali
 
 let DomParser = require('react-native-html-parser').DOMParser;
 
-export async function fetchChapter(workId, chapterId, noWebview = false) {
+export async function fetchChapter(workId, chapterId, noWebview = false, signal) {
   let url;
   if (!chapterId || String(chapterId) === String(workId)) {
     url = `https://archiveofourown.org/works/${workId}?view_adult=true`;
@@ -13,7 +13,7 @@ export async function fetchChapter(workId, chapterId, noWebview = false) {
   }
 
   console.log(`Fetching chapter from: ${url}`);
-  const response = await getUrl(url, noWebview);
+  const response = await getUrl(url, noWebview, { bulk: noWebview, signal });
   const doc = new DomParser().parseFromString(response, 'text/html');
 
   let chapterDiv = doc.getElementById('workskin');
@@ -107,14 +107,57 @@ function getElementText(element) {
   return text.trim() || null;
 }
 
-async function createCompleteHtml(chapterHtml, cssStyles, currentTheme, settingsDAO) {
+// The page runs none of its own scripts: what the reader needs is injected by React
+// Native (injectedJavaScript, injectJavaScript), which a page policy does not cover.
+// First in <head>, ahead of anything from the chapter. Images, styles, fonts and
+// <base> stay unrestricted.
+export const READER_PAGE_POLICY =
+  '<meta http-equiv="Content-Security-Policy" content="script-src \'none\'; object-src \'none\'">';
+
+const DEFAULT_FONT_STACK = "-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif";
+// What Preferences makes of a font file's name; anything else gets a fixed name, which
+// only links the @font-face rule to the body.
+const FONT_FAMILY_NAME = /^[A-Za-z0-9_-]+$/;
+const CUSTOM_FONT_ALIAS = 'tdm-custom-font';
+
+// Settings come from the database, which an imported backup replaces wholesale, so
+// nothing from it reaches the <style> element unchecked.
+function fontStyles(settings) {
+  const s = settings || {};
+  const size = Number(s.fontSize);
+  // The same range as the Preferences slider.
+  const fontSize =
+    s.useCustomSize && Number.isFinite(size) && size > 0 ? `${Math.min(Math.max(size, 0.5), 3)}em` : '1em';
+  if (!s.useCustomFont) return { fontFace: '', fontFamily: DEFAULT_FONT_STACK, fontSize };
+  const name = FONT_FAMILY_NAME.test(String(s.fontFamily ?? '')) ? String(s.fontFamily) : CUSTOM_FONT_ALIAS;
+  return {
+    fontFace: `@font-face {font-family: '${name}'; src: url('${fontUrl(s.font)}')}`,
+    fontFamily: `'${name}'`,
+    fontSize,
+  };
+}
+
+// The picker's local copy: a file: URI (content: also accepted). Characters that could
+// end the CSS string or the <style> element are percent-encoded, which names the same
+// file. Anything else loads nothing.
+function fontUrl(value) {
+  const url = String(value ?? '');
+  if (!/^(file|content):/i.test(url)) return '';
+  return url.replace(/['"\\<>()\s\u0000-\u001f\u007f]/g, c =>
+    c.charCodeAt(0) < 0x80 ? `%${c.charCodeAt(0).toString(16).toUpperCase().padStart(2, '0')}` : encodeURIComponent(c),
+  );
+}
+
+export async function createCompleteHtml(chapterHtml, cssStyles, currentTheme, settingsDAO) {
   const themeCSS = currentTheme ? generateThemeCSS(currentTheme) : '';
 
   const settings = await settingsDAO.getSettings();
+  const font = fontStyles(settings);
 
   return `<!DOCTYPE html>
 <html lang="en">
 <head>
+  ${READER_PAGE_POLICY}
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>Chapter</title>
@@ -122,7 +165,7 @@ async function createCompleteHtml(chapterHtml, cssStyles, currentTheme, settings
   <style>
     /* Theme variables */
     ${themeCSS}
-    ${settings.useCustomFont ? `@font-face {font-family: '${settings.fontFamily}'; src: url('${settings.font}')}` : ""}
+    ${font.fontFace}
     
     .landmark {
         visibility: hidden;
@@ -139,7 +182,7 @@ async function createCompleteHtml(chapterHtml, cssStyles, currentTheme, settings
 
     /* Base styles for better readability with theme integration */
     body {
-      font-family: ${settings.useCustomFont ? settings.fontFamily :  "-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif"};
+      font-family: ${font.fontFamily};
       line-height: 1.6;
       max-width: 800px;
       margin: 0 auto;
@@ -147,7 +190,7 @@ async function createCompleteHtml(chapterHtml, cssStyles, currentTheme, settings
       background-color: var(--bg-color, #fff);
       color: var(--text-color, #333);
       transition: background-color 0.3s ease, color 0.3s ease;
-      font-size: ${settings.useCustomSize ? settings.fontSize + 'em' : '1em'};
+      font-size: ${font.fontSize};
       overflow-wrap: break-word;
     }
     

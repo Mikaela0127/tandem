@@ -4,7 +4,8 @@
 // Translations are matched by id only, never by position, and are brought back to
 // the segment format (markers, &lt; &gt; &amp;, '\n') before they are checked.
 
-import { BatchPurpose, Segment, TargetLang } from './providers/types';
+import { keptTermSources } from './prompt';
+import { BatchPurpose, GlossaryHit, Segment, TargetLang } from './providers/types';
 
 // ---------------------------------------------------------------------------
 // Entities and markers
@@ -15,7 +16,7 @@ const NAMED_ENTITIES: Record<string, string> = {
   amp: '&',
   quot: '"',
   apos: "'",
-  nbsp: ' ',
+  nbsp: '\u00a0',
   hellip: '…',
   mdash: '—',
   ndash: '–',
@@ -137,11 +138,11 @@ const LETTER_RUNS: RegExp = (() => {
   try {
     return new RegExp('\\p{L}+', 'gu');
   } catch {
-    return /[A-Za-zªµºÀ-ÖØ-öø-ɏͰ-ϿЀ-ԯ֐-׿؀-ۿ฀-๿぀-ヿ㐀-䶿一-鿿가-힯豈-﫿]+/g;
+    return /[A-Za-z\u00aa\u00b5\u00ba\u00c0-\u00d6\u00d8-\u00f6\u00f8-\u024f\u0370-\u03ff\u0400-\u052f\u0590-\u05ff\u0600-\u06ff\u0e00-\u0e7f\u3040-\u30ff\u3400-\u4dbf\u4e00-\u9fff\uac00-\ud7af\uf900-\ufaff]+/g;
   }
 })();
 
-const HAN = /[㐀-䶿一-鿿豈-﫿]|[\ud840-\ud8bf][\udc00-\udfff]/;
+const HAN = /[\u3400-\u4dbf\u4e00-\u9fff\uf900-\ufaff]|[\ud840-\ud8bf][\udc00-\udfff]/;
 
 // Both supported targets are Chinese; a future target in another script would set false.
 const TARGET_NEEDS_HAN: Record<TargetLang, boolean> = { 'zh-Hans': true, 'zh-Hant': true };
@@ -161,26 +162,75 @@ function charCount(plain: string): number {
   return Array.from(plain).length;
 }
 
+// Copying as is (prompt rule 7 and the term list). Only these shapes may come back
+// unchanged with three or more words; anything else that does was not translated.
+const MAX_NAME_WORDS = 5;
+const NAME_JOINS: ReadonlySet<string> = new Set([' ', '-', "'", '\u2019']);
+const SOUND_GAPS = /^[\s,.!?~*\u2026\u2013\u2014-]*$/;
+
+// A capital then at least one small letter ("Harry", "McGonagall"), or a lone capital
+// (an initial). Scripts without case never qualify; neither do words in capitals.
+function capitalised(run: string): boolean {
+  const cps = Array.from(run);
+  const first = cps[0] ?? '';
+  return first !== first.toLowerCase() && (cps.length === 1 || cps.some(c => c !== c.toUpperCase()));
+}
+
+// "Harry James Potter", "Mary-Jane O'Neill", "J. R. R. Tolkien": up to five capitalised
+// words joined by a space, hyphen or apostrophe, with a period only after an initial.
+function looksLikeName(plain: string): boolean {
+  let at = 0;
+  let words = 0;
+  let previous = '';
+  for (const m of plain.matchAll(LETTER_RUNS)) {
+    const index = m.index ?? 0;
+    const gap = plain.slice(at, index);
+    const initial = Array.from(previous).length === 1 && (gap === '.' || gap === '. ');
+    if (words === 0 ? gap !== '' : !(NAME_JOINS.has(gap) || initial)) return false;
+    if (!capitalised(m[0])) return false;
+    previous = m[0];
+    at = index + m[0].length;
+    words += 1;
+  }
+  return words > 0 && words <= MAX_NAME_WORDS && at === plain.length;
+}
+
+// "Ha ha ha!", "Knock, knock, knock.": one word again and again, with punctuation only.
+function looksLikeSound(plain: string): boolean {
+  const runs = plain.match(LETTER_RUNS) ?? [];
+  const first = runs[0]?.toLowerCase();
+  return first != null && runs.every(r => r.toLowerCase() === first) && SOUND_GAPS.test(plain.replace(LETTER_RUNS, ''));
+}
+
+function mayComeBackUnchanged(plain: string, kept: readonly string[] | undefined): boolean {
+  const nfc = plain.normalize('NFC');
+  if (looksLikeName(nfc) || looksLikeSound(nfc)) return true;
+  const key = nfc.toLowerCase();
+  return (kept ?? []).some(k => String(k ?? '').normalize('NFC').toLowerCase() === key);
+}
+
 // False when a translation must be treated as missing (6.2 step 3): empty; the source
-// echoed back (source of three or more words); under 10% or over 300% of the source's
-// length; or no Han characters for a source of three or more words. Lengths count
-// characters of the plain text (markers removed, entities decoded, whitespace runs as
-// one space). AO3 tags (purpose 'tags', design 11.1) only have to be non-empty: a
-// fandom tag's usual name is often far shorter than the tag ('原神' for 'Genshin
-// Impact (Video Game)'), and the tag rules ask for names fans keep in English to come
-// back unchanged.
+// echoed back (source of three or more words, unless it is a name, a sound or a term
+// the term list keeps, which the prompt asks to be copied: `kept`, from
+// keptTermSources); under 10% or over 300% of the source's length; or no Han
+// characters for a source of three or more words. Lengths count characters of the
+// plain text (markers removed, entities decoded, whitespace runs as one space). AO3
+// tags (purpose 'tags', design 11.1) only have to be non-empty: a fandom tag's usual
+// name is often far shorter than the tag ('原神' for 'Genshin Impact (Video Game)'),
+// and the tag rules ask for names fans keep in English to come back unchanged.
 export function validateTranslation(
   sourceText: string,
   translated: string,
   target: TargetLang,
   purpose?: BatchPurpose,
+  kept?: readonly string[],
 ): boolean {
   const tr = plainText(translated);
   if (!tr) return false;
   if (purpose === 'tags') return true;
   const src = plainText(sourceText);
   const words = wordCount(src);
-  if (words >= 3 && tr === src) return false;
+  if (tr === src) return words < 3 || mayComeBackUnchanged(src, kept);
   const srcLen = charCount(src);
   if (srcLen > 0) {
     const trLen = charCount(tr);
@@ -200,12 +250,16 @@ const SEG_CLOSE = /<\/\s*seg\s*>/i;
 const END_TAG = /<\s*end\s*\/?\s*>/i;
 const ANY_SEG_TAG = /<\s*\/?\s*seg\b/i;
 
+// `terms`: the batch's glossary terms (BatchRequest.terms), so a segment that is only a
+// term the list keeps may come back unchanged.
 export function parseBatchReply(
   reply: string,
   segments: Segment[],
   target: TargetLang,
   purpose?: BatchPurpose,
+  terms?: readonly GlossaryHit[],
 ): { translations: Map<number, string>; sawEnd: boolean; sawSeg: boolean } {
+  const kept = terms?.length ? keptTermSources(terms) : undefined;
   const text = String(reply ?? '')
     .replace(/\r\n?/g, '\n')
     .replace(FENCE, '');
@@ -239,7 +293,7 @@ export function parseBatchReply(
     const segment = segments[id - 1];
     // Trimmed again: a decoded &nbsp; or <br> at either end is whitespace too.
     const canon = canonicalizeTranslation(segment.text, raw.trim()).trim();
-    if (validateTranslation(segment.text, canon, target, purpose)) translations.set(segment.index, canon);
+    if (validateTranslation(segment.text, canon, target, purpose, kept)) translations.set(segment.index, canon);
   });
 
   return { translations, sawEnd, sawSeg };

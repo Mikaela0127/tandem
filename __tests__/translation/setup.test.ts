@@ -3,6 +3,8 @@ jest.mock('react-native-keychain', () => ({
   STORAGE_TYPE: { AES_GCM_NO_AUTH: 's' },
 }));
 
+import { mergeHeaders } from '../../main/translation/providers/http';
+import { onDeviceError } from '../../main/translation/providers/onDevice';
 import { PRESETS } from '../../main/translation/providers/presets';
 import { TranslationError } from '../../main/translation/providers/types';
 import {
@@ -11,6 +13,7 @@ import {
   defaultConfig,
   formatHeaderLines,
   keyRequired,
+  modelFields,
   parseHeaderLines,
   presetSections,
   runConnectionTest,
@@ -66,13 +69,31 @@ test('header lines: key-carrying and malformed headers are refused by line', () 
   expect(formatHeaderLines(headers)).toBe('X-Proxy-Tag: reader\nX-Good: ok');
 });
 
+test('header lines: only what mergeHeaders will send is accepted', () => {
+  const lines = [
+    'X_Proxy_Token: abc', // 1: underscore, dropped by mergeHeaders
+    'X.Dot: a', // 2: a token character mergeHeaders does not send
+    "X-Tick`: a", // 3
+    'X-C1: a\u0085b', // 4: C1 control character
+    'X-Del: a\u007fb', // 5
+    'X-Latin: café', // 6: Latin-1 letter, sent
+    'X-Nbsp: a\u00a0b', // 7: sent
+    'X-Tab: a\tb', // 8: sent
+  ].join('\n');
+  const { headers, badLines } = parseHeaderLines(lines);
+  expect(badLines).toEqual([1, 2, 3, 4, 5]);
+  expect(Object.keys(headers)).toEqual(['X-Latin', 'X-Nbsp', 'X-Tab']);
+  // Everything accepted reaches the request unchanged.
+  expect(mergeHeaders(headers)).toEqual(headers);
+});
+
 test('advice maps error kinds and on-device codes; details are redacted', () => {
   expect(adviceFor(new TranslationError('auth', { status: 401 })).key).toBe('translation_advice_auth');
   expect(adviceFor(new TranslationError('auth', { providerMessage: 'No API key' }))).toEqual({ key: 'translation_advice_no_key' });
   expect(adviceFor(new TranslationError('payment')).key).toBe('translation_advice_payment');
   expect(adviceFor(new TranslationError('rate_limit')).key).toBe('translation_advice_rate_limit');
   expect(adviceFor(new TranslationError('timeout')).key).toBe('translation_advice_network');
-  expect(adviceFor(new TranslationError('not_found', { code: 'on_device_not_installed' }))).toEqual({
+  expect(adviceFor(onDeviceError({ code: 'E_NOT_INSTALLED' }))).toEqual({
     key: 'translation_advice_on_device_not_installed',
   });
   expect(adviceFor(new Error(FAKE_KEY))).toEqual({ key: 'translation_advice_unknown' });
@@ -81,6 +102,33 @@ test('advice maps error kinds and on-device codes; details are redacted', () => 
   expect(a.key).toBe('translation_advice_bad_request');
   expect(a.detail).not.toContain(FAKE_KEY);
   expect(a.detail).not.toContain('abc');
+});
+
+test('advice: a remote provider cannot borrow on-device advice by sending its code', () => {
+  const spoof = new TranslationError('bad_request', { status: 400, code: 'on_device_unsupported', providerMessage: 'nope' });
+  expect(adviceFor(spoof)).toEqual({ key: 'translation_advice_bad_request', detail: 'nope' });
+});
+
+test('advice: codes and kinds named after Object.prototype members give a string key', () => {
+  for (const name of ['toString', 'valueOf', 'constructor', 'hasOwnProperty', '__proto__', 'toLocaleString']) {
+    const byCode = adviceFor(new TranslationError('bad_request', { code: name }));
+    expect(byCode).toEqual({ key: 'translation_advice_bad_request' });
+    // A kind read back from storage is not checked against ErrorKind either.
+    const byKind = adviceFor(new TranslationError(name as never));
+    expect(byKind).toEqual({ key: 'translation_advice_unknown' });
+  }
+  // Even when the error did come from the on-device adapter.
+  const native = onDeviceError({ code: 'toString' });
+  expect(typeof adviceFor(native).key).toBe('string');
+});
+
+test('modelFields: a model ID typed under Advanced is shown there again', () => {
+  const groq = preset('groq');
+  const listed = groq.models[groq.models.length - 1].id;
+  expect(modelFields(groq, listed)).toEqual({ model: listed, advModel: '' });
+  expect(modelFields(groq, 'my-org/custom-model')).toEqual({ model: defaultConfig(groq, 'g').model, advModel: 'my-org/custom-model' });
+  // A preset with no model list keeps its model in the plain field.
+  expect(modelFields(preset('custom'), 'llama3')).toEqual({ model: 'llama3', advModel: '' });
 });
 
 function fakeFetch(handler: (url: string, init: RequestInit) => { status: number; body: unknown }) {

@@ -20,20 +20,35 @@ export function redact(text: string, secrets: (string | undefined | null)[] = []
     // A secret under 8 characters is a placeholder (keyless local servers accept
     // 'x'); splitting it out of every word would make the message unreadable.
     if (!s || s.trim().length < 8) continue;
-    out = out.split(s).join('[redacted]');
-    const trimmed = s.trim();
-    if (trimmed && trimmed !== s) out = out.split(trimmed).join('[redacted]');
+    // The key as given and trimmed, and as an error body that echoes it inside a JSON
+    // string writes it: '"' and '\' escaped, and '/' as '\/' on some servers. Longest
+    // first, so a shorter form never breaks up a longer one before it is matched.
+    // Also as a URL query would carry it (percent-encoded).
+    const forms = new Set<string>();
+    for (const v of [s, s.trim()]) {
+      const json = JSON.stringify(v).slice(1, -1);
+      forms.add(v).add(json).add(json.replace(/\//g, '\\/')).add(encodeURIComponent(v));
+    }
+    for (const f of [...forms].sort((a, b) => b.length - a.length)) out = out.split(f).join('[redacted]');
   }
-  // Header-shaped values: "Authorization: Bearer xyz", "x-api-key: xyz", JSON forms.
+  // Header-shaped values: "Authorization: Bearer xyz", "x-api-key: xyz", JSON forms
+  // ("apikey": "xyz" is NiuTrans's body field).
   out = out.replace(
-    /((?:authorization|x-api-key|api-key|x-goog-api-key|ocp-apim-subscription-key)["']?\s*[:=]\s*["']?)(?:bearer\s+|deepl-auth-key\s+)?[^\s"',}]+/gi,
+    /((?:authorization|x-api-key|api[-_]?key|x-goog-api-key|ocp-apim-subscription-key)["']?\s*[:=]\s*["']?)(?:(?:bearer|basic|token|apikey|key|digest|deepl-auth-key)\s+)?[^\s"',}]+/gi,
     '$1[redacted]',
   );
+  // "Basic" is left to the header-shaped rule above: on its own it is an English word.
   out = out.replace(/\b(bearer|deepl-auth-key)\s+[A-Za-z0-9._~+/:=-]{8,}/gi, '$1 [redacted]');
   // Common key shapes even without a header name (sk-..., sk-ant-..., gsk_...).
   out = out.replace(/\b(?:sk-ant-|sk-|gsk_|xai-)[A-Za-z0-9_-]{12,}/g, '[redacted]');
   if (out.length > MAX_PROVIDER_MESSAGE) out = `${out.slice(0, MAX_PROVIDER_MESSAGE)}…`;
   return out;
+}
+
+// What redact() must remove for a request: the key, and the values of the reader's
+// own extra headers, which may hold gateway tokens (preset headers are public).
+export function requestSecrets(key: string | undefined | null, extraHeaders?: Record<string, string> | null): string[] {
+  return [key, ...Object.values(extraHeaders ?? {})].filter((v): v is string => typeof v === 'string');
 }
 
 // Retry-After as milliseconds: seconds or an HTTP date; also retry-after-ms.
@@ -164,12 +179,33 @@ export function tryParseJson(text: string): unknown {
   }
 }
 
+// An error code is an identifier or a number. Anything else is free-form text (a
+// gateway's {"error": "Unauthorized: invalid key ..."}), which may echo the key and
+// is never treated as a code.
+const CODE_SHAPE = /^[A-Za-z0-9_.:-]{1,64}$/;
+
+function asCode(v: unknown): string | undefined {
+  if (typeof v === 'number') return Number.isFinite(v) ? String(v) : undefined;
+  return typeof v === 'string' && CODE_SHAPE.test(v) ? v : undefined;
+}
+
+// The code a TranslationError carries: the first code-shaped candidate that holds no
+// secret (redact leaves it unchanged).
+export function pickErrorCode(candidates: unknown[], secrets: (string | undefined | null)[]): string | undefined {
+  for (const c of candidates) {
+    const code = asCode(c);
+    if (code !== undefined && redact(code, secrets) === code) return code;
+  }
+  return undefined;
+}
+
 // Error code candidates from the common body shapes: {error: {code, type, status}},
 // {code}, {errors: [{code}]}, {error_code}, {err_code}.
 export function errorCodes(body: unknown): string[] {
   const codes: string[] = [];
   const push = (v: unknown) => {
-    if (typeof v === 'string' || typeof v === 'number') codes.push(String(v));
+    const code = asCode(v);
+    if (code !== undefined) codes.push(code);
   };
   if (body && typeof body === 'object') {
     const b = body as Record<string, any>;
@@ -249,7 +285,9 @@ export function resetAtFor(preset: Preset, now: number): number | undefined {
   return undefined;
 }
 
-// Builds the TranslationError for a non-2xx response.
+// Builds the TranslationError for a non-2xx response. An API that echoes the request
+// text in its errors (NiuTrans) passes `describe`: the reader then sees only what it
+// returns (nothing when it returns undefined), never the body itself.
 export function errorFromResponse(args: {
   preset: Preset;
   status: number;
@@ -257,18 +295,19 @@ export function errorFromResponse(args: {
   headers?: { get(name: string): string | null };
   secrets: (string | undefined | null)[];
   now: number;
+  describe?: (body: unknown) => string | undefined;
 }): TranslationError {
-  const { preset, status, bodyText, headers, secrets, now } = args;
+  const { preset, status, bodyText, headers, secrets, now, describe } = args;
   const body = tryParseJson(bodyText);
   const signal = matchSignal(preset.errors, status, bodyText, body, headers);
   const kind = signal ? signal.kind : kindForStatus(status, bodyText);
-  const codes = errorCodes(body);
+  const shown = describe ? describe(body) : bodyText;
   return new TranslationError(kind, {
     status,
-    code: codes[0],
+    code: pickErrorCode(errorCodes(body), secrets),
     retryAfterMs: parseRetryAfter(headers, now),
     resetAt: kind === 'quota' ? resetAtFor(preset, now) : undefined,
-    providerMessage: redact(bodyText, secrets),
+    providerMessage: shown === undefined ? undefined : redact(shown, secrets),
   });
 }
 
@@ -316,7 +355,19 @@ export async function readProviderKey(
   return key;
 }
 
-const URL_HOST = /^[A-Za-z][A-Za-z0-9+.-]*:\/\/(?:[^/?#@]*@)?(\[[^\]]*\]|[^/?#:]*)/;
+// Scheme, host and port of an absolute URL.
+const URL_ORIGIN = /^([A-Za-z][A-Za-z0-9+.-]*):\/\/(?:[^/?#@]*@)?(\[[^\]]*\]|[^/?#:]*)(?::([0-9]*))?(?:[/?#]|$)/;
+const DEFAULT_PORT: Record<string, string> = { https: '443', http: '80' };
+
+// "scheme://host:port" with the scheme and host lowercased and the default port filled
+// in, so the comparison matches the native guards' (scheme, host, effective port).
+function originOf(url: string): string | undefined {
+  const m = URL_ORIGIN.exec(url);
+  if (!m) return undefined;
+  const scheme = m[1].toLowerCase();
+  const port = m[3] ? String(Number(m[3])) : DEFAULT_PORT[scheme] ?? '';
+  return `${scheme}://${m[2].toLowerCase()}:${port}`;
+}
 
 function requestUrl(input: unknown): string {
   if (typeof input === 'string') return input;
@@ -357,7 +408,10 @@ function withGuardHeader(headers: unknown): HeadersInit {
 // them, and both re-send the body on a 307/308 (NiuTrans's key is in the body). So the
 // request carries GUARD_HEADER, and the native guards do not follow a redirect that
 // leaves the request's origin: the 3xx itself arrives here and is refused, as is a
-// reply that came from another host or after a redirect.
+// reply that came after a redirect or from another origin (scheme, host or port), or
+// over anything but https. These JS checks run after fetch has resolved, so they only
+// refuse the reply; a request a redirect already re-sent cannot be stopped here, which
+// is why the native guards exist.
 export function guardedFetch(fetchImpl: typeof fetch): typeof fetch {
   const guarded = async (input: unknown, init?: RequestInit): Promise<Response> => {
     // A Request object carries its own headers when init has none.
@@ -375,9 +429,12 @@ export function guardedFetch(fetchImpl: typeof fetch): typeof fetch {
         providerMessage: 'The provider redirected the request to another address; it was not used',
       });
     }
-    const want = URL_HOST.exec(requestUrl(input))?.[1]?.toLowerCase();
-    const got = res && typeof res.url === 'string' && res.url ? URL_HOST.exec(res.url)?.[1]?.toLowerCase() : undefined;
-    if ((res as Response & { redirected?: boolean }).redirected === true || (want && got && want !== got)) {
+    // An empty res.url (a fetch that does not report it) cannot be checked.
+    const gotUrl = res && typeof res.url === 'string' ? res.url : '';
+    const want = originOf(requestUrl(input));
+    const got = gotUrl ? originOf(gotUrl) : undefined;
+    const sameOrigin = !gotUrl || (!!want && want === got && want.startsWith('https://'));
+    if ((res as Response & { redirected?: boolean }).redirected === true || !sameOrigin) {
       throw new TranslationError('bad_request', {
         status: res.status,
         providerMessage: 'The provider redirected the request to another address; it was not used',

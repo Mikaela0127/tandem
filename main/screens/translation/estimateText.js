@@ -18,5 +18,7 @@ export function estimateLines(info, t, ask = t('translation_estimate_ask')) {
   const notes = [];
   if (e.mayBeLowerWithCaching) notes.push(t('translation_estimate_caching'));
   if (e.rough) notes.push(t('translation_estimate_rough'));
+  // Free-plan presets are priced at their paid rate and ask like any priced preset.
+  if (e.freeTier) notes.push(t('whole_work_free_tier'));
   return { text, notes };
 }

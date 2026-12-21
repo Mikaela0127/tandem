@@ -18,6 +18,7 @@ import {
   mergeHeaders,
   readProviderKey,
   readText,
+  requestSecrets,
   tryParseJson,
 } from './http';
 import {
@@ -154,14 +155,31 @@ function protectTerms(html: string, terms: GlossaryHit[], target?: TargetLang): 
     .join('');
 }
 
+// Removes <!-- ... --> comments; an unclosed one stays as text. Done with indexOf, not
+// /<!--[\s\S]*?-->/g: with many unclosed '<!--' that regex rescans to the end of the
+// string for each one, which is quadratic and freezes the JS thread on a hostile reply.
+function stripComments(s: string): string {
+  let out = '';
+  let at = 0;
+  for (;;) {
+    const open = s.indexOf('<!--', at);
+    if (open < 0) break;
+    const close = s.indexOf('-->', open + 4);
+    // No '-->' after this opener means none after any later one either.
+    if (close < 0) break;
+    out += s.slice(at, open);
+    at = close + 3;
+  }
+  return out + s.slice(at);
+}
+
 // HTML from a machine translation API -> the segment format: <br> variants become
 // '\n'; protected <span translate="no"> is unwrapped and every other tag dropped
 // (their text kept); entities are decoded, then '&', '<' and '>' re-escaped. Literal
 // line breaks in HTML are whitespace, not breaks. Space runs collapse to one, spaces
 // around a line break go, and the result is trimmed.
 export function mtHtmlToSegment(html: string): string {
-  let s = String(html ?? '');
-  s = s.replace(/<!--[\s\S]*?-->/g, '');
+  let s = stripComments(String(html ?? ''));
   s = s.replace(/[\r\n\t\f]+/g, ' ');
   s = s.replace(/<br\b[^<>]*>/gi, '\n');
   // Any other start, end or self-closing tag, attributes included ('</br>' too). A '<'
@@ -241,9 +259,14 @@ export async function mtPost(args: {
   signal: AbortSignal;
   key: string;
   deps: AdapterDeps;
+  // What the reader sees of a non-2xx error body (errorFromResponse's `describe`),
+  // for an API that echoes the request text in its errors.
+  describeError?: (body: unknown) => string | undefined;
+  // The reader's extra headers, whose values are redacted from errors too.
+  extraHeaders?: Record<string, string>;
 }): Promise<{ body: unknown; headers: { get(name: string): string | null } }> {
-  const { preset, defaultSignals, url, headers, body, signal, key, deps } = args;
-  const secrets = [key];
+  const { preset, defaultSignals, url, headers, body, signal, key, deps, describeError } = args;
+  const secrets = requestSecrets(key, args.extraHeaders);
   let res: Response;
   try {
     res = await guardedFetch(deps.fetch)(url, { method: 'POST', headers, body, signal });
@@ -268,6 +291,7 @@ export async function mtPost(args: {
       headers: res.headers,
       secrets,
       now,
+      describe: describeError,
     });
   }
   const parsed = tryParseJson(text);

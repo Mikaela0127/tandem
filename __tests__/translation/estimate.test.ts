@@ -7,6 +7,7 @@ import {
   calibratedOutputRatio,
   estimateChapter,
   estimateWork,
+  estimateWorkJob,
   formatCount,
   formatMoney,
   formatMoneyRange,
@@ -113,15 +114,23 @@ describe('calibration', () => {
     expect(calibratedOutputRatio([])).toBeNull();
     expect(calibratedOutputRatio(Array.from({ length: 4 }, () => call(1000, 500)))).toBeNull();
     expect(calibratedOutputRatio([call(1000, 400), call(1000, 400), call(1000, 400), call(1000, 400), call(4000, 2400)])).toBeCloseTo(0.5, 12);
-    // Rows without source characters or with a bad count do not count as calls.
-    const bad = [call(0, 100), call(1000, NaN), call(-5, 1), call(1000, -1)];
+    // Rows without source characters, with a bad count or with no output do not count as calls.
+    const bad = [call(0, 100), call(1000, NaN), call(-5, 1), call(1000, -1), call(1000, 0)];
     expect(calibratedOutputRatio([...bad, ...Array.from({ length: 4 }, () => call(1000, 300))])).toBeNull();
     expect(calibratedOutputRatio([...bad, ...Array.from({ length: 5 }, () => call(1000, 300))])).toBeCloseTo(0.3, 12);
   });
 
   test('a ratio a provider could not mean is clamped', () => {
-    expect(calibratedOutputRatio(Array.from({ length: 5 }, () => call(1000, 0)))).toBe(0.05);
+    expect(calibratedOutputRatio(Array.from({ length: 5 }, () => call(100_000, 1)))).toBe(0.05);
     expect(calibratedOutputRatio(Array.from({ length: 5 }, () => call(10, 1_000_000)))).toBe(5);
+  });
+
+  test('calls with no output (filtered replies, providers that report zeros) do not pull the ratio down', () => {
+    // Five zero-output rows alone are not a calibration.
+    expect(calibratedOutputRatio(Array.from({ length: 5 }, () => call(1000, 0)))).toBeNull();
+    const real = Array.from({ length: 5 }, () => call(1000, 400));
+    const filtered = Array.from({ length: 5 }, () => call(1000, 0));
+    expect(calibratedOutputRatio([...real, ...filtered])).toBeCloseTo(0.4, 12);
   });
 
   test('a calibrated ratio replaces the start ratio and the reasoning multiplier, and is no longer rough', () => {
@@ -220,7 +229,7 @@ describe('needsApproval', () => {
     expect(needsApproval(dear, DEFAULT_COST_THRESHOLD)).toBe(true);
   });
 
-  test('free-plan presets are priced at their paid rate but never ask', () => {
+  test('free-plan presets are priced at their paid rate and ask above the threshold', () => {
     const chapter = { chars: 28_000, segments: 60, limits: LIMITS };
     for (const [preset, model] of [
       ['microsoft', 'default'],
@@ -229,7 +238,9 @@ describe('needsApproval', () => {
     ]) {
       const e = estimateChapter({ ...chapter, pricing: pricingFor(preset, model) });
       expect(e).toMatchObject({ kind: 'priced', freeTier: true });
-      expect(needsApproval(e, { USD: 0, CNY: 0 })).toBe(false);
+      // The reader's plan may be a paid one, so the threshold applies as for any preset.
+      expect(needsApproval(e, { USD: 0, CNY: 0 })).toBe(true);
+      expect(needsApproval(e, { USD: 1000, CNY: 1000 })).toBe(false);
     }
     // A paid preset keeps asking; Zhipu's free model is plain free.
     expect(pricingFor('deepseek', 'deepseek-flash')?.freeTier).toBe(false);
@@ -289,13 +300,57 @@ describe('estimateWork', () => {
     const w = estimateWork({ words: 100_000, chapters: 10, done: 4, pricing, limits: LIMITS, overheadTokens: 0 });
     expect(w.chars).toBe(330_000);
     expect(w.chapters).toBe(6);
-    const direct = estimateChapter({ chars: 330_000, segments: 6 * 184, pricing, limits: LIMITS, overheadTokens: 0 });
+    // Each chapter: 55,000 characters, 184 paragraphs, 22 batches of 2,500 characters.
+    const direct = estimateChapter({ chars: 330_000, segments: 6 * 184, batches: 6 * 22, pricing, limits: LIMITS, overheadTokens: 0 });
     expect(w.estimate).toEqual(direct);
+  });
+
+  test('counts batches per chapter: a batch never spans chapters', () => {
+    const pricing = withPrice({ input: 1, output: 0 });
+    // 100 drabbles of 100 words: one batch each, where 55,000 pooled characters would make 22.
+    const drabbles = priced(estimateWork({ words: 10_000, chapters: 100, done: 0, pricing, limits: LIMITS, overheadTokens: 500 }).estimate);
+    expect(drabbles.batches).toBe(100);
+    expect(drabbles.inputTokens).toBe(Math.round(55_000 / CHARS_PER_TOKEN_EN + 100 * 500));
+    // 20 chapters of 1,500 words: 8,250 characters each need 4 batches, 80 in all (66 pooled).
+    expect(priced(estimateWork({ words: 30_000, chapters: 20, done: 0, pricing, limits: LIMITS }).estimate).batches).toBe(80);
+    // No character limit: the segment limit closes batches, still per chapter (4 paragraphs each).
+    const bySegments = estimateWork({ words: 600, chapters: 3, done: 0, pricing, limits: { batchChars: 0, batchSegments: 10 } });
+    expect(priced(bySegments.estimate).batches).toBe(3);
+  });
+
+  test('estimateChapter takes a batch count when one is given', () => {
+    const pricing = withPrice({ input: 1, output: 0 });
+    const run = (batches?: number) => priced(estimateChapter({ chars: 4200, segments: 5, batches, pricing, limits: LIMITS, overheadTokens: 500 }));
+    expect(run().batches).toBe(2);
+    expect(run(7)).toMatchObject({ batches: 7, inputTokens: 1000 + 7 * 500 });
+    expect(run(NaN).batches).toBe(0);
   });
 
   test('nothing left, bad numbers and free providers', () => {
     expect(estimateWork({ words: 5000, chapters: 3, done: 3, pricing: null, limits: LIMITS })).toMatchObject({ chars: 0, chapters: 0 });
     expect(estimateWork({ words: NaN, chapters: -1, done: 0, pricing: null, limits: LIMITS })).toMatchObject({ chars: 0, chapters: 0 });
     expect(estimateWork({ words: 5000, chapters: 2, done: 0, pricing: pricingFor('on-device', 'default'), limits: LIMITS }).estimate).toEqual({ kind: 'free' });
+  });
+});
+
+describe('estimateWorkJob', () => {
+  const pricing = pricingFor('deepseek', 'deepseek-flash');
+  const base = { words: 30_000, chapters: 6, pricing, limits: LIMITS, overheadTokens: 0 };
+
+  test('chapters left: the estimate for them, not a bound', () => {
+    expect(estimateWorkJob({ ...base, done: 2 })).toEqual({ ...estimateWork({ ...base, done: 2 }), upperBound: false });
+  });
+
+  test('every chapter has some translation: the whole work, as an upper bound for checking again', () => {
+    const job = estimateWorkJob({ ...base, done: 6 });
+    const whole = estimateWork({ ...base, done: 0 });
+    expect(job).toEqual({ chars: whole.chars, chapters: 0, estimate: whole.estimate, upperBound: true });
+    expect(priced(job.estimate).cost).toBeGreaterThan(0);
+    // A count of done chapters above the total is still "every chapter".
+    expect(estimateWorkJob({ ...base, done: 9 })).toMatchObject({ chapters: 0, upperBound: true, chars: whole.chars });
+  });
+
+  test('no chapters at all: nothing to bound', () => {
+    expect(estimateWorkJob({ ...base, chapters: 0, done: 0 })).toMatchObject({ chars: 0, chapters: 0, upperBound: false });
   });
 });

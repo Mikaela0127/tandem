@@ -21,6 +21,7 @@ import Toast from 'react-native-toast-message';
 import { useTranslation } from 'react-i18next';
 import InAppBrowser from 'react-native-inappbrowser-reborn';
 import { positionScript } from '../reader/positionScript';
+import { normalizeAnchor } from '../storage/dao/ProgressDAO';
 // Tandem: bilingual translation (translation design 8).
 import { applyWordReplaceRules } from '../reader/wordRules';
 import { useChapterTranslation } from './translation/useChapterTranslation';
@@ -327,6 +328,32 @@ const ChapterReader = ({
     [onProgressUpdate, isIncognitoMode, workId, chapterID, progressDAO]
   );
 
+  // Links leave the reader for the in-app browser, and only as http(s).
+  const openExternal = useCallback(
+    (url) => {
+      if (typeof url !== 'string' || !/^https?:\/\//i.test(url)) return;
+      InAppBrowser.open(url, {
+        // Android
+        showTitle: true,
+        toolbarColor: currentTheme.backgroundColor,
+        enableUrlBarHiding: true,
+        enableDefaultShare: true,
+        forceCloseOnRedirection: false,
+        // iOS
+        dismissButtonStyle: 'close',
+        preferredBarTintColor: currentTheme.backgroundColor,
+        preferredControlTintColor: 'white',
+      }).catch((e) => {
+        Toast.show({
+          type: "error",
+          text1: t('reader_error_opening_link'),
+          text2: e.message
+        });
+      });
+    },
+    [currentTheme.backgroundColor, t],
+  );
+
   const toggleBars = useCallback(() => {
     setBarsVisible(!barsVisible);
   }, [barsVisible]);
@@ -368,9 +395,11 @@ const ChapterReader = ({
             break;
           }
           case 'scroll': {
-            const { progress } = data;
             if (data.key !== chapterKey) break;
-            const anchor = data.anchor ?? null;
+            // Kept and saved only as a fraction in [0, 1] and a well-formed anchor.
+            if (!Number.isFinite(data.progress)) break;
+            const progress = Math.min(1, Math.max(0, data.progress));
+            const anchor = normalizeAnchor(data.anchor);
             if (!positionRestoredRef.current) break;
             anchorRef.current = anchor;
             currentProgressRef.current = progress;
@@ -411,20 +440,21 @@ const ChapterReader = ({
             break;
           }
           case 'pull': {
-            if (hasNextChapter) {
+            if (hasNextChapter && Number.isFinite(data.distance)) {
               setPullDistance(data.distance);
             }
             break;
           }
           case 'pullEnd': {
-            if (hasNextChapter && data.distance > PULL_THRESHOLD) {
+            if (hasNextChapter && Number.isFinite(data.distance) && data.distance > PULL_THRESHOLD) {
               onNextChapter?.();
             }
             setPullDistance(0);
             break;
           }
           case 'log': {
-            console.log('WebView Log:', data.message);
+            // Page logs stay out of release builds' system log.
+            if (__DEV__) console.log('WebView Log:', data.message);
             break;
           }
           default:
@@ -484,7 +514,6 @@ const ChapterReader = ({
     
     // Define a global function that React Native can call
     window.onMessageFromReactNative = (message) => {
-      webViewLog('WebView: Received message from RN: ' + JSON.stringify(message));
       switch (message.action) {
         case 'scrollTo':
           // Scroll to a specific position (e.g., 0 for top)
@@ -771,45 +800,15 @@ const ChapterReader = ({
           showsVerticalScrollIndicator={false}
           bounces={false}
           overScrollMode="never"
-          onOpenWindow={ (syntheticEvent) => {
-            const { nativeEvent } = syntheticEvent;
-            const { targetUrl } = nativeEvent
-            InAppBrowser.open(targetUrl, {
-              // Android
-              showTitle: true,
-              toolbarColor: currentTheme.backgroundColor,
-              enableUrlBarHiding: true,
-              enableDefaultShare: true,
-              forceCloseOnRedirection: false,
-              // iOS
-              dismissButtonStyle: 'close',
-              preferredBarTintColor: currentTheme.backgroundColor,
-              preferredControlTintColor: 'white',
-            });
-          }}
+          onOpenWindow={(syntheticEvent) => openExternal(syntheticEvent.nativeEvent.targetUrl)}
           onShouldStartLoadWithRequest={(req) => {
             const url = req.url ?? '';
             if (url === 'about:blank' || url.startsWith('about:blank#')) return true;
-            if (url.startsWith('http://') || url.startsWith('https://')) {
-              InAppBrowser.open(url, {
-                // Android
-                showTitle: true,
-                toolbarColor: currentTheme.backgroundColor,
-                enableUrlBarHiding: true,
-                enableDefaultShare: true,
-                forceCloseOnRedirection: false,
-                // iOS
-                dismissButtonStyle: 'close',
-                preferredBarTintColor: currentTheme.backgroundColor,
-                preferredControlTintColor: 'white',
-              }).catch((e) => {
-                Toast.show({
-                  type: "error",
-                  text1: t('reader_error_opening_link'),
-                  text2: e.message
-                });
-              });
-            }
+            // Only a link the reader tapped opens: not a subframe's load and, on iOS,
+            // which reports it, not a navigation the page started by itself.
+            if (req.isTopFrame === false) return false;
+            if (Platform.OS === 'ios' && req.navigationType !== 'click') return false;
+            openExternal(url);
             return false;
           }}
         />

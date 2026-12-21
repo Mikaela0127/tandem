@@ -26,6 +26,7 @@ import {
   fetchGlossaryText,
   fetchIndex,
   GlossaryImportError,
+  importErrorKey,
   nameFromUrl,
   parseOrThrow,
   suggestFandom,
@@ -34,13 +35,7 @@ import { Button, Header, Message, RadioRow, SectionTitle, styles } from './commo
 import { adherence, glossaryStore, scopeLabel } from './glossaryShared';
 
 function importErrorText(t, e) {
-  if (e instanceof GlossaryImportError) {
-    if (e.reason === 'url') return t('glossary_import_error_url');
-    if (e.reason === 'too-large') return t('glossary_import_error_size');
-    if (e.reason === 'format') return t('glossary_import_error_format');
-    return t('glossary_import_error_network');
-  }
-  return t('translation_advice_unknown');
+  return e instanceof GlossaryImportError ? t(importErrorKey(e)) : t('translation_advice_unknown');
 }
 
 export default function GlossaryListScreen() {
@@ -79,14 +74,17 @@ export default function GlossaryListScreen() {
     }, [load]),
   );
 
+  // The error is shown after the reload, which would otherwise clear it.
   const toggle = async (g, enabled) => {
     setList(cur => cur?.map(x => (x.id === g.id ? { ...x, enabled } : x)));
+    let failed = false;
     try {
       await (await glossaryStore()).updateGlossary(g.id, { enabled });
     } catch {
-      setError(t('glossary_save_failed'));
+      failed = true;
     }
-    load();
+    await load();
+    if (failed) setError(t('glossary_save_failed'));
   };
 
   const stage = (text, source) => {
@@ -138,10 +136,15 @@ export default function GlossaryListScreen() {
       });
       if (copy.status !== 'success') throw new GlossaryImportError('network', 'Could not read the file');
       const path = decodeURIComponent(copy.localUri.replace(/^file:\/\//, ''));
-      const stat = await RNFS.stat(path);
-      if (Number(stat.size) > 2 * 1024 * 1024) throw new GlossaryImportError('too-large', 'too large');
-      const text = await RNFS.readFile(path, 'utf8');
-      RNFS.unlink(path).catch(() => {});
+      let text;
+      try {
+        const stat = await RNFS.stat(path);
+        if (Number(stat.size) > 2 * 1024 * 1024) throw new GlossaryImportError('too-large', 'too large');
+        text = await RNFS.readFile(path, 'utf8');
+      } finally {
+        // the copy goes whether or not it could be read
+        RNFS.unlink(path).catch(() => {});
+      }
       stage(text, { name: (file.name ?? '').replace(/\.txt$/i, '') });
     });
 
@@ -149,6 +152,9 @@ export default function GlossaryListScreen() {
     run(async () => {
       setIndex(await fetchIndex());
     });
+
+  // Nothing on the device may open the address; the tap then does nothing.
+  const openFeedback = url => Linking.openURL(url).catch(() => {});
 
   const save = () =>
     run(async () => {
@@ -340,7 +346,7 @@ export default function GlossaryListScreen() {
                     </Text>
                   </TouchableOpacity>
                   {item.feedback ? (
-                    <TouchableOpacity onPress={() => Linking.openURL(item.feedback)} accessibilityRole="link">
+                    <TouchableOpacity onPress={() => openFeedback(item.feedback)} accessibilityRole="link">
                       <Text style={[styles.small, local.link, { color: theme.primaryColor }]}>{t('glossary_feedback')}</Text>
                     </TouchableOpacity>
                   ) : null}

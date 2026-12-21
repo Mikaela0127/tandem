@@ -24,11 +24,13 @@ import {
   errorCodes,
   errorFromThrown,
   guardedFetch,
-  readProviderKey,
   matchSignal,
   mergeHeaders,
   parseRetryAfter,
+  pickErrorCode,
+  readProviderKey,
   redact,
+  requestSecrets,
   resetAtFor,
   resolveBaseUrl,
   tryParseJson,
@@ -242,7 +244,9 @@ export function errorFromAnthropic(
     if (retryAfterMs === undefined && kind === 'rate_limit') retryAfterMs = rateLimitResetMs(headers, ctx.now);
     return new TranslationError(kind, {
       status,
-      code: e.errorCode ?? e.type ?? errorCodes(body)[0],
+      // Identifier-shaped codes only: e.errorCode is any string a gateway put in
+      // error.details.error_code, and a flat {"error": "..."} body is a message.
+      code: pickErrorCode([e.errorCode, e.type, ...errorCodes(body)], ctx.secrets),
       retryAfterMs,
       resetAt: kind === 'quota' ? resetAtFor(ctx.preset, ctx.now) : undefined,
       providerMessage: redact(bodyText, ctx.secrets),
@@ -295,7 +299,7 @@ export function createAnthropicAdapter(
     // Checked before the key is read: a bad URL must never receive it.
     const baseURL = sdkBaseUrl(resolveBaseUrl(preset, config));
     const key = await readKey(signal);
-    const secrets = [key];
+    const secrets = requestSecrets(key, config.extraHeaders);
     try {
       const client = new Anthropic({
         // Also stops the SDK reading ANTHROPIC_API_KEY or credential files; the
@@ -342,7 +346,7 @@ export function createAnthropicAdapter(
       }
 
       const text = joinText(m.content);
-      const parsed = parseBatchReply(text, req.segments, req.target, req.purpose);
+      const parsed = parseBatchReply(text, req.segments, req.target, req.purpose, req.terms);
       if (!parsed.sawSeg && looksLikeRefusal(text)) {
         return {
           ...base,

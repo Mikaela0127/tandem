@@ -425,14 +425,15 @@ describe('usage', () => {
     ).rejects.toThrow(CacheError);
   });
 
-  test('recent output ratios: newest first, only calls that reported output tokens', async () => {
+  test('recent output ratios: newest first, only calls that reported some output tokens', async () => {
     const db = await freshDb();
     for (let i = 0; i < 5; i++) {
       await recordUsage(db, {
         providerId: 'p',
         model: 'm',
         sourceChars: 1000 + i,
-        usage: i === 2 ? {} : { outputTokens: 600 + i },
+        // A call without usage, and one that reported zero output tokens, are skipped.
+        usage: i === 2 ? {} : i === 1 ? { outputTokens: 0 } : { outputTokens: 600 + i },
         now: 100 + i,
       });
     }
@@ -440,7 +441,7 @@ describe('usage', () => {
     expect(await recentOutputRatios(db, 'p', 'm', 3)).toEqual([
       { sourceChars: 1004, outputTokens: 604 },
       { sourceChars: 1003, outputTokens: 603 },
-      { sourceChars: 1001, outputTokens: 601 },
+      { sourceChars: 1000, outputTokens: 600 },
     ]);
   });
 });

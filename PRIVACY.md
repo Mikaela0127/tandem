@@ -16,6 +16,7 @@ runs, and the page is a bug.
 | Chapters you download | Files in the app's private storage |
 | Translated paragraphs and AO3 tags, usage records (provider, model, characters and tokens of each request, its time, and the work and chapter it was for) and whole-work translation jobs | A second SQLite database (`translations.db`) |
 | App and reader settings, search presets, word replacer rules, and translation settings (the provider, its address, the model, any extra headers and your extra instructions; never the key) | The app's key-value store (AsyncStorage) |
+| AO3 tags a provider declined to translate, with that provider, model and a hash of your instructions, kept 30 days so they are not sent again | The app's key-value store (AsyncStorage); part of a backup |
 | The keys of your translation providers | The iOS Keychain or the Android Keystore, for this device only; on iOS they are not synced through iCloud Keychain |
 | Your AO3 login: the session, your user name and the time of your last login, and your password only if you ask the app to remember it (then protected by your device's biometrics or passcode) | The iOS Keychain or the Android Keystore |
 | AO3's session cookies | The system cookie store used by the app's requests |
@@ -26,11 +27,15 @@ Backups:
 - iOS: both databases are kept in a folder that is excluded from iCloud backups. Other
   app files, such as downloaded chapters, can be part of your device backup like
   those of any other app.
-- **Create backup** (More > Data and storage) saves a zip file in the Download folder
-  on Android, or in the app's Documents folder on iOS. It holds your library database
-  (with your glossaries), your downloaded chapters and the app's settings, including
-  translation settings. It never contains provider keys, your AO3 login or any
-  translation. What happens to the file after that is up to you.
+- **Create backup** (More > Data and storage) makes a zip file. On Android it is saved
+  in the Download folder; this currently fails on Android 10 and older, with an error
+  message. On iOS it is a temporary file handed to the share sheet (Save to Files,
+  AirDrop and so on) and deleted when the sheet closes. It holds your library database
+  (with your glossaries), your downloaded chapters and the app's settings, except the
+  translation settings (provider, address, model, extra headers, instructions) and the
+  app's translation install marker. It never contains provider keys, your AO3 login or
+  any translation. Importing a backup keeps this device's translation settings. What
+  happens to the file after that is up to you.
 
 Logs: the translation code never writes chapter text, translations or keys to the
 device's system log. Code inherited from CO3 does write diagnostic messages there, and
@@ -115,8 +120,9 @@ copy one paragraph for your own use with a long press, as with the original text
   - On iOS, the system can keep Keychain items after an app is deleted. Tandem deletes
     leftover provider keys the first time it starts after a reinstall. To remove a
     saved AO3 login, log out before deleting the app.
-  - Backup files you created are ordinary files outside the app; delete them like any
-    other file.
+  - On Android, backup files you created are ordinary files outside the app; delete
+    them like any other file. On iOS the app keeps no backup file of its own: a backup
+    is wherever you saved or sent it from the share sheet.
   - Apple's translation languages belong to iOS; remove them in the iOS Settings app.
 
 ## Questions

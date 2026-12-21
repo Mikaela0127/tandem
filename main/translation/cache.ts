@@ -509,7 +509,7 @@ export async function recentOutputRatios(
   const [res] = await db.executeSql(
     `SELECT source_chars, output_tokens
        FROM translation_usage
-      WHERE provider_id = ? AND model = ? AND output_tokens IS NOT NULL AND source_chars > 0
+      WHERE provider_id = ? AND model = ? AND output_tokens > 0 AND source_chars > 0
       ORDER BY created_at DESC, id DESC
       LIMIT ?`,
     [providerId, model, Math.max(1, Math.min(200, Math.floor(limit)))],

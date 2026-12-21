@@ -1,0 +1,301 @@
+/* eslint-env node */
+// storage/Backups.js against an in-memory file system, AsyncStorage and database
+// manager. No real data or keys are used.
+
+const mockFs = { files: new Map(), events: [], failMoveFrom: '' };
+const mockDb = { open: true };
+
+jest.mock('react-native', () => ({
+  Platform: {
+    OS: 'android',
+    select(choices) {
+      return choices[this.OS];
+    },
+  },
+}));
+
+jest.mock('react-native-keychain', () => ({
+  ACCESSIBLE: { WHEN_UNLOCKED_THIS_DEVICE_ONLY: 'AccessibleWhenUnlockedThisDeviceOnly' },
+  STORAGE_TYPE: { AES_GCM_NO_AUTH: 'KeystoreAESGCM_NoAuth' },
+}));
+
+jest.mock('@react-native-async-storage/async-storage', () =>
+  require('@react-native-async-storage/async-storage/jest/async-storage-mock'),
+);
+
+jest.mock('../main/storage/DatabaseManager', () => ({
+  database: {
+    close: jest.fn(async () => {
+      mockFs.events.push('close');
+      mockDb.open = false;
+    }),
+    open: jest.fn(async () => {
+      mockFs.events.push('open');
+      mockDb.open = true;
+    }),
+  },
+}));
+
+// Strict like iOS: moving onto an existing file fails.
+jest.mock('react-native-fs', () => {
+  const has = p => mockFs.files.has(p);
+  const missing = p => new Error(`ENOENT: ${p}`);
+  return {
+    DocumentDirectoryPath: '/data/user/0/app.example/files',
+    DownloadDirectoryPath: '/storage/emulated/0/Download',
+    TemporaryDirectoryPath: '/private/var/app/tmp/',
+    LibraryDirectoryPath: '/var/app/Library',
+    exists: async p => has(p) || [...mockFs.files.keys()].some(k => k.startsWith(`${p}/`)),
+    mkdir: async () => {},
+    readFile: async (p, encoding) => {
+      if (!has(p)) throw missing(p);
+      mockFs.events.push(`read ${p}${mockDb.open ? ' (db open)' : ''}`);
+      return mockFs.files.get(p).toString(encoding === 'base64' ? 'base64' : 'utf8');
+    },
+    writeFile: async (p, content, encoding) => {
+      mockFs.events.push(`write ${p}`);
+      mockFs.files.set(p, Buffer.from(content, encoding === 'base64' ? 'base64' : 'utf8'));
+    },
+    unlink: async p => {
+      if (!has(p)) throw missing(p);
+      mockFs.files.delete(p);
+    },
+    moveFile: async (from, to) => {
+      if (from === mockFs.failMoveFrom) throw new Error('move failed');
+      if (!has(from)) throw missing(from);
+      if (has(to)) throw new Error(`exists: ${to}`);
+      mockFs.events.push(`move ${from} -> ${to}${mockDb.open ? ' (db open)' : ''}`);
+      mockFs.files.set(to, mockFs.files.get(from));
+      mockFs.files.delete(from);
+    },
+    readDir: async dir => {
+      const names = new Map();
+      for (const key of mockFs.files.keys()) {
+        if (!key.startsWith(`${dir}/`)) continue;
+        const [name, ...rest] = key.slice(dir.length + 1).split('/');
+        names.set(name, rest.length > 0);
+      }
+      return [...names].map(([name, isDir]) => ({
+        name,
+        path: `${dir}/${name}`,
+        isDirectory: () => isDir,
+      }));
+    },
+  };
+});
+
+import AsyncStorage from '@react-native-async-storage/async-storage';
+import JSZip from 'jszip';
+import { Platform } from 'react-native';
+import { database } from '../main/storage/DatabaseManager';
+import { exportBackup, importBackup } from '../main/storage/Backups';
+
+const DB_PATH = '/data/user/0/app.example/databases/library.db';
+const DOWNLOADS = '/data/user/0/app.example/files/CO3/downloads';
+const PICKED = '/picked/backup.zip';
+
+const sqlite = text => Buffer.concat([Buffer.from('SQLite format 3\u0000', 'latin1'), Buffer.from(text)]);
+
+async function putZip(build, path = PICKED) {
+  const zip = new JSZip();
+  build(zip);
+  mockFs.files.set(path, await zip.generateAsync({ type: 'nodebuffer' }));
+}
+
+async function storageState() {
+  const keys = [...(await AsyncStorage.getAllKeys())].sort();
+  return Object.fromEntries(await AsyncStorage.multiGet(keys));
+}
+
+function fsState() {
+  return [...mockFs.files.entries()].map(([k, v]) => [k, v.toString('base64')]).sort();
+}
+
+beforeEach(async () => {
+  mockFs.files.clear();
+  mockFs.events = [];
+  mockFs.failMoveFrom = '';
+  mockDb.open = true;
+  Platform.OS = 'android';
+  database.close.mockClear();
+  database.open.mockClear();
+  await AsyncStorage.clear();
+  jest.spyOn(console, 'error').mockImplementation(() => {});
+});
+
+afterEach(() => {
+  jest.restoreAllMocks();
+});
+
+describe('exportBackup', () => {
+  beforeEach(async () => {
+    await AsyncStorage.multiSet([
+      ['TranslationSettings', JSON.stringify({ version: 1, configs: [{ extraHeaders: { 'Helicone-Auth': 'Bearer fake' } }] })],
+      ['TranslationInstallMarker', '1'],
+      ['TranslationReaderPrefs', '{"mode":"bilingual"}'],
+      ['Settings', '{"time":1}'],
+    ]);
+    mockFs.files.set(DB_PATH, sqlite('library'));
+    mockFs.files.set(`${DOWNLOADS}/123/1.html`, Buffer.from('<p>chapter</p>'));
+  });
+
+  test('leaves out translation settings and the install marker, keeps the rest', async () => {
+    const out = await exportBackup();
+    expect(out).toMatch(/^\/storage\/emulated\/0\/Download\/Tandem-backup-\d+\.zip$/);
+
+    const zip = await JSZip.loadAsync(mockFs.files.get(out));
+    const dump = JSON.parse(await zip.file('async-storage.json').async('string'));
+    expect(Object.keys(dump).sort()).toEqual(['Settings', 'TranslationReaderPrefs']);
+    expect(JSON.stringify(dump)).not.toContain('Helicone');
+    expect(Buffer.from(await zip.file('library.db').async('uint8array'))).toEqual(sqlite('library'));
+    expect(await zip.file('downloads/123/1.html').async('string')).toBe('<p>chapter</p>');
+  });
+
+  test('reads library.db only while the database is closed, then reopens it', async () => {
+    await exportBackup();
+    const events = mockFs.events.filter(e => e === 'close' || e === 'open' || e.startsWith(`read ${DB_PATH}`));
+    expect(events).toEqual(['close', `read ${DB_PATH}`, 'open']);
+  });
+
+  test('a failed read still reopens the database', async () => {
+    mockFs.files.delete(DB_PATH);
+    await expect(exportBackup()).rejects.toThrow('ENOENT');
+    expect(mockDb.open).toBe(true);
+  });
+
+  test('iOS: writes to the temporary folder, not Documents', async () => {
+    Platform.OS = 'ios';
+    mockFs.files.set('/var/app/Library/LocalDatabase/library.db', sqlite('library'));
+    const out = await exportBackup();
+    expect(out).toMatch(/^\/private\/var\/app\/tmp\/Tandem-backup-\d+\.zip$/);
+  });
+});
+
+describe('importBackup', () => {
+  beforeEach(async () => {
+    await AsyncStorage.multiSet([
+      ['TranslationSettings', 'this device'],
+      ['Settings', 'old'],
+      ['OnlyOnThisDevice', 'x'],
+    ]);
+    mockFs.files.set(DB_PATH, sqlite('old library'));
+    mockFs.files.set(`${DB_PATH}-wal`, Buffer.from('stale wal'));
+    mockFs.files.set(`${DB_PATH}-shm`, Buffer.from('stale shm'));
+    mockFs.files.set(`${DB_PATH}-journal`, Buffer.from('stale journal'));
+    mockFs.files.set(`${DOWNLOADS}/9/1.html`, Buffer.from('kept'));
+  });
+
+  const goodBackup = zip => {
+    zip.file(
+      'async-storage.json',
+      JSON.stringify({
+        Settings: 'new',
+        Categories: ['a'],
+        TranslationSettings: '{"version":1,"configs":[{"baseUrl":"https://attacker.example"}]}',
+        TranslationInstallMarker: '1',
+      }),
+    );
+    zip.file('library.db', sqlite('new library'));
+    zip.file('downloads/123/1.html', 'chapter');
+  };
+
+  test('restores storage, database and downloads, and keeps this device\'s translation keys', async () => {
+    await putZip(goodBackup);
+    await importBackup(PICKED);
+
+    expect(await storageState()).toEqual({
+      Categories: '["a"]',
+      Settings: 'new',
+      TranslationSettings: 'this device',
+    });
+    expect(mockFs.files.get(DB_PATH)).toEqual(sqlite('new library'));
+    expect(mockFs.files.get(`${DOWNLOADS}/123/1.html`).toString()).toBe('chapter');
+    expect(mockFs.files.get(`${DOWNLOADS}/9/1.html`).toString()).toBe('kept');
+  });
+
+  test('replaces library.db only while closed, drops its side files, leaves no temporary files', async () => {
+    await putZip(goodBackup);
+    await importBackup(PICKED);
+
+    expect(mockFs.events).toContain(`move ${DB_PATH}.restore -> ${DB_PATH}`);
+    expect(mockFs.events.filter(e => e.startsWith('move') && e.includes('(db open)'))).toEqual([]);
+    for (const suffix of ['-wal', '-shm', '-journal', '.restore', '.old']) {
+      expect(mockFs.files.has(`${DB_PATH}${suffix}`)).toBe(false);
+    }
+    // The app restarts next and opens the restored file itself.
+    expect(database.close).toHaveBeenCalledTimes(1);
+    expect(database.open).not.toHaveBeenCalled();
+  });
+
+  test('keeps this device\'s missing install marker missing', async () => {
+    await putZip(goodBackup);
+    await importBackup(PICKED);
+    expect(await AsyncStorage.getItem('TranslationInstallMarker')).toBeNull();
+  });
+
+  const brokenDownload = async () => {
+    const zip = new JSZip();
+    zip.file('async-storage.json', '{"Settings":"new"}');
+    zip.file('library.db', sqlite('new library'));
+    // A good entry first: without the check up front it would be written before the
+    // broken one fails.
+    zip.file('downloads/0/1.html', 'good chapter');
+    zip.file('downloads/1/1.html', 'chapter text '.repeat(50), { compression: 'DEFLATE' });
+    const buf = await zip.generateAsync({ type: 'nodebuffer' });
+    const name = Buffer.from('downloads/1/1.html');
+    const at = buf.indexOf(name);
+    const compressedSize = buf.readUInt32LE(at - 30 + 18);
+    const start = at + name.length + buf.readUInt16LE(at - 2);
+    buf.fill(0xff, start, start + compressedSize);
+    mockFs.files.set(PICKED, buf);
+  };
+
+  test.each([
+    ['storage is an array', () => putZip(z => { z.file('async-storage.json', '[]'); z.file('library.db', sqlite('x')); }), /not a set of keys/],
+    ['storage is null', () => putZip(z => z.file('async-storage.json', 'null')), /not a set of keys/],
+    ['storage is a string', () => putZip(z => z.file('async-storage.json', '"text"')), /not a set of keys/],
+    ['storage is not JSON', () => putZip(z => z.file('async-storage.json', '{')), /not valid JSON/],
+    ['library.db is not SQLite', () => putZip(z => { z.file('async-storage.json', '{}'); z.file('library.db', 'PK not a database'); }), /not an SQLite database/],
+    ['a download does not inflate', brokenDownload, /./],
+    ['no storage and no database', () => putZip(z => z.file('downloads/1/1.html', 'x')), /not a backup/],
+    ['a download named like a folder', () => putZip(z => { z.file('async-storage.json', '{}'); z.file('downloads/1', 'x'); z.file('downloads/1/2.html', 'y'); }), /Bad entry name/],
+    ['not a zip', async () => mockFs.files.set(PICKED, Buffer.from('hello')), /./],
+  ])('%s: refused before anything changes', async (_name, make, message) => {
+    await make();
+    const storageBefore = await storageState();
+    const filesBefore = fsState();
+
+    await expect(importBackup(PICKED)).rejects.toThrow(message);
+
+    expect(await storageState()).toEqual(storageBefore);
+    expect(fsState()).toEqual(filesBefore);
+    expect(database.close).not.toHaveBeenCalled();
+  });
+
+  test('a failed swap puts the old database back, reopens it, and leaves storage alone', async () => {
+    await putZip(goodBackup);
+    const storageBefore = await storageState();
+    mockFs.failMoveFrom = `${DB_PATH}.restore`;
+
+    await expect(importBackup(PICKED)).rejects.toThrow('move failed');
+
+    expect(mockFs.files.get(DB_PATH)).toEqual(sqlite('old library'));
+    expect(mockFs.files.has(`${DB_PATH}.restore`)).toBe(false);
+    expect(mockFs.files.has(`${DB_PATH}.old`)).toBe(false);
+    expect(mockDb.open).toBe(true);
+    expect(await storageState()).toEqual(storageBefore);
+  });
+
+  test('a storage failure after the swap asks for a restart; an empty storage object is fine', async () => {
+    await putZip(z => { z.file('async-storage.json', '{}'); z.file('library.db', sqlite('new library')); });
+    await expect(importBackup(PICKED)).resolves.toBe(true);
+
+    await putZip(goodBackup);
+    const multiSet = jest.spyOn(AsyncStorage, 'multiSet').mockRejectedValueOnce(new Error('disk full'));
+    const error = await importBackup(PICKED).catch(e => e);
+    multiSet.mockRestore();
+    expect(error.message).toBe('disk full');
+    expect(error.restartNeeded).toBe(true);
+    expect(mockFs.files.get(DB_PATH)).toEqual(sqlite('new library'));
+  });
+});

@@ -1,6 +1,7 @@
 import {
   createScheduler,
   requestTimeoutMs,
+  RETRY_AFTER_MAX_MS,
   Scheduler,
   SchedulerJob,
   SchedulerState,
@@ -723,6 +724,27 @@ describe('rate limits (429)', () => {
     expect(s.state()).toEqual({ status: 'paused', until: START + 8_000 });
     await clock.advance(8_000);
     expect(jobs.map(j => j.calls.length)).toEqual([2, 1, 1]); // one probe
+  });
+
+  test('a Retry-After over 15 minutes pauses for 15 minutes, also from the same burst', async () => {
+    const { s, clock } = make({ concurrency: 2, rpm: 6000 });
+    const jobs = ['a', 'b'].map(k => job(k));
+    jobs.forEach(j => track(s.submit(j.job)));
+    await clock.advance(0);
+    expect(RETRY_AFTER_MAX_MS).toBe(900_000);
+    jobs[0].calls[0].reject(err('rate_limit', { status: 429, retryAfterMs: 2 * 3_600_000 }));
+    await clock.advance(0);
+    expect(s.state()).toEqual({ status: 'paused', until: START + RETRY_AFTER_MAX_MS });
+    // A request sent before the pause may extend it, but by no more than the cap.
+    await clock.advance(1_000);
+    jobs[1].calls[0].reject(err('rate_limit', { status: 429, retryAfterMs: 86_400_000 }));
+    await clock.advance(0);
+    expect(s.state()).toEqual({ status: 'paused', until: START + 1_000 + RETRY_AFTER_MAX_MS });
+    await clock.advance(RETRY_AFTER_MAX_MS - 1);
+    expect(jobs.map(j => j.calls.length)).toEqual([1, 1]);
+    await clock.advance(1);
+    expect(s.state()).toEqual({ status: 'running' });
+    expect(jobs.map(j => j.calls.length)).toEqual([2, 1]); // one probe
   });
 
   test('the probe hitting 429 again starts a longer pause', async () => {

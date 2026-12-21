@@ -28,6 +28,7 @@ import {
   defaultConfig,
   formatHeaderLines,
   keyRequired,
+  modelFields,
   parseHeaderLines,
   presetSections,
   runConnectionTest,
@@ -37,10 +38,9 @@ import { Button, Header, Message, RadioRow, SectionTitle, styles } from './commo
 
 const TEST_TIMEOUT_MS = 90_000;
 
-function formFrom(config) {
+function formFrom(config, preset) {
   return {
-    model: config.model,
-    advModel: '',
+    ...modelFields(preset, config.model),
     baseUrl: config.baseUrl ?? '',
     values: { ...(config.values ?? {}) },
     temperature: config.temperature == null ? '' : String(config.temperature),
@@ -129,7 +129,9 @@ export default function TranslationSetupScreen({ route }) {
   const [form, setForm] = useState(null);
   const [target, setTarget] = useState('zh-Hans');
   const [keyText, setKeyText] = useState('');
-  const [savedKey, setSavedKey] = useState(false);
+  // Whether a key is saved, and for which configuration and endpoint: a check made for
+  // an earlier base URL must not count for the one typed since.
+  const [keyCheck, setKeyCheck] = useState({ id: null, binding: null, has: false });
   const [originalHadKey, setOriginalHadKey] = useState(false);
   const [advancedOpen, setAdvancedOpen] = useState(false);
   const [test, setTest] = useState({ state: 'idle' });
@@ -156,12 +158,13 @@ export default function TranslationSetupScreen({ route }) {
           }
           setPreset(p);
           setConfigId(config.id);
-          setForm(formFrom(config));
-          setAdvancedOpen(!!(config.baseUrl || config.instructions || config.extraHeaders));
+          const loaded = formFrom(config, p);
+          setForm(loaded);
+          setAdvancedOpen(!!(config.baseUrl || config.instructions || config.extraHeaders || loaded.advModel));
           const had = keyRequired(p) || p.group === 'custom' ? await hasKey(config) : false;
           if (!alive) return;
           setOriginalHadKey(had);
-          setSavedKey(had);
+          setKeyCheck({ id: config.id, binding: bindingFor(config), has: had });
           setStep('configure');
         }
       } catch {
@@ -179,17 +182,15 @@ export default function TranslationSetupScreen({ route }) {
     [preset, form, configId],
   );
   const binding = draft ? bindingFor(draft) : null;
+  const savedKey = !!binding && keyCheck.has && keyCheck.id === configId && keyCheck.binding === binding;
 
   // Is a key saved for the endpoint as it is now? (hasKey never deletes anything.)
   useEffect(() => {
     let alive = true;
-    if (!draft || !binding) {
-      setSavedKey(false);
-      return undefined;
-    }
+    if (!draft || !binding) return undefined;
     hasKey(draft).then(
-      v => alive && setSavedKey(v),
-      () => alive && setSavedKey(false),
+      v => alive && setKeyCheck({ id: configId, binding, has: v }),
+      () => alive && setKeyCheck({ id: configId, binding, has: false }),
     );
     return () => {
       alive = false;
@@ -202,6 +203,9 @@ export default function TranslationSetupScreen({ route }) {
   const onDeviceModel = draft?.model;
   useEffect(() => {
     if (!preset || preset.kind !== 'on-device' || !onDeviceModel) return undefined;
+    // Leave the status alone while a download runs, so its busy button stays on screen;
+    // this effect runs again when the download ends and checks the new status.
+    if (preparing) return undefined;
     let alive = true;
     setDevice({ state: 'checking' });
     (async () => {
@@ -220,9 +224,17 @@ export default function TranslationSetupScreen({ route }) {
     };
   }, [preset, target, onDeviceModel, preparing]);
 
+  // Any change makes a test result stale, and a test still running would report on
+  // the old settings: stop it, so its result is never shown.
+  const resetTest = () => {
+    abortRef.current?.abort();
+    abortRef.current = null;
+    setTest({ state: 'idle' });
+  };
+
   const update = patch => {
     setForm(f => ({ ...f, ...patch }));
-    setTest({ state: 'idle' });
+    resetTest();
     setSaveError('');
   };
 
@@ -230,16 +242,17 @@ export default function TranslationSetupScreen({ route }) {
     const id = newConfigId(p.id, Date.now(), Math.random());
     setPreset(p);
     setConfigId(id);
-    setForm(formFrom(defaultConfig(p, id)));
+    setForm(formFrom(defaultConfig(p, id), p));
     setKeyText('');
     setOriginalHadKey(false);
     setAdvancedOpen(p.group === 'custom');
-    setTest({ state: 'idle' });
+    resetTest();
     setSaveError('');
     setStep('configure');
   };
 
   const onBack = () => {
+    resetTest();
     if (step === 'configure' && !editId) setStep('provider');
     else if (step === 'provider') setStep('intro');
     else navigation.goBack();
@@ -270,7 +283,7 @@ export default function TranslationSetupScreen({ route }) {
     try {
       const text = await Clipboard.getString();
       if (text) setKeyText(text.trim());
-      setTest({ state: 'idle' });
+      resetTest();
       setSaveError('');
     } catch {
       // Nothing to paste.
@@ -309,7 +322,7 @@ export default function TranslationSetupScreen({ route }) {
 
   const download = async () => {
     setPreparing(true);
-    setTest({ state: 'idle' });
+    resetTest();
     try {
       await prepareOnDevice(baseDeps().onDevice, target, draft.model, { allowCellular: form.allowCellular });
     } catch (e) {
@@ -520,7 +533,7 @@ export default function TranslationSetupScreen({ route }) {
             value={keyText}
             onChangeText={v => {
               setKeyText(v);
-              setTest({ state: 'idle' });
+              resetTest();
               setSaveError('');
             }}
             placeholder={savedKey ? t('translation_key_placeholder_saved') : t('translation_key_placeholder')}
@@ -675,7 +688,7 @@ export default function TranslationSetupScreen({ route }) {
             label={t(code === 'zh-Hans' ? 'translation_target_hans' : 'translation_target_hant')}
             onPress={() => {
               setTarget(code);
-              setTest({ state: 'idle' });
+              resetTest();
             }}
           />
         ))}

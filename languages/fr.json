@@ -596,5 +596,6 @@
   "screen_about_credit": "Tandem est un fork de CO3 par tbvns, sous licence GNU GPL-3.0. Tandem est aussi sous licence GNU GPL-3.0 et est fourni sans aucune garantie.",
   "screen_about_credit_link": "CO3 sur GitHub",
   "screen_about_licence_link": "La licence GNU GPL-3.0",
-  "component_side_menu_donate_ao3": "Faire un don à AO3"
+  "component_side_menu_donate_ao3": "Faire un don à AO3",
+  "screen_storage_msg_backup_3": "Les services de traduction et leurs clés ne sont pas inclus. L'importation d'une sauvegarde conserve les réglages de traduction de cet appareil."
 }

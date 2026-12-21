@@ -2,15 +2,16 @@
 // with the estimate and the monthly budget check, the progress strip with Pause,
 // Resume and Stop, and which chapters already have a translation.
 
-import React, { useCallback, useEffect, useRef, useState } from 'react';
+import React, { useCallback, useContext, useEffect, useRef, useState } from 'react';
 import { ActivityIndicator, Modal, Pressable, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
 import Icon from 'react-native-vector-icons/MaterialIcons';
+import { AppContext } from '../../app';
 import { translationCache } from '../../translation/cacheDb';
 import { recentOutputRatios, translatedChapters, usageTotals } from '../../translation/cache';
 import { activeRuntime } from '../../translation/runtime';
 import { loadTranslationSettings } from '../../translation/configStore';
 import { pricingFor } from '../../translation/pricing';
-import { batchOverheadTokens, calibratedOutputRatio, estimateWork, formatMoney } from '../../translation/estimate';
+import { batchOverheadTokens, calibratedOutputRatio, estimateWorkJob, formatMoney } from '../../translation/estimate';
 import { allowanceNeed } from '../../translation/allowance';
 import { loadReaderPrefs } from '../../translation/readerPrefs';
 import { budgetWarning, monthRanges, usageRows } from '../../translation/usage';
@@ -19,6 +20,7 @@ import { TranslationError } from '../../translation/providers/types';
 import { estimateLines } from './estimateText';
 import { allowanceLines, readAllowance } from './allowanceText';
 import { wholeWorkJobs } from './wholeWorkJobs';
+import { workContext } from './glossaryShared';
 
 // AO3 shows "12,345"; CO3 may keep a number or the text.
 export function parseWords(words) {
@@ -161,8 +163,14 @@ export function WholeWorkStrip({ workId, state, theme, t }) {
 }
 
 export function WholeWorkDialog({ visible, onClose, workId, chapterIds, words, state, theme, t }) {
-  const [info, setInfo] = useState(null); // { rt, estimate, chapters, done, warning } | { none: true }
+  // { rt, estimate, upperBound, chapters, done, total, warning, allowance, need } | { none: true } | { error }
+  const [info, setInfo] = useState(null);
   const [starting, setStarting] = useState(false);
+  // The library's work store, the one the job reads (WholeWorkHost). Kept in a ref so a
+  // new context value does not reload the estimate.
+  const app = useContext(AppContext);
+  const workDAORef = useRef(null);
+  workDAORef.current = app?.workDAO;
 
   useEffect(() => {
     if (!visible) {
@@ -182,13 +190,16 @@ export function WholeWorkDialog({ visible, onClose, workId, chapterIds, words, s
         const done = chapterIds.filter(id => have.has(String(id))).length;
         const pricing = pricingFor(rt.providerId, rt.config.model);
         const outputRatio = await recentOutputRatios(db, rt.providerId, rt.config.model).then(calibratedOutputRatio, () => null);
-        const work = estimateWork({
+        // The work block the job's prompts will carry (wholeWorkJobs), so the per-batch
+        // overhead counts this work's title and relationship tags.
+        const context = await workContext(workDAORef.current, workId, '');
+        const work = estimateWorkJob({
           words: parseWords(words),
           chapters: chapterIds.length,
           done,
           pricing,
           limits: rt.limits,
-          overheadTokens: batchOverheadTokens({ target: rt.target, instructions: rt.config.instructions }),
+          overheadTokens: batchOverheadTokens({ target: rt.target, work: context, instructions: rt.config.instructions }),
           outputRatio,
         });
         const prefs = await loadReaderPrefs();
@@ -196,10 +207,23 @@ export function WholeWorkDialog({ visible, onClose, workId, chapterIds, words, s
         const spent = usageRows(await usageTotals(db, { since: month.since, until: month.until })).totals;
         const e = work.estimate;
         const warning = budgetWarning(e.kind === 'priced' ? { cost: e.cost, currency: e.currency } : null, spent, prefs.monthlyBudget);
-        // A free plan's allowance: what the job needs of it and what was used (design 10).
-        const allowance = e.kind === 'priced' && e.freeTier ? await readAllowance(db, pricing?.preset) : null;
+        // A free plan's allowance: what was used, and what the job needs of it when the
+        // estimate says (design 10). Shown for any model of the preset, priced or not.
+        const allowance = pricing?.preset?.free ? await readAllowance(db, pricing.preset) : null;
         const need = allowance ? allowanceNeed(allowance.unit, e, pricing?.model) : null;
-        if (live) setInfo({ rt, estimate: e, chapters: work.chapters, total: chapterIds.length, warning, allowance, need });
+        if (live) {
+          setInfo({
+            rt,
+            estimate: e,
+            upperBound: work.upperBound,
+            chapters: work.chapters,
+            done,
+            total: chapterIds.length,
+            warning,
+            allowance,
+            need,
+          });
+        }
       } catch (err) {
         if (live) setInfo({ error: t(adviceFor(err).key) });
       }
@@ -234,8 +258,13 @@ export function WholeWorkDialog({ visible, onClose, workId, chapterIds, words, s
     body = <ActivityIndicator color={theme.primaryColor} style={styles.loading} />;
   } else if (info.none) {
     body = <Text style={[styles.body, { color: theme.textColor }]}>{t('whole_work_no_provider')}</Text>;
+  } else if (info.error && !info.rt) {
+    // The estimate could not be read: there is nothing else to say.
+    body = <Text style={[styles.body, { color: theme.textColor }]}>{info.error}</Text>;
   } else {
     const e = info.estimate;
+    // For Start, the chapters without a translation; for Check again, an upper bound.
+    const shown = info.chapters > 0 || info.upperBound;
     const allowance = info.allowance ? allowanceLines(t, info.allowance, info.need) : null;
     const lines = e
       ? e.kind === 'free'
@@ -247,20 +276,22 @@ export function WholeWorkDialog({ visible, onClose, workId, chapterIds, words, s
         <Text style={[styles.body, { color: theme.textColor }]}>
           {info.chapters > 0 ? t('whole_work_left', { n: info.chapters, total: info.total }) : t('whole_work_all_done')}
         </Text>
-        {lines && info.chapters > 0 ? (
-          <Text style={[styles.body, { color: theme.textColor }]}>{lines.text}</Text>
+        {e?.kind === 'priced' && info.upperBound ? (
+          <Text style={[styles.body, { color: theme.textColor }]}>{t('whole_work_upper_bound')}</Text>
         ) : null}
-        {lines && info.chapters > 0
+        {lines && shown ? <Text style={[styles.body, { color: theme.textColor }]}>{lines.text}</Text> : null}
+        {lines && shown
           ? lines.notes.map(n => (
               <Text key={n} style={[styles.note, { color: theme.secondaryTextColor }]}>
                 {n}
               </Text>
             ))
           : null}
-        {e?.kind === 'priced' && e.freeTier && info.chapters > 0 ? (
-          <Text style={[styles.note, { color: theme.secondaryTextColor }]}>{t('whole_work_free_tier')}</Text>
+        {e?.kind === 'priced' && info.chapters > 0 && info.done > 0 ? (
+          // Chapters with any translation count as done, also when only partly translated.
+          <Text style={[styles.note, { color: theme.secondaryTextColor }]}>{t('whole_work_partly_done')}</Text>
         ) : null}
-        {allowance && info.chapters > 0 ? (
+        {allowance && shown ? (
           <>
             <Text style={[styles.note, { color: theme.secondaryTextColor }]}>{allowance.limit}</Text>
             {allowance.need ? <Text style={[styles.note, { color: theme.secondaryTextColor }]}>{allowance.need}</Text> : null}

@@ -50,6 +50,9 @@ const RETRY_JITTER = 0.1;
 // matters if MAX_CONSECUTIVE_PAUSES is raised; it is kept as the design's bound.
 const RATE_LIMIT_BASE_MS = 5_000;
 const RATE_LIMIT_MAX_MS = 300_000;
+// A provider's Retry-After counts for at most 15 minutes: a misbehaving server or proxy
+// must not hold the queue for hours until the reader thinks of tapping resume.
+export const RETRY_AFTER_MAX_MS = 900_000;
 const MAX_CONSECUTIVE_PAUSES = 5;
 // Concurrency, halved on each pause, regains one slot per this many successes.
 const SUCCESSES_PER_RECOVERY = 20;
@@ -93,6 +96,13 @@ function errorFromUnknown(e: unknown): TranslationError {
     return new TranslationError('network');
   }
   return new TranslationError('bad_output', { providerMessage: UNEXPECTED_MESSAGE });
+}
+
+// The pause a 429 asks for (Retry-After or retry-after-ms), capped at RETRY_AFTER_MAX_MS,
+// or null when the error carries no usable value.
+function retryAfterPause(error: TranslationError): number | null {
+  const ms = error.retryAfterMs;
+  return ms != null && Number.isFinite(ms) && ms >= 0 ? Math.min(ms, RETRY_AFTER_MAX_MS) : null;
 }
 
 export function requestTimeoutMs(sourceChars: number): number {
@@ -435,16 +445,12 @@ export function createScheduler(opts: SchedulerOptions): Scheduler {
   function onRateLimit(error: TranslationError, attempt: Attempt): void {
     if (current.status === 'stopped' || current.status === 'quota') return;
     const t = tick();
+    const retryAfter = retryAfterPause(error);
     if (attempt.epoch !== pauseEpoch) {
       // Sent before the current pause began: part of the same burst. Requeue without
       // counting another pause; honour a longer Retry-After if the queue is paused.
-      if (
-        current.status === 'paused' &&
-        error.retryAfterMs != null &&
-        Number.isFinite(error.retryAfterMs) &&
-        error.retryAfterMs >= 0
-      ) {
-        const end = t + error.retryAfterMs;
+      if (current.status === 'paused' && retryAfter != null) {
+        const end = t + retryAfter;
         if (end > pauseEnd) enterPaused(t, end);
       }
       return;
@@ -459,9 +465,7 @@ export function createScheduler(opts: SchedulerOptions): Scheduler {
     effConcurrency = Math.max(1, Math.floor(effConcurrency / 2));
     successesSinceCut = 0;
     const delay =
-      error.retryAfterMs != null && Number.isFinite(error.retryAfterMs) && error.retryAfterMs >= 0
-        ? error.retryAfterMs
-        : Math.min(RATE_LIMIT_MAX_MS, RATE_LIMIT_BASE_MS * 2 ** (consecutivePauses - 1));
+      retryAfter ?? Math.min(RATE_LIMIT_MAX_MS, RATE_LIMIT_BASE_MS * 2 ** (consecutivePauses - 1));
     enterPaused(t, t + delay);
   }
 

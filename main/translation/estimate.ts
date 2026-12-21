@@ -30,13 +30,14 @@ const MAX_OUTPUT_RATIO = 5;
 // Output tokens per source character over recent calls with one model (cache.ts,
 // recentOutputRatios), or null before CALIBRATION_MIN_CALLS usable calls. What the
 // provider reported includes the reasoning it billed, so the ratio replaces both the
-// start ratio and the reasoning multiplier.
+// start ratio and the reasoning multiplier. A call with no output (a filtered reply, a
+// provider that reports zeros) says nothing about the ratio and is not counted.
 export function calibratedOutputRatio(rows: readonly { sourceChars: number; outputTokens: number }[]): number | null {
   let chars = 0;
   let output = 0;
   let calls = 0;
   for (const r of rows ?? []) {
-    if (!(r?.sourceChars > 0) || !Number.isFinite(r.sourceChars) || !(r.outputTokens >= 0) || !Number.isFinite(r.outputTokens)) {
+    if (!(r?.sourceChars > 0) || !Number.isFinite(r.sourceChars) || !(r.outputTokens > 0) || !Number.isFinite(r.outputTokens)) {
       continue;
     }
     chars += r.sourceChars;
@@ -77,6 +78,7 @@ export interface EstimateInput {
   limits: Pick<Limits, 'batchChars' | 'batchSegments'>;
   overheadTokens?: number; // per batch; DEFAULT_OVERHEAD_TOKENS when omitted
   outputRatio?: number | null; // calibratedOutputRatio for this model, when there is one
+  batches?: number; // counted per chapter by estimateWork; from chars and segments when omitted
 }
 
 interface PricedBase {
@@ -88,7 +90,7 @@ interface PricedBase {
   read: string; // date the price was read
   rough: boolean; // the model always reasons and the output is not calibrated yet
   mayBeLowerWithCaching: boolean; // repeated prompt parts may bill at the cached price
-  freeTier: boolean; // a free plan or allowance may cover it (pricing.ts); never asks
+  freeTier: boolean; // a free plan or allowance may cover it (pricing.ts); priced at the paid rate
 }
 
 export interface TokenEstimate extends PricedBase {
@@ -143,6 +145,13 @@ function reasoningFactor(model: ModelPricing['model']): number {
   return 1;
 }
 
+// Batches close at batchChars or batchSegments, whichever comes first (batch.ts).
+function batchCount(chars: number, segments: number, limits: EstimateInput['limits']): number {
+  const byChars = limits.batchChars > 0 ? Math.ceil(chars / limits.batchChars) : Math.min(1, Math.ceil(chars));
+  const bySegments = Math.ceil(segments / Math.max(1, Math.floor(limits.batchSegments) || 1));
+  return Math.max(byChars, bySegments);
+}
+
 export function estimateChapter(input: EstimateInput): ChapterEstimate {
   const { pricing } = input;
   if (!pricing) return UNKNOWN;
@@ -169,10 +178,7 @@ export function estimateChapter(input: EstimateInput): ChapterEstimate {
   }
   if (price.unit !== '1M tokens' || !isPrice(price.input) || !isPrice(price.output)) return noPrice;
 
-  // Batches close at batchChars or batchSegments, whichever comes first (batch.ts).
-  const byChars = input.limits.batchChars > 0 ? Math.ceil(chars / input.limits.batchChars) : Math.min(1, Math.ceil(chars));
-  const bySegments = Math.ceil(segments / Math.max(1, Math.floor(input.limits.batchSegments) || 1));
-  const batches = Math.max(byChars, bySegments);
+  const batches = input.batches == null ? batchCount(chars, segments, input.limits) : Math.ceil(nonNegative(input.batches));
 
   const overhead = input.overheadTokens == null ? DEFAULT_OVERHEAD_TOKENS : nonNegative(input.overheadTokens);
   const sourceTokens = chars / CHARS_PER_TOKEN_EN;
@@ -216,19 +222,22 @@ export interface WorkEstimateInput {
 }
 
 // `done` counts only chapters of this list that have a translation; a partly
-// translated chapter counts as done, so the estimate can be a little low.
+// translated chapter counts as done, so the estimate can be low (see estimateWorkJob).
 export function estimateWork(input: WorkEstimateInput): { chars: number; chapters: number; estimate: ChapterEstimate } {
   const total = Math.max(0, Math.floor(nonNegative(input.chapters)));
   const left = Math.max(0, total - Math.floor(nonNegative(input.done)));
   const chars = total ? Math.round((nonNegative(input.words) * CHARS_PER_WORD * left) / total) : 0;
-  // Batches never span chapters, so each chapter's paragraphs are counted on their own.
-  const segments = left ? left * Math.max(1, Math.ceil(chars / left / CHARS_PER_SEGMENT)) : 0;
+  // Batches never span chapters (each chapter is a session of its own), so paragraphs
+  // and batches are counted per chapter: 100 short chapters take at least 100 batches.
+  const perChapter = left ? chars / left : 0;
+  const perChapterSegments = left ? Math.max(1, Math.ceil(perChapter / CHARS_PER_SEGMENT)) : 0;
   return {
     chars,
     chapters: left,
     estimate: estimateChapter({
       chars,
-      segments,
+      segments: left * perChapterSegments,
+      batches: left * batchCount(perChapter, perChapterSegments, input.limits),
       pricing: input.pricing,
       limits: input.limits,
       overheadTokens: input.overheadTokens,
@@ -237,13 +246,27 @@ export function estimateWork(input: WorkEstimateInput): { chars: number; chapter
   };
 }
 
+// The estimate the whole-work dialog shows (design 6.5). When every chapter already has
+// some translation, the job only fills the gaps, and how big they are is not known: the
+// estimate is then for the whole work, an upper bound (`upperBound`), so the budget and
+// allowance checks still see what checking again could cost. `chapters` stays the
+// number of chapters without any translation.
+export function estimateWorkJob(
+  input: WorkEstimateInput,
+): { chars: number; chapters: number; estimate: ChapterEstimate; upperBound: boolean } {
+  const left = estimateWork(input);
+  if (left.chapters > 0 || !(nonNegative(input.chapters) >= 1)) return { ...left, upperBound: false };
+  return { ...estimateWork({ ...input, done: 0 }), chapters: 0, upperBound: true };
+}
+
 // True when a chapter must wait for the reader: a priced estimate whose central cost
 // is above the threshold of its currency, and for a paid preset that cannot be priced.
-// A missing threshold counts as 0. Free, free-tier (a free plan may cover it) and
-// unknown never ask.
+// A missing threshold counts as 0. A free-tier preset is priced at its paid rate and
+// asks the same way, since the reader's own plan may be a paid one (the prompt says a
+// free plan may cover it). Free and unknown never ask.
 export function needsApproval(estimate: ChapterEstimate, threshold: Partial<Record<Currency, number>>): boolean {
   if (estimate.kind === 'unpriced') return true;
-  if (estimate.kind !== 'priced' || estimate.freeTier) return false;
+  if (estimate.kind !== 'priced') return false;
   const limit = threshold?.[estimate.currency];
   // Written so that a NaN cost asks.
   return !(estimate.cost <= (isPrice(limit) ? limit : 0));

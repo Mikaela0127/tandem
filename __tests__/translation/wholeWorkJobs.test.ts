@@ -45,4 +45,16 @@ describe('whole-work job store', () => {
     await updateJob(db, 1, 'zh-Hant', { constructor: 'x' } as any, 6);
     expect(await getJob(db, 1, 'zh-Hant')).toMatchObject({ providerId: 'q', updatedAt: 6 });
   });
+
+  it('changes a row only when it matches the job and the state asked for', async () => {
+    const db = await fresh();
+    await startJob(db, { workId: 5, target: 'zh-Hans', providerId: 'p', model: 'm', chapters: ['1'] }, 1);
+    await updateJob(db, 5, 'zh-Hans', { state: 'done', nextIndex: 1 }, 2, { createdAt: 1 });
+    await updateJob(db, 5, 'zh-Hans', { state: 'paused' }, 3, { state: 'running' });
+    await updateJob(db, 5, 'zh-Hans', { state: 'paused' }, 4, { createdAt: 99 });
+    expect(await getJob(db, 5, 'zh-Hans')).toMatchObject({ state: 'done', nextIndex: 1, updatedAt: 2 });
+    await updateJob(db, 5, 'zh-Hans', { state: 'paused' }, 5, { createdAt: 1, state: 'done' });
+    expect(await getJob(db, 5, 'zh-Hans')).toMatchObject({ state: 'paused', updatedAt: 5 });
+    await expect(updateJob(db, 5, 'zh-Hans', { error: null }, 6, { state: 'nope' as any })).rejects.toThrow();
+  });
 });

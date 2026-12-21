@@ -13,10 +13,13 @@ import { AppContext } from '../../app';
 import { deleteAllTranslations, deleteWork, storageByWork, tagStorage } from '../../translation/cache';
 import { translationCache } from '../../translation/cacheDb';
 import { formatBytes } from '../../translation/usage';
+import { listJobs } from '../../translation/wholeWork/jobStore';
 import { Button, Header, Message, SectionTitle, styles } from './common';
 import { forgetTagTranslations } from './tagTranslation';
+import { wholeWorkJobs } from './wholeWorkJobs';
 
 const NO_TAGS = { tags: 0, bytes: 0 };
+const TARGETS = ['zh-Hans', 'zh-Hant'];
 
 async function libraryTitle(workDAO, workId) {
   if (!workDAO) return null;
@@ -83,7 +86,17 @@ export default function TranslationStorageScreen() {
   const confirmDelete = work => {
     Alert.alert(t('translation_storage_delete_title'), t('translation_storage_delete_message', { title: labelOf(work) }), [
       { text: t('general_cancel'), style: 'cancel' },
-      { text: t('general_delete'), style: 'destructive', onPress: () => remove(db => deleteWork(db, work.workId)) },
+      {
+        text: t('general_delete'),
+        style: 'destructive',
+        onPress: () =>
+          remove(async db => {
+            // Whole-work jobs go first, and a running one is stopped: it would write its
+            // later chapters back and end as done with the earlier ones deleted.
+            for (const target of TARGETS) await wholeWorkJobs.cancel(work.workId, target);
+            await deleteWork(db, work.workId);
+          }),
+      },
     ]);
   };
 
@@ -95,6 +108,8 @@ export default function TranslationStorageScreen() {
         style: 'destructive',
         onPress: () =>
           remove(async db => {
+            // As for one work: no job may go on writing, or show done, after this.
+            for (const job of await listJobs(db)) await wholeWorkJobs.cancel(job.workId, job.target);
             await deleteAllTranslations(db);
             forgetTagTranslations();
           }),

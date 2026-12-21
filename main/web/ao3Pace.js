@@ -13,7 +13,12 @@
 //   rest to the reader. A pause is waited out (up to MAX_WAIT_MS), and a request
 //   that gets a 429 is tried once more after the pause. A request that has not
 //   answered after BULK_TIMEOUT_MS is given up, so one stuck request (a hidden
-//   WebView nobody can see, for example) cannot hold up every later one.
+//   WebView nobody can see, for example) cannot hold up every later one. A caller
+//   that cancels (its `signal` fires) before its request is sent is dropped from
+//   the queue without reaching AO3.
+//
+// Gaps and pauses run on an elapsed clock that never goes backwards, so a wall
+// clock set back cannot stretch them.
 //
 // Not covered: the few calls that reach AO3 without getUrl (comments, kudos,
 // bookmarks, login, search suggestions). They are single, reader-triggered requests.
@@ -34,6 +39,14 @@ export class RateLimitedError extends Error {
     this.status = 429;
     this.response = { status: 429, url };
     this.retryAt = retryAt;
+    this.url = url;
+  }
+}
+
+export class RequestCancelledError extends Error {
+  constructor(url) {
+    super('The request was cancelled before it was sent');
+    this.name = 'AbortError';
     this.url = url;
   }
 }
@@ -83,18 +96,31 @@ export function createPacer({
   setTimer = setTimeout,
   clearTimer = clearTimeout,
 } = {}) {
-  let blockedUntil = 0;
-  let lastBulkStart = -Infinity;
+  // Elapsed clock: advances with now() but never runs backwards (as the translation
+  // scheduler's). Only the times handed out (retryAt) are wall-clock times.
+  let wall = now();
+  let elapsed = 0;
+  function tick() {
+    const w = now();
+    if (w > wall) elapsed += w - wall;
+    if (Number.isFinite(w)) wall = w;
+    return elapsed;
+  }
+
+  let blockEnd = 0; // elapsed-clock end of the current pause
+  let lastBulkStart = -Infinity; // elapsed clock
   let bulkTail = Promise.resolve();
 
-  const waitLeft = () => Math.max(0, blockedUntil - now());
+  const waitLeft = () => Math.max(0, blockEnd - tick());
+  // When the pause ends, in wall-clock time.
+  const retryAt = () => now() + waitLeft();
 
   // Records a 429. Returns true when it starts a pause, so the reader is told
   // once per pause rather than once per refused request.
   function noteRateLimited(retryAfter) {
-    const t = now();
-    const starts = blockedUntil <= t;
-    blockedUntil = Math.max(blockedUntil, t + retryAfterMs(retryAfter, t));
+    const t = tick();
+    const starts = blockEnd <= t;
+    blockEnd = Math.max(blockEnd, t + retryAfterMs(retryAfter, now()));
     return starts;
   }
 
@@ -103,9 +129,40 @@ export function createPacer({
       return await task();
     } catch (err) {
       if (!isRateLimited(err)) throw err;
-      if (noteRateLimited(retryAfterOf(err))) onBlocked?.(blockedUntil);
-      throw new RateLimitedError(blockedUntil, url);
+      const starts = noteRateLimited(retryAfterOf(err));
+      const at = retryAt();
+      if (starts) onBlocked?.(at);
+      throw new RateLimitedError(at, url);
     }
+  }
+
+  // Sleeps `ms`, or less if the caller cancels. A timer that ran out means at
+  // least `ms` passed, whatever the wall clock did meanwhile.
+  async function wait(ms, signal, url) {
+    const from = tick();
+    if (!signal) {
+      await sleep(ms);
+    } else {
+      await new Promise((resolve, reject) => {
+        const onAbort = () => reject(new RequestCancelledError(url));
+        if (signal.aborted) {
+          onAbort();
+          return;
+        }
+        signal.addEventListener('abort', onAbort);
+        sleep(ms).then(
+          () => {
+            signal.removeEventListener('abort', onAbort);
+            resolve();
+          },
+          err => {
+            signal.removeEventListener('abort', onAbort);
+            reject(err);
+          },
+        );
+      });
+    }
+    if (tick() < from + ms) elapsed = from + ms;
   }
 
   // The request itself cannot be cancelled; this only stops waiting for it.
@@ -127,20 +184,21 @@ export function createPacer({
     });
   }
 
-  async function waitForBulkTurn(url) {
-    const gap = lastBulkStart + BULK_GAP_MS - now();
-    if (gap > 0) await sleep(gap);
+  async function waitForBulkTurn(url, signal) {
+    if (signal?.aborted) throw new RequestCancelledError(url);
+    const gap = lastBulkStart + BULK_GAP_MS - tick();
+    if (gap > 0) await wait(gap, signal, url);
     // Loop: an interactive 429 may extend the pause while this one sleeps.
     for (let left = waitLeft(); left > 0; left = waitLeft()) {
-      if (left > MAX_WAIT_MS) throw new RateLimitedError(blockedUntil, url);
-      await sleep(left + MARGIN_MS);
+      if (left > MAX_WAIT_MS) throw new RateLimitedError(retryAt(), url);
+      await wait(left + MARGIN_MS, signal, url);
     }
-    lastBulkStart = now();
+    lastBulkStart = tick();
   }
 
-  async function bulkAttempts(task, url, onBlocked) {
+  async function bulkAttempts(task, url, onBlocked, signal) {
     for (let i = 1; ; i++) {
-      await waitForBulkTurn(url);
+      await waitForBulkTurn(url, signal);
       try {
         return await attempt(() => withTimeout(task, url), url, onBlocked);
       } catch (err) {
@@ -150,18 +208,21 @@ export function createPacer({
   }
 
   // Runs one request (`task`) under the pacing rules. `onBlocked(retryAt)` is
-  // called when a 429 starts a pause.
-  function run(task, { bulk = false, url, onBlocked } = {}) {
+  // called when a 429 starts a pause. A bulk request whose `signal` (an
+  // AbortSignal) fires before it is sent fails with RequestCancelledError; one
+  // already sent is not stopped.
+  function run(task, { bulk = false, url, onBlocked, signal } = {}) {
     if (!bulk) {
-      if (waitLeft() > 0) return Promise.reject(new RateLimitedError(blockedUntil, url));
+      if (waitLeft() > 0) return Promise.reject(new RateLimitedError(retryAt(), url));
       return attempt(task, url, onBlocked);
     }
-    const turn = bulkTail.then(() => bulkAttempts(task, url, onBlocked));
+    const turn = bulkTail.then(() => bulkAttempts(task, url, onBlocked, signal));
     bulkTail = turn.catch(() => {});
     return turn;
   }
 
-  return { run, noteRateLimited, blockedUntil: () => blockedUntil };
+  // blockedUntil: the wall-clock end of the current pause, or 0 when there is none.
+  return { run, noteRateLimited, blockedUntil: () => (waitLeft() > 0 ? retryAt() : 0) };
 }
 
 // The app's one pacer: AO3 counts every request from this device together.
