@@ -17,14 +17,14 @@ Step 1 (13.1): items 1-7 committed locally (item 7: reader bridge, design 8.6).
 
 ## Known broken / left alone
 - Pre-push blockers (design doc 13.3): CO3 CI publishes debug-key-signed APKs on every
-  push; CO3 tags, FUNDING.yml, dependabot; rename; hard-coded `/data/data/com.co3`.
+  push; CO3 tags, FUNDING.yml, onboarding "Buy me a coffee" link, dependabot; rename;
+  hard-coded `/data/data/com.co3`.
 - Console logging in release builds (design doc section 2). Saves can run before the
   incognito setting loads (state starts `false`). `WebviewFetcher.jsx:72` null crash
   after the anti-bot notice. `from3to4` switch falls through. First launch after
   clearing app data can crash: `Tried to start task LibraryUpdate while in foreground`.
-- Testing: a `.then` from a debugger eval that outlives its session crashes Hermes;
-  drive native calls from app code. iOS Sim has no on-device translation; JS console
-  output is not in its log. Reader WebView: `adb forward` its devtools socket.
+- Testing: a debugger-eval `.then` that outlives its session crashes Hermes. iOS Sim:
+  no on-device translation, no JS console in its log. Reader WebView: `adb forward`.
 
 ## Needs a human
 - Real API keys, free-account sign-ups, real-iPhone on-device test: the user only (13.2).
