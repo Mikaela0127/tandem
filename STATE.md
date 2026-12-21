@@ -3,11 +3,11 @@
 ## Working on
 Public name **Tandem** (not renamed yet). Design: `docs/design/translation.md`
 (decisions 13.4, 4.4). 0.1.0 = full plan steps 1-3 (decision 7); parked ideas 13.5.
-Step 1 (13.1) done. Step 2 (13.6): item 1 (design gaps: 6.5, 11, 11.1) committed.
+Step 1 (13.1) done. Step 2 (13.6): item 1 (design: 6.5, 11, 11.1; D1-D4 decided) done.
 
 ## Next step
-- Next: user decides D1-D4 (13.6, "Decisions for step 2"); then step 2 item 2, AO3
-  pacing in `main/web/requestManager.js` (`getUrl`). Items 8-9 on iOS Sim.
+- Next: step 2 item 2, AO3 request pacing (13.6) in `main/web/requestManager.js`
+  (`getUrl`: 429 + `Retry-After`, "Retry later" page). Items 8-9 on iOS Sim.
 - Before release: native redirect guard for provider requests (design section 12).
 
 ## Build environment (this Mac)
@@ -27,7 +27,6 @@ Step 1 (13.1) done. Step 2 (13.6): item 1 (design gaps: 6.5, 11, 11.1) committed
 
 ## Needs a human
 - Real API keys, free-account sign-ups, real-iPhone on-device test: the user only (13.2).
-- Decisions D1-D4 in 13.6 (glossary DB, background jobs, segmenting, tag default).
 - No GitHub repo yet: creating it and any push need the user's OK, 13.3 cleared first.
 
 ## Last verified (2026-12-21: `npx jest` 975 pass; items 8-9 on emulator-5554; 7 on iOS Sim)

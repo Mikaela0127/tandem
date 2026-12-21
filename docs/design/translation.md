@@ -1801,7 +1801,7 @@ its own commit, as in step 1; sizes are rough (S a day or less, M a few days, L 
 0.1.0 needs all of it (decision 7), then the release work of 13.3 (plan step 3).
 
 1. **Design the gaps (doc only, S). Done 2026-12-21:** 6.5 (whole-work), section 11
-   storage (D1), 11.1 (tags); decisions D1-D4 below wait for the user. As planned:
+   storage (D1), 11.1 (tags); decisions D1-D4 below taken the same day. As planned:
    - *AO3 tag translation*: there is no section for it yet. Decide which tags (fandom,
      relationship, character, additional; warnings and ratings are fixed strings), where
      they show (work cards in browse, search and library, the work page), whether the
@@ -1841,20 +1841,20 @@ its own commit, as in step 1; sizes are rough (S a day or less, M a few days, L 
    show the share of their allowance used today or this month ("at least", 10).
 9. **AO3 tag translation (M-L).** As designed in item 1.
 
-**Decisions for step 2** (recommendation first; the user decides before the item that
-needs it):
+**Decisions for step 2** (decided by the user on 2026-12-21: the first option of
+each, as recommended; the rejected option follows "rejected"):
 
-- **D1 Glossary storage**: `library.db` via `from7to8`, backed up with the library
-  (recommended); or `translations.db`, not backed up.
-- **D2 When whole-work jobs run**: only while the app is open (recommended: works on
-  iOS and Android alike, no background-network rules); or also in the background on
-  Android through CO3's background task.
+- **D1 Glossary storage**: `library.db` via `from7to8`, backed up with the library.
+  Rejected: `translations.db`, not backed up.
+- **D2 When whole-work jobs run**: only while the app is open (works on iOS and Android
+  alike, no background-network rules). Rejected: also in the background on Android
+  through CO3's background task.
 - **D3 Segmenting chapters for whole-work jobs**: a hidden WebView running the reader's
-  own scripts (recommended: identical hashes by construction); or a port of the
-  segmenter to the JS DOM parser, which must then be kept identical by tests.
+  own scripts (identical hashes by construction). Rejected: a port of the segmenter to
+  the JS DOM parser, which would have to be kept identical by tests.
 - **D4 Tag translation default**: off until turned on, using the active provider
-  (recommended: readers pay for nothing they did not ask for); or on by default with
-  on-device translation, which is free but rougher.
+  (readers pay for nothing they did not ask for). Rejected: on by default with
+  on-device translation, free but rougher.
 
 Optional, decided when step 2 is otherwise done: the blur style (8.2), automatic term
 extraction (7.4, about 30% more tokens), Google's Translation LLM through v2 (5.4),
