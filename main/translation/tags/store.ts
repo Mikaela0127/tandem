@@ -102,3 +102,66 @@ export async function writeTagTranslations(db: SqlDb, rows: readonly TagRow[], m
   });
   await db.sqlBatch(statements);
 }
+
+// Titles and summaries of listed works (search results): the same rows as tags, in
+// table result_translation (schema version 4), one set per field.
+export type ResultField = 'title' | 'summary';
+
+function checkField(field: ResultField): void {
+  if (field !== 'title' && field !== 'summary') throw new CacheError('Invalid field');
+}
+
+export async function lookupResultTranslations(
+  db: SqlDb,
+  field: ResultField,
+  texts: readonly string[],
+  target: TargetLang,
+): Promise<Map<string, CachedTag>> {
+  checkField(field);
+  checkTarget(target);
+  const out = new Map<string, CachedTag>();
+  const unique = [...new Set(texts.filter(t => typeof t === 'string' && t))];
+  for (let i = 0; i < unique.length; i += LOOKUP_CHUNK) {
+    const chunk = unique.slice(i, i + LOOKUP_CHUNK);
+    const [res] = await db.executeSql(
+      `SELECT text, translation, glossary_key, provider_id FROM result_translation
+        WHERE field = ? AND target_lang = ? AND text IN (${chunk.map(() => '?').join(', ')})`,
+      [field, target, ...chunk],
+    );
+    for (let r = 0; r < res.rows.length; r++) {
+      const row = res.rows.item(r);
+      out.set(String(row.text), {
+        translation: String(row.translation),
+        glossaryKey: row.glossary_key == null ? null : String(row.glossary_key),
+        providerId: row.provider_id == null || row.provider_id === '' ? null : String(row.provider_id),
+      });
+    }
+  }
+  return out;
+}
+
+export async function writeResultTranslations(
+  db: SqlDb,
+  field: ResultField,
+  rows: readonly TagRow[],
+  meta: TagWriteMeta,
+): Promise<void> {
+  if (!rows.length) return;
+  checkField(field);
+  checkTarget(meta.target);
+  if (!Number.isSafeInteger(meta.now)) throw new CacheError('Invalid time');
+  if (meta.source !== 'provider' || !meta.providerId || !meta.model) {
+    throw new CacheError('Missing provider or model');
+  }
+  const statements: [string, unknown[]][] = rows.map(row => {
+    if (typeof row.tag !== 'string' || !row.tag.trim()) throw new CacheError('Empty text');
+    if (typeof row.translation !== 'string' || !row.translation.trim()) throw new CacheError('Empty translation');
+    return [
+      `INSERT OR REPLACE INTO result_translation
+         (field, text, target_lang, translation, source, provider_id, model, glossary_key, created_at)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+      [field, row.tag, meta.target, row.translation, meta.source, meta.providerId, meta.model, row.glossaryKey ?? null, meta.now],
+    ];
+  });
+  await db.sqlBatch(statements);
+}

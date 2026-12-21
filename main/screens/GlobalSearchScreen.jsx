@@ -15,6 +15,7 @@ import { searchJsonPreset } from '../storage/jsonSearches';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { useTranslation } from 'react-i18next';
 import { useNavigation } from '@react-navigation/native';
+import { TagText, useTagTranslations } from './translation/tagTranslation';
 
 const SECTION_META = {
   categories: { icon: 'bookmark-box-multiple-outline' },
@@ -28,7 +29,7 @@ const SECTION_META = {
   freeform: { icon: 'text-box-outline' },
 };
 
-function SearchItem({ value, onPress, currentTheme }) {
+function SearchItem({ value, onPress, currentTheme, translation }) {
   return (
     <TouchableOpacity
       onPress={onPress}
@@ -47,12 +48,12 @@ function SearchItem({ value, onPress, currentTheme }) {
         color={currentTheme.primaryColor}
         style={styles.itemIcon}
       />
-      <Text
+      <TagText
+        tag={value.name}
+        translation={translation}
         style={[styles.itemText, { color: currentTheme.textColor }]}
         numberOfLines={1}
-      >
-        {value.name}
-      </Text>
+      />
       <Icon
         name="chevron-right"
         size={16}
@@ -152,9 +153,9 @@ function SectionHeader({ sectionKey, title, count, currentTheme }) {
 }
 
 function WorksList({ sectionKey, title, values, currentTheme, libraryDAO, workDAO, setScreens, settingsDAO, historyDAO, progressDAO, kudoHistoryDAO, chapterDAO}) {
-  if (!values || values?.length === 0) return null;
-
+  // Hooks before the early return, so their order never changes between renders.
   const navigation = useNavigation();
+  if (!values || values?.length === 0) return null;
 
   return (
     <View style={styles.section}>
@@ -191,6 +192,10 @@ function WorksList({ sectionKey, title, values, currentTheme, libraryDAO, workDA
 }
 
 function ItemsList({ sectionKey, title, values, currentTheme, setScreens, openTagSearch }) {
+  // AO3's suggestions are tags in their original language: translated like tags
+  // elsewhere ("Translate tags"), while the search keeps using the original.
+  const shown = values.slice(0, 5);
+  const translations = useTagTranslations(shown.map(v => v?.name));
   if (values.length === 0) return null;
 
   return (
@@ -201,6 +206,7 @@ function ItemsList({ sectionKey, title, values, currentTheme, setScreens, openTa
           <View key={i}>
             <SearchItem
               value={v}
+              translation={translations.get(v?.name)}
               currentTheme={currentTheme}
               onPress={() => {
                 openTagSearch(v.id)
@@ -322,6 +328,16 @@ export default function GlobalSearchScreen({ currentTheme, searchTerm, setActive
 
 
   useEffect(() => {
+    // Answers to an older term (the reader kept typing) are dropped, so they never
+    // replace newer results or get translated.
+    let live = true;
+    const keep = set => value => {
+      if (live) set(value);
+    };
+    // Errors for an older term are not shown either.
+    const failed = text1 => e => {
+      if (live) Toast.show({ type: "error", text1, text2: e.message, position: "bottom", bottomOffset: 100 });
+    };
     const timer = setTimeout(() => {
       const term = searchTerm.trim();
       setDebouncedSearchTerm(term);
@@ -331,31 +347,33 @@ export default function GlobalSearchScreen({ currentTheme, searchTerm, setActive
         return;
       }
 
-      searchCategories(term).then(setCategoriesResults)
-      console.log(categories);
-      searchJsonPreset(term).then(setPresetResults)
-      libraryDAO.search(term).then(setLibraryResults)
+      searchCategories(term).then(keep(setCategoriesResults))
+      searchJsonPreset(term).then(keep(setPresetResults))
+      libraryDAO.search(term).then(keep(setLibraryResults))
       fetchFilteredWorks({"work_search[query]": term, "work_search[sort_column]": "hits"})
-        .then(setWorksResultResult)
-        .catch(e => Toast.show({ type: "error", text1: "Error fetching works", text2: e.message, position: "bottom", bottomOffset: 100 }))
+        .then(keep(setWorksResultResult))
+        .catch(failed("Error fetching works"))
       autoComplete.fetchAutocompleteSuggestions('tag', term)
-        .then(setTags)
-        .catch(e => Toast.show({ type: "error", text1: "Error fetching tags", text2: e.message, position: "bottom", bottomOffset: 100 }));
+        .then(keep(setTags))
+        .catch(failed("Error fetching tags"));
       autoComplete.fetchFandomSuggestions(term)
-        .then(setFandoms)
-        .catch(e => Toast.show({ type: "error", text1: "Error fetching fandoms", text2: e.message, position: "bottom", bottomOffset: 100 }));
+        .then(keep(setFandoms))
+        .catch(failed("Error fetching fandoms"));
       autoComplete.fetchRelationshipSuggestions(term)
-        .then(setShips)
-        .catch(e => Toast.show({ type: "error", text1: "Error fetching ships", text2: e.message, position: "bottom", bottomOffset: 100 }));
+        .then(keep(setShips))
+        .catch(failed("Error fetching ships"));
       autoComplete.fetchCharacterSuggestions(term)
-        .then(setChars)
-        .catch(e => Toast.show({ type: "error", text1: "Error fetching characters", text2: e.message, position: "bottom", bottomOffset: 100 }));
+        .then(keep(setChars))
+        .catch(failed("Error fetching characters"));
       autoComplete.fetchFreeformSuggestions(term)
-        .then(setFreeform)
-        .catch(e => Toast.show({ type: "error", text1: "Error fetching freeforms", text2: e.message, position: "bottom", bottomOffset: 100 }));
+        .then(keep(setFreeform))
+        .catch(failed("Error fetching freeforms"));
     }, 500);
 
-    return () => clearTimeout(timer);
+    return () => {
+      live = false;
+      clearTimeout(timer);
+    };
   }, [libraryDAO, searchTerm]);
 
   const hasResults =

@@ -949,5 +949,22 @@
   "translation_reader_failed_one": "有 {{count}} 段未能翻译。点段落下方的“重试”。",
   "whole_work_upper_bound": "以下数字是上限，即整部作品从头翻译的费用。已翻译的段落不会再次计费。",
   "whole_work_partly_done": "已有译文的章节不计入此估算；其中只翻译了一部分的章节，补完时会另外产生费用。",
-  "screen_storage_msg_backup_3": "备份不包含翻译服务及其密钥。导入备份时会保留本机的翻译设置。"
+  "screen_storage_msg_backup_3": "备份不包含翻译服务及其密钥。导入备份时会保留本机的翻译设置。",
+  "translation_results_section": "搜索结果",
+  "translation_results_switch": "翻译搜索结果",
+  "translation_results_note": "把搜索结果和其他作品列表里的作品标题显示为翻译语言，每个后面附上原文；也可以选择同时翻译简介。已经是中文的作品不会发送。译文保存在本机，再次遇到同一作品不再花费。搜索中的标签建议跟随“翻译标签”设置。",
+  "translation_results_scope": "翻译内容",
+  "translation_results_scope_titles": "仅标题",
+  "translation_results_scope_summaries": "标题和简介",
+  "translation_results_provider": "服务商",
+  "translation_results_provider_same": "与阅读时相同",
+  "translation_results_provider_note": "机器翻译和手机上翻译只能读英文，所以只翻译英文作品。如果设置了每月预算，本月花费达到预算后，付费服务商会停止翻译搜索结果。",
+  "translation_results_cost_free": "免费",
+  "translation_results_cost_allowance": "有免费额度，超出后付费",
+  "translation_results_cost_paid": "付费",
+  "translation_results_show_original": "显示原文",
+  "translation_results_show_translation": "显示译文",
+  "translation_storage_results": "搜索结果",
+  "translation_storage_result_count": "标题和简介：{{texts}}",
+  "translation_results_provider_missing": "这里选择的服务商已被删除。在你另选之前，只显示本机已有的译文。"
 }

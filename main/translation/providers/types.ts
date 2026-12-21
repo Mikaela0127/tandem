@@ -33,7 +33,8 @@ export interface GlossaryHit {
 
 // What a batch holds: chapter text (the default) or AO3 tags, one tag per segment
 // (design 11.1). LLM adapters pick the system prompt by it; the others ignore it.
-export type BatchPurpose = 'chapter' | 'tags';
+// 'results': titles and summaries of works in AO3 listings (search results and lists).
+export type BatchPurpose = 'chapter' | 'tags' | 'results';
 
 export interface BatchRequest {
   segments: Segment[];

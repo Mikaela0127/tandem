@@ -1,5 +1,5 @@
 // Settings > Translation: saved providers, the one in use, the target script (design
-// section 12), "Translate tags" (11.1), the cost threshold (section 10) and the usage
+// section 12), "Translate tags" (11.1), "Translate search results", the cost threshold (section 10) and the usage
 // and storage screens. Keys are never read here, only whether one is saved.
 
 import React, { useCallback, useContext, useEffect, useRef, useState } from 'react';
@@ -15,6 +15,9 @@ import { presetName } from '../../translation/presetText';
 import { findPreset } from '../../translation/providers/registry';
 import { loadReaderPrefs, updateReaderPrefs } from '../../translation/readerPrefs';
 import { keyRequired } from '../../translation/setup';
+import { forgetRuntime } from '../../translation/runtime';
+import { providerIdFor } from '../../translation/cache';
+import { pricingFor } from '../../translation/pricing';
 import { parseCostThreshold, parseMonthlyBudget } from '../../translation/usage';
 import { Button, Header, Message, RadioRow, SectionTitle, styles } from './common';
 
@@ -49,11 +52,14 @@ export default function TranslationSettingsScreen() {
   const [budget, setBudget] = useState(null); // saved monthlyBudget; 0 is none
   const [budgetText, setBudgetText] = useState({ USD: '', CNY: '' });
   const [translateTags, setTranslateTags] = useState(null); // saved translateTags
+  // Saved translateResults, resultsScope and resultsConfigId.
+  const [results, setResults] = useState(null);
 
   const loadThreshold = useCallback(async () => {
     try {
       const prefs = await loadReaderPrefs();
       setTranslateTags(prefs.translateTags);
+      setResults({ on: prefs.translateResults, scope: prefs.resultsScope, configId: prefs.resultsConfigId });
       setThreshold(prefs.costThreshold);
       setThresholdText({ USD: String(prefs.costThreshold.USD), CNY: String(prefs.costThreshold.CNY) });
       setBudget(prefs.monthlyBudget);
@@ -135,6 +141,28 @@ export default function TranslationSettingsScreen() {
       }),
     [navigation],
   );
+
+  // "Translate search results": off by default. `change` sets fields of the saved
+  // prefs; the screen shows what was saved.
+  const changeResults = async change => {
+    const before = results;
+    try {
+      const prefs = await updateReaderPrefs(change);
+      setResults({ on: prefs.translateResults, scope: prefs.resultsScope, configId: prefs.resultsConfigId });
+    } catch {
+      setResults(before);
+      setError(t('translation_save_failed'));
+    }
+  };
+
+  // What a configuration costs, for the provider choice of search results.
+  const costLabel = config => {
+    const pricing = pricingFor(providerIdFor(config), config.model);
+    if (!pricing) return '';
+    if (pricing.free) return t('translation_results_cost_free');
+    if (pricing.freeTier) return t('translation_results_cost_allowance');
+    return t('translation_results_cost_paid');
+  };
 
   // Off by default (decision D4); on, tags are translated with the provider in use.
   const toggleTags = async value => {
@@ -238,7 +266,12 @@ export default function TranslationSettingsScreen() {
                 </Text>
                 <View style={[styles.row, { marginTop: 8 }]}>
                   {!active ? (
-                    <TouchableOpacity style={{ marginRight: 20 }} onPress={() => run(() => setActiveConfig(config.id))}>
+                    <TouchableOpacity style={{ marginRight: 20 }} onPress={() =>
+                        run(async () => {
+                          await setActiveConfig(config.id);
+                          forgetRuntime(config.id); // chosen again: a stopped queue starts afresh
+                        })
+                      }>
                       <Text style={{ color: theme.primaryColor, fontSize: 15 }}>{t('translation_settings_use')}</Text>
                     </TouchableOpacity>
                   ) : null}
@@ -298,6 +331,91 @@ export default function TranslationSettingsScreen() {
               trackColor={{ true: theme.primaryColor }}
             />
           </View>
+        </View>
+
+        <View style={[styles.section, { borderBottomColor: theme.borderColor }]}>
+          <SectionTitle theme={theme} icon="search">
+            {t('translation_results_section')}
+          </SectionTitle>
+          <View style={styles.row}>
+            <View style={local.switchText}>
+              <Text style={[styles.radioLabel, { color: theme.textColor }]}>{t('translation_results_switch')}</Text>
+              <Text style={[styles.small, { color: theme.secondaryTextColor }]}>{t('translation_results_note')}</Text>
+            </View>
+            <Switch
+              value={results?.on === true}
+              disabled={results == null}
+              onValueChange={value => {
+                setResults(r => ({ ...r, on: value }));
+                changeResults(p => {
+                  p.translateResults = value;
+                });
+              }}
+              accessibilityLabel={t('translation_results_switch')}
+              trackColor={{ true: theme.primaryColor }}
+            />
+          </View>
+          {results?.on ? (
+            <>
+              <Text style={[styles.label, local.thresholdLabel, { color: theme.textColor }]}>
+                {t('translation_results_scope')}
+              </Text>
+              {['titles', 'titles_summaries'].map(scope => (
+                <RadioRow
+                  key={scope}
+                  theme={theme}
+                  selected={results.scope === scope}
+                  label={t(scope === 'titles' ? 'translation_results_scope_titles' : 'translation_results_scope_summaries')}
+                  onPress={() =>
+                    changeResults(p => {
+                      p.resultsScope = scope;
+                    })
+                  }
+                />
+              ))}
+              <Text style={[styles.label, local.thresholdLabel, { color: theme.textColor }]}>
+                {t('translation_results_provider')}
+              </Text>
+              <RadioRow
+                theme={theme}
+                selected={!results.configId}
+                label={t('translation_results_provider_same')}
+                onPress={() =>
+                  changeResults(p => {
+                    p.resultsConfigId = null;
+                  })
+                }
+              />
+              {(settings?.configs ?? []).map(config => {
+                const preset = findPreset(config.presetId);
+                const name = preset ? presetName(preset, t) : config.presetId;
+                const cost = costLabel(config);
+                return (
+                  <RadioRow
+                    key={config.id}
+                    theme={theme}
+                    selected={results.configId === config.id}
+                    label={name}
+                    detail={cost ? `${config.model} · ${cost}` : config.model}
+                    onPress={() => {
+                      forgetRuntime(config.id); // chosen again: a stopped queue starts afresh
+                      changeResults(p => {
+                        p.resultsConfigId = config.id;
+                      });
+                    }}
+                  />
+                );
+              })}
+              {results.configId && settings && !settings.configs.some(c => c.id === results.configId) ? (
+                <Text style={[styles.small, { color: theme.warningTextColor ?? theme.primaryColor, marginTop: 6 }]}>
+                  {t('translation_results_provider_missing')}
+                </Text>
+              ) : null}
+              <Text style={[styles.small, { color: theme.secondaryTextColor, marginTop: 6 }]}>
+                {t('translation_results_provider_note')}
+              </Text>
+            </>
+          ) : null}
         </View>
 
         <View style={[styles.section, { borderBottomColor: theme.borderColor }]}>

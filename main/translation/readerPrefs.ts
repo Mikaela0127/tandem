@@ -23,7 +23,15 @@ export interface ReaderPrefs {
   // "Translate tags" in translation settings: off until the reader turns it on
   // (decision D4).
   translateTags: boolean;
+  // "Translate search results": titles, and summaries when `resultsScope` says so, of
+  // works in AO3 lists, by the provider `resultsConfigId` (a saved configuration's id;
+  // null for the one used for reading). Off until the reader turns it on.
+  translateResults: boolean;
+  resultsScope: ResultsScope;
+  resultsConfigId: string | null;
 }
+
+export type ResultsScope = 'titles' | 'titles_summaries';
 
 export const DEFAULT_COST_THRESHOLD: Readonly<Record<Currency, number>> = { USD: 0.1, CNY: 0.7 };
 export const MAX_COST_THRESHOLD = 1000;
@@ -41,6 +49,9 @@ export function parseReaderPrefs(text: string | null): ReaderPrefs {
     costThreshold: { ...DEFAULT_COST_THRESHOLD },
     monthlyBudget: { USD: 0, CNY: 0 },
     translateTags: false,
+    translateResults: false,
+    resultsScope: 'titles_summaries',
+    resultsConfigId: null,
   };
   let raw: any = null;
   try {
@@ -52,6 +63,11 @@ export function parseReaderPrefs(text: string | null): ReaderPrefs {
   if (raw.mode === 'translation' || raw.mode === 'original' || raw.mode === 'bilingual') prefs.mode = raw.mode;
   if (raw.style === 'muted' || raw.style === 'bar' || raw.style === 'plain') prefs.style = raw.style;
   prefs.translateTags = raw.translateTags === true;
+  prefs.translateResults = raw.translateResults === true;
+  if (raw.resultsScope === 'titles' || raw.resultsScope === 'titles_summaries') prefs.resultsScope = raw.resultsScope;
+  if (typeof raw.resultsConfigId === 'string' && /^[\w-]{1,100}$/.test(raw.resultsConfigId)) {
+    prefs.resultsConfigId = raw.resultsConfigId;
+  }
   if (raw.costThreshold && typeof raw.costThreshold === 'object') {
     for (const c of ['USD', 'CNY'] as const) {
       const v = raw.costThreshold[c];

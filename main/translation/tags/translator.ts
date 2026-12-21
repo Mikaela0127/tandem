@@ -42,6 +42,7 @@ import type { Scheduler } from '../scheduler';
 import {
   TranslationError,
   type AdapterKind,
+  type BatchPurpose,
   type BatchResult,
   type ErrorKind,
   type Limits,
@@ -51,7 +52,16 @@ import {
   type WorkContext,
 } from '../providers/types';
 import { glossaryTagTranslation, normalizeTag } from './resolve';
-import { lookupTagTranslations, writeTagTranslations } from './store';
+import {
+  lookupResultTranslations,
+  lookupTagTranslations,
+  writeResultTranslations,
+  writeTagTranslations,
+  type CachedTag,
+  type ResultField,
+  type TagRow,
+  type TagWriteMeta,
+} from './store';
 import { fixedTagKey } from './vocabulary';
 
 // Scheduler priority: the reader's visible paragraphs are 0, paragraphs further away
@@ -90,6 +100,88 @@ const DECLINING: ReadonlySet<ErrorKind> = new Set<ErrorKind>(['refusal', 'conten
 
 const NO_WORK: WorkContext = { title: '', fandoms: [], relationships: [], characters: [] };
 
+// What kind of short text a translator handles: AO3 tags (the default), or the titles
+// or summaries of listed works (search results). The same requests, batching, caching
+// and halting rules apply to each; the prompt, the table, the limits and the queue
+// priority differ.
+export interface TextKind {
+  purpose: BatchPurpose;
+  priority: number; // scheduler priority (TAG_PRIORITY for tags)
+  chapterId: string; // prefix of each batch's scheduler "chapter"
+  keyPrefix: string; // prefix of scheduler keys
+  maxChars: number; // longer text is not sent
+  maxTranslationChars: number; // longer translations are not kept
+  vocabulary: boolean; // AO3's fixed vocabulary comes from the language files
+  normalize(text: string): string;
+  // A provider's translation as plain text, as it is shown and stored.
+  clean(text: string): string;
+  lookup(db: SqlDb, texts: readonly string[], target: TargetLang): Promise<Map<string, CachedTag>>;
+  write(db: SqlDb, rows: readonly TagRow[], meta: TagWriteMeta): Promise<void>;
+}
+
+export const TAG_KIND: TextKind = {
+  purpose: 'tags',
+  priority: TAG_PRIORITY,
+  chapterId: TAG_CHAPTER_ID,
+  keyPrefix: 'tags',
+  maxChars: MAX_TAG_CHARS,
+  maxTranslationChars: MAX_TRANSLATION_CHARS,
+  vocabulary: true,
+  normalize: normalizeTag,
+  clean: plainText,
+  lookup: lookupTagTranslations,
+  write: writeTagTranslations,
+};
+
+// Search results go behind tags and ahead of whole-work jobs.
+export const RESULTS_PRIORITY = 2;
+// AO3 caps a summary at 1,250 characters; a title at 255.
+const MAX_RESULT_CHARS = 1500;
+const MAX_RESULT_TITLE_CHARS = 300;
+
+// A summary keeps its line breaks; a title is one line.
+function normalizeSummary(text: string): string {
+  return String(text ?? '')
+    .normalize('NFC')
+    .replace(/\r\n?/g, '\n')
+    .replace(/[^\S\n]+/g, ' ')
+    .replace(/ *\n */g, '\n')
+    .replace(/\n{3,}/g, '\n\n')
+    .trim();
+}
+
+// Plain text line by line, so a summary keeps its paragraphs.
+function plainLines(text: string): string {
+  return normalizeSummary(String(text ?? '').split(/\r\n?|\n/).map(plainText).join('\n'));
+}
+
+export function resultKind(field: ResultField): TextKind {
+  return {
+    purpose: 'results',
+    priority: RESULTS_PRIORITY,
+    chapterId: `ao3-results-${field}`,
+    keyPrefix: `results-${field}`,
+    // AO3 allows titles of up to 255 characters.
+    maxChars: field === 'title' ? MAX_RESULT_TITLE_CHARS : MAX_RESULT_CHARS,
+    maxTranslationChars: (field === 'title' ? MAX_RESULT_TITLE_CHARS : MAX_RESULT_CHARS) * 2,
+    vocabulary: false,
+    normalize: field === 'title' ? normalizeTag : normalizeSummary,
+    clean: field === 'title' ? plainText : plainLines,
+    lookup: (db, texts, target) => lookupResultTranslations(db, field, texts, target),
+    write: (db, rows, meta) => writeResultTranslations(db, field, rows, meta),
+  };
+}
+
+// Engines that only read English (machine translation and on-device models); the
+// others are language models and read any source.
+const ENGLISH_ONLY: ReadonlySet<AdapterKind> = new Set<AdapterKind>([
+  'deepl',
+  'google-v2',
+  'microsoft',
+  'niutrans',
+  'on-device',
+]);
+
 export interface TagProvider {
   adapter: TranslationAdapter;
   scheduler: Scheduler;
@@ -112,6 +204,8 @@ export interface TagTranslatorDeps {
   // Keeps the declined tags across restarts: `load` gives the text `save` was last
   // given, or null. Without it they are kept for the session only.
   declinedStore?: DeclinedTagStore;
+  // What is translated; tags when absent.
+  kind?: TextKind;
   now?: () => number;
   setTimer?: (fn: () => void, ms: number) => unknown;
 }
@@ -132,6 +226,10 @@ export interface TagRequest {
   // for any more is not sent; one still waiting in the scheduler's queue is taken back.
   // One already sent is left to finish: it may be billed, so its result is kept.
   signal?: AbortSignal;
+  // The texts' language (BCP 47, e.g. AO3's lang attribute). Engines that read only
+  // English are not asked for text in another or an unknown language; when absent,
+  // every engine is.
+  sourceLanguage?: string;
 }
 
 // Translation by the text the caller passed in. A text with no translation is absent.
@@ -201,11 +299,15 @@ function segmentText(tag: string): string {
   return tag.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
 }
 
-function cleanTranslation(text: string | undefined): string | null {
+function cleanTranslation(text: string | undefined, max: number, clean: (t: string) => string): string | null {
   if (typeof text !== 'string') return null;
-  const plain = plainText(text);
-  if (!plain || Array.from(plain).length > MAX_TRANSLATION_CHARS) return null;
+  const plain = clean(text);
+  if (!plain || Array.from(plain).length > max) return null;
   return plain;
+}
+
+function isEnglish(lang: string): boolean {
+  return /^en(-|$)/i.test(String(lang ?? '').trim());
 }
 
 // What the glossary gives a tag, stored with its provider translation: a row made with
@@ -246,6 +348,7 @@ function parseDeclined(text: string | null, t: number): [string, number][] {
 }
 
 export function createTagTranslator(deps: TagTranslatorDeps): TagTranslator {
+  const spec = deps.kind ?? TAG_KIND;
   const now = deps.now ?? (() => Date.now());
   const setTimer = deps.setTimer ?? ((fn: () => void, ms: number): unknown => setTimeout(fn, ms));
 
@@ -479,14 +582,14 @@ export function createTagTranslator(deps: TagTranslatorDeps): TagTranslator {
       .map(h => `${h.source}\u0001${h.target ?? ''}`)
       .join('\n')}`;
     batches += 1;
-    const batch: Batch = { chapterId: `${TAG_CHAPTER_ID}:${batches}`, scheduler: provider.scheduler, items, started: false };
+    const batch: Batch = { chapterId: `${spec.chapterId}:${batches}`, scheduler: provider.scheduler, items, started: false };
     for (const p of items) p.batch = batch;
     let submitted: Promise<BatchResult>;
     try {
       submitted = provider.scheduler.submit({
-        key: `tags:${target}:${segmentHash(keyText)}`,
+        key: `${spec.keyPrefix}:${target}:${segmentHash(keyText)}`,
         chapterId: batch.chapterId,
-        priority: TAG_PRIORITY,
+        priority: spec.priority,
         sourceChars,
         run: async signal => {
           batch.started = true;
@@ -500,7 +603,7 @@ export function createTagTranslator(deps: TagTranslatorDeps): TagTranslator {
             previous: [],
             instructions: provider.instructions,
             signal,
-            purpose: 'tags',
+            purpose: spec.purpose,
           });
         },
       });
@@ -538,7 +641,7 @@ export function createTagTranslator(deps: TagTranslatorDeps): TagTranslator {
         // Usage is a record, not a reason to drop translations that were paid for.
       }
     }
-    const texts = items.map((_p, i) => cleanTranslation(result.translations.get(i)));
+    const texts = items.map((_p, i) => cleanTranslation(result.translations.get(i), spec.maxTranslationChars, spec.clean));
     // Asked for before the reader deleted the stored translations: shown, not kept.
     const keep = (p: Pending) => p.generation === generation;
     const rows = items.flatMap((p, i) =>
@@ -546,7 +649,7 @@ export function createTagTranslator(deps: TagTranslatorDeps): TagTranslator {
     );
     if (db && rows.length) {
       try {
-        await writeTagTranslations(db, rows, { target, source: 'provider', providerId: provider.providerId, model, now: now() });
+        await spec.write(db, rows, { target, source: 'provider', providerId: provider.providerId, model, now: now() });
       } catch {
         // Shown anyway; it is simply not cached.
       }
@@ -670,16 +773,16 @@ export function createTagTranslator(deps: TagTranslatorDeps): TagTranslator {
     };
 
     // 0. AO3's fixed vocabulary.
-    for (const text of vocabulary) {
+    for (const text of spec.vocabulary ? vocabulary : []) {
       const key = fixedTagKey(text);
       const fixed = key ? fixedText(key, target) : null;
       if (fixed) result.set(text, fixed);
     }
     const rest: { original: string; tag: string }[] = [];
     for (const original of tags) {
-      const tag = normalizeTag(original);
-      if (!tag || Array.from(tag).length > MAX_TAG_CHARS) continue;
-      const key = fixedTagKey(tag);
+      const tag = spec.normalize(original);
+      if (!tag || Array.from(tag).length > spec.maxChars) continue;
+      const key = spec.vocabulary ? fixedTagKey(tag) : null;
       if (key) {
         const fixed = fixedText(key, target);
         if (fixed) result.set(original, fixed);
@@ -730,7 +833,7 @@ export function createTagTranslator(deps: TagTranslatorDeps): TagTranslator {
     }
     if (db) {
       try {
-        const cached = await lookupTagTranslations(db, needed.map(r => r.tag), target);
+        const cached = await spec.lookup(db, needed.map(r => r.tag), target);
         for (const r of needed) {
           const row = cached.get(r.tag);
           // Made with other glossary terms than the tag now gets: asked for again.
@@ -750,6 +853,9 @@ export function createTagTranslator(deps: TagTranslatorDeps): TagTranslator {
     const toSend = needed.filter(r => !result.has(r.original));
     const provider = context.provider;
     if (!toSend.length || !provider || !db) return result;
+    if (ENGLISH_ONLY.has(provider.adapter.kind) && req.sourceLanguage !== undefined && !isEnglish(req.sourceLanguage)) {
+      return result;
+    }
     await loadDeclined();
     // The screen stopped showing the tags meanwhile: nothing is asked for.
     const signal = req.signal;

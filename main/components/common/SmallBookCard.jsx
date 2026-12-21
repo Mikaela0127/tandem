@@ -2,6 +2,7 @@ import React from 'react';
 import { Image, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
 import Icon from 'react-native-vector-icons/MaterialIcons';
 import { useTranslation } from 'react-i18next';
+import { ResultAttribution, ResultTitle, showsResult, useResultTranslation } from '../../screens/translation/resultTranslation';
 
 const imageMappings = {
   rating: {
@@ -39,6 +40,7 @@ const imageMappings = {
 
 const UpdateBookCard = ({ work, theme, onPress }) => {
   const { t } = useTranslation();
+  const translated = useResultTranslation(work);
 
   if (!work) {
     return (
@@ -131,15 +133,18 @@ const UpdateBookCard = ({ work, theme, onPress }) => {
 
         {/* Title and metadata */}
         <View style={styles.textContent}>
-          <Text
+          <ResultTitle
+            original={work.title}
+            translation={translated.title}
             style={[styles.title, { color: theme.textColor }]}
             numberOfLines={2}
-          >
-            {work.title}
-          </Text>
+          />
           <Text style={[styles.chapter, { color: theme.primaryColor }]}>
             {t("component_update_work_card_author", { author: work.author })}
           </Text>
+          {showsResult(work.title, translated.title) && (
+            <ResultAttribution madeBy={translated.madeBy} style={{ color: theme.secondaryTextColor }} />
+          )}
         </View>
         <Icon
           name="chevron-right"

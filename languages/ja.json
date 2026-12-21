@@ -891,5 +891,22 @@
   "translation_notice_c070b329": "キーは作成したリージョンでのみ機能します。北京リージョンのキーをシンガポールのアドレスで使用した場合（またはその逆）は、無効なキーとしてエラーになります。",
   "translation_notice_0a681c69": "露骨な表現をフィルターします（DataInspectionFailed）。",
   "translation_preset_name_custom": "カスタム（OpenAI互換）",
-  "translation_notice_e88db251": "入力したアドレスにキーとテキストが送信されます。"
+  "translation_notice_e88db251": "入力したアドレスにキーとテキストが送信されます。",
+  "translation_results_section": "検索結果",
+  "translation_results_switch": "検索結果を翻訳",
+  "translation_results_note": "検索結果やその他の作品一覧で、作品のタイトルを翻訳先の言語で表示し、後ろに原文を添えます。あらすじも翻訳するよう選べます。すでに中国語の作品は送信しません。翻訳はこの端末に保存されるため、同じ作品に再び出会っても費用はかかりません。検索のタグ候補は「タグを翻訳」の設定に従います。",
+  "translation_results_scope": "翻訳する内容",
+  "translation_results_scope_titles": "タイトルのみ",
+  "translation_results_scope_summaries": "タイトルとあらすじ",
+  "translation_results_provider": "プロバイダー",
+  "translation_results_provider_same": "読書時と同じもの",
+  "translation_results_provider_note": "機械翻訳と端末内翻訳は英語しか読めないため、英語の作品だけを翻訳します。月間予算を設定している場合、今月の支出が予算に達すると、有料のプロバイダーは検索結果の翻訳を停止します。",
+  "translation_results_cost_free": "無料",
+  "translation_results_cost_allowance": "無料枠あり、超過分は有料",
+  "translation_results_cost_paid": "有料",
+  "translation_results_show_original": "原文を表示",
+  "translation_results_show_translation": "翻訳を表示",
+  "translation_storage_results": "検索結果",
+  "translation_storage_result_count": "タイトルとあらすじ：{{texts}}",
+  "translation_results_provider_missing": "ここで選んだプロバイダーは削除されました。別のものを選ぶまで、この端末に保存済みの翻訳だけを表示します。"
 }

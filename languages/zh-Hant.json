@@ -891,5 +891,22 @@
   "translation_reader_failed_one": "有 {{count}} 段未能翻譯。點段落下方的「重試」。",
   "whole_work_upper_bound": "以下數字是上限，即整部作品從頭翻譯的費用。已翻譯的段落不會再次計費。",
   "whole_work_partly_done": "已有譯文的章節不計入此估算；其中只翻譯了一部分的章節，補完時會另外產生費用。",
-  "screen_storage_msg_backup_3": "備份不包含翻譯服務及其金鑰。匯入備份時會保留本機的翻譯設定。"
+  "screen_storage_msg_backup_3": "備份不包含翻譯服務及其金鑰。匯入備份時會保留本機的翻譯設定。",
+  "translation_results_section": "搜尋結果",
+  "translation_results_switch": "翻譯搜尋結果",
+  "translation_results_note": "把搜尋結果和其他作品列表裡的作品標題顯示為翻譯語言，每個後面附上原文；也可以選擇同時翻譯簡介。已經是中文的作品不會發送。譯文儲存在本機，再次遇到同一作品不再花費。搜尋中的標籤建議跟隨「翻譯標籤」設定。",
+  "translation_results_scope": "翻譯內容",
+  "translation_results_scope_titles": "僅標題",
+  "translation_results_scope_summaries": "標題和簡介",
+  "translation_results_provider": "服務商",
+  "translation_results_provider_same": "與閱讀時相同",
+  "translation_results_provider_note": "機器翻譯和手機上翻譯只能讀英文，所以只翻譯英文作品。如果設定了每月預算，本月花費達到預算後，付費服務商會停止翻譯搜尋結果。",
+  "translation_results_cost_free": "免費",
+  "translation_results_cost_allowance": "有免費額度，超出後付費",
+  "translation_results_cost_paid": "付費",
+  "translation_results_show_original": "顯示原文",
+  "translation_results_show_translation": "顯示譯文",
+  "translation_storage_results": "搜尋結果",
+  "translation_storage_result_count": "標題和簡介：{{texts}}",
+  "translation_results_provider_missing": "這裡選擇的服務商已被刪除。在你另選之前，只顯示本機已有的譯文。"
 }

@@ -1,4 +1,4 @@
-import React, { useContext, useState } from 'react';
+import React, { useContext, useEffect, useState } from 'react';
 import {
   Dimensions,
   Modal,
@@ -15,6 +15,7 @@ import { useTranslation } from 'react-i18next';
 import { getTempPreset, setTempPreset } from '../../storage/jsonSearches';
 import { AppContext } from '../../app';
 import { TagAttribution, TagText, useTagTranslations } from '../../screens/translation/tagTranslation';
+import { ResultAttribution, showsResult, useResultTranslation } from '../../screens/translation/resultTranslation';
 
 const windowHeight = Dimensions.get('window').height;
 
@@ -61,6 +62,13 @@ const BookDetailsModal = ({
   });
 
   const { t } = useTranslation();
+  // "Translate search results": the summary while the sheet shows it.
+  const summaryShown = isOpen && showDescriptionSection && !!book?.description;
+  // The title is not shown here, so it is not asked for.
+  const translated = useResultTranslation(summaryShown ? book : null, { title: false, summary: summaryShown });
+  const [showOriginalSummary, setShowOriginalSummary] = useState(false);
+  useEffect(() => setShowOriginalSummary(false), [book?.id]);
+  const summaryTranslated = summaryShown && showsResult(book.description, translated.summary);
 
   let modalTitle = t('component_book_details_modal_title', {
     title: book.title,
@@ -380,8 +388,23 @@ const BookDetailsModal = ({
                             { color: theme.textColor },
                           ]}
                         >
-                          {book.description}
+                          {summaryTranslated && !showOriginalSummary ? translated.summary : book.description}
                         </Text>
+                        {summaryTranslated && (
+                          <>
+                            <TouchableOpacity
+                              onPress={() => setShowOriginalSummary(v => !v)}
+                              accessibilityRole="button"
+                            >
+                              <Text style={[styles.summaryToggle, { color: theme.primaryColor }]}>
+                                {showOriginalSummary
+                                  ? t('translation_results_show_translation')
+                                  : t('translation_results_show_original')}
+                              </Text>
+                            </TouchableOpacity>
+                            <ResultAttribution madeBy={translated.madeBy} style={{ color: theme.secondaryTextColor }} />
+                          </>
+                        )}
                       </View>
                     )}
 
@@ -639,6 +662,10 @@ const styles = StyleSheet.create({
   },
   warningText: {
     fontSize: 12,
+  },
+  summaryToggle: {
+    fontSize: 12,
+    marginTop: 6,
   },
   description: {
     fontSize: 14,

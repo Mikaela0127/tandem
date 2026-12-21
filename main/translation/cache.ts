@@ -26,7 +26,7 @@ export interface SqlDb {
   sqlBatch(statements: [string, unknown[]][]): Promise<unknown>;
 }
 
-export const CACHE_SCHEMA_VERSION = 3;
+export const CACHE_SCHEMA_VERSION = 4;
 
 const SCHEMA_V1: string[] = [
   `CREATE TABLE IF NOT EXISTS translation_segment (
@@ -97,6 +97,25 @@ const SCHEMA_V3: string[] = [
      glossary_key TEXT,
      created_at   INTEGER NOT NULL,
      PRIMARY KEY (tag, target_lang)
+   )`,
+];
+
+// Titles and summaries of works in AO3 listings (search results), one per text, field
+// and target, so a work met again in another search or list costs nothing. Keyed by
+// the text itself: an edited title or summary is simply another row. `glossary_key`
+// as for tags.
+const SCHEMA_V4: string[] = [
+  `CREATE TABLE IF NOT EXISTS result_translation (
+     field        TEXT    NOT NULL,
+     text         TEXT    NOT NULL,
+     target_lang  TEXT    NOT NULL,
+     translation  TEXT    NOT NULL,
+     source       TEXT    NOT NULL,
+     provider_id  TEXT,
+     model        TEXT,
+     glossary_key TEXT,
+     created_at   INTEGER NOT NULL,
+     PRIMARY KEY (field, text, target_lang)
    )`,
 ];
 
@@ -194,7 +213,7 @@ export async function migrateCache(db: SqlDb): Promise<void> {
   const version = await userVersion(db);
   if (version >= CACHE_SCHEMA_VERSION) return;
   await db.sqlBatch([
-    ...[...SCHEMA_V1, ...SCHEMA_V2, ...SCHEMA_V3].map(sql => [sql, []] as [string, unknown[]]),
+    ...[...SCHEMA_V1, ...SCHEMA_V2, ...SCHEMA_V3, ...SCHEMA_V4].map(sql => [sql, []] as [string, unknown[]]),
     [`PRAGMA user_version = ${CACHE_SCHEMA_VERSION}`, []],
   ]);
 }
@@ -372,12 +391,13 @@ export async function deleteWork(db: SqlDb, workId: unknown): Promise<void> {
   await db.executeSql('DELETE FROM translation_segment WHERE work_id = ?', [toIntId(workId, 'work id')]);
 }
 
-// Translations only, tag translations included; usage history is kept (it is the
-// reader's spending record).
+// Translations only, tag and search-result translations included; usage history is
+// kept (it is the reader's spending record).
 export async function deleteAllTranslations(db: SqlDb): Promise<void> {
   await db.sqlBatch([
     ['DELETE FROM translation_segment', []],
     ['DELETE FROM tag_translation', []],
+    ['DELETE FROM result_translation', []],
   ]);
 }
 
@@ -414,6 +434,16 @@ export async function tagStorage(db: SqlDb): Promise<TagStorage> {
   );
   const row = res.rows.length ? res.rows.item(0) : null;
   return { tags: Number(row?.tags ?? 0), bytes: Number(row?.bytes ?? 0) };
+}
+
+// The stored translations of listed works' titles and summaries, for the storage
+// screen.
+export async function resultStorage(db: SqlDb): Promise<{ texts: number; bytes: number }> {
+  const [res] = await db.executeSql(
+    'SELECT COUNT(*) AS texts, SUM(LENGTH(CAST(translation AS BLOB))) AS bytes FROM result_translation',
+  );
+  const row = res.rows.length ? res.rows.item(0) : null;
+  return { texts: Number(row?.texts ?? 0), bytes: Number(row?.bytes ?? 0) };
 }
 
 // --- Usage ---------------------------------------------------------------------------

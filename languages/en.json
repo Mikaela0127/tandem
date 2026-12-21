@@ -916,5 +916,22 @@
   "translation_reader_failed_one": "{{count}} paragraph could not be translated. Tap Retry under it.",
   "whole_work_upper_bound": "The figures below are an upper bound: what translating the whole work from the start would cost. Paragraphs already translated are not paid for again.",
   "whole_work_partly_done": "Chapters that already have some translation are not counted here; finishing any that are only partly translated adds to this.",
-  "screen_storage_msg_backup_3": "Translation providers and their keys are not included. Importing a backup keeps this device's translation settings."
+  "screen_storage_msg_backup_3": "Translation providers and their keys are not included. Importing a backup keeps this device's translation settings.",
+  "translation_results_section": "Search results",
+  "translation_results_switch": "Translate search results",
+  "translation_results_note": "Shows the titles of works in search results and other work lists in your translation language, with the original after each, and their summaries if you choose. Works already in Chinese are never sent. Translations are kept on this phone, so a work you meet again costs nothing. Tag suggestions in search follow \"Translate tags\".",
+  "translation_results_scope": "What to translate",
+  "translation_results_scope_titles": "Titles only",
+  "translation_results_scope_summaries": "Titles and summaries",
+  "translation_results_provider": "Provider",
+  "translation_results_provider_same": "The one used for reading",
+  "translation_results_provider_note": "Machine translation and on-phone translation read only English, so they translate only English works. If you set a monthly budget, a paid provider stops translating search results once this month's spending reaches it.",
+  "translation_results_cost_free": "Free",
+  "translation_results_cost_allowance": "Free allowance, then paid",
+  "translation_results_cost_paid": "Paid",
+  "translation_results_show_original": "Show original",
+  "translation_results_show_translation": "Show translation",
+  "translation_storage_results": "Search results",
+  "translation_storage_result_count": "Titles and summaries: {{texts}}",
+  "translation_results_provider_missing": "The provider chosen here was removed. Until you choose another, only translations already on this phone are shown."
 }

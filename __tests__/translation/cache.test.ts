@@ -49,7 +49,7 @@ describe('schema', () => {
       .prepare("SELECT name FROM sqlite_master WHERE type = 'table' ORDER BY name")
       .all()
       .map((r: any) => r.name);
-    expect(tables).toEqual(['tag_translation', 'translation_job', 'translation_segment', 'translation_usage']);
+    expect(tables).toEqual(['result_translation', 'tag_translation', 'translation_job', 'translation_segment', 'translation_usage']);
     expect((db.raw.prepare('PRAGMA user_version').get() as any).user_version).toBe(CACHE_SCHEMA_VERSION);
     await writeTranslations(db, KEY, [{ segIndex: 0, hash: h('Hello.'), translation: '你好。' }], META);
     await migrateCache(db);
@@ -65,7 +65,18 @@ describe('schema', () => {
     expect(count(db, 'translation_segment')).toBe(1);
     expect(count(db, 'translation_job')).toBe(0);
     expect(count(db, 'tag_translation')).toBe(0);
-    expect((db.raw.prepare('PRAGMA user_version').get() as any).user_version).toBe(3);
+    expect((db.raw.prepare('PRAGMA user_version').get() as any).user_version).toBe(CACHE_SCHEMA_VERSION);
+  });
+
+  test('a version 3 file gains the search-result table and keeps its tags', async () => {
+    const db = nodeDb();
+    await migrateCache(db);
+    db.raw.exec("INSERT INTO tag_translation (tag, target_lang, translation, source, created_at) VALUES ('Angst', 'zh-Hant', '虐', 'provider', 1)");
+    db.raw.exec('DROP TABLE result_translation; PRAGMA user_version = 3');
+    await migrateCache(db);
+    expect((db.raw.prepare('PRAGMA user_version').get() as any).user_version).toBe(CACHE_SCHEMA_VERSION);
+    expect((db.raw.prepare('SELECT COUNT(*) AS n FROM tag_translation').get() as any).n).toBe(1);
+    expect((db.raw.prepare('SELECT COUNT(*) AS n FROM result_translation').get() as any).n).toBe(0);
   });
 
   test('a version 2 file gains the tag table and keeps its rows', async () => {
@@ -85,7 +96,7 @@ describe('schema', () => {
     expect(count(db, 'translation_usage')).toBe(1);
     expect(count(db, 'translation_job')).toBe(1);
     expect(count(db, 'tag_translation')).toBe(0);
-    expect((db.raw.prepare('PRAGMA user_version').get() as any).user_version).toBe(3);
+    expect((db.raw.prepare('PRAGMA user_version').get() as any).user_version).toBe(CACHE_SCHEMA_VERSION);
     const columns = db.raw
       .prepare("PRAGMA table_info('tag_translation')")
       .all()

@@ -10,7 +10,7 @@ jest.mock('../../main/translation/appDeps', () => ({
 }));
 
 import { loadTranslationSettings, type TranslationSettings } from '../../main/translation/configStore';
-import { activeRuntime } from '../../main/translation/runtime';
+import { activeRuntime, forgetRuntime, runtimeFor } from '../../main/translation/runtime';
 import type { BatchResult } from '../../main/translation/providers/types';
 
 const load = loadTranslationSettings as jest.MockedFunction<typeof loadTranslationSettings>;
@@ -58,4 +58,52 @@ test('a configuration change builds a new scheduler and leaves the old one worki
   await expect(
     first.scheduler.submit({ key: 'k2', chapterId: 'c', priority: 0, sourceChars: 1, run: async () => result }),
   ).resolves.toBe(result);
+});
+
+function two(activeId: string): TranslationSettings {
+  return {
+    version: 1,
+    activeId,
+    target: 'zh-Hans',
+    configs: [
+      { id: 'r1', presetId: 'deepseek', model: 'deepseek-flash' },
+      { id: 'r2', presetId: 'deepseek', model: 'deepseek-pro' },
+    ],
+  };
+}
+
+test('reading and search results on one configuration share its scheduler; another gets its own', async () => {
+  load.mockResolvedValue(two('r1'));
+  const reading = (await activeRuntime())!;
+  expect((await runtimeFor('r1'))!.scheduler).toBe(reading.scheduler);
+  expect((await runtimeFor('r2'))!.scheduler).not.toBe(reading.scheduler);
+  expect(await runtimeFor('gone')).toBeNull();
+  expect(await runtimeFor(null)).toBeNull();
+});
+
+test('saving a configuration, or choosing it again, starts a fresh scheduler', async () => {
+  load.mockResolvedValue(two('r1'));
+  const a = (await activeRuntime())!;
+  forgetRuntime('r1'); // a new key was saved
+  const b = (await activeRuntime())!;
+  expect(b.scheduler).not.toBe(a.scheduler);
+  expect((await runtimeFor('r1'))!.scheduler).toBe(b.scheduler);
+
+  load.mockResolvedValue(two('r2'));
+  const other = (await activeRuntime())!;
+  load.mockResolvedValue(two('r1'));
+  const back = (await activeRuntime())!;
+  expect(back.scheduler).not.toBe(b.scheduler);
+  expect(back.scheduler).not.toBe(other.scheduler);
+  // Asked for again without a change, it is the same one.
+  expect((await activeRuntime())!.scheduler).toBe(back.scheduler);
+});
+
+test('a deleted configuration loses its runtime', async () => {
+  load.mockResolvedValue(two('r1'));
+  const before = (await runtimeFor('r2'))!;
+  load.mockResolvedValue({ ...two('r1'), configs: two('r1').configs.slice(0, 1) });
+  expect(await runtimeFor('r2')).toBeNull();
+  load.mockResolvedValue(two('r1'));
+  expect((await runtimeFor('r2'))!.scheduler).not.toBe(before.scheduler);
 });

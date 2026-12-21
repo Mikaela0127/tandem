@@ -67,6 +67,31 @@ function tagRulesText(target: TargetLang): string {
   ].join('\n');
 }
 
+// Titles and summaries of works in AO3 listings (search results), each segment from
+// a different work and in whatever language the work is in. Like the tag rules, this
+// text never reaches a chapter request.
+function resultsRulesText(target: TargetLang): string {
+  const name = TARGET_NAMES[target];
+  return [
+    `You translate the titles and summaries of works listed on Archive of Our Own (AO3) into ${name}, so a reader can decide what to open.`,
+    '',
+    'Rules:',
+    '1. Each segment is the title or the summary of one work, on its own; neighbouring segments belong to other works. Translate each one completely and faithfully, whatever language it is in. Add nothing and leave nothing out.',
+    '2. Keep a title short, as a title. Keep the line breaks of a summary.',
+    `3. Use the wording ${name}-speaking fandom already uses for fandom names, tropes, genres and ship notation. Words fans leave in English, such as "AU" or "OOC", stay in English.`,
+    `4. Use the established ${name} rendering of names when the fandom has one; otherwise transliterate.`,
+    '5. Markers such as <i1>...</i1> mark formatting. Put each pair around the words that correspond in your translation and keep its number. Do not add or remove markers.',
+    `6. ${SCRIPT_RULES[target]}`,
+    '',
+    ...FORMAT_RULES,
+  ].join('\n');
+}
+
+const RESULTS_BLOCK = [
+  'About these segments:',
+  'They are titles and summaries from an AO3 list of works, such as search results. One request can hold several works, from different fandoms.',
+].join('\n');
+
 const TAG_BLOCK = [
   'About these segments:',
   'They are tags from AO3 work listings, each one on its own. One request can hold tags of several works; fandom tags among them show which fandoms the other tags belong to.',
@@ -128,19 +153,20 @@ function workBlock(work: WorkContext): string {
 // The two system parts (7.1). `rules` never changes for a target (apart from the term
 // rules and the reader's preferences); `work` changes per work. The work part always
 // has its heading line, so it is never empty (Anthropic rejects empty text blocks).
-// A batch of AO3 tags (purpose 'tags') gets the tag rules and a fixed note about the
-// tags in place of the work.
+// A batch of AO3 tags (purpose 'tags') or of listed works' titles and summaries
+// (purpose 'results') gets rules of its own and a fixed note in place of the work.
 export function buildSystemParts(
   target: TargetLang,
   work: WorkContext,
   opts: { instructions?: string; hasTerms: boolean; purpose?: BatchPurpose },
 ): { rules: string; work: string } {
   const tags = opts.purpose === 'tags';
-  const parts = [tags ? tagRulesText(target) : rulesText(target)];
+  const results = opts.purpose === 'results';
+  const parts = [tags ? tagRulesText(target) : results ? resultsRulesText(target) : rulesText(target)];
   if (opts.hasTerms) parts.push(TERM_RULES);
   const instructions = (opts.instructions ?? '').replace(/\r\n?/g, '\n').trim();
   if (instructions) parts.push(`Reader's preferences:\n${instructions}`);
-  return { rules: parts.join('\n\n'), work: tags ? TAG_BLOCK : workBlock(work) };
+  return { rules: parts.join('\n\n'), work: tags ? TAG_BLOCK : results ? RESULTS_BLOCK : workBlock(work) };
 }
 
 const MARKER_TAG = /<\/?[a-z]+\d+>/gi;

@@ -10,15 +10,17 @@ import { useTranslation } from 'react-i18next';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import Icon from 'react-native-vector-icons/MaterialIcons';
 import { AppContext } from '../../app';
-import { deleteAllTranslations, deleteWork, storageByWork, tagStorage } from '../../translation/cache';
+import { deleteAllTranslations, deleteWork, resultStorage, storageByWork, tagStorage } from '../../translation/cache';
 import { translationCache } from '../../translation/cacheDb';
 import { formatBytes } from '../../translation/usage';
 import { listJobs } from '../../translation/wholeWork/jobStore';
 import { Button, Header, Message, SectionTitle, styles } from './common';
 import { forgetTagTranslations } from './tagTranslation';
+import { forgetResultTranslations } from './resultTranslation';
 import { wholeWorkJobs } from './wholeWorkJobs';
 
 const NO_TAGS = { tags: 0, bytes: 0 };
+const NO_RESULTS = { texts: 0, bytes: 0 };
 const TARGETS = ['zh-Hans', 'zh-Hant'];
 
 async function libraryTitle(workDAO, workId) {
@@ -38,6 +40,7 @@ export default function TranslationStorageScreen() {
   const navigation = useNavigation();
   const [works, setWorks] = useState(null); // null while loading
   const [tags, setTags] = useState(NO_TAGS); // stored AO3 tag translations
+  const [results, setResults] = useState(NO_RESULTS); // stored titles and summaries of listed works
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const loadId = useRef(0);
@@ -48,16 +51,19 @@ export default function TranslationStorageScreen() {
       const db = await translationCache();
       const rows = await storageByWork(db);
       const tagRows = await tagStorage(db);
+      const resultRows = await resultStorage(db);
       const out = [];
       for (const row of rows) out.push({ ...row, title: await libraryTitle(workDAO, row.workId) });
       if (id !== loadId.current) return;
       setWorks(out);
       setTags(tagRows);
+      setResults(resultRows);
       setError('');
     } catch {
       if (id !== loadId.current) return;
       setWorks([]);
       setTags(NO_TAGS);
+      setResults(NO_RESULTS);
       setError(t('translation_advice_unknown'));
     }
   }, [t, workDAO]);
@@ -112,14 +118,15 @@ export default function TranslationStorageScreen() {
             for (const job of await listJobs(db)) await wholeWorkJobs.cancel(job.workId, job.target);
             await deleteAllTranslations(db);
             forgetTagTranslations();
+            forgetResultTranslations();
           }),
       },
     ]);
   };
 
   const list = works ?? [];
-  const stored = list.length > 0 || tags.tags > 0;
-  const totalBytes = list.reduce((sum, w) => sum + w.bytes, 0) + tags.bytes;
+  const stored = list.length > 0 || tags.tags > 0 || results.texts > 0;
+  const totalBytes = list.reduce((sum, w) => sum + w.bytes, 0) + tags.bytes + results.bytes;
   const totalSegments = list.reduce((sum, w) => sum + w.segments, 0);
   const secondary = { color: theme.secondaryTextColor };
   const danger = { color: theme.warningTextColor ?? theme.primaryColor };
@@ -153,6 +160,16 @@ export default function TranslationStorageScreen() {
                   <Text style={[local.title, { color: theme.textColor }]}>{t('translation_storage_tags')}</Text>
                   <Text style={[styles.small, local.detail, secondary]}>
                     {formatBytes(tags.bytes)} · {t('translation_storage_tag_count', { tags: tags.tags })}
+                  </Text>
+                </View>
+              </View>
+            ) : null}
+            {results.texts > 0 ? (
+              <View style={[styles.card, { backgroundColor: theme.cardBackground, borderColor: theme.borderColor }]}>
+                <View style={local.workText}>
+                  <Text style={[local.title, { color: theme.textColor }]}>{t('translation_storage_results')}</Text>
+                  <Text style={[styles.small, local.detail, secondary]}>
+                    {formatBytes(results.bytes)} · {t('translation_storage_result_count', { texts: results.texts })}
                   </Text>
                 </View>
               </View>

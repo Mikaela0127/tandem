@@ -34,6 +34,7 @@ import {
   runConnectionTest,
 } from '../../translation/setup';
 import { needsGoogleAttribution } from '../../translation/attribution';
+import { forgetRuntime } from '../../translation/runtime';
 import { Button, Header, Message, RadioRow, SectionTitle, styles } from './common';
 
 const TEST_TIMEOUT_MS = 90_000;
@@ -337,6 +338,7 @@ export default function TranslationSetupScreen({ route }) {
     try {
       // A new configuration becomes the one in use; editing one keeps the current choice.
       await saveProviderConfig(config, { key: keyText, makeActive: !editId });
+      forgetRuntime(config.id);
       await setTargetLang(target);
       setKeyText('');
       navigation.goBack();

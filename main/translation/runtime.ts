@@ -3,7 +3,7 @@
 // active configuration changes; sessions and jobs started before the change keep the
 // ones they were given until they end.
 
-import { loadTranslationSettings } from './configStore';
+import { loadTranslationSettings, type TranslationSettings } from './configStore';
 import { appAdapterDeps } from './appDeps';
 import { createAdapter, effectiveLimits, findPreset } from './providers/registry';
 import { createScheduler, type Scheduler } from './scheduler';
@@ -20,15 +20,46 @@ export interface TranslationRuntime {
   target: TargetLang;
 }
 
-let current: { signature: string; runtime: TranslationRuntime } | null = null;
+// One runtime per saved configuration, so the reader, tags and search results that use
+// the same configuration share one scheduler: one rate limit, one halt.
+const runtimes = new Map<string, { signature: string; runtime: TranslationRuntime }>();
+// The configuration activeRuntime() last served.
+let lastActive: string | null = null;
+
+// A fresh runtime next time for `configId`: called after the reader saves it, since a
+// new key or a topped-up account changes nothing the signature sees, and a scheduler
+// stopped by the old key would otherwise stay stopped.
+export function forgetRuntime(configId: string): void {
+  runtimes.delete(configId);
+}
 
 // The runtime for the active configuration, or null when none is set up. Throws a
 // TranslationError if the configuration cannot be used (unknown preset, bad URL).
 export async function activeRuntime(): Promise<TranslationRuntime | null> {
   const settings = await loadTranslationSettings();
-  const config = settings.configs.find(c => c.id === settings.activeId);
+  // Choosing a configuration again starts it afresh, as when only one runtime was kept.
+  // Not on the first call: search results may already share it.
+  if (settings.activeId !== lastActive) {
+    if (lastActive !== null && settings.activeId != null) runtimes.delete(settings.activeId);
+    lastActive = settings.activeId;
+  }
+  return runtimeIn(settings, settings.activeId);
+}
+
+// The runtime for the saved configuration `configId`, or null when there is none.
+export async function runtimeFor(configId: string | null): Promise<TranslationRuntime | null> {
+  if (configId == null) return null;
+  return runtimeIn(await loadTranslationSettings(), configId);
+}
+
+function runtimeIn(settings: TranslationSettings, configId: string | null): TranslationRuntime | null {
+  // Deleted configurations: their runtimes go (sessions holding one keep it).
+  for (const id of runtimes.keys()) if (!settings.configs.some(c => c.id === id)) runtimes.delete(id);
+  if (configId == null) return null;
+  const config = settings.configs.find(c => c.id === configId);
   if (!config) return null;
   const signature = JSON.stringify(config);
+  let current = runtimes.get(config.id);
   if (current?.signature !== signature) {
     const preset = findPreset(config.presetId);
     const adapter = createAdapter(config, appAdapterDeps(config));
@@ -48,6 +79,7 @@ export async function activeRuntime(): Promise<TranslationRuntime | null> {
         target: settings.target,
       },
     };
+    runtimes.set(config.id, current);
   }
   return { ...current.runtime, target: settings.target };
 }

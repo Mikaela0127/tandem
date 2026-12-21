@@ -7,6 +7,12 @@ import HtmlTextRenderer from '../common/HtmlTextRenderer';
 import { useTranslation } from 'react-i18next';
 import { useNavigation } from '@react-navigation/native';
 import { getJsonSettings } from '../../storage/jsonSettings';
+import {
+  ResultAttribution,
+  ResultTitle,
+  showsResult,
+  useResultTranslation,
+} from '../../screens/translation/resultTranslation';
 
 const imageMappings = {
   rating: {
@@ -92,6 +98,12 @@ const BookCard = ({ book, viewMode, theme, onUpdate, setScreens, libraryDAO, wor
   const showMetadataInCard = !isSmall;
 
   const { t } = useTranslation();
+  // "Translate search results": the title always, the summary while it is shown.
+  const translated = useResultTranslation(book, { summary: showDescriptionInCard && !!book.description });
+  const [showOriginalSummary, setShowOriginalSummary] = useState(false);
+  const summaryTranslated = showDescriptionInCard && showsResult(book.description, translated.summary);
+  // Another work in this card starts with its translation again.
+  useEffect(() => setShowOriginalSummary(false), [book.id]);
 
   let buttonText = t("component_book_card_show_more_button");
   if (isMed) {
@@ -231,15 +243,15 @@ const BookCard = ({ book, viewMode, theme, onUpdate, setScreens, libraryDAO, wor
         </View>
 
         <View style={styles.titleSection}>
-          <Text
+          <ResultTitle
+            original={book.title}
+            translation={translated.title}
             style={[
               styles.title,
               { color: theme.textColor },
               isSmall && styles.smallTitle,
             ]}
-          >
-            {book.title}
-          </Text>
+          />
           <TouchableOpacity
             onPress={() => {
               navigation.push('User', {
@@ -287,7 +299,17 @@ const BookCard = ({ book, viewMode, theme, onUpdate, setScreens, libraryDAO, wor
               </TouchableOpacity>
             )}
 
+          {summaryTranslated && !showOriginalSummary && (
+            <Text
+              style={[styles.description, { color: theme.textColor }]}
+              numberOfLines={jsonSettings?.showFullDescription ? 0 : 3}
+            >
+              {translated.summary}
+            </Text>
+          )}
+
           {showDescriptionInCard &&
+            (!summaryTranslated || showOriginalSummary) &&
             book.description &&
             (jsonSettings ? (
               jsonSettings.showFullDescription && jsonSettings.preferHtml ? (
@@ -335,6 +357,18 @@ const BookCard = ({ book, viewMode, theme, onUpdate, setScreens, libraryDAO, wor
                 {book.description}
               </Text>
             ))}
+
+          {summaryTranslated && (
+            <TouchableOpacity onPress={() => setShowOriginalSummary(v => !v)} accessibilityRole="button">
+              <Text style={[styles.summaryToggle, { color: theme.primaryColor }]}>
+                {showOriginalSummary ? t('translation_results_show_translation') : t('translation_results_show_original')}
+              </Text>
+            </TouchableOpacity>
+          )}
+
+          {(showsResult(book.title, translated.title) || summaryTranslated) && (
+            <ResultAttribution madeBy={translated.madeBy} style={{ color: theme.secondaryTextColor }} />
+          )}
 
           {showMetadataInCard && (
             <View style={styles.metadata}>
@@ -543,6 +577,11 @@ const styles = StyleSheet.create({
     fontSize: 14,
     fontWeight: '500',
     marginLeft: 4,
+  },
+  summaryToggle: {
+    fontSize: 12,
+    marginTop: 4,
+    marginBottom: 8,
   },
   description: {
     fontSize: 14,
