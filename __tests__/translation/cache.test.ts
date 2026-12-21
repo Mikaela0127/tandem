@@ -20,6 +20,7 @@ import {
   segmentHash,
   storageByWork,
   toIntId,
+  translatedChapters,
   usageTotals,
   writeTranslations,
   type SqlDb,
@@ -311,6 +312,7 @@ describe('usage', () => {
     });
     await recordUsage(db, { providerId: 'deepl', model: 'default', sourceChars: 800, usage: { billedChars: 800 }, now: t0 + 20 });
     await recordUsage(db, { providerId: 'deepseek', model: 'flash', sourceChars: 50, now: t0 - 1 });
+    expect((await usageTotals(db, { since: t0, workId: 123 })).map(u => [u.calls, u.sourceChars])).toEqual([[1, 2500]]);
 
     expect(await usageTotals(db, { since: t0 })).toEqual([
       {
@@ -380,5 +382,15 @@ describe('usage', () => {
       { sourceChars: 1003, outputTokens: 603 },
       { sourceChars: 1001, outputTokens: 601 },
     ]);
+  });
+});
+
+describe('translatedChapters', () => {
+  test('lists the chapters with any translation into the target', async () => {
+    const db = await freshDb();
+    await writeTranslations(db, KEY, [{ segIndex: 0, hash: h('Hello.'), translation: '你好。' }], META);
+    await writeTranslations(db, chapterKey('123456', '7891', 'zh-Hans'), [{ segIndex: 0, hash: h('Hi.'), translation: '嗨。' }], META);
+    expect([...(await translatedChapters(db, '123456', 'zh-Hant'))]).toEqual(['7890']);
+    expect([...(await translatedChapters(db, 9, 'zh-Hant'))]).toEqual([]);
   });
 });

@@ -5,6 +5,7 @@ import {
   DEFAULT_OVERHEAD_TOKENS,
   batchOverheadTokens,
   estimateChapter,
+  estimateWork,
   formatCount,
   formatMoney,
   formatMoneyRange,
@@ -237,5 +238,22 @@ describe('formats', () => {
     expect(formatCount(1_100_000)).toBe('1.1M');
     expect(formatCount(12_300_000)).toBe('12M');
     expect(formatCount(NaN)).toBe('0');
+  });
+});
+
+describe('estimateWork', () => {
+  test('spreads AO3 words over the chapters not yet translated', () => {
+    const pricing = pricingFor('deepseek', 'deepseek-flash');
+    const w = estimateWork({ words: 100_000, chapters: 10, done: 4, pricing, limits: LIMITS, overheadTokens: 0 });
+    expect(w.chars).toBe(330_000);
+    expect(w.chapters).toBe(6);
+    const direct = estimateChapter({ chars: 330_000, segments: 6 * 184, pricing, limits: LIMITS, overheadTokens: 0 });
+    expect(w.estimate).toEqual(direct);
+  });
+
+  test('nothing left, bad numbers and free providers', () => {
+    expect(estimateWork({ words: 5000, chapters: 3, done: 3, pricing: null, limits: LIMITS })).toMatchObject({ chars: 0, chapters: 0 });
+    expect(estimateWork({ words: NaN, chapters: -1, done: 0, pricing: null, limits: LIMITS })).toMatchObject({ chars: 0, chapters: 0 });
+    expect(estimateWork({ words: 5000, chapters: 2, done: 0, pricing: pricingFor('on-device', 'default'), limits: LIMITS }).estimate).toEqual({ kind: 'free' });
   });
 });

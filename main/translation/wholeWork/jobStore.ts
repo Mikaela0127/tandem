@@ -96,6 +96,8 @@ export async function updateJob(
   target: TargetLang,
   patch: Partial<Pick<TranslationJob, 'nextIndex' | 'state' | 'error' | 'charsDone' | 'providerId' | 'model'>>,
   now: number,
+  // When given, the row changes only if it is still this job (not one started since).
+  createdAt?: number,
 ): Promise<void> {
   const sets: string[] = [];
   const args: unknown[] = [];
@@ -115,7 +117,12 @@ export async function updateJob(
   }
   sets.push('updated_at = ?');
   args.push(now, workId, target);
-  await db.executeSql(`UPDATE translation_job SET ${sets.join(', ')} WHERE work_id = ? AND target_lang = ?`, args);
+  let where = 'work_id = ? AND target_lang = ?';
+  if (createdAt != null) {
+    where += ' AND created_at = ?';
+    args.push(createdAt);
+  }
+  await db.executeSql(`UPDATE translation_job SET ${sets.join(', ')} WHERE ${where}`, args);
 }
 
 export async function deleteJob(db: SqlDb, workId: number, target: TargetLang): Promise<void> {

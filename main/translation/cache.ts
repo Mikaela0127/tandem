@@ -309,6 +309,15 @@ export async function writeTranslations(
   await db.sqlBatch(statements);
 }
 
+// The chapters of a work that have any translation into `target`, as CO3's string ids.
+export async function translatedChapters(db: SqlDb, workId: unknown, target: TargetLang): Promise<Set<string>> {
+  const [res] = await db.executeSql(
+    'SELECT DISTINCT chapter_id FROM translation_segment WHERE work_id = ? AND target_lang = ?',
+    [toIntId(workId, 'work id'), target],
+  );
+  return new Set(rowsOf(res, r => String(r.chapter_id)));
+}
+
 export async function deleteChapter(db: SqlDb, key: ChapterKey): Promise<void> {
   await db.executeSql(
     'DELETE FROM translation_segment WHERE work_id = ? AND chapter_id = ? AND target_lang = ?',
@@ -409,7 +418,7 @@ export interface UsageTotals {
 // usage screen's months. The caller computes the bounds in the reader's time zone.
 export async function usageTotals(
   db: SqlDb,
-  range: { since: number; until?: number; providerId?: string },
+  range: { since: number; until?: number; providerId?: string; workId?: number },
 ): Promise<UsageTotals[]> {
   const where = ['created_at >= ?'];
   const params: unknown[] = [range.since];
@@ -420,6 +429,10 @@ export async function usageTotals(
   if (range.providerId) {
     where.push('provider_id = ?');
     params.push(range.providerId);
+  }
+  if (range.workId != null) {
+    where.push('work_id = ?');
+    params.push(range.workId);
   }
   const [res] = await db.executeSql(
     `SELECT provider_id, model, COUNT(*) AS calls,

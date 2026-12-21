@@ -166,6 +166,42 @@ export function estimateChapter(input: EstimateInput): ChapterEstimate {
   };
 }
 
+// A whole work before it is downloaded (section 10): AO3's word count spread evenly
+// over its chapters, less the chapters already translated. About 5.5 source characters
+// per English word (4.3) and 300 characters per paragraph.
+export const CHARS_PER_WORD = 5.5;
+export const CHARS_PER_SEGMENT = 300;
+
+export interface WorkEstimateInput {
+  words: number;
+  chapters: number; // chapters to translate, all of them
+  done: number; // of those, already translated
+  pricing: ModelPricing | null;
+  limits: Pick<Limits, 'batchChars' | 'batchSegments'>;
+  overheadTokens?: number;
+}
+
+// `done` counts only chapters of this list that have a translation; a partly
+// translated chapter counts as done, so the estimate can be a little low.
+export function estimateWork(input: WorkEstimateInput): { chars: number; chapters: number; estimate: ChapterEstimate } {
+  const total = Math.max(0, Math.floor(nonNegative(input.chapters)));
+  const left = Math.max(0, total - Math.floor(nonNegative(input.done)));
+  const chars = total ? Math.round((nonNegative(input.words) * CHARS_PER_WORD * left) / total) : 0;
+  // Batches never span chapters, so each chapter's paragraphs are counted on their own.
+  const segments = left ? left * Math.max(1, Math.ceil(chars / left / CHARS_PER_SEGMENT)) : 0;
+  return {
+    chars,
+    chapters: left,
+    estimate: estimateChapter({
+      chars,
+      segments,
+      pricing: input.pricing,
+      limits: input.limits,
+      overheadTokens: input.overheadTokens,
+    }),
+  };
+}
+
 // True when a chapter must wait for the reader: a priced estimate whose central cost
 // is above the threshold of its currency, and for a paid preset that cannot be priced.
 // A missing threshold counts as 0. Free, free-tier (a free plan may cover it) and

@@ -124,10 +124,12 @@ export async function runJob(
   let job = { ...start, providerId: prepared.providerId, model: prepared.model };
   const save = async (patch: Partial<TranslationJob>) => {
     job = { ...job, ...patch, updatedAt: deps.now() };
-    await updateJob(deps.db, job.workId, job.target, patch, job.updatedAt);
+    // Only this job's row: a restart replaces it with a newer one.
+    await updateJob(deps.db, job.workId, job.target, patch, job.updatedAt, job.createdAt);
     deps.onChange(job);
   };
-  await save({ state: 'running', error: null, providerId: prepared.providerId, model: prepared.model });
+  // The state stays as the controller set it: a pause written meanwhile must stand.
+  await save({ error: null, providerId: prepared.providerId, model: prepared.model });
 
   for (let i = job.nextIndex; i < job.chapters.length; i++) {
     if (control.aborted()) return job;
