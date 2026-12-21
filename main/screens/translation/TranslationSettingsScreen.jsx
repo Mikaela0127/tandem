@@ -1,17 +1,36 @@
-// Settings > Translation: saved providers, the one in use, and the target script
-// (design section 12). Keys are never read here, only whether one is saved.
+// Settings > Translation: saved providers, the one in use, the target script (design
+// section 12), the cost threshold (section 10) and the usage and storage screens. Keys
+// are never read here, only whether one is saved.
 
 import React, { useCallback, useContext, useState } from 'react';
-import { Alert, ScrollView, Text, TouchableOpacity, View } from 'react-native';
+import { Alert, ScrollView, StyleSheet, Text, TextInput, TouchableOpacity, View } from 'react-native';
 import { useFocusEffect, useNavigation } from '@react-navigation/native';
 import { useTranslation } from 'react-i18next';
 import { SafeAreaView } from 'react-native-safe-area-context';
+import Icon from 'react-native-vector-icons/MaterialIcons';
 import { AppContext } from '../../app';
 import { deleteProviderConfig, loadTranslationSettings, setActiveConfig, setTargetLang } from '../../translation/configStore';
 import { hasKey } from '../../translation/keys';
 import { findPreset } from '../../translation/providers/registry';
+import { loadReaderPrefs, updateReaderPrefs } from '../../translation/readerPrefs';
 import { keyRequired } from '../../translation/setup';
+import { parseCostThreshold } from '../../translation/usage';
 import { Button, Header, Message, RadioRow, SectionTitle, styles } from './common';
+
+const CURRENCIES = ['USD', 'CNY'];
+
+function LinkRow({ theme, icon, label, detail, onPress }) {
+  return (
+    <TouchableOpacity style={local.linkRow} onPress={onPress} accessibilityRole="button">
+      <Icon name={icon} size={22} color={theme.iconColor} />
+      <View style={styles.radioText}>
+        <Text style={[styles.radioLabel, { color: theme.textColor }]}>{label}</Text>
+        {detail ? <Text style={[styles.small, { color: theme.secondaryTextColor }]}>{detail}</Text> : null}
+      </View>
+      <Icon name="chevron-right" size={22} color={theme.iconColor} />
+    </TouchableOpacity>
+  );
+}
 
 export default function TranslationSettingsScreen() {
   const { currentTheme: theme } = useContext(AppContext);
@@ -20,6 +39,48 @@ export default function TranslationSettingsScreen() {
   const [settings, setSettings] = useState(null);
   const [keyState, setKeyState] = useState({});
   const [error, setError] = useState('');
+  const [threshold, setThreshold] = useState(null); // saved costThreshold
+  const [thresholdText, setThresholdText] = useState({ USD: '', CNY: '' });
+  const [costError, setCostError] = useState('');
+
+  const loadThreshold = useCallback(async () => {
+    try {
+      const prefs = await loadReaderPrefs();
+      setThreshold(prefs.costThreshold);
+      setThresholdText({ USD: String(prefs.costThreshold.USD), CNY: String(prefs.costThreshold.CNY) });
+      setCostError('');
+    } catch {
+      setCostError(t('translation_advice_unknown'));
+    }
+  }, [t]);
+
+  // Saves one currency's threshold; text that is not an amount from 0 to 1000 is
+  // replaced by the saved value. Submitting a single-line field also blurs it.
+  const commitThreshold = async currency => {
+    if (!threshold) return;
+    const showSaved = saved => setThresholdText(s => ({ ...s, [currency]: String(saved[currency]) }));
+    const value = parseCostThreshold(thresholdText[currency]);
+    if (value == null) {
+      showSaved(threshold);
+      setCostError(t('translation_cost_invalid'));
+      return;
+    }
+    setCostError('');
+    if (value === threshold[currency]) {
+      showSaved(threshold);
+      return;
+    }
+    try {
+      const prefs = await updateReaderPrefs(p => {
+        p.costThreshold[currency] = value;
+      });
+      setThreshold(prefs.costThreshold);
+      showSaved(prefs.costThreshold);
+    } catch {
+      showSaved(threshold);
+      setCostError(t('translation_save_failed'));
+    }
+  };
 
   const reload = useCallback(async () => {
     try {
@@ -40,7 +101,8 @@ export default function TranslationSettingsScreen() {
   useFocusEffect(
     useCallback(() => {
       reload();
-    }, [reload]),
+      loadThreshold();
+    }, [reload, loadThreshold]),
   );
 
   const run = async fn => {
@@ -147,7 +209,75 @@ export default function TranslationSettingsScreen() {
             />
           ))}
         </View>
+
+        <View style={[styles.section, { borderBottomColor: theme.borderColor }]}>
+          <SectionTitle theme={theme} icon="payments">
+            {t('translation_cost_title')}
+          </SectionTitle>
+          <Text style={[styles.label, local.thresholdLabel, { color: theme.textColor }]}>{t('translation_cost_threshold')}</Text>
+          <View style={styles.row}>
+            {CURRENCIES.map(currency => (
+              <View key={currency} style={[styles.row, local.amount]}>
+                <Text style={[local.currency, { color: theme.textColor }]}>
+                  {t(currency === 'USD' ? 'translation_cost_usd_label' : 'translation_cost_cny_label')}
+                </Text>
+                <TextInput
+                  style={[
+                    styles.input,
+                    local.amountInput,
+                    { backgroundColor: theme.inputBackground, borderColor: theme.borderColor, color: theme.textColor },
+                  ]}
+                  value={thresholdText[currency]}
+                  editable={threshold != null}
+                  onChangeText={v => setThresholdText(s => ({ ...s, [currency]: v }))}
+                  onBlur={() => commitThreshold(currency)}
+                  keyboardType="decimal-pad"
+                  returnKeyType="done"
+                  maxLength={12}
+                  accessibilityLabel={`${t('translation_cost_threshold')} ${currency}`}
+                />
+              </View>
+            ))}
+          </View>
+          <Text style={[styles.small, local.note, { color: theme.secondaryTextColor }]}>
+            {t('translation_cost_threshold_note')}
+          </Text>
+          {costError ? (
+            <Message theme={theme} kind="warn">
+              {costError}
+            </Message>
+          ) : null}
+        </View>
+
+        <View style={[styles.section, { borderBottomColor: theme.borderColor }]}>
+          <SectionTitle theme={theme} icon="insights">
+            {t('translation_usage_section')}
+          </SectionTitle>
+          <LinkRow
+            theme={theme}
+            icon="bar-chart"
+            label={t('translation_usage_title')}
+            detail={t('translation_usage_open_detail')}
+            onPress={() => navigation.push('TranslationUsage')}
+          />
+          <LinkRow
+            theme={theme}
+            icon="storage"
+            label={t('translation_storage_title')}
+            detail={t('translation_storage_open_detail')}
+            onPress={() => navigation.push('TranslationStorage')}
+          />
+        </View>
       </ScrollView>
     </SafeAreaView>
   );
 }
+
+const local = StyleSheet.create({
+  linkRow: { flexDirection: 'row', alignItems: 'center', paddingVertical: 10 },
+  thresholdLabel: { marginTop: 0 },
+  amount: { flex: 1, marginRight: 12 },
+  currency: { fontSize: 15, marginRight: 8 },
+  amountInput: { flex: 1 },
+  note: { marginTop: 8 },
+});
