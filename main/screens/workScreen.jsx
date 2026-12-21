@@ -1092,6 +1092,7 @@ const ChapterInfoScreen = ({ route }) => {
         });
       } catch (error) {
         console.error('Error opening chapter reader:', error);
+        showToast(t('screen_work_toast_failed_to_load_chapter'));
       }
     },
     [

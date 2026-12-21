@@ -6,7 +6,8 @@ let DomParser = require('react-native-html-parser').DOMParser;
 
 export async function fetchChapter(workId, chapterId, noWebview = false, signal) {
   let url;
-  if (!chapterId || String(chapterId) === String(workId)) {
+  // A one-shot has no chapter id: fetchWork gives its chapter the negated work id.
+  if (!chapterId || String(chapterId).replace('-', '') === String(workId)) {
     url = `https://archiveofourown.org/works/${workId}?view_adult=true`;
   } else {
     url = `https://archiveofourown.org/works/${workId}/chapters/${chapterId}?view_adult=true`;
@@ -69,7 +70,9 @@ export async function fetchChapterWithTheme(workId, chapterId, currentTheme = nu
     ? getDownloaded
     : fetchChapter;
 
-  const [rawHtml, cssStyles] = await dataSource(workId, chapterId);
+  const content = await dataSource(workId, chapterId);
+  if (!content) throw new Error(`No chapter text on the page for work ${workId}`);
+  const [rawHtml, cssStyles] = content;
   const chapterHtml = isDL ? sanitizeStoredHtml(rawHtml) : rawHtml;
 
   const completeHtml = await createCompleteHtml(chapterHtml, cssStyles, currentTheme, settingsDAO);

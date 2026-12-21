@@ -8,7 +8,8 @@ jest.mock('../../main/web/requestManager', () => ({
   default: jest.fn(),
 }));
 
-import { createCompleteHtml, READER_PAGE_POLICY } from '../../main/web/worksScreen/fetchChapter';
+import getUrl from '../../main/web/requestManager';
+import { createCompleteHtml, fetchChapter, fetchChapterWithTheme, READER_PAGE_POLICY } from '../../main/web/worksScreen/fetchChapter';
 import { applyRules } from '../../main/reader/wordRules';
 
 // Settings as a restored library.db could hold them.
@@ -116,5 +117,30 @@ describe('chapter body (pickChapterBody)', () => {
         '<li class="comment group"><blockquote class="userstuff"><p>A comment longer than the chapter.</p></blockquote></li>',
     );
     expect(pickChapterBody(doc).toString()).toContain('Short.');
+  });
+});
+
+describe('the page a chapter is fetched from', () => {
+  const page = '<html><body><div id="workskin"><p>Text</p></div></body></html>';
+
+  test("a one-shot's stand-in chapter id (the negated work id) means the work's own page", async () => {
+    getUrl.mockResolvedValue(page);
+    for (const id of [-97586666, '-97586666', 97586666, null]) {
+      getUrl.mockClear();
+      expect((await fetchChapter('97586666', id))[0]).toContain('Text');
+      expect(getUrl.mock.calls[0][0]).toBe('https://archiveofourown.org/works/97586666?view_adult=true');
+    }
+  });
+
+  test('a real chapter id has its own page', async () => {
+    getUrl.mockClear();
+    getUrl.mockResolvedValue(page);
+    await fetchChapter('55570687', 141038650);
+    expect(getUrl.mock.calls[0][0]).toBe('https://archiveofourown.org/works/55570687/chapters/141038650?view_adult=true');
+  });
+
+  test('a page without a chapter is an error that says so', async () => {
+    getUrl.mockResolvedValue('<html><body><div id="admin-banner"><div class="userstuff">Notice</div></div></body></html>');
+    await expect(fetchChapterWithTheme('1', 2, null, dao({}))).rejects.toThrow('No chapter text');
   });
 });
