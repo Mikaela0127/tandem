@@ -1588,6 +1588,26 @@ implementer, the reason is given.
    later, separately reviewed change.
 6. **Summary and notes are translated by default**, together with the chapter text and
    chapter title. Each can be turned off in settings.
+7. **0.1.0 follows the full plan (decided 2026-12-21).** The first release has all of
+   plan steps 1 and 2 (glossary, whole-work translation, cost estimate, AO3 tag
+   translation) plus the release work of 13.3, not step 1 alone.
+
+### 13.5 Parked ideas (not scheduled)
+
+Ideas the user wants kept but not worked on yet.
+
+- **Free service outside a work, paid inside (2026-12-21).** A switch: text shown
+  before a work is opened (search results, work cards, their summaries and tags) goes
+  to a free service, and the chapter text the reader opens goes to the paid
+  configuration, so browsing costs nothing. Notes for when it is picked up:
+  on-device translation (4.4) is already free and needs no account, so it is the
+  natural default for the outside role; free tiers that need a key (Google Cloud
+  Translation v2, 500,000 characters a month; Microsoft's free tier) are the other
+  choice. The keyless Google Translate web endpoint used by some extensions is
+  undocumented and can stop working or be throttled without notice, so it is not a
+  candidate. Needs configurations to have roles (outside / reading) instead of one
+  active id, and the outside text only exists in the UI once tag and card translation
+  (step 2) do.
 
 ---
 
