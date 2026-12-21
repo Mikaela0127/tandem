@@ -2,6 +2,7 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import { Platform } from 'react-native';
 import RNFS from 'react-native-fs';
 import JSZip from 'jszip';
+import { databasePath } from './dbPath';
 
 async function dumpAsyncStorage() {
   try {
@@ -35,10 +36,7 @@ async function restoreAsyncStorage(dataObject, { clearFirst = false } = {}) {
 }
 
 function getDbPath() {
-  return Platform.select({
-    android: `/data/data/com.co3/databases/library.db`,
-    ios: `${RNFS.LibraryDirectoryPath}/LocalDatabase/library.db`,
-  });
+  return databasePath('library.db');
 }
 
 export async function exportDbBytes(db) {
@@ -169,7 +167,7 @@ export async function exportBackup(db) {
     const backupDir = getBackupDir();
     await RNFS.mkdir(backupDir, { NSURLIsExcludedFromBackupKey: false });
 
-    const fileName = `CO3-backup-${Date.now()}.zip`;
+    const fileName = `Tandem-backup-${Date.now()}.zip`;
     const outputPath = `${backupDir}/${fileName}`;
 
     await RNFS.writeFile(outputPath, zipBase64, 'base64');

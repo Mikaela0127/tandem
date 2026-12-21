@@ -51,6 +51,12 @@ export default function Step1({ currentTheme, setScreen }) {
         <Text style={[styles.body, { color: currentTheme.secondaryTextColor }]}>
           {t('onboard_step1_ligne1') + '\n' + t('onboard_step1_ligne2')}
         </Text>
+
+        <Text
+          style={[styles.notice, { color: currentTheme.secondaryTextColor }]}
+        >
+          {t('general_unofficial_notice')}
+        </Text>
       </ScrollView>
 
       <View
@@ -120,6 +126,12 @@ const styles = StyleSheet.create({
     fontSize: 15,
     lineHeight: 24,
     textAlign: 'center',
+  },
+  notice: {
+    fontSize: 12,
+    lineHeight: 18,
+    textAlign: 'center',
+    marginTop: 24,
   },
   bottomSection: {
     paddingHorizontal: 32,

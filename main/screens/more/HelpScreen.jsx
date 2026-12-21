@@ -11,6 +11,7 @@ import Icon from 'react-native-vector-icons/MaterialIcons';
 import { useTranslation } from 'react-i18next';
 import { useNavigation } from '@react-navigation/native';
 import { SafeAreaView } from 'react-native-safe-area-context';
+import { projectLink } from '../../constant';
 
 export default function HelpScreen({ route }) {
   const { setScreens, currentTheme } = route.params;
@@ -57,16 +58,13 @@ export default function HelpScreen({ route }) {
           </Text>
         </View>
         <View style={[{ margin: 16 }]}>
-          <LinkButton
-            url="https://tbvns.xyz/discord"
-            label={t('screen_help_discord')}
-            theme={currentTheme}
-          />
-          <LinkButton
-            url="https://github.com/tbvns/CO3/issues"
-            label={t('screen_help_github')}
-            theme={currentTheme}
-          />
+          {projectLink() ? (
+            <LinkButton
+              url={projectLink('/issues')}
+              label={t('screen_help_github')}
+              theme={currentTheme}
+            />
+          ) : null}
         </View>
       </ScrollView>
     </SafeAreaView>

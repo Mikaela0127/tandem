@@ -8,7 +8,12 @@ import {
   View,
 } from 'react-native';
 import Icon from 'react-native-vector-icons/MaterialIcons';
-import { co3Version } from '../../constant';
+import {
+  co3Version,
+  licenceUrl,
+  projectLink,
+  upstreamUrl,
+} from '../../constant';
 import { useTranslation } from 'react-i18next';
 import { useNavigation } from '@react-navigation/native';
 import { SafeAreaView } from 'react-native-safe-area-context';
@@ -71,26 +76,71 @@ export default function AboutScreen({ route }) {
           <Text style={[{ paddingTop: 5, color: currentTheme.textColor }]}>
             {t('screen_about_text_2')}
           </Text>
-          <LinkButton
-            url="https://github.com/tbvns/CO3/releases"
-            label={t('screen_about_news')}
-            theme={currentTheme}
-          />
-          <LinkButton
-            url="https://github.com/tbvns/CO3"
-            label={t('screen_about_source')}
-            theme={currentTheme}
-          />
-          <LinkButton
-            url="https://tbvns.xyz/discord"
-            label={t('screen_about_discord')}
-            theme={currentTheme}
-          />
-          <LinkButton
-            url="https://ko-fi.com/tbvns"
-            label={t('screen_about_support')}
-            theme={currentTheme}
-          />
+          <View
+            style={[
+              styles.card,
+              {
+                backgroundColor: currentTheme.cardBackground,
+                borderColor: currentTheme.borderColor,
+              },
+            ]}
+          >
+            <Icon
+              name="info-outline"
+              size={20}
+              color={currentTheme.secondaryTextColor}
+            />
+            <Text style={[styles.cardText, { color: currentTheme.textColor }]}>
+              {t('general_unofficial_notice')}
+            </Text>
+          </View>
+          <View
+            style={[
+              styles.card,
+              styles.cardColumn,
+              {
+                backgroundColor: currentTheme.cardBackground,
+                borderColor: currentTheme.borderColor,
+              },
+            ]}
+          >
+            <Text style={[styles.cardTitle, { color: currentTheme.textColor }]}>
+              {t('screen_about_credit_title')}
+            </Text>
+            <Text
+              style={[
+                styles.cardText,
+                styles.cardTextFlush,
+                { color: currentTheme.secondaryTextColor },
+              ]}
+            >
+              {t('screen_about_credit')}
+            </Text>
+            <LinkButton
+              url={upstreamUrl}
+              label={t('screen_about_credit_link')}
+              theme={currentTheme}
+            />
+            <LinkButton
+              url={licenceUrl}
+              label={t('screen_about_licence_link')}
+              theme={currentTheme}
+            />
+          </View>
+          {projectLink() ? (
+            <>
+              <LinkButton
+                url={projectLink('/releases')}
+                label={t('screen_about_news')}
+                theme={currentTheme}
+              />
+              <LinkButton
+                url={projectLink()}
+                label={t('screen_about_source')}
+                theme={currentTheme}
+              />
+            </>
+          ) : null}
         </View>
         <Text
           style={[
@@ -178,5 +228,30 @@ const styles = StyleSheet.create({
     height: 1,
     width: '100%',
     marginBottom: 20,
-  }
+  },
+  card: {
+    borderRadius: 16,
+    borderWidth: 1,
+    padding: 16,
+    marginTop: 16,
+    flexDirection: 'row',
+    gap: 12,
+  },
+  cardColumn: {
+    flexDirection: 'column',
+    gap: 0,
+  },
+  cardTitle: {
+    fontSize: 15,
+    fontWeight: '700',
+  },
+  cardText: {
+    flex: 1,
+    fontSize: 13,
+    lineHeight: 19,
+  },
+  cardTextFlush: {
+    flex: 0,
+    paddingTop: 6,
+  },
 });

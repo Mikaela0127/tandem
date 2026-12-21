@@ -1,5 +1,5 @@
 {
-  "general_app_name": "Client Of Our Own",
+  "general_app_name": "Tandem",
   "general_global_search_placeholder": "搜索作品, 作者等...",
   "general_loading": "加载中...",
   "general_retry": "重试",
@@ -27,12 +27,12 @@
   "onboard_step2_button": "继续",
 
   "onboard_step3_title": "选择你的主题",
-  "onboard_step3_sub": "选择CO3的外观样式, 之后可以随时更改.",
+  "onboard_step3_sub": "选择 Tandem 的外观样式, 之后可以随时更改.",
   "onboard_step3_info_text": "更多显示选项, 字体大小, 视图密度等, 均可在偏好设置菜单中调整.",
   "onboard_step3_button": "继续",
 
   "onboard_step4_title": "支持生态系统",
-  "onboard_step4_sub": "CO3将永远保持100%免费.但如果你想要回馈, 方法如下:",
+  "onboard_step4_sub": "Tandem 将永远保持100%免费.但如果你想要回馈, 方法如下:",
   "onboard_step4_ao3_label": "AO3作品库",
   "onboard_step4_ao3_desc": "AO3是由同人爱好者运营的非营利组织, 捐款用于维持服务器运行, 让所有人受益.",
   "onboard_step4_ao3_cta": "向AO3捐款",
@@ -276,9 +276,9 @@
   "screen_word_replacer_duplicate_message": "名为 \"{{trimmedName}}\" 的规则已存在。",
   "screen_word_replacer_empty_message": "暂无规则，点击下方按钮添加。",
 
-  "screen_about_title": "关于CO3",
+  "screen_about_title": "关于 Tandem",
   "screen_about_sub": "一个开源的AO3移动阅读器",
-  "screen_about_text_1": "CO3是一个开源项目, 旨在让在移动设备上阅读AO3变得更加便捷.",
+  "screen_about_text_1": "Tandem 是一个开源项目, 旨在让在移动设备上阅读AO3变得更加便捷.",
   "screen_about_text_2": "它遵循GPL V3许可证, 将永远免费, 无广告、无订阅、无付费功能.",
   "screen_about_news": "更新内容",
   "screen_about_source": "源代码",
@@ -759,7 +759,7 @@
   "screen_storage_export_database_success_sub": "数据库已导出到下载文件夹。",
   "screen_storage_export_database_error_generic": "导出数据库失败",
   "screen_js_error_h1": "等一下！",
-  "screen_js_error_h2": "CO3 崩溃了！别担心，我们也许能恢复。",
+  "screen_js_error_h2": "Tandem 崩溃了！别担心，我们也许能恢复。",
   "screen_js_error_unknown": "未知错误",
   "screen_js_error_github": "GitHub",
   "screen_js_error_discord": "Discord",
@@ -938,5 +938,11 @@
   "ao3_category_multi": "多元",
   "ao3_category_other": "其他",
   "translation_storage_tags": "AO3 标签",
-  "translation_storage_tag_count": "标签：{{tags}}"
+  "translation_storage_tag_count": "标签：{{tags}}",
+  "general_unofficial_notice": "Tandem 是非官方应用，与 AO3 及再创作组织（Organization for Transformative Works）没有隶属关系，也未获得其认可。",
+  "screen_about_credit_title": "基于 CO3",
+  "screen_about_credit": "Tandem 是 tbvns 开发的 CO3 的分支，CO3 采用 GNU GPL-3.0 许可证。Tandem 同样采用 GNU GPL-3.0 许可证，不提供任何担保。",
+  "screen_about_credit_link": "GitHub 上的 CO3",
+  "screen_about_licence_link": "GNU GPL-3.0 许可证",
+  "component_side_menu_donate_ao3": "向 AO3 捐款"
 }
