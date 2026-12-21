@@ -43,7 +43,9 @@ import {
 } from '../downloads/DownloadQueue';
 import { deleteDownloaded, isDownloaded } from '../downloads/Downloader';
 import { WorkDescription } from '../components/WorkScreen/DescriptionComponent';
-import RNFS from 'react-native-fs';
+import { exportWork } from '../web/download/exportWork';
+import { RateLimitedError } from '../web/ao3Pace';
+import { noticeUnlessShown, showPauseNotice } from '../web/pauseNotice';
 import { useTranslation } from 'react-i18next';
 import { StackActions, useFocusEffect, useNavigation } from '@react-navigation/native';
 import { WholeWorkDialog, WholeWorkStrip, useWholeWork } from './translation/WholeWorkPanel';
@@ -1582,41 +1584,38 @@ const ChapterInfoScreen = ({ route }) => {
   }
 
   const handleNativeDownload = async format => {
-    const url = `https://archiveofourown.org/downloads/${workId}/work.${format}`;
-    const safeName = (work?.title || `work_${workId}`).replace(
-      /[/\\?%*:|"<>]/g,
-      '_',
-    );
-    const filename = `${safeName}.${format}`;
-    const destPath = `${RNFS.DownloadDirectoryPath}/${filename}`;
-
     setNativeDownloadingFormat(format);
     try {
-      const result = await RNFS.downloadFile({ fromUrl: url, toFile: destPath })
-        .promise;
-      if (result.statusCode === 200) {
+      const { filename } = await exportWork(workId, format, work?.title, {
+        onBlocked: showPauseNotice,
+      });
+      Toast.show({
+        type: 'success',
+        text1: t('screen_work_toast_download_complete'),
+        text2: t('screen_work_toast_download_complete_sub', { filename }),
+      });
+    } catch (err) {
+      if (err instanceof RateLimitedError) {
+        // AO3 asked for a pause: nothing was sent, or this export started the pause.
+        noticeUnlessShown(err);
+      } else if (err?.noDownload) {
         Toast.show({
-          type: 'success',
-          text1: t('screen_work_toast_download_complete'),
-          text2: t('screen_work_toast_download_complete_sub', {
-            filename: filename,
-          }),
+          type: 'error',
+          text1: t('screen_work_toast_download_failed'),
+          text2:
+            err.noDownload === 'web-page'
+              ? t('screen_work_toast_download_not_file')
+              : t('screen_work_toast_download_unavailable', { format: format.toUpperCase() }),
         });
       } else {
         Toast.show({
           type: 'error',
           text1: t('screen_work_toast_download_failed'),
-          text2: t('screen_work_toast_download_failed_sub', {
-            statusCode: result.statusCode,
-          }),
+          text2: err?.status
+            ? t('screen_work_toast_download_failed_sub', { statusCode: err.status })
+            : err?.message,
         });
       }
-    } catch (err) {
-      Toast.show({
-        type: 'error',
-        text1: t('screen_work_toast_download_failed'),
-        text2: err.message,
-      });
     } finally {
       setNativeDownloadingFormat(null);
       setNativeDownloadModalVisible(false);

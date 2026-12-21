@@ -382,6 +382,14 @@ export class LibraryDAO {
     );
   }
 
+  // The ids of every work in the library.
+  async workIds() {
+    const [results] = await this.db.executeSql('SELECT workId FROM library');
+    const ids = [];
+    for (let i = 0; i < results.rows.length; i++) ids.push(results.rows.item(i).workId);
+    return ids;
+  }
+
   async isInLibrary(workId) {
     const [results] = await this.db.executeSql(
       'SELECT COUNT(*) as count FROM library WHERE workId = ?',

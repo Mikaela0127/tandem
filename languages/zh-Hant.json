@@ -161,7 +161,7 @@
   "screen_account_get_invited": "取得邀請",
   "screen_account_remember_password": "記住密碼",
   "screen_account_remember_password_modal_title": "記住密碼",
-  "screen_account_remember_password_modal_text": "啟用後, 我們將使用你裝置的生物辨識或螢幕鎖定密碼安全儲存你的使用者名稱和密碼.這樣如果會話過期, 我們可以在背景自動重新登入, 不影響你的閱讀體驗.你的登入資訊已加密, 不會發送到外部伺服器, 僅安全儲存在你的裝置上.",
+  "screen_account_remember_password_modal_text": "啟用後，你的使用者名稱和密碼會儲存在本裝置的安全儲存（Keychain 或 Keystore）中，並由生物辨識或螢幕鎖定密碼保護，以後再次登入時無需重新輸入。它們只會傳送給 AO3，不會發送到其他任何地方。",
   "screen_account_current_session": "當前會話",
   "screen_account_current_username": "使用者名稱:",
   "screen_account_current_password": "密碼:",
@@ -908,5 +908,8 @@
   "translation_results_show_translation": "顯示譯文",
   "translation_storage_results": "搜尋結果",
   "translation_storage_result_count": "標題和簡介：{{texts}}",
-  "translation_results_provider_missing": "這裡選擇的服務商已被刪除。在你另選之前，只顯示本機已有的譯文。"
+  "translation_results_provider_missing": "這裡選擇的服務商已被刪除。在你另選之前，只顯示本機已有的譯文。",
+  "screen_account_privacy_note": "Tandem 不是 AO3 官方應用，AO3 也提醒使用者謹慎在其他 App 中登入。你的使用者名稱和密碼只會傳送給 AO3。本機會儲存登入會話；只有在你開啟「記住密碼」時，才會把密碼儲存在系統的安全儲存中。不登入也可以閱讀、搜尋和下載。",
+  "screen_work_toast_download_unavailable": "AO3 目前不提供這部作品的 {{format}} 格式。",
+  "screen_work_toast_download_not_file": "AO3 返回的是網頁而不是檔案。這部作品可能僅對已登入的讀者可見。"
 }

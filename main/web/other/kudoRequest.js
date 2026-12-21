@@ -1,5 +1,6 @@
 import { fetchKudoAuthenticityToken } from '../account/fetchAuthenticityToken';
 import { getCredsToken } from '../../storage/Credentials';
+import { AO3_USER_AGENT } from '../userAgent';
 
 export default async function sendKudo(workId) {
   try {
@@ -24,8 +25,7 @@ export default async function sendKudo(workId) {
         'Accept-Language': 'en-US,en;q=0.5',
         'Accept-Encoding': 'gzip, deflate',
         Referer: `https://archiveofourown.org/works/${workId}`,
-        'User-Agent':
-          'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/91.0.4472.124 Safari/537.36',
+        'User-Agent': AO3_USER_AGENT,
         Cookie: `user_credentials=1; _otwarchive_session=${await getCredsToken()}`,
       },
     });
@@ -52,8 +52,7 @@ export default async function sendKudo(workId) {
       return true;
     }
 
-    console.warn('Kudos request completed but success unclear');
-    console.log(response);
+    console.warn('Kudos request completed but success unclear', response.status);
     return false;
   } catch (error) {
     console.error('Error sending kudos:', error);

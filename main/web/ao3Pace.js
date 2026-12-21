@@ -132,7 +132,10 @@ export function createPacer({
       const starts = noteRateLimited(retryAfterOf(err));
       const at = retryAt();
       if (starts) onBlocked?.(at);
-      throw new RateLimitedError(at, url);
+      const error = new RateLimitedError(at, url);
+      // This request's 429 began the pause and onBlocked has told the reader.
+      error.startedPause = Boolean(starts && onBlocked);
+      throw error;
     }
   }
 

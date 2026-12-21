@@ -171,7 +171,7 @@
   "screen_account_get_invited": "Se faire inviter",
   "screen_account_remember_password": "Se souvenir de mon mot de passe",
   "screen_account_remember_password_modal_title": "Mot de passe en mémoire",
-  "screen_account_remember_password_modal_text": "Quand activé, nous enregistrons de façon sécurisée votre nom d'utilisateur et votre mot de passe en utilisant le système biométrique de votre appareil ou votre code d'accès. Ceci nous permet d'automatiquement vous reconnecter en arrière-plan si votre session expire, sans vous interrompre pendant votre expérience de lecture. Vos informations de connection sont encryptées et jamais envoyées à des serveurs externes, elles sont seulement enregistrées de façon sécurisée sur votre appareil.",
+  "screen_account_remember_password_modal_text": "Quand activé, votre nom d'utilisateur et votre mot de passe sont conservés sur cet appareil, dans son stockage sécurisé (Keychain ou Keystore), protégés par la biométrie ou votre code, pour vous reconnecter plus tard sans les saisir. Ils ne sont envoyés qu'à AO3, jamais ailleurs.",
   "screen_account_current_session": "Session actuelle",
   "screen_account_current_username": "Nom d'utilisateur :",
   "screen_account_current_password": "Mot de passe :",
@@ -597,5 +597,8 @@
   "screen_about_credit_link": "CO3 sur GitHub",
   "screen_about_licence_link": "La licence GNU GPL-3.0",
   "component_side_menu_donate_ao3": "Faire un don à AO3",
-  "screen_storage_msg_backup_3": "Les services de traduction et leurs clés ne sont pas inclus. L'importation d'une sauvegarde conserve les réglages de traduction de cet appareil."
+  "screen_storage_msg_backup_3": "Les services de traduction et leurs clés ne sont pas inclus. L'importation d'une sauvegarde conserve les réglages de traduction de cet appareil.",
+  "screen_account_privacy_note": "Tandem n'est pas une application d'AO3, et AO3 conseille la prudence avant de se connecter via d'autres applications. Votre nom d'utilisateur et votre mot de passe ne sont envoyés qu'à AO3. Cet appareil garde votre session ; il ne garde votre mot de passe, dans son stockage sécurisé, que si vous activez « Se souvenir de mon mot de passe ». La lecture, la recherche et les téléchargements fonctionnent sans compte.",
+  "screen_work_toast_download_unavailable": "AO3 ne propose pas le format {{format}} pour cette œuvre en ce moment.",
+  "screen_work_toast_download_not_file": "AO3 a renvoyé une page web au lieu du fichier. L'œuvre n'est peut-être visible que pour les lecteurs connectés."
 }

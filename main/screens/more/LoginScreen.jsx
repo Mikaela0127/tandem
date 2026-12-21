@@ -396,6 +396,9 @@ const LoginScreen = ({ route }) => {
           <Text style={[styles.title, { color: currentTheme.textColor }]}>
             {t('screen_account_text')}
           </Text>
+          <Text style={[styles.privacyNote, { color: currentTheme.secondaryTextColor }]}>
+            {t('screen_account_privacy_note')}
+          </Text>
 
           <View style={styles.formContainer}>
             <View style={styles.inputGroup}>
@@ -552,6 +555,13 @@ const styles = StyleSheet.create({
     fontSize: 24,
     fontWeight: "bold",
     marginBottom: 30,
+    textAlign: "center",
+  },
+  privacyNote: {
+    fontSize: 13,
+    lineHeight: 19,
+    marginTop: -18,
+    marginBottom: 24,
     textAlign: "center",
   },
   header_title: {

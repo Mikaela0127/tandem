@@ -8,6 +8,7 @@ import {
   setUsernameOnly,
 } from '../../storage/Credentials';
 import i18n from 'i18next';
+import { AO3_USER_AGENT } from '../userAgent';
 
 export const handleLogin = async (username, password) => {
   const t = i18n.t;
@@ -66,11 +67,8 @@ export default async function login(username, password) {
         'Accept-Language': 'en-US,en;q=0.5',
         'Accept-Encoding': 'gzip, deflate',
         Referer: 'https://archiveofourown.org/users/login',
-        'User-Agent':
-          'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/91.0.4472.124 Safari/537.36',
-      }, //Yea cloudflare was hard on this one, so i'm officially a web browser YaY
-      //Like fr i'm a win 10 machine on chrome wdym
-      //We just need to pray cloudflare will leave me alone
+        'User-Agent': AO3_USER_AGENT,
+      }, // Cloudflare in front of AO3 is strict on this form post: see userAgent.js.
     });
 
     if (response.url === 'https://archiveofourown.org/users/login') {
@@ -132,7 +130,7 @@ export async function validateCookie(sessionToken) {
         'Accept': 'text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8',
         'Accept-Language': 'en-US,en;q=0.5',
         'Accept-Encoding': 'gzip, deflate',
-        'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/91.0.4472.124 Safari/537.36',
+        'User-Agent': AO3_USER_AGENT,
         'Cookie': `user_credentials=1; _otwarchive_session=${sessionToken}` // Attach both cookies
       }
     });

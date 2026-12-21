@@ -11,6 +11,8 @@ import autoComplete from '../web/browse/autoComplete';
 import { fetchFilteredWorks } from '../web/browse/fetchWorks';
 import SmallBookCard from '../components/common/SmallBookCard';
 import Toast from 'react-native-toast-message';
+import { RateLimitedError } from '../web/ao3Pace';
+import { noticeUnlessShown } from '../web/pauseNotice';
 import { searchJsonPreset } from '../storage/jsonSearches';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { useTranslation } from 'react-i18next';
@@ -336,7 +338,11 @@ export default function GlobalSearchScreen({ currentTheme, searchTerm, setActive
     };
     // Errors for an older term are not shown either.
     const failed = text1 => e => {
-      if (live) Toast.show({ type: "error", text1, text2: e.message, position: "bottom", bottomOffset: 100 });
+      if (!live) return;
+      // During a pause AO3 asked for, the requests fail at once; the pause notice
+      // says so (shown already when one of them started the pause).
+      if (e instanceof RateLimitedError) noticeUnlessShown(e);
+      else Toast.show({ type: "error", text1, text2: e.message, position: "bottom", bottomOffset: 100 });
     };
     const timer = setTimeout(() => {
       const term = searchTerm.trim();
@@ -350,9 +356,14 @@ export default function GlobalSearchScreen({ currentTheme, searchTerm, setActive
       searchCategories(term).then(keep(setCategoriesResults))
       searchJsonPreset(term).then(keep(setPresetResults))
       libraryDAO.search(term).then(keep(setLibraryResults))
-      fetchFilteredWorks({"work_search[query]": term, "work_search[sort_column]": "hits"})
-        .then(keep(setWorksResultResult))
-        .catch(failed("Error fetching works"))
+      // AO3's search runs from two characters on, like its tag suggestions below.
+      if (term.length >= 2) {
+        fetchFilteredWorks({"work_search[query]": term, "work_search[sort_column]": "hits"})
+          .then(keep(setWorksResultResult))
+          .catch(failed("Error fetching works"))
+      } else {
+        setWorksResultResult([]);
+      }
       autoComplete.fetchAutocompleteSuggestions('tag', term)
         .then(keep(setTags))
         .catch(failed("Error fetching tags"));
@@ -368,7 +379,7 @@ export default function GlobalSearchScreen({ currentTheme, searchTerm, setActive
       autoComplete.fetchFreeformSuggestions(term)
         .then(keep(setFreeform))
         .catch(failed("Error fetching freeforms"));
-    }, 500);
+    }, 700);
 
     return () => {
       live = false;

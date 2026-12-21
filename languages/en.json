@@ -173,7 +173,7 @@
   "screen_account_get_invited": "Get invited",
   "screen_account_remember_password": "Remember my password",
   "screen_account_remember_password_modal_title": "Remember Password",
-  "screen_account_remember_password_modal_text": "When enabled, we securely store your username and password using your device's biometric authentication or passcode. This allows us to automatically re-login in the background if your session expires, without interrupting your reading experience. Your login information is encrypted and never sent to external servers, only stored securely on your device.",
+  "screen_account_remember_password_modal_text": "When enabled, your username and password are kept on this device, in its secure storage (Keychain or Keystore), protected by biometrics or your passcode, so you can sign in again later without typing them. They are sent only to AO3, never anywhere else.",
   "screen_account_current_session": "Current Session",
   "screen_account_current_username": "Username:",
   "screen_account_current_password": "Password:",
@@ -933,5 +933,8 @@
   "translation_results_show_translation": "Show translation",
   "translation_storage_results": "Search results",
   "translation_storage_result_count": "Titles and summaries: {{texts}}",
-  "translation_results_provider_missing": "The provider chosen here was removed. Until you choose another, only translations already on this phone are shown."
+  "translation_results_provider_missing": "The provider chosen here was removed. Until you choose another, only translations already on this phone are shown.",
+  "screen_account_privacy_note": "Tandem is not run by AO3, and AO3 advises care before signing in through other apps. Your username and password go only to AO3. This phone keeps your session; it keeps your password, in its secure storage, only if you turn on \"Remember my password\". Reading, searching and downloading work without an account.",
+  "screen_work_toast_download_unavailable": "AO3 does not offer {{format}} for this work right now.",
+  "screen_work_toast_download_not_file": "AO3 sent a web page instead of the file. The work may be visible only to logged-in readers."
 }

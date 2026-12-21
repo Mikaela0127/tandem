@@ -1,4 +1,9 @@
 import ky from 'ky';
+import { ao3Pacer, RateLimitedError } from '../ao3Pace';
+import { noticeUnlessShown, showPauseNotice } from '../pauseNotice';
+import { AO3_USER_AGENT } from '../userAgent';
+
+const COMMENT_RETRY = { limit: 1, statusCodes: [408, 500, 502, 503, 504], maxRetryAfter: 30 * 1000 };
 
 let DomParser = require('react-native-html-parser').DOMParser;
 
@@ -34,8 +39,9 @@ function getElementText(element) {
 export async function fetchComments(setCannotNext, setStep, preferHTML, singleChapter, workOrChapterId, page = 1) {
   try {
     setStep("Fetching");
-    var url = `https://archiveofourown.org/comments/show_comments?${singleChapter ? 'work' : 'chapter'}_id=${Math.abs(workOrChapterId)}`;
-    if (!singleChapter) url += '&page=' + page
+    // AO3 pages a one-shot's comments by work_id the same way (page was left out, so
+    // every scroll to the end loaded page 1 again).
+    var url = `https://archiveofourown.org/comments/show_comments?${singleChapter ? 'work' : 'chapter'}_id=${Math.abs(workOrChapterId)}&page=${page}`;
 
     console.log(`Fetching comments from: ${url}`);
 
@@ -47,9 +53,15 @@ export async function fetchComments(setCannotNext, setStep, preferHTML, singleCh
       "Sec-Fetch-Dest": "empty",
       "Sec-Fetch-Mode": "cors",
       "Sec-Fetch-Site": "same-origin",
-      "Priority": "u=0"
+      "Priority": "u=0",
+      "User-Agent": AO3_USER_AGENT,
     });
-    const response = await ky.get(url, { headers }).text();
+    // Interactive, through ao3Pace: during a pause AO3 asked for it fails at once, and a
+    // 429 starts that pause; ky retries only server errors, once.
+    const response = await ao3Pacer.run(() => ky.get(url, { headers, retry: COMMENT_RETRY }).text(), {
+      url,
+      onBlocked: showPauseNotice,
+    });
     setCannotNext(response.includes('$j("#comments_placeholder").html("");') || response.includes('<span class=\\"disabled\\">Next &#8594;<\\/span>'))
     const htmlCT = response.split('.append("<!-- START thread -->')[1].split('");')[0].replaceAll('\\n','').replaceAll('\\','');
     setStep("Parsing");
@@ -140,6 +152,7 @@ export async function fetchComments(setCannotNext, setStep, preferHTML, singleCh
     return comments.reverse();
   } catch (error) {
     console.error("Error fetching chapters:", error);
+    if (error instanceof RateLimitedError) noticeUnlessShown(error);
     return [];
   }
 }

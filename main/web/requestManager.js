@@ -1,8 +1,9 @@
 import ky, { TimeoutError } from 'ky';
 import AsyncStorage from '@react-native-async-storage/async-storage';
-import i18n from 'i18next';
 import { fetchViaWebView } from './WebviewFetcher';
 import { ao3Pacer } from './ao3Pace';
+import { showPauseNotice } from './pauseNotice';
+import { AO3_USER_AGENT } from './userAgent';
 import { Platform } from 'react-native';
 import {
   deleteCredsPasswd,
@@ -57,21 +58,15 @@ const cloudflareErrorCodes = [
 
 // ky's default retry statuses without 429: ky would wait out Retry-After and ask
 // again; ao3Pace handles AO3's 429 instead. For the others ky waits at most
-// 30 seconds (its default has no upper limit).
+// 30 seconds (its default has no upper limit), and asks again once (its default is
+// twice), for a request the reader is waiting on.
 const KY_RETRY = {
+  limit: 1,
   statusCodes: [408, 413, 500, 502, 503, 504],
   maxRetryAfter: 30 * 1000,
 };
+const NO_RETRY = { limit: 0 };
 
-// Told once per pause, whichever screen or job hit the limit.
-function showPauseNotice(retryAt) {
-  const minutes = Math.max(1, Math.ceil((retryAt - Date.now()) / 60000));
-  Toast.show({
-    type: 'info',
-    text1: i18n.t('ao3_rate_limited_title'),
-    text2: i18n.t('ao3_rate_limited_body', { minutes }),
-  });
-}
 
 // `bulk`: a background request (downloads, library updates, whole-work jobs),
 // paced by ao3Pace. Requests that cannot show a WebView are background ones.
@@ -127,7 +122,7 @@ export default async function getUrl(url, noWebview = false, { bulk = noWebview,
     })
   }
 
-  return ao3Pacer.run(() => fetchPage(url, hostname, noWebview), {
+  return ao3Pacer.run(() => fetchPage(url, hostname, noWebview, bulk), {
     bulk,
     url,
     onBlocked: showPauseNotice,
@@ -135,7 +130,7 @@ export default async function getUrl(url, noWebview = false, { bulk = noWebview,
   });
 }
 
-async function fetchPage(url, hostname, noWebview) {
+async function fetchPage(url, hostname, noWebview, bulk = false) {
   if (!(Platform.OS === 'ios' || Platform.OS === 'android')) {
     noWebview = true;
   }
@@ -146,7 +141,12 @@ async function fetchPage(url, hostname, noWebview) {
   }
 
   try {
-    const html = await ky.get(url, { retry: KY_RETRY }).text();
+    // A bulk request gets no ky retries: each would go out inside the same pacer
+    // slot, and a library update over a struggling AO3 would send three requests
+    // per work. The pacer's own attempts are spaced like any other bulk request.
+    const html = await ky
+      .get(url, { retry: bulk ? NO_RETRY : KY_RETRY, headers: { 'User-Agent': AO3_USER_AGENT } })
+      .text();
 
     if (isCFChallenge(html)) {
       console.log(`isCfChalenged fiered with ${html}`);

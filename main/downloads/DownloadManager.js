@@ -30,7 +30,8 @@ async function downloadTask(item) {
 
     console.log(`Starting download for: ${item.chapterId}`);
 
-    await downloadChapter(item.workId, item.chapterId, true);
+    // No AbortSignal: a queued download is not cancelled once its turn comes.
+    await downloadChapter(item.workId, item.chapterId);
 
     DeviceEventEmitter.emit('download_completed', {
       chapterId: String(item.chapterId),

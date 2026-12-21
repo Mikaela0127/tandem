@@ -1,3 +1,7 @@
+import { ao3Pacer } from '../ao3Pace';
+import { showPauseNotice } from '../pauseNotice';
+import { AO3_USER_AGENT } from '../userAgent';
+
 // Service for fetching autocomplete suggestions from AO3
 
 const AO3_BASE_URL = 'https://archiveofourown.org/autocomplete';
@@ -15,19 +19,27 @@ export const fetchAutocompleteSuggestions = async (type, term) => {
 
     try {
         const url = `${AO3_BASE_URL}/${type}?term=${encodeURIComponent(term)}`;
-        const response = await fetch(url, {
-            method: 'GET',
-            headers: {
-                'Accept': 'application/json',
-                'Content-Type': 'application/json',
-            },
-        });
+        // Interactive, through ao3Pace: during a pause AO3 asked for it fails at once
+        // without reaching AO3, and a 429 here starts that pause.
+        const data = await ao3Pacer.run(async () => {
+            const response = await fetch(url, {
+                method: 'GET',
+                headers: {
+                    'Accept': 'application/json',
+                    'Content-Type': 'application/json',
+                    'User-Agent': AO3_USER_AGENT,
+                },
+            });
 
-        if (!response.ok) {
-            throw new Error(`HTTP error! status: ${response.status}`);
-        }
+            if (!response.ok) {
+                const error = new Error(`HTTP error! status: ${response.status}`);
+                error.status = response.status;
+                error.response = response;
+                throw error;
+            }
 
-        const data = await response.json();
+            return response.json();
+        }, { url, onBlocked: showPauseNotice });
 
         // Ensure we return an array of objects with id and name properties
         return Array.isArray(data) ? data : [];

@@ -16,8 +16,12 @@ import { fetchBookmarks } from './other/bookmarks';
 import { LibraryDAO } from '../storage/dao/LibraryDAO';
 import { getUsername } from '../storage/Credentials';
 import AsyncStorage from '@react-native-async-storage/async-storage';
+import { failureKind, worksToCheck } from './updateScope';
+import { RateLimitedError } from './ao3Pace';
 
 const { LibraryScheduler } = NativeModules;
+
+const MAX_FAILURES_IN_A_ROW = 5;
 
 if (Platform.OS === 'android') {
   AppRegistry.registerHeadlessTask('LibraryUpdate', () => async () => {
@@ -145,7 +149,20 @@ export const cancel = () => {
   console.log('[LibraryScheduler] Cancelled.');
 };
 
-export const run = async () => {
+// One update at a time: a manual refresh while the scheduled one runs (or the other
+// way round) joins the run already going instead of checking every work again.
+let running = null;
+
+export const run = () => {
+  if (!running) {
+    running = runOnce().finally(() => {
+      running = null;
+    });
+  }
+  return running;
+};
+
+const runOnce = async () => {
   const settings = await getJsonSettings();
   const useCompactNotification = settings.compactNotifications;
 
@@ -180,23 +197,26 @@ const runUpdate = async (useCompactNotification, settings) => {
     const chapterDAO = new ChapterDAO(db);
     const libraryDAO = new LibraryDAO(db);
 
-    if (await getUsername() !== undefined && settings.addBookmarksToCategory) {
+    // getUsername gives null when nobody is logged in.
+    if ((await getUsername()) && settings.addBookmarksToCategory) {
       const bookmarks = await fetchBookmarks(1, undefined, undefined, true);
 
       const category = await loadCategories();
 
       for (let i = 0; i < bookmarks.length; i++) {
         const bookmark = bookmarks[i];
-        if (await libraryDAO.isInLibrary(bookmark.workId)) continue;
+        if (await libraryDAO.isInLibrary(bookmark.id)) continue;
 
-        await workDAO.add({ ...bookmark, currentChapter: 0 })
+        // A work already cached keeps its chapter count: overwriting it with 0 made
+        // every run check it again and report all its chapters as new.
+        if (!(await workDAO.get(bookmark.id))) {
+          await workDAO.add({ ...bookmark, currentChapter: 0 });
+        }
         await libraryDAO.add(bookmark.id, category.includes(settings.bookmarksCategory) ? settings.bookmarksCategory : category[0]);
       }
     }
 
-    const toUpdate = (await workDAO.getAll()).filter(work => {
-      return work.chapterCount !== work.currentChapter;
-    });
+    const toUpdate = worksToCheck(await workDAO.getAll(), await libraryDAO.workIds());
 
     await notifee.displayNotification({
       id: 'scanning_progress',
@@ -221,6 +241,10 @@ const runUpdate = async (useCompactNotification, settings) => {
 
     const updatedWorks = [];
     const errorWork = [];
+    // AO3 failing several works in a row (down, overloaded, or a pause it asked for)
+    // ends the run: the rest would fail too, and each try is another request.
+    let failuresInARow = 0;
+    let stoppedEarly = false;
 
     for (let i = 0; i < toUpdate.length; i++) {
       const uwork = toUpdate[i];
@@ -243,6 +267,12 @@ const runUpdate = async (useCompactNotification, settings) => {
       try {
         await randomDelay(500, 1500);
         const updatedWork = await updateWork(uwork.id, workDAO, chapterDAO, settings);
+        if (!updatedWork) {
+          // AO3 answered, but not with this work's page: this work alone.
+          errorWork.push(uwork);
+          continue;
+        }
+        failuresInARow = 0;
 
         if (updatedWork && updatedWork.currentChapter > uwork.currentChapter) {
           const newChapterNumbers = [];
@@ -299,6 +329,16 @@ const runUpdate = async (useCompactNotification, settings) => {
       } catch (error) {
         console.log(error);
         errorWork.push(uwork);
+        // A pause AO3 asked for ends the run at once; a work that is gone (404, 410)
+        // is that work alone; anything else is AO3 or the network failing.
+        const kind = failureKind(error, e => e instanceof RateLimitedError);
+        if (kind === 'pause') failuresInARow = MAX_FAILURES_IN_A_ROW;
+        else if (kind === 'ao3') failuresInARow++;
+        if (failuresInARow >= MAX_FAILURES_IN_A_ROW) {
+          stoppedEarly = true;
+          errorWork.push(...toUpdate.slice(i + 1));
+          break;
+        }
       }
     }
 
@@ -339,7 +379,9 @@ const runUpdate = async (useCompactNotification, settings) => {
       await notifee.displayNotification({
         id: 'updateError',
         title: 'Update Issues',
-        body: `Failed to update ${errorWork.length} works.`,
+        body: stoppedEarly
+          ? `AO3 was not answering, so the update stopped. ${errorWork.length} works were not checked.`
+          : `Failed to update ${errorWork.length} works.`,
         android: {
           channelId,
           style: {
@@ -361,7 +403,8 @@ export async function updateWork(workId, workDAO, chapterDAO, settings) {
     chapterDAO,
     true,
     settings.downloadOnUpdate,
-    true
+    true,
+    { rethrow: true },
   );
   if (work) {
     await workDAO.update(work);

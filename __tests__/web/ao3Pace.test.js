@@ -99,6 +99,7 @@ describe('interactive requests', () => {
       }, { url: 'u', onBlocked })
       .catch(e => e);
     expect(err).toBeInstanceOf(RateLimitedError);
+    expect(err.startedPause).toBe(true);
     expect(err.retryAt).toBe(c.t + 120_000);
     expect(err.status).toBe(429);
     expect(err.url).toBe('u');

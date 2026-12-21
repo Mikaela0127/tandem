@@ -4,6 +4,7 @@ import { fetchChapters } from './fetchChapters';
 import { workPageProblem } from './workPageCheck';
 import { processQueue } from '../../downloads/DownloadManager';
 import getUrl from '../requestManager';
+import { rememberDownloadLinks } from '../download/exportWork';
 
 let DomParser = require('react-native-html-parser').DOMParser;
 
@@ -237,7 +238,9 @@ export function extractWorkContent(doc) {
   return result;
 }
 
-export async function fetchWorkFromWorkID(workId, workDAO, chapterDAO, force = false, downloadOnUpdate = false, noWebview = false) {
+// `rethrow`: a failed request rejects instead of resolving to null, so the library
+// update can tell AO3 failing (stop) from one work that is gone (skip).
+export async function fetchWorkFromWorkID(workId, workDAO, chapterDAO, force = false, downloadOnUpdate = false, noWebview = false, { rethrow = false } = {}) {
   try {
     if (!force) {
       const cachedWork = await workDAO.get(workId);
@@ -263,6 +266,7 @@ export async function fetchWorkFromWorkID(workId, workDAO, chapterDAO, force = f
     console.log(`[Web] Fetching work from: ${url}`);
 
     const response = await getUrl(url, noWebview);
+    rememberDownloadLinks(workId, response);
     const doc = new DomParser().parseFromString(response, 'text/html');
 
     if (!doc) {
@@ -370,6 +374,7 @@ export async function fetchWorkFromWorkID(workId, workDAO, chapterDAO, force = f
     return work;
   } catch (error) {
     console.error(`Error fetching work ${workId}:`, error);
+    if (rethrow) throw error;
     return null;
   }
 }

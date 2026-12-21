@@ -161,7 +161,7 @@
   "screen_account_get_invited": "招待をリクエスト",
   "screen_account_remember_password": "パスワードを記憶する",
   "screen_account_remember_password_modal_title": "パスワードの保存について",
-  "screen_account_remember_password_modal_text": "有効にすると、端末の生体認証またはパスコードを使ってユーザー名とパスワードを安全に保存します。これにより、セッションの有効期限が切れてもバックグラウンドで自動的に再ログインされ、読書を中断せずに続けられます。ログイン情報は暗号化され、外部サーバーに送信されることはなく、端末内にのみ安全に保存されます。",
+  "screen_account_remember_password_modal_text": "有効にすると、ユーザー名とパスワードはこの端末の安全な保管領域（Keychain または Keystore）に保存され、生体認証またはパスコードで保護されます。次回ログインするときに入力し直す必要はありません。送信先は AO3 のみで、それ以外には送信されません。",
   "screen_account_current_session": "現在のセッション",
   "screen_account_current_username": "ユーザー名：",
   "screen_account_current_password": "パスワード：",
@@ -908,5 +908,8 @@
   "translation_results_show_translation": "翻訳を表示",
   "translation_storage_results": "検索結果",
   "translation_storage_result_count": "タイトルとあらすじ：{{texts}}",
-  "translation_results_provider_missing": "ここで選んだプロバイダーは削除されました。別のものを選ぶまで、この端末に保存済みの翻訳だけを表示します。"
+  "translation_results_provider_missing": "ここで選んだプロバイダーは削除されました。別のものを選ぶまで、この端末に保存済みの翻訳だけを表示します。",
+  "screen_account_privacy_note": "Tandem は AO3 の公式アプリではなく、AO3 は他のアプリからログインする際は注意するよう呼びかけています。ユーザー名とパスワードは AO3 にのみ送信されます。この端末はセッションを保存し、「パスワードを記憶」をオンにした場合に限り、パスワードを端末の安全な保管領域に保存します。アカウントがなくても閲覧・検索・ダウンロードができます。",
+  "screen_work_toast_download_unavailable": "AO3 は現在、この作品の {{format}} を提供していません。",
+  "screen_work_toast_download_not_file": "AO3 からファイルではなくウェブページが返されました。この作品はログインした読者にのみ公開されている可能性があります。"
 }

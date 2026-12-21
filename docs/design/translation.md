@@ -1942,6 +1942,22 @@ its own commit, as in step 1; sizes are rough (S a day or less, M a few days, L 
    chapter menu) falls back to the index. Not paced: the few AO3 calls outside
    `getUrl` (comments, kudos, bookmarks, login, search suggestions). Checked on the
    emulator against a local 429 server and on AO3 itself.
+   Later (after 0.1.1), against AO3's terms and its download FAQ: library updates
+   check only works in the library (not every work ever opened), the bookmark import
+   no longer resets cached works to chapter 0 (it made every run re-check them), a run
+   stops after five AO3 or network failures in a row or at once on a 429, and only one
+   runs at a time; bulk requests get no ky retries (each went out inside the same pacer
+   slot) and interactive ones at most one; search suggestions, comments and the login
+   token fetch go through the pacer as interactive requests; global search waits for
+   two characters before searching works; one-shot comments are paged. The "Download
+   as EPUB/PDF" export uses the link AO3 puts on the work page (`work.<format>` got a
+   301), goes through the pacer, and writes to the cache folder before replacing the
+   file in Downloads. The chapter download queue no longer passes `true` where an
+   `AbortSignal` belongs. Every request the app makes itself sends
+   `main/web/userAgent.js` (the real system plus `Tandem/<version>`) instead of Chrome
+   91 on Windows or the HTTP library's default. The login screen says the app is not
+   AO3's, where the password goes, and that an account is optional; one pause notice
+   is shown per pause (`main/web/pauseNotice.js`).
 3. **Glossary data and matching (M). Done 2026-12-21.** `main/translation/glossary/`:
    `store.ts` (tables of section 11 in `library.db` via `from7to8`, one transaction
    per change, each bumping `glossary_meta.rev`; entries are only written while their
