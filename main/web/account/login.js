@@ -9,6 +9,9 @@ import {
 } from '../../storage/Credentials';
 import i18n from 'i18next';
 import { AO3_USER_AGENT } from '../userAgent';
+import { pacedFetch } from '../pacedFetch';
+import { RateLimitedError } from '../ao3Pace';
+import { noticeUnlessShown } from '../pauseNotice';
 
 export const handleLogin = async (username, password) => {
   const t = i18n.t;
@@ -41,6 +44,7 @@ export const handleLogin = async (username, password) => {
     }
   } catch (error) {
     console.error('Login error:', error);
+    if (error instanceof RateLimitedError) noticeUnlessShown(error);
     throw t('screen_account_login_failed_generic');
   }
 };
@@ -57,7 +61,7 @@ export default async function login(username, password) {
     formData.append('commit', 'Log in');
 
     // Send the login request
-    const response = await fetch('https://archiveofourown.org/users/login', {
+    const response = await pacedFetch('https://archiveofourown.org/users/login', {
       method: 'POST',
       body: formData,
       credentials: 'include', // Important for cookies
@@ -123,7 +127,7 @@ export default async function login(username, password) {
 export async function validateCookie(sessionToken) {
   try {
     // Send a request to the website with the provided cookies
-    const response = await fetch('https://archiveofourown.org/', {
+    const response = await pacedFetch('https://archiveofourown.org/', {
       method: 'GET',
       credentials: 'include', // Include cookies in the request
       headers: {

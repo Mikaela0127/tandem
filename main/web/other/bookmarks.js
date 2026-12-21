@@ -2,6 +2,7 @@ import { getUsername } from '../../storage/Credentials';
 import { parseWorkElements } from '../browse/fetchWorks';
 import getUrl from '../requestManager';
 import { AO3_USER_AGENT } from '../userAgent';
+import { pacedFetch } from '../pacedFetch';
 
 let DomParser = require('react-native-html-parser').DOMParser;
 
@@ -55,7 +56,7 @@ export async function bookmark(work) {
     const url = `https://archiveofourown.org/works/${workId}/bookmarks/new`;
     const userAgent = AO3_USER_AGENT;
 
-    const pageResponse = await fetch(url, {
+    const pageResponse = await pacedFetch(url, {
       credentials: 'include',
       headers: { 'User-Agent': userAgent }
     });
@@ -93,7 +94,7 @@ export async function bookmark(work) {
     formData.append('bookmark[rec]', '0');
     formData.append('commit', 'Create');
 
-    const postResponse = await fetch(`https://archiveofourown.org/works/${workId}/bookmarks`, {
+    const postResponse = await pacedFetch(`https://archiveofourown.org/works/${workId}/bookmarks`, {
       method: 'POST',
       body: formData,
       credentials: 'include',

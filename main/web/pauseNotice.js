@@ -10,9 +10,10 @@ let lastShown = -Infinity;
 
 export function showPauseNotice(retryAt) {
   const t = Date.now();
-  if (t - lastShown < COALESCE_MS) return;
+  // A clock set back (t < lastShown) does not silence notices.
+  if (t >= lastShown && t - lastShown < COALESCE_MS) return;
   lastShown = t;
-  const minutes = Math.max(1, Math.ceil((retryAt - Date.now()) / 60000));
+  const minutes = Math.max(1, Math.ceil((retryAt - t) / 60000));
   Toast.show({
     type: 'info',
     text1: i18n.t('ao3_rate_limited_title'),

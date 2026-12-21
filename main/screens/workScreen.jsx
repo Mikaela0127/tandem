@@ -543,6 +543,8 @@ const ChapterInfoScreen = ({ route }) => {
   const [nativeDownloadModalVisible, setNativeDownloadModalVisible] =
     useState(false);
   const [nativeDownloadingFormat, setNativeDownloadingFormat] = useState(null);
+  // Set before the re-render that disables the buttons, so a double tap exports once.
+  const exportingRef = useRef(false);
   const [showDate, setShowDate] = useState(false);
   const [loadChapterRef, setLoadChapterRef] = useState(loadChapter);
 
@@ -1584,6 +1586,8 @@ const ChapterInfoScreen = ({ route }) => {
   }
 
   const handleNativeDownload = async format => {
+    if (exportingRef.current) return;
+    exportingRef.current = true;
     setNativeDownloadingFormat(format);
     try {
       const { filename } = await exportWork(workId, format, work?.title, {
@@ -1617,6 +1621,7 @@ const ChapterInfoScreen = ({ route }) => {
         });
       }
     } finally {
+      exportingRef.current = false;
       setNativeDownloadingFormat(null);
       setNativeDownloadModalVisible(false);
     }

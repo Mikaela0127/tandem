@@ -2,6 +2,7 @@ import { getUsername } from '../../storage/Credentials';
 import { parseWorkElements } from '../browse/fetchWorks';
 import getUrl from '../requestManager';
 import { AO3_USER_AGENT } from '../userAgent';
+import { pacedFetch } from '../pacedFetch';
 
 let DomParser = require('react-native-html-parser').DOMParser;
 
@@ -22,7 +23,7 @@ export async function markForLater(work) {
     const workId = work.id;
     const url = `https://archiveofourown.org/works/${workId}`;
 
-    const pageResponse = await fetch(url, {
+    const pageResponse = await pacedFetch(url, {
       credentials: 'include',
       headers: {
         'User-Agent': AO3_USER_AGENT,
@@ -55,7 +56,7 @@ export async function markForLater(work) {
     formData.append('authenticity_token', token);
     formData.append('_method', 'patch');
 
-    const response = await fetch(markUrl, {
+    const response = await pacedFetch(markUrl, {
       method: 'POST',
       body: formData,
       credentials: 'include',
