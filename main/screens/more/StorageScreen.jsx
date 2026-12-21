@@ -16,7 +16,7 @@ import { useNavigation } from '@react-navigation/native';
 import CustomToast from '../../components/common/CustomToast';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Bar } from 'react-native-progress';
-import { useContext, useEffect, useState } from 'react';
+import { useContext, useEffect, useRef, useState } from 'react';
 import DeviceInfo from 'react-native-device-info';
 import { countDownloads, deleteAllDownloads } from '../../downloads/Downloader';
 import { AppContext } from '../../app';
@@ -126,7 +126,13 @@ export default function StorageScreen({ route }) {
     })
   }
 
+  // One backup or restore from this screen at a time; after a restore it stays set
+  // until the app restarts.
+  const busy = useRef(false);
+
   async function createBackup() {
+    if (busy.current) return;
+    busy.current = true;
     try {
       const path = await exportBackup();
       if (Platform.OS === 'ios') {
@@ -161,6 +167,8 @@ export default function StorageScreen({ route }) {
           error: err?.message ?? String(err),
         }),
       });
+    } finally {
+      busy.current = false;
     }
   }
 
@@ -183,6 +191,9 @@ export default function StorageScreen({ route }) {
         {
           text: t('general_proceed'),
           onPress: async () => {
+            if (busy.current) return;
+            busy.current = true;
+            let restarting = false;
             try {
               const [file] = await pick({
                 type: [types.zip],
@@ -197,6 +208,7 @@ export default function StorageScreen({ route }) {
                 text2: t('screen_storage_button_import_backup_success_2'),
               });
 
+              restarting = true;
               setTimeout(() => {
                 RNRestart.restart();
               }, 1200);
@@ -214,8 +226,13 @@ export default function StorageScreen({ route }) {
                   text2: t('screen_storage_button_import_backup_err_2', { error: err.message }),
                 });
                 // The restored database is in place but closed: only a restart opens it.
-                if (err?.restartNeeded) setTimeout(() => RNRestart.restart(), 2500);
+                if (err?.restartNeeded) {
+                  restarting = true;
+                  setTimeout(() => RNRestart.restart(), 2500);
+                }
               }
+            } finally {
+              if (!restarting) busy.current = false;
             }
           },
         },

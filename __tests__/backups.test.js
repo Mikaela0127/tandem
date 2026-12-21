@@ -38,6 +38,8 @@ jest.mock('../main/storage/DatabaseManager', () => ({
       mockDb.open = false;
       return () => mockFs.events.push('release');
     }),
+    recheckInterruptedRestore: jest.fn(() => mockFs.events.push('recheck')),
+    ensureRecovered: jest.fn(async () => mockFs.events.push('ensureRecovered')),
   },
 }));
 
@@ -93,7 +95,7 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import JSZip from 'jszip';
 import { Platform } from 'react-native';
 import { database } from '../main/storage/DatabaseManager';
-import { exportBackup, importBackup } from '../main/storage/Backups';
+import { endRestoreHold, exportBackup, importBackup } from '../main/storage/Backups';
 
 const DB_PATH = '/data/user/0/app.example/databases/library.db';
 const DOWNLOADS = '/data/user/0/app.example/files/CO3/downloads';
@@ -117,6 +119,8 @@ function fsState() {
 }
 
 beforeEach(async () => {
+  // The app's restart, which ends a restore's hold.
+  endRestoreHold();
   mockFs.files.clear();
   mockFs.events = [];
   mockFs.failMoveFrom = '';
@@ -229,10 +233,14 @@ describe('importBackup', () => {
     for (const suffix of ['-wal', '-shm', '-journal', '.restore', '.old']) {
       expect(mockFs.files.has(`${DB_PATH}${suffix}`)).toBe(false);
     }
-    // The database stays held until the app restarts and opens the restored file itself.
+    // Held until the restarted app mounts: nothing opens the restored file before.
     expect(database.hold).toHaveBeenCalledTimes(1);
     expect(mockFs.events).not.toContain('release');
     expect(database.open).not.toHaveBeenCalled();
+    // The recovery has run before the file was staged.
+    expect(mockFs.events.indexOf('ensureRecovered')).toBeLessThan(mockFs.events.indexOf(`write ${DB_PATH}.restore`));
+    endRestoreHold();
+    expect(mockFs.events[mockFs.events.length - 1]).toBe('release');
   });
 
   test('keeps this device\'s missing install marker missing', async () => {
@@ -268,6 +276,9 @@ describe('importBackup', () => {
     ['no storage and no database', () => putZip(z => z.file('downloads/1/1.html', 'x')), /not a backup/],
     ['a download named like a folder', () => putZip(z => { z.file('async-storage.json', '{}'); z.file('downloads/1', 'x'); z.file('downloads/1/2.html', 'y'); }), /Bad entry name/],
     ['not a zip', async () => mockFs.files.set(PICKED, Buffer.from('hello')), /./],
+    // Android's react-native-fs decodes a percent-encoded path: this would be ../../x.
+    ['a percent-encoded ../ in a download name', () => putZip(z => { z.file('async-storage.json', '{}'); z.file('downloads/%2e%2e%2f%2e%2e%2fx', 'y'); }), /Bad entry name/],
+    ['a download name cut at #', () => putZip(z => { z.file('async-storage.json', '{}'); z.file('downloads/1/2.html#x', 'y'); }), /Bad entry name/],
   ])('%s: refused before anything changes', async (_name, make, message) => {
     await make();
     const storageBefore = await storageState();
@@ -279,6 +290,30 @@ describe('importBackup', () => {
     expect(fsState()).toEqual(filesBefore);
     expect(database.close).not.toHaveBeenCalled();
     expect(database.hold).not.toHaveBeenCalled();
+  });
+
+  test('a second restore asked for meanwhile does not start before the restart', async () => {
+    await putZip(goodBackup);
+    const [first, second] = await Promise.allSettled([importBackup(PICKED), importBackup(PICKED)]);
+    expect(first.status).toBe('fulfilled');
+    expect(second.reason.message).toMatch(/restarting/);
+    expect(mockFs.events.filter(e => e === `write ${DB_PATH}.restore`)).toHaveLength(1);
+    await expect(exportBackup()).rejects.toThrow(/restarting/);
+    // After the restart, backups work again.
+    endRestoreHold();
+    await expect(exportBackup()).resolves.toBeTruthy();
+  });
+
+  test('a backup asked for during a failed restore waits for it', async () => {
+    await putZip(goodBackup);
+    mockFs.failMoveFrom = `${DB_PATH}.restore`;
+    const restore = importBackup(PICKED).catch(e => e);
+    const backup = exportBackup();
+    await restore;
+    await backup;
+    const order = mockFs.events.filter(e => e.startsWith('move') || e.startsWith(`read ${DB_PATH}`));
+    // The restore's moves (and rollback) all come before the backup reads library.db.
+    expect(order[order.length - 1]).toMatch(`read ${DB_PATH}`);
   });
 
   test('a failed swap puts the old database back, reopens it, and leaves storage alone', async () => {
@@ -295,7 +330,7 @@ describe('importBackup', () => {
     expect(await storageState()).toEqual(storageBefore);
   });
 
-  test('when the old database cannot be put back either, it stays held and the app restarts', async () => {
+  test('when the old database cannot be put back either, the recovery runs on the next open', async () => {
     await putZip(goodBackup);
     mockFs.failMoveFrom = `${DB_PATH}.restore`;
     mockFs.failMoveFrom2 = `${DB_PATH}.old`;
@@ -303,17 +338,21 @@ describe('importBackup', () => {
     const error = await importBackup(PICKED).catch(e => e);
     expect(error.message).toBe('move failed');
     expect(error.restartNeeded).toBe(true);
-    // Nothing reopened it (SQLite would create an empty library.db); the startup
-    // recovery finds the old file and moves it back.
+    // Nothing reopened it (SQLite would create an empty library.db). It stays held until
+    // the restarted app mounts, with the recovery re-armed for that first open.
     expect(mockFs.files.has(DB_PATH)).toBe(false);
     expect(mockFs.files.get(`${DB_PATH}.old`)).toEqual(sqlite('old library'));
+    expect(mockFs.events).toContain('recheck');
     expect(mockFs.events).not.toContain('release');
     expect(mockDb.open).toBe(false);
+    endRestoreHold();
+    expect(mockFs.events[mockFs.events.length - 1]).toBe('release');
   });
 
   test('a storage failure after the swap asks for a restart; an empty storage object is fine', async () => {
     await putZip(z => { z.file('async-storage.json', '{}'); z.file('library.db', sqlite('new library')); });
     await expect(importBackup(PICKED)).resolves.toBe(true);
+    endRestoreHold();
 
     await putZip(goodBackup);
     const multiSet = jest.spyOn(AsyncStorage, 'multiSet').mockRejectedValueOnce(new Error('disk full'));

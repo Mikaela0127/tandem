@@ -92,12 +92,51 @@ test('a later open in the same process does not touch a restore in progress', as
   expect(mockFs.files.has(`${DB}.old`)).toBe(true);
 });
 
-test('a close before the first open also turns the startup recovery off', async () => {
+test('a close before the first open leaves the recovery on', async () => {
   const database = load();
   await database.close();
-  mockFs.files = new Set([`${DB}.old`, `${DB}.restore`]);
+  mockFs.files = new Set([`${DB}.old`]);
   await database.open();
-  expect(mockFs.events).toEqual(['open']);
+  expect(mockFs.events).toEqual([`move ${DB}.old -> ${DB}`, 'open']);
+});
+
+test('a hold before the first open runs the recovery but keeps the staged restore file', async () => {
+  const database = load();
+  mockFs.files = new Set([`${DB}.old`, `${DB}.restore`]);
+  const release = await database.hold();
+  expect(mockFs.events).toEqual([`move ${DB}.old -> ${DB}`]);
+  expect([...mockFs.files].sort()).toEqual([DB, `${DB}.restore`]);
+  release();
+  await database.open();
+  // It ran once: the open does not run it again.
+  expect(mockFs.events).toEqual([`move ${DB}.old -> ${DB}`, 'open']);
+});
+
+test('a hold whose recovery fails lets go, and the next open tries again', async () => {
+  const database = load();
+  mockFs.files = new Set([`${DB}.old`]);
+  mockFs.failMove = true;
+  await expect(database.hold()).rejects.toThrow('move failed');
+  mockFs.failMove = false;
+  await database.open();
+  expect(mockFs.events).toEqual([`move ${DB}.old -> ${DB}`, 'open']);
+});
+
+test('ensureRecovered runs the recovery once, so a later open keeps a staged restore file', async () => {
+  const database = load();
+  mockFs.files = new Set([`${DB}.old`]);
+  await database.ensureRecovered();
+  expect(mockFs.events).toEqual([`move ${DB}.old -> ${DB}`]);
+  // A restore stages its file; an open meanwhile must leave it.
+  mockFs.files.add(`${DB}.restore`);
+  await database.open();
+  expect(mockFs.files.has(`${DB}.restore`)).toBe(true);
+});
+
+test('an old database left next to the restored one is removed', async () => {
+  mockFs.files = new Set([DB, `${DB}.old`]);
+  await load().open();
+  expect([...mockFs.files]).toEqual([DB]);
 });
 
 test('a failed check does not open either', async () => {
@@ -183,10 +222,9 @@ describe('hold', () => {
     expect(opened).toBe(false);
     release();
     await waiting;
-    expect(legacy.db).toBe(database.db);
-    // It never keeps a handle of its own that could outlive a close or a hold.
-    await database.hold();
-    expect(legacy.db).toBeNull();
+    expect(await legacy.open()).toBe(database.db);
+    // It exposes no handle that could be taken mid-migration or outlive a hold.
+    expect('db' in legacy).toBe(false);
   });
 
   test('while the first open is migrating, a second caller waits instead of taking the handle', async () => {
@@ -219,5 +257,31 @@ describe('hold', () => {
     await expect(database.open()).rejects.toThrow('migration failed');
     expect(database.db).toBeNull();
     expect(mockFs.events).toEqual(['open', 'close']);
+  });
+
+  test('a restart that keeps this JS runtime opens the restored file', async () => {
+    const database = load();
+    mockFs.files = new Set([DB]);
+    await database.open();
+    // A restore: hold, swap, release; then the screen "restarts" (same runtime).
+    const release = await database.hold();
+    release();
+    mockFs.events = [];
+    await database.open();
+    expect(mockFs.events).toEqual(['open']);
+  });
+
+  test('a failed restore re-arms the recovery for the next open in the same runtime', async () => {
+    const database = load();
+    mockFs.files = new Set([DB]);
+    await database.open();
+    const release = await database.hold();
+    // The swap failed after library.db was moved aside, and it could not be put back.
+    mockFs.files = new Set([`${DB}.old`]);
+    database.recheckInterruptedRestore();
+    release();
+    mockFs.events = [];
+    await database.open();
+    expect(mockFs.events).toEqual([`move ${DB}.old -> ${DB}`, 'open']);
   });
 });

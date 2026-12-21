@@ -94,6 +94,7 @@ import GlossaryListScreen from './screens/translation/GlossaryListScreen';
 import GlossaryEditScreen from './screens/translation/GlossaryEditScreen';
 import { initTranslationKeys } from './translation/configStore';
 import {JSErrorScreen} from "./screens/JSErrorScreen";
+import { endRestoreHold } from './storage/Backups';
 
 export const AppContext = createContext();
 const Stack = createNativeStackNavigator();
@@ -774,6 +775,8 @@ const App = () => {
     }
 
     try {
+      // After a restore, the restarted app is the first to open the restored database.
+      endRestoreHold();
       const db = await database.open();
       const newWorkDAO = new WorkDAO(db);
       const newHistoryDAO = new HistoryDAO(db);

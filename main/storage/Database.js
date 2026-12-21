@@ -18,12 +18,8 @@ class Database {
     return instance;
   }
 
-  // Always the manager's current connection (null while closed or held), never a copy
-  // that could outlive a close.
-  get db() {
-    return manager.db;
-  }
-
+  // There is deliberately no `db` property: the manager's handle exists before its
+  // migrations finish and is closed during a hold. open() waits for both.
   async open() {
     return manager.open();
   }

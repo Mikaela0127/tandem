@@ -43,17 +43,30 @@ let instance = null;
 // A backup restore (storage/Backups.js) moves library.db to library.db.old, then the
 // restored file into place. If the app was killed between the two moves, put the old
 // database back instead of letting SQLite create an empty one; a leftover restore file
-// is removed. This runs once per process, before the first open: a later open could
-// fall between the two moves of a restore in progress and undo it.
+// is removed. This runs before the first open, and again only after a restore asks for
+// it (recheckInterruptedRestore): any other later open could fall between the two moves
+// of a restore in progress and undo it. The app's restart (react-native-restart) may
+// recreate only the activity, keeping this JS runtime and its state, so a restart is
+// not a new process here.
 let restoreChecked = false;
 
-async function recoverInterruptedRestore() {
+// `keepStaged` keeps library.db.restore: a restore in progress has just written it.
+async function recoverInterruptedRestore({ keepStaged = false } = {}) {
   const dbPath = databasePath('library.db');
   // A failed check or move must not fall through to opening: SQLite would create an
   // empty library.db and the old one would never be recovered. open() rejects instead.
-  if (!(await RNFS.exists(dbPath)) && (await RNFS.exists(`${dbPath}.old`))) {
-    await RNFS.moveFile(`${dbPath}.old`, dbPath);
+  if (!(await RNFS.exists(dbPath))) {
+    if (await RNFS.exists(`${dbPath}.old`)) await RNFS.moveFile(`${dbPath}.old`, dbPath);
+  } else {
+    // A restore killed after its swap: library.db is the complete restored file (the
+    // moves are renames), and the old one aside is no longer needed.
+    try {
+      if (await RNFS.exists(`${dbPath}.old`)) await RNFS.unlink(`${dbPath}.old`);
+    } catch (e) {
+      console.error('Could not remove a leftover old database:', e);
+    }
   }
+  if (keepStaged) return;
   try {
     if (await RNFS.exists(`${dbPath}.restore`)) await RNFS.unlink(`${dbPath}.restore`);
   } catch (e) {
@@ -105,7 +118,7 @@ class DatabaseManager {
   // Closes the database and keeps it closed until the returned release() is called:
   // open() waits meanwhile, so nothing (a library update in the foreground, a
   // whole-work job) reopens or recreates library.db while a backup reads it or a
-  // restore moves files. A restore that succeeded never releases: the app restarts.
+  // restore moves files.
   async hold() {
     while (this._held) await this._held;
     let release;
@@ -122,6 +135,14 @@ class DatabaseManager {
     try {
       if (this._openPromise) await this._openPromise.catch(() => {});
       await this.close();
+      // A backup or restore may start before any open has run the recovery (the
+      // startup open failed, say). Run it now, while nothing can open: otherwise a
+      // backup would find no library.db and a restore would discard the old file the
+      // recovery puts back.
+      if (!restoreChecked && (Platform.OS === 'ios' || Platform.OS === 'android')) {
+        await recoverInterruptedRestore({ keepStaged: true });
+        restoreChecked = true;
+      }
     } catch (error) {
       letGo();
       throw error;
@@ -166,10 +187,18 @@ class DatabaseManager {
     return this.db;
   }
 
+  // Runs the interrupted-restore recovery now if no open has run it yet (see hold()).
+  async ensureRecovered() {
+    if (!restoreChecked) (await this.hold())();
+  }
+
+  // A restore whose swap failed and could not put library.db back: the next open runs
+  // the recovery again, which moves library.db.old back or rejects (never an empty DB).
+  recheckInterruptedRestore() {
+    restoreChecked = false;
+  }
+
   async close() {
-    // Whoever closes the database is about to manage its file (a backup or restore):
-    // the startup recovery must not run in the middle of that.
-    restoreChecked = true;
     if (this.db) {
       if (this.db.close) {
         await this.db.close();

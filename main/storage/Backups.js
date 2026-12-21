@@ -78,8 +78,8 @@ async function replaceFile(from, to) {
   if (hadOld) await RNFS.unlink(aside).catch(() => {});
 }
 
-// Puts the checked file at `tmpPath` in place of library.db. The database stays closed
-// (held) on success: the screen restarts the app, which opens the restored file.
+// Puts the checked file at `tmpPath` in place of library.db. On success the database
+// stays held until the restarted app mounts (restartHold above).
 async function swapInDb(tmpPath) {
   const dbPath = getDbPath();
   const release = await database.hold();
@@ -89,10 +89,13 @@ async function swapInDb(tmpPath) {
     }
     await replaceFile(tmpPath, dbPath);
   } catch (error) {
-    // If library.db is gone (the old file could not be put back either), an open now
-    // would make SQLite create an empty one and strand library.db.old. Keep the
-    // database held and restart: the startup recovery moves the old file back.
+    // If library.db is gone (the old file could not be put back either), a plain open
+    // would make SQLite create an empty one and strand library.db.old. The first open
+    // after the restart runs the recovery again instead, which moves the old file back
+    // or rejects.
     if (!(await RNFS.exists(dbPath).catch(() => false))) {
+      database.recheckInterruptedRestore();
+      restartHold = release;
       const err = error instanceof Error ? error : new Error(String(error));
       err.restartNeeded = true;
       throw err;
@@ -101,7 +104,10 @@ async function swapInDb(tmpPath) {
     await reopenDb();
     throw error;
   }
+  restartHold = release;
 }
+
+const SAFE_NAME_PART = /^[A-Za-z0-9._-]+$/;
 
 const BASE64_DIGITS =
   'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/';
@@ -144,7 +150,42 @@ async function addDirToZip(zip, dirPath, entryPrefix) {
   }
 }
 
-export async function exportBackup() {
+// One backup or restore at a time, in the order asked: two restores would share
+// library.db.restore, and a backup taken while a restore writes the downloads would
+// mix the two.
+let queue = Promise.resolve();
+function oneAtATime(task) {
+  const run = queue.then(() => {
+    if (restartHold) throw new Error('The app is restarting after a restore');
+    return task();
+  });
+  queue = run.catch(() => {});
+  return run;
+}
+
+// A restore that needs a restart (it succeeded, or its database could not be put back)
+// keeps library.db held until the restarted app mounts and calls endRestoreHold().
+// Until then nothing opens it: no task of the old app writes into the restored file, no
+// migration can be cut short by the restart, and no other backup or restore starts.
+// react-native-restart may keep this JS runtime (it does on Android), so the hold has to
+// be ended explicitly; a new runtime starts without one.
+let restartHold = null;
+
+export function endRestoreHold() {
+  const release = restartHold;
+  restartHold = null;
+  if (release) release();
+}
+
+export function exportBackup() {
+  return oneAtATime(exportBackupNow);
+}
+
+export function importBackup(zipPath) {
+  return oneAtATime(() => importBackupNow(zipPath));
+}
+
+async function exportBackupNow() {
   try {
     const keys = (await AsyncStorage.getAllKeys()).filter(key => !isDeviceOnlyKey(key));
     const pairs = await AsyncStorage.multiGet(keys);
@@ -217,7 +258,12 @@ async function readBackup(zipPath) {
     const parts = name.slice(DOWNLOADS_ENTRY_PREFIX.length).split('/');
     // No '..', no empty or '.' part (which would name the folder itself), and no
     // file that is also a folder of another entry: each would fail half way through.
-    if (parts.some(p => p === '' || p === '.' || p === '..')) throw new Error(`Bad entry name: ${name}`);
+    // Only the characters download names use (`<workId>/<chapterId>.html`): on Android,
+    // react-native-fs opens a path as a file:// URI, which decodes %2e%2e%2f into ../
+    // and cuts the path at '#' or '?'.
+    if (parts.some(p => p === '.' || p === '..' || !SAFE_NAME_PART.test(p))) {
+      throw new Error(`Bad entry name: ${name}`);
+    }
     for (let i = 1; i < parts.length; i++) {
       if (downloadSet.has(DOWNLOADS_ENTRY_PREFIX + parts.slice(0, i).join('/'))) {
         throw new Error(`Bad entry name: ${name}`);
@@ -255,13 +301,16 @@ async function replaceStorage(pairs) {
 // Everything is checked before anything changes. Then, from least to most disruptive:
 // the database goes to a temporary file, downloads are added (they only add or
 // replace chapter files), the database file is swapped in, and AsyncStorage is last.
-export async function importBackup(zipPath) {
+async function importBackupNow(zipPath) {
   try {
     const backup = await readBackup(zipPath);
 
     let tmpDbPath = null;
     try {
       if (backup.dbBase64) {
+        // An open during the steps below must not run the recovery: it would remove
+        // the file staged here.
+        await database.ensureRecovered();
         const dbPath = getDbPath();
         await RNFS.mkdir(dbPath.substring(0, dbPath.lastIndexOf('/')));
         tmpDbPath = `${dbPath}.restore`;
