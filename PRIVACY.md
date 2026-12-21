@@ -57,28 +57,19 @@ address you entered), the app sends, directly from your device to that provider:
 - a little context about the work: its title, its rating and its relationship tags;
 - the glossary entries that occur in that text, and the extra instructions you wrote
   for that provider;
-- your key for that provider, which is sent only to the address it was saved with
-  (but see "Redirects" below).
+- your key for that provider, which is sent only to the address it was saved with.
 
 The provider receives this under its own terms and privacy policy, which differ: some
 keep text for a while, and some free plans use it for training. Setup shows the notes
 on data use that the project found for many providers; the provider's own policy is
-what counts. Your AO3 login and cookies are never sent to a provider, and apart from
-the redirect case below, nothing is sent anywhere else. Like any internet service, AO3
+what counts. Your AO3 login and cookies are never sent to a provider, and nothing is
+sent anywhere else. Like any internet service, AO3
 and the provider see your IP address.
 
-**Redirects.** The app asks the system not to follow a provider's redirects, and it
-refuses any reply that comes from a host other than the one you chose. Until a fix in
-the app's native network code is finished, the system can still follow a redirect
-before the app sees the reply. So if a provider, or a custom address you entered,
-redirects a translation request to another host, the request can reach that host:
-
-- on Android, with a key sent in a provider-specific header (Claude and Microsoft
-  Translator send theirs that way, as can an extra header you added; the standard
-  `Authorization` header is dropped);
-- on Android and iOS, when the redirect asks for the request to be resent as it was
-  (HTTP 307 or 308), with its content: the text, its glossary entries and your
-  instructions, and NiuTrans's key, which is part of the content.
+**Redirects.** If a provider, or a custom address you entered, redirects a translation
+request to a different address (another scheme, host or port), the app does not follow
+it: the request, your key and the text go nowhere else, and the translation fails with
+an error. Redirects within the same address are followed.
 
 **On-device translation ("On this phone").** The text is translated on your device and
 is not sent to any provider.

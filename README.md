@@ -57,9 +57,8 @@ translation is included but does not cover the translation features.
 Tandem runs no server and collects nothing: no analytics, no crash reports, no
 tracking. Provider keys stay in the iOS Keychain or Android Keystore and are sent only
 to the provider they belong to. The text you translate goes from your device straight
-to the provider you chose, under that provider's terms. One gap is still open: if a
-provider redirects a request to another address, the system can pass the request on
-before the app refuses it (see PRIVACY.md, "Redirects"). On-device translation sends no
+to the provider you chose, under that provider's terms; a provider's redirect to another
+address is not followed. On-device translation sends no
 text, though Google's ML Kit on Android reports usage information (not the text) to
 Google. See [PRIVACY.md](PRIVACY.md) for what is stored, what is sent and how to delete
 it.
@@ -98,9 +97,8 @@ xcodebuild -workspace ios/CO3.xcworkspace -scheme CO3 -configuration Debug \
 npx jest
 ```
 
-Until the rename, the app built from this repository is still called CO3 on both
-platforms and uses CO3's icon: the Android package is `com.co3`, the Xcode workspace and
-scheme are `CO3`, and backups are named `CO3-backup-….zip`. On-device translation on
+Some internal names still come from CO3: the Android package is `com.co3` (it changes
+before the first release), and the Xcode workspace and scheme are `CO3`. On-device translation on
 iOS needs a real device with iOS 18 or later; the Simulator cannot run it.
 
 ## Licence
@@ -117,9 +115,8 @@ WARRANTY; without even the implied warranty of MERCHANTABILITY or FITNESS FOR A
 PARTICULAR PURPOSE. See the GNU General Public License for more details.
 
 The name "CO3" ("Client Of Our Own") and the CO3 logo are copyright © Tbvns and are not
-covered by the GPL. Tandem will not be released under that name or logo: the source
-still carries both (see "Building from source"), and they are replaced before the first
-release.
+covered by the GPL. Tandem does not use that name or logo; a few internal identifiers
+still say CO3 (see "Building from source").
 
 ## Credits
 
