@@ -6,18 +6,32 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 export type ReaderMode = 'bilingual' | 'translation' | 'original';
 export type ReaderStyle = 'plain' | 'muted' | 'bar';
 
+export type Currency = 'USD' | 'CNY';
+
 export interface ReaderPrefs {
   version: 1;
   mode: ReaderMode;
   style: ReaderStyle;
   works: Record<string, true>; // works with translation turned on
+  // A chapter whose estimate is above this, in the provider's currency, asks first
+  // (translation design 10).
+  costThreshold: Record<Currency, number>;
 }
+
+export const DEFAULT_COST_THRESHOLD: Readonly<Record<Currency, number>> = { USD: 0.1, CNY: 0.7 };
+const MAX_COST_THRESHOLD = 1000;
 
 export const READER_PREFS_KEY = 'TranslationReaderPrefs';
 const MAX_WORKS = 5000;
 
 export function parseReaderPrefs(text: string | null): ReaderPrefs {
-  const prefs: ReaderPrefs = { version: 1, mode: 'bilingual', style: 'plain', works: {} };
+  const prefs: ReaderPrefs = {
+    version: 1,
+    mode: 'bilingual',
+    style: 'plain',
+    works: {},
+    costThreshold: { ...DEFAULT_COST_THRESHOLD },
+  };
   let raw: any = null;
   try {
     raw = text ? JSON.parse(text) : null;
@@ -27,6 +41,14 @@ export function parseReaderPrefs(text: string | null): ReaderPrefs {
   if (!raw || typeof raw !== 'object') return prefs;
   if (raw.mode === 'translation' || raw.mode === 'original' || raw.mode === 'bilingual') prefs.mode = raw.mode;
   if (raw.style === 'muted' || raw.style === 'bar' || raw.style === 'plain') prefs.style = raw.style;
+  if (raw.costThreshold && typeof raw.costThreshold === 'object') {
+    for (const c of ['USD', 'CNY'] as const) {
+      const v = raw.costThreshold[c];
+      if (typeof v === 'number' && Number.isFinite(v) && v >= 0 && v <= MAX_COST_THRESHOLD) {
+        prefs.costThreshold[c] = v;
+      }
+    }
+  }
   if (raw.works && typeof raw.works === 'object') {
     for (const id of Object.keys(raw.works).slice(0, MAX_WORKS)) {
       if (/^-?\d{1,15}$/.test(id) && raw.works[id] === true) prefs.works[id] = true;
