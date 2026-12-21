@@ -3,12 +3,11 @@
 ## Working on
 Public name **Tandem** (not renamed yet). Design: `docs/design/translation.md`
 (decisions 13.4, 4.4). 0.1.0 = full plan steps 1-3 (decision 7); parked ideas 13.5.
-Step 1 (13.1) done, committed locally. Step 2 planned in 13.6 (nine items, not started).
+Step 1 (13.1) done. Step 2 (13.6): item 1 (design gaps: 6.5, 11, 11.1) committed.
 
 ## Next step
-- Next: step 2 item 1, design gaps (doc only) in `docs/design/translation.md` 13.6:
-  AO3 tag translation, whole-work jobs, glossary DB; user reviews. Items 8-9 on iOS Sim.
-  Device-language detection is unit-tested only (emulator cannot change locale).
+- Next: user decides D1-D4 (13.6, "Decisions for step 2"); then step 2 item 2, AO3
+  pacing in `main/web/requestManager.js` (`getUrl`). Items 8-9 on iOS Sim.
 - Before release: native redirect guard for provider requests (design section 12).
 
 ## Build environment (this Mac)
@@ -23,11 +22,12 @@ Step 1 (13.1) done, committed locally. Step 2 planned in 13.6 (nine items, not s
   loads; `WebviewFetcher.jsx:72` null crash after the anti-bot notice; `from3to4` falls
   through; first launch after clearing data: `Tried to start task LibraryUpdate ...`.
 - Testing: a debugger-eval `.then` that outlives its session crashes Hermes. iOS Sim:
-  no on-device translation, no JS console. Language JSON needs a full app restart;
+  no on-device translation, no JS console. Device locale detection: unit tests only. Language JSON needs a full app restart;
   `zh-Hant.json` is generated (`node scripts/make-zh-hant.js`), never edit it by hand.
 
 ## Needs a human
 - Real API keys, free-account sign-ups, real-iPhone on-device test: the user only (13.2).
+- Decisions D1-D4 in 13.6 (glossary DB, background jobs, segmenting, tag default).
 - No GitHub repo yet: creating it and any push need the user's OK, 13.3 cleared first.
 
 ## Last verified (2026-12-21: `npx jest` 975 pass; items 8-9 on emulator-5554; 7 on iOS Sim)
