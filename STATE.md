@@ -8,23 +8,23 @@ Step 1 (13.1) done: items 1-9 committed locally (item 9: zh-Hans/zh-Hant, device
 ## Next step
 - Next: write "13.6 Step 2, in order" in `docs/design/translation.md` from its "Step 2:"
   lines (`grep -n 'Step 2' docs/design/translation.md`); check items 8-9 on iOS Sim.
+  Device-language detection is unit-tested only (emulator cannot change locale).
 - Before release: native redirect guard for provider requests (design section 12).
 
 ## Build environment (this Mac)
-- Android SDK, Gradle, AVD `tandem_api36` in `<dev volume>/` (external drive); JDK 17.
-  iOS DerivedData `<dev volume>/xcode-derived/ao3-reader` (iCloud xattrs break
-  codesign). `npm install` replaces the `node_modules` symlink: move it back to `.nosync`.
+- Android SDK, Gradle, AVD `tandem_api36`, iOS DerivedData in `<dev volume>/` (external drive;
+  iCloud xattrs break codesign). `npm install` replaces the `node_modules` symlink.
 
 ## Known broken / left alone
 - Pre-push blockers (design doc 13.3): CO3 CI publishes debug-key-signed APKs on every
   push; CO3 tags, FUNDING.yml, onboarding "Buy me a coffee" link, dependabot; rename;
   hard-coded `/data/data/com.co3`.
-- Console logging in release builds (design doc section 2). Saves can run before the
-  incognito setting loads (state starts `false`). `WebviewFetcher.jsx:72` null crash
-  after the anti-bot notice. `from3to4` switch falls through. First launch after
-  clearing app data can crash: `Tried to start task LibraryUpdate while in foreground`.
+- CO3: console logging in release builds (design 2); saves before the incognito setting
+  loads; `WebviewFetcher.jsx:72` null crash after the anti-bot notice; `from3to4` falls
+  through; first launch after clearing data: `Tried to start task LibraryUpdate ...`.
 - Testing: a debugger-eval `.then` that outlives its session crashes Hermes. iOS Sim:
-  no on-device translation, no JS console in its log. Reader WebView: `adb forward`.
+  no on-device translation, no JS console. Language JSON needs a full app restart;
+  `zh-Hant.json` is generated (`node scripts/make-zh-hant.js`), never edit it by hand.
 
 ## Needs a human
 - Real API keys, free-account sign-ups, real-iPhone on-device test: the user only (13.2).
