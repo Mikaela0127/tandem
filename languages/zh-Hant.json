@@ -887,5 +887,6 @@
   "screen_about_credit_link": "GitHub 上的 CO3",
   "screen_about_licence_link": "GNU GPL-3.0 許可證",
   "component_side_menu_donate_ao3": "向 AO3 捐款",
-  "translation_attribution_google": "由 Google 翻譯"
+  "translation_attribution_google": "由 Google 翻譯",
+  "translation_reader_failed_one": "有 {{count}} 段未能翻譯。點段落下方的「重試」。"
 }
