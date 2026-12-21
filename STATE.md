@@ -19,10 +19,8 @@ only the xcworkspace `Pods` path fix (uncommitted) and this file.
   (repo-local `user.email` already set). Then `gh repo create Mikaela0127/tandem --public`,
   `git push origin main` (never `--tags` or `--follow-tags`).
 
-## Build environment (this Mac)
-- SDK, Gradle, AVD `tandem_api36`, iOS DerivedData: `<dev volume>/` (iCloud breaks codesign).
-
 ## Known broken / left alone
+- SDK, Gradle, AVD `tandem_api36`, iOS DerivedData live in `<dev volume>/` (iCloud breaks codesign).
 - Review items deferred to follow-ups: native on-device hardening (timeouts, invalidation);
   native redirect guard; Android 7-10
   backup export (needs SAF); CSS from imported backups.
