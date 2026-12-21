@@ -1901,9 +1901,19 @@ its own commit, as in step 1; sizes are rough (S a day or less, M a few days, L 
    translation as done; the monthly budget is a new setting (`monthlyBudget`, 0 is none).
    Checked on emulator-5554 with on-device translation: 8 chapters, pause, resume,
    background stop and return, and the reader opening a job's chapter sends nothing.
-8. **Estimate calibration and free allowances (S-M).** After five calls with a model,
+8. **Estimate calibration and free allowances (S-M). Done 2026-12-21.** After five calls with a model,
    the output ratio comes from `translation_usage` (`recentOutputRatios`); free presets
    show the share of their allowance used today or this month ("at least", 10).
+   As built: `calibratedOutputRatio` (output tokens per source character over the last
+   20 calls, clamped to 0.05-5) replaces both the start ratio and the reasoning
+   multiplier, since providers report billed reasoning in their output tokens; such an
+   estimate is not marked rough. `allowance.ts` counts a daily allowance from 00:00
+   UTC and a monthly one from the first of the calendar month in UTC (the provider
+   does not say which day); neurons come from per-model `neurons` rates in the preset
+   (required for, and only for, a neurons allowance). The whole-work dialog shows the
+   allowance, what the job needs of it and a warning when that is more than is left;
+   the usage screen lists each free preset used in its current period. The reader
+   asks no question for a free plan, so it shows no share.
 9. **AO3 tag translation (M-L).** As designed in item 1.
 
 **Decisions for step 2** (decided by the user on 2026-12-21: the first option of
