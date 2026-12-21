@@ -3,11 +3,11 @@
 ## Working on
 Public name **Tandem** (not renamed yet). Design: `docs/design/translation.md`
 (decisions 13.4, free-first 4.4). 0.1.0 = full plan steps 1-3 (decision 7). Parked
-ideas: design doc 13.5. Step 1 (13.1): items 1-5 committed (last `509f3fa`).
+ideas: design doc 13.5. Step 1 (13.1): items 1-6 committed (item 6: cache).
 
 ## Next step
-- Next: item 6 "Cache" (design doc section 9): `translations.db`, lookup, write,
-  usage rows; new file `main/translation/cache.ts`. Not high-risk.
+- Next: item 7 "Reader bridge and bilingual view" (design sections 6.1, 8): new
+  `main/translation/bridge/readerBridge.js`, hooked into `main/screens/chapterReader.jsx`.
 - Before release: native redirect guard for provider requests (design section 12).
 
 ## Build environment (this Mac)
@@ -31,7 +31,7 @@ ideas: design doc 13.5. Step 1 (13.1): items 1-5 committed (last `509f3fa`).
   On-device on a real iPhone (iOS 18+). iOS ships unsigned (no Apple account).
 - No GitHub repo yet: creating it and any push need the user's OK, 13.3 cleared first.
 
-## Last verified (2026-12-20: `npx jest` 864 pass; item 5 flows on emulator-5554 + iOS Sim)
+## Last verified (2026-12-21: `npx jest` 886 pass; translations.db on emulator-5554 + iOS Sim)
 Metro: `npx react-native start`. Android (env `ANDROID_HOME`, `JAVA_HOME`,
 `GRADLE_USER_HOME` as above): `cd android && ./gradlew assembleDebug`, then
 `adb -s emulator-5554 install -r app/build/outputs/apk/debug/app-arm64-v8a-debug.apk`.
