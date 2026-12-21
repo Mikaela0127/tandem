@@ -33,6 +33,11 @@ class Node {
   get firstChild() {
     return this.childNodes[0] || null;
   }
+  // In the document: its chain of parents reaches <head> or <body>.
+  get isConnected() {
+    for (let n = this; n; n = n.parentNode) if (n.tagName === 'BODY' || n.tagName === 'HEAD') return true;
+    return false;
+  }
   get textContent() {
     return this.text;
   }
@@ -97,6 +102,20 @@ describe('nodes the bridge made', () => {
     expect(p.fakeAttr.parentNode).toBe(p.skin);
     expect(p.fakeAttr.textContent).toBe('chapter text');
     expect(p.bridge.tdmTr.attrEl).toBeNull();
+  });
+
+  test('content with the id earlier in the page does not hide the line it made', () => {
+    const p = page();
+    const early = new Node('P', 'tdm-tr-attr');
+    p.body.insertBefore(early, p.body.firstChild);
+    p.bridge.tdmTrAttribution(p.doc, 'Translated by Google', true);
+    const line = p.bridge.tdmTr.attrEl;
+    p.bridge.tdmTrAttribution(p.doc, 'Translated by DeepL', true);
+    expect(p.bridge.tdmTr.attrEl).toBe(line);
+    expect(p.body.childNodes).toEqual([early, line, p.skin]);
+    expect(line.textContent).toBe('Translated by DeepL');
+    p.bridge.tdmTrAttribution(p.doc, '', false);
+    expect(p.body.childNodes).toEqual([early, p.skin]);
   });
 
   test('with no line of its own, an update without create leaves content alone', () => {

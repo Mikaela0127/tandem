@@ -27,7 +27,13 @@ export function redact(text: string, secrets: (string | undefined | null)[] = []
     const forms = new Set<string>();
     for (const v of [s, s.trim()]) {
       const json = JSON.stringify(v).slice(1, -1);
-      forms.add(v).add(json).add(json.replace(/\//g, '\\/')).add(encodeURIComponent(v));
+      forms.add(v).add(json).add(json.replace(/\//g, '\\/'));
+      try {
+        forms.add(encodeURIComponent(v));
+      } catch {
+        // A value with a lone UTF-16 surrogate has no percent-encoded form (it throws);
+        // the other forms above still apply. API keys are ASCII.
+      }
     }
     for (const f of [...forms].sort((a, b) => b.length - a.length)) out = out.split(f).join('[redacted]');
   }

@@ -11,7 +11,6 @@ import {
 import RNFS from 'react-native-fs';
 import Icon from 'react-native-vector-icons/MaterialIcons';
 import Toast from 'react-native-toast-message';
-import { exportDb } from '../../storage/DatabaseManager';
 import { useTranslation } from 'react-i18next';
 import { useNavigation } from '@react-navigation/native';
 import CustomToast from '../../components/common/CustomToast';
@@ -21,7 +20,7 @@ import { useContext, useEffect, useState } from 'react';
 import DeviceInfo from 'react-native-device-info';
 import { countDownloads, deleteAllDownloads } from '../../downloads/Downloader';
 import { AppContext } from '../../app';
-import { clearUnusedCache, database } from '../../storage/Database';
+import { clearUnusedCache } from '../../storage/Database';
 import { exportBackup, importBackup } from '../../storage/Backups';
 import {
   errorCodes,

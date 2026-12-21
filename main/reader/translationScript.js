@@ -206,8 +206,7 @@ export const TRANSLATION_SCRIPT_BODY = `
     // init, removed when the text is empty or translation is turned off. Callers keep
     // the reader's place.
     function tdmTrAttribution(doc, text, create) {
-      let line = doc.getElementById('tdm-tr-attr');
-      if (line !== tdmTr.attrEl) line = null;
+      let line = tdmTr.attrEl && tdmTr.attrEl.isConnected ? tdmTr.attrEl : null;
       if (!text) {
         if (line) line.remove();
         tdmTr.attrEl = null;

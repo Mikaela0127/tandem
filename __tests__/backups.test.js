@@ -33,6 +33,11 @@ jest.mock('../main/storage/DatabaseManager', () => ({
       mockFs.events.push('open');
       mockDb.open = true;
     }),
+    hold: jest.fn(async () => {
+      mockFs.events.push('close');
+      mockDb.open = false;
+      return () => mockFs.events.push('release');
+    }),
   },
 }));
 
@@ -61,7 +66,7 @@ jest.mock('react-native-fs', () => {
       mockFs.files.delete(p);
     },
     moveFile: async (from, to) => {
-      if (from === mockFs.failMoveFrom) throw new Error('move failed');
+      if (from === mockFs.failMoveFrom || from === mockFs.failMoveFrom2) throw new Error('move failed');
       if (!has(from)) throw missing(from);
       if (has(to)) throw new Error(`exists: ${to}`);
       mockFs.events.push(`move ${from} -> ${to}${mockDb.open ? ' (db open)' : ''}`);
@@ -115,9 +120,11 @@ beforeEach(async () => {
   mockFs.files.clear();
   mockFs.events = [];
   mockFs.failMoveFrom = '';
+  mockFs.failMoveFrom2 = '';
   mockDb.open = true;
   Platform.OS = 'android';
   database.close.mockClear();
+  database.hold.mockClear();
   database.open.mockClear();
   await AsyncStorage.clear();
   jest.spyOn(console, 'error').mockImplementation(() => {});
@@ -153,8 +160,8 @@ describe('exportBackup', () => {
 
   test('reads library.db only while the database is closed, then reopens it', async () => {
     await exportBackup();
-    const events = mockFs.events.filter(e => e === 'close' || e === 'open' || e.startsWith(`read ${DB_PATH}`));
-    expect(events).toEqual(['close', `read ${DB_PATH}`, 'open']);
+    const events = mockFs.events.filter(e => ['close', 'release', 'open'].includes(e) || e.startsWith(`read ${DB_PATH}`));
+    expect(events).toEqual(['close', `read ${DB_PATH}`, 'release', 'open']);
   });
 
   test('a failed read still reopens the database', async () => {
@@ -222,8 +229,9 @@ describe('importBackup', () => {
     for (const suffix of ['-wal', '-shm', '-journal', '.restore', '.old']) {
       expect(mockFs.files.has(`${DB_PATH}${suffix}`)).toBe(false);
     }
-    // The app restarts next and opens the restored file itself.
-    expect(database.close).toHaveBeenCalledTimes(1);
+    // The database stays held until the app restarts and opens the restored file itself.
+    expect(database.hold).toHaveBeenCalledTimes(1);
+    expect(mockFs.events).not.toContain('release');
     expect(database.open).not.toHaveBeenCalled();
   });
 
@@ -270,6 +278,7 @@ describe('importBackup', () => {
     expect(await storageState()).toEqual(storageBefore);
     expect(fsState()).toEqual(filesBefore);
     expect(database.close).not.toHaveBeenCalled();
+    expect(database.hold).not.toHaveBeenCalled();
   });
 
   test('a failed swap puts the old database back, reopens it, and leaves storage alone', async () => {
@@ -284,6 +293,22 @@ describe('importBackup', () => {
     expect(mockFs.files.has(`${DB_PATH}.old`)).toBe(false);
     expect(mockDb.open).toBe(true);
     expect(await storageState()).toEqual(storageBefore);
+  });
+
+  test('when the old database cannot be put back either, it stays held and the app restarts', async () => {
+    await putZip(goodBackup);
+    mockFs.failMoveFrom = `${DB_PATH}.restore`;
+    mockFs.failMoveFrom2 = `${DB_PATH}.old`;
+
+    const error = await importBackup(PICKED).catch(e => e);
+    expect(error.message).toBe('move failed');
+    expect(error.restartNeeded).toBe(true);
+    // Nothing reopened it (SQLite would create an empty library.db); the startup
+    // recovery finds the old file and moves it back.
+    expect(mockFs.files.has(DB_PATH)).toBe(false);
+    expect(mockFs.files.get(`${DB_PATH}.old`)).toEqual(sqlite('old library'));
+    expect(mockFs.events).not.toContain('release');
+    expect(mockDb.open).toBe(false);
   });
 
   test('a storage failure after the swap asks for a restart; an empty storage object is fine', async () => {

@@ -37,8 +37,9 @@ const isDeviceOnlyKey = key => DEVICE_ONLY_STORAGE_KEYS.includes(key);
 
 // library.db is closed and reopened through DatabaseManager, which owns the connection;
 // screens only hold the raw handle it returned. A closed database has everything in its
-// file (WAL checkpointed), so it is safe to copy or replace. Handles opened earlier work
-// again after the reopen, since the SQLite plugin tracks open databases by name.
+// file (WAL checkpointed), so it is safe to copy or replace. database.hold() keeps it
+// closed until released, so no other task reopens it meanwhile. Handles opened earlier
+// work again after the reopen, since the SQLite plugin tracks open databases by name.
 async function reopenDb() {
   try {
     await database.open();
@@ -48,10 +49,11 @@ async function reopenDb() {
 }
 
 async function readDbBase64() {
-  await database.close();
+  const release = await database.hold();
   try {
     return await RNFS.readFile(getDbPath(), 'base64');
   } finally {
+    release();
     await reopenDb();
   }
 }
@@ -77,16 +79,25 @@ async function replaceFile(from, to) {
 }
 
 // Puts the checked file at `tmpPath` in place of library.db. The database stays closed
-// on success: the screen restarts the app, which opens the restored file.
+// (held) on success: the screen restarts the app, which opens the restored file.
 async function swapInDb(tmpPath) {
   const dbPath = getDbPath();
-  await database.close();
+  const release = await database.hold();
   try {
     for (const suffix of DB_SIDE_FILE_SUFFIXES) {
       if (await RNFS.exists(dbPath + suffix)) await RNFS.unlink(dbPath + suffix);
     }
     await replaceFile(tmpPath, dbPath);
   } catch (error) {
+    // If library.db is gone (the old file could not be put back either), an open now
+    // would make SQLite create an empty one and strand library.db.old. Keep the
+    // database held and restart: the startup recovery moves the old file back.
+    if (!(await RNFS.exists(dbPath).catch(() => false))) {
+      const err = error instanceof Error ? error : new Error(String(error));
+      err.restartNeeded = true;
+      throw err;
+    }
+    release();
     await reopenDb();
     throw error;
   }

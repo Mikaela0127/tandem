@@ -49,15 +49,11 @@ let restoreChecked = false;
 
 async function recoverInterruptedRestore() {
   const dbPath = databasePath('library.db');
-  let missing = false;
-  try {
-    missing = !(await RNFS.exists(dbPath)) && (await RNFS.exists(`${dbPath}.old`));
-  } catch (e) {
-    console.error('Could not check for an interrupted restore:', e);
+  // A failed check or move must not fall through to opening: SQLite would create an
+  // empty library.db and the old one would never be recovered. open() rejects instead.
+  if (!(await RNFS.exists(dbPath)) && (await RNFS.exists(`${dbPath}.old`))) {
+    await RNFS.moveFile(`${dbPath}.old`, dbPath);
   }
-  // A failure here must not fall through to opening: SQLite would create an empty
-  // library.db and the old one would never be recovered.
-  if (missing) await RNFS.moveFile(`${dbPath}.old`, dbPath);
   try {
     if (await RNFS.exists(`${dbPath}.restore`)) await RNFS.unlink(`${dbPath}.restore`);
   } catch (e) {
@@ -69,6 +65,7 @@ class DatabaseManager {
   constructor() {
     if (!instance) {
       this.db = null;
+      this._held = null;
       instance = this;
     }
     return instance;
@@ -78,19 +75,58 @@ class DatabaseManager {
     return instance;
   }
 
+  // Waits while a backup or restore holds the database closed (see hold()). Every open
+  // of library.db goes through here: Database.js delegates to it.
   async open() {
-    if (this.db) {
-      return this.db;
+    for (;;) {
+      while (this._held) await this._held;
+      if (!this._openPromise) {
+        if (this.db) return this.db;
+        // this.db is set before the schema and migrations run: until they finish,
+        // callers wait for this promise instead of taking the handle. A failed open
+        // leaves no half-migrated handle behind.
+        this._openPromise = this._doOpen()
+          .catch(async error => {
+            const db = this.db;
+            this.db = null;
+            if (db && db.close) await db.close().catch(() => {});
+            throw error;
+          })
+          .finally(() => {
+            this._openPromise = null;
+          });
+      }
+      const db = await this._openPromise;
+      // A hold that began while this open ran closes the database again: wait for it.
+      if (!this._held) return db;
     }
-    if (this._openPromise) {
-      return this._openPromise;
-    }
-    this._openPromise = this._doOpen();
+  }
+
+  // Closes the database and keeps it closed until the returned release() is called:
+  // open() waits meanwhile, so nothing (a library update in the foreground, a
+  // whole-work job) reopens or recreates library.db while a backup reads it or a
+  // restore moves files. A restore that succeeded never releases: the app restarts.
+  async hold() {
+    while (this._held) await this._held;
+    let release;
+    const held = new Promise(resolve => {
+      release = resolve;
+    });
+    this._held = held;
+    const letGo = () => {
+      if (this._held === held) {
+        this._held = null;
+        release();
+      }
+    };
     try {
-      return await this._openPromise;
-    } finally {
-      this._openPromise = null;
+      if (this._openPromise) await this._openPromise.catch(() => {});
+      await this.close();
+    } catch (error) {
+      letGo();
+      throw error;
     }
+    return letGo;
   }
 
   async _doOpen() {
@@ -321,55 +357,6 @@ class DatabaseManager {
     }
 
     await this.setDatabaseVersion(TARGET_VERSION);
-  }
-}
-
-
-export async function exportDb(db) {
-  let dbWasOpen = !!db.db;
-
-  try {
-    if (db.db) {
-      await db.close();
-    }
-
-    if (Platform.OS === 'ios' || Platform.OS === 'android') {
-      const dbFileName = 'library.db';
-      const exportFileName = 'Tandem-DatabaseManager-Export.db';
-
-      const dbPath = databasePath(dbFileName);
-
-      const exportPath = Platform.select({
-        android: `${RNFS.DownloadDirectoryPath}/${exportFileName}`,
-        ios: `${RNFS.DocumentDirectoryPath}/${exportFileName}`,
-      });
-
-      const exportDir = Platform.select({
-        android: RNFS.DownloadDirectoryPath,
-        ios: RNFS.DocumentDirectoryPath,
-      });
-
-      await RNFS.mkdir(exportDir, { NSURLIsExcludedFromBackupKey: false });
-      await RNFS.copyFile(dbPath, exportPath);
-
-      if (dbWasOpen) {
-        await db.open();
-      }
-
-      return exportPath;
-    } else {
-      throw new Error('Desktop export not implemented yet');
-    }
-  } catch (error) {
-    console.error('DatabaseManager export failed:', error);
-    if (dbWasOpen) {
-      try {
-        await db.open();
-      } catch (reopenError) {
-        console.error('Failed to reopen database:', reopenError);
-      }
-    }
-    throw error;
   }
 }
 

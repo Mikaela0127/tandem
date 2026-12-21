@@ -2,6 +2,8 @@
 import { POSITION_SCRIPT_BODY } from '../main/reader/positionScript';
 import { TRANSLATION_SCRIPT_BODY, translationCommandJs } from '../main/reader/translationScript';
 
+let currentBody = null;
+
 // A minimal DOM: enough for the bridge's pure helpers.
 class Node {
   constructor(nodeType, tagName, nodeValue) {
@@ -48,6 +50,11 @@ class Node {
   }
   get parentNode() {
     return this.parent;
+  }
+  // In the document: under the <body> of the page made last (one document at a time).
+  get isConnected() {
+    for (let n = this; n; n = n.parent) if (n === currentBody) return true;
+    return false;
   }
   insertBefore(c, ref) {
     if (!ref) return this.appendChild(c);
@@ -176,6 +183,7 @@ describe('credit line (labels.attribution)', () => {
   // body > #workskin > p, with getElementById over the tree.
   function page() {
     const body = el('body');
+    currentBody = body;
     const skin = el('div', el('p', 'Hello.'));
     skin.id = 'workskin';
     body.appendChild(skin);
@@ -226,6 +234,7 @@ describe('credit line follows each apply (apply.credit)', () => {
   // The whole bridge on a page with one paragraph as segment 0, as after init.
   function live() {
     const body = el('body');
+    currentBody = body;
     const p = el('p', 'Hello.');
     const skin = el('div', p);
     skin.id = 'workskin';

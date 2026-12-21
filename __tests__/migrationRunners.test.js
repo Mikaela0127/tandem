@@ -1,4 +1,5 @@
-// library.db is migrated by two classes; both must reach the same version.
+// library.db is opened and migrated in one place, DatabaseManager.js; Database.js only
+// hands out its connection.
 import fs from 'fs';
 import path from 'path';
 
@@ -10,9 +11,14 @@ function summary(source) {
   return { target, steps };
 }
 
-test('Database.js and DatabaseManager.js run the same migrations to the same version', () => {
-  const a = summary(read('Database.js'));
-  const b = summary(read('DatabaseManager.js'));
-  expect(a).toEqual(b);
-  expect(a.steps[a.steps.length - 1]).toBe(`from${a.target - 1}to${a.target}`);
+test('DatabaseManager.js migrates step by step up to its target version', () => {
+  const { target, steps } = summary(read('DatabaseManager.js'));
+  expect(steps).toEqual(Array.from({ length: target - 1 }, (_, i) => `from${i + 1}to${i + 2}`));
+});
+
+test('Database.js neither opens library.db nor migrates it', () => {
+  const source = read('Database.js');
+  expect(source).not.toMatch(/openDatabase/);
+  expect(source).not.toMatch(/from\d+to\d+/);
+  expect(source).toMatch(/manager\.open\(\)/);
 });
