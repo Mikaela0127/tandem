@@ -13,6 +13,17 @@ export interface SchedulerJob {
   priority: number; // lower runs first; FIFO within a priority
   sourceChars: number; // drives the per-request timeout
   run: (signal: AbortSignal) => Promise<BatchResult>;
+  // Called with the result of a request that was already sent when its chapter was
+  // cancelled with `finishSent` (see cancelChapter), so the caller can keep what was
+  // paid for. Such a request is never retried; of its errors only those about the
+  // provider as a whole (rate limit, quota, a halting error) change the queue's state.
+  onDetachedResult?: (result: BatchResult) => void;
+}
+
+export interface CancelOptions {
+  // Let requests already sent run to completion, without anyone waiting for them;
+  // their results go to the job's onDetachedResult. Queued jobs are dropped either way.
+  finishSent?: boolean;
 }
 
 export type SchedulerState =
@@ -23,7 +34,7 @@ export type SchedulerState =
 
 export interface Scheduler {
   submit(job: SchedulerJob): Promise<BatchResult>;
-  cancelChapter(chapterId: string): void;
+  cancelChapter(chapterId: string, options?: CancelOptions): void;
   state(): SchedulerState;
   subscribe(listener: (s: SchedulerState) => void): () => void;
   resume(): void;
@@ -133,6 +144,12 @@ interface Entry {
   seq: number;
   sourceChars: number;
   run: (signal: AbortSignal) => Promise<BatchResult>;
+  onDetachedResult?: (result: BatchResult) => void;
+  // Cancelled while in flight with `finishSent`: out of `entries`, still holding its
+  // slot until the request ends or times out. A later cancel of the same chapter
+  // without `finishSent` aborts it after all.
+  detached?: boolean;
+  detachedFrom?: string;
   waiters: Waiter[];
   retries: number;
   notBefore: number; // elapsed-clock time (see tick)
@@ -173,6 +190,7 @@ export function createScheduler(opts: SchedulerOptions): Scheduler {
   let pauseEnd = 0; // elapsed-clock end of the current pause
   const listeners = new Set<(s: SchedulerState) => void>();
   const entries = new Map<string, Entry>();
+  const detachedEntries = new Set<Entry>();
   let seq = 0;
   let inFlight = 0;
   let effConcurrency = maxConcurrency;
@@ -386,6 +404,29 @@ export function createScheduler(opts: SchedulerOptions): Scheduler {
     if (attempt.done) return;
     const wasProbe = release(entry, attempt);
     if (disposed) return;
+    if (entry.detached) {
+      detachedEntries.delete(entry);
+      if (!outcome.ok) {
+        // Nobody waits for it, so it is not retried; what it says about the provider
+        // still counts, as it would for any other request.
+        const kind = outcome.error.kind;
+        if (wasProbe && !PROBE_INCONCLUSIVE.has(kind)) probing = false;
+        if (kind === 'rate_limit') onRateLimit(outcome.error, attempt);
+        else if (kind === 'quota') enterQuota(outcome.error);
+        else if (STOPPING.has(kind)) enterStopped(outcome.error);
+      } else {
+        onSuccess(attempt, wasProbe);
+      }
+      if (outcome.ok && entry.onDetachedResult) {
+        try {
+          entry.onDetachedResult(outcome.value);
+        } catch {
+          // The caller's bookkeeping must not break the queue.
+        }
+      }
+      pump();
+      return;
+    }
     if (entries.get(entry.key) !== entry) {
       pump();
       return;
@@ -567,6 +608,7 @@ export function createScheduler(opts: SchedulerOptions): Scheduler {
           seq: seq++,
           sourceChars: job.sourceChars,
           run: job.run,
+          onDetachedResult: job.onDetachedResult,
           waiters: [waiter],
           retries: 0,
           notBefore: 0,
@@ -576,9 +618,20 @@ export function createScheduler(opts: SchedulerOptions): Scheduler {
     });
   }
 
-  function cancelChapter(chapterId: string): void {
+  function cancelChapter(chapterId: string, options?: CancelOptions): void {
     if (disposed) return;
     const error = new TranslationError('aborted');
+    if (!options?.finishSent) {
+      for (const entry of Array.from(detachedEntries)) {
+        if (entry.detachedFrom !== chapterId) continue;
+        detachedEntries.delete(entry);
+        const attempt = entry.attempt;
+        if (attempt) {
+          release(entry, attempt);
+          abortQuietly(attempt.controller);
+        }
+      }
+    }
     for (const entry of Array.from(entries.values())) {
       const dropped = entry.waiters.filter(w => w.chapterId === chapterId);
       if (dropped.length === 0) continue;
@@ -591,7 +644,12 @@ export function createScheduler(opts: SchedulerOptions): Scheduler {
       }
       entries.delete(entry.key);
       const attempt = entry.attempt;
-      if (attempt) {
+      if (attempt && options?.finishSent) {
+        // Already sent and likely billed: let it finish. Its timeout still applies.
+        entry.detached = true;
+        entry.detachedFrom = chapterId;
+        detachedEntries.add(entry);
+      } else if (attempt) {
         release(entry, attempt);
         abortQuietly(attempt.controller);
       }
@@ -640,6 +698,14 @@ export function createScheduler(opts: SchedulerOptions): Scheduler {
       settle(entry, { ok: false, error });
     }
     entries.clear();
+    for (const entry of Array.from(detachedEntries)) {
+      const attempt = entry.attempt;
+      if (attempt) {
+        release(entry, attempt);
+        abortQuietly(attempt.controller);
+      }
+    }
+    detachedEntries.clear();
     listeners.clear();
   }
 

@@ -450,6 +450,169 @@ describe('aborts the session did not cause', () => {
   });
 });
 
+describe('batches already sent when the session lets go', () => {
+  function gated() {
+    let release: () => void = () => undefined;
+    const gate = new Promise<void>(r => (release = r));
+    const reply: Reply = async req => {
+      await gate;
+      return translateAll(req);
+    };
+    return { reply, release: () => release() };
+  }
+  const realScheduler = () => ({ scheduler: createScheduler({ limits: { concurrency: 1, rpm: Infinity } }) });
+  const hashOf = (text: string) => segmentHash(text);
+
+  test('leaving the chapter keeps what a sent batch brings back: cached and recorded, not applied', async () => {
+    const g = gated();
+    const t = await setup(g.reply, undefined, realScheduler());
+    await t.session.onSegments(segsOf(3));
+    await settle();
+    expect(t.requests).toHaveLength(1);
+    const appliedBefore = t.sent.filter(c => c.cmd === 'apply').length;
+    t.session.dispose();
+    g.release();
+    await settle();
+    const cached = await lookupChapter(t.db, KEY);
+    expect([0, 1, 2].map(i => cached.get(hashOf(`Paragraph ${i}.`))?.translation)).toEqual([
+      '譯Paragraph 0.',
+      '譯Paragraph 1.',
+      '譯Paragraph 2.',
+    ]);
+    const [totals] = await usageTotals(t.db, { since: 0 });
+    expect(totals).toMatchObject({ calls: 1, inputTokens: 10, outputTokens: 20 });
+    expect(t.sent.filter(c => c.cmd === 'apply').length).toBe(appliedBefore);
+  });
+
+  test('a new segment list keeps the old batch; the next opening of the old text is free', async () => {
+    const g = gated();
+    let first = true;
+    const t = await setup(
+      async req => {
+        if (first) {
+          first = false;
+          return g.reply(req);
+        }
+        return translateAll(req);
+      },
+      undefined,
+      realScheduler(),
+    );
+    await t.session.onSegments([{ seg: 0, text: 'Old text.', kind: 'body' }]);
+    await settle();
+    await t.session.onSegments([{ seg: 0, text: 'New text.', kind: 'body' }]);
+    g.release();
+    await settle();
+    expect(t.applied().get(0)).toBe('譯New text.');
+    const cached = await lookupChapter(t.db, KEY);
+    expect(cached.get(hashOf('Old text.'))?.translation).toBe('譯Old text.');
+    expect(cached.get(hashOf('New text.'))?.translation).toBe('譯New text.');
+  });
+
+  test('a translation stored meanwhile is kept; only part of a long paragraph is not stored', async () => {
+    const g = gated();
+    const long = 'A sentence that goes on. '.repeat(200).trim();
+    const t = await setup(g.reply, { concurrency: 1, batchSegments: 1, batchChars: 2500 }, realScheduler());
+    await t.session.onSegments([
+      { seg: 0, text: 'Paragraph 0.', kind: 'body' },
+      { seg: 1, text: long, kind: 'body' },
+    ]);
+    await settle();
+    await writeTranslations(t.db, KEY, [{ segIndex: 0, hash: hashOf('Paragraph 0.'), translation: '新譯' }], {
+      providerId: 'p2',
+      model: 'm2',
+      promptVersion: PROMPT_VERSION,
+      now: 2000,
+    });
+    t.session.dispose();
+    g.release();
+    await settle();
+    const cached = await lookupChapter(t.db, KEY);
+    expect(cached.get(hashOf('Paragraph 0.'))?.translation).toBe('新譯');
+    expect(cached.has(hashOf(long))).toBe(false);
+  });
+
+  test('a forced retranslation that comes back late replaces only a translation older than it', async () => {
+    const g = gated();
+    let clock = 1000;
+    let gatedOnce = false;
+    const t = await setup(
+      async req => {
+        if (gatedOnce) return translateAll(req);
+        gatedOnce = true;
+        return g.reply(req);
+      },
+      undefined,
+      { ...realScheduler(), now: () => clock },
+    );
+    await writeTranslations(t.db, KEY, [{ segIndex: 0, hash: hashOf('Paragraph 0.'), translation: '最舊' }], {
+      providerId: 'p0',
+      model: 'm0',
+      promptVersion: PROMPT_VERSION,
+      now: 500,
+    });
+    gatedOnce = true; // the cached paragraph is applied; nothing is sent yet
+    await t.session.onSegments(segsOf(1));
+    await settle();
+    gatedOnce = false;
+    clock = 2000;
+    t.session.retranslate(0);
+    await settle();
+    expect(t.requests).toHaveLength(1);
+    t.session.dispose();
+    g.release();
+    await settle();
+    expect((await lookupChapter(t.db, KEY)).get(hashOf('Paragraph 0.'))?.translation).toBe('譯Paragraph 0.');
+
+    // Made after the late batch was sent: kept.
+    const g2 = gated();
+    let second = false;
+    const u = await setup(
+      async req => {
+        if (second) return translateAll(req);
+        second = true;
+        return g2.reply(req);
+      },
+      undefined,
+      { ...realScheduler(), now: () => clock },
+    );
+    await writeTranslations(u.db, KEY, [{ segIndex: 0, hash: hashOf('Paragraph 0.'), translation: '舊' }], {
+      providerId: 'p0',
+      model: 'm0',
+      promptVersion: PROMPT_VERSION,
+      now: 500,
+    });
+    second = true;
+    await u.session.onSegments(segsOf(1));
+    await settle();
+    second = false;
+    clock = 2000;
+    u.session.retranslate(0);
+    await settle();
+    u.session.dispose();
+    await writeTranslations(u.db, KEY, [{ segIndex: 0, hash: hashOf('Paragraph 0.'), translation: '更新' }], {
+      providerId: 'p2',
+      model: 'm2',
+      promptVersion: PROMPT_VERSION,
+      now: 3000,
+    });
+    g2.release();
+    await settle();
+    expect((await lookupChapter(u.db, KEY)).get(hashOf('Paragraph 0.'))?.translation).toBe('更新');
+  });
+
+  test('stop still aborts: nothing sent back is kept', async () => {
+    const g = gated();
+    const t = await setup(g.reply, undefined, realScheduler());
+    await t.session.onSegments(segsOf(3));
+    await settle();
+    t.session.stop();
+    g.release();
+    await settle();
+    expect((await lookupChapter(t.db, KEY)).size).toBe(0);
+  });
+});
+
 describe('glossary (section 11)', () => {
   const entries: GlossaryEntry[] = [
     { id: 1, glossaryId: 5, source: 'Harry', target: '哈利', kind: 'name', caseSensitive: true, note: null },

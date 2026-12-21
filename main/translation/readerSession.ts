@@ -23,6 +23,7 @@ import {
   type CachedSegment,
   type ChapterKey,
   type SqlDb,
+  type TranslationRow,
 } from './cache';
 import type { Scheduler } from './scheduler';
 import { findTerms, type GlossaryEntry } from './glossary/match';
@@ -475,6 +476,13 @@ export function createReaderSession(input: SessionInput, deps: SessionDeps): Rea
     const priority = (deps.priorityBase ?? 0) + Math.min(...batch.map(p => distance(p.seg)));
     // The glossary the batch is sent with, recorded with its translations.
     let used = glossary;
+    // What the batch's segments were when sent, for a result that comes back after this
+    // session let go of it (see keepDetached).
+    const sentAt = now();
+    const sent = [...new Set(batch.map(p => p.seg))].map(seg => {
+      const s = segs.get(seg)!;
+      return { seg, hash: s.hash, source: s.source, partIds: s.parts.map(q => q.id), forced: force.has(seg) };
+    });
     deps.scheduler
       .submit({
         key: `${chapterTag}:${batch.map(p => `${segs.get(p.seg)!.hash}/${p.id}`).join(',')}`,
@@ -492,6 +500,9 @@ export function createReaderSession(input: SessionInput, deps: SessionDeps): Rea
             instructions: input.instructions,
             signal,
           });
+        },
+        onDetachedResult: result => {
+          keepDetached(sent, sentAt, sourceChars, result, used).catch(() => undefined);
         },
       })
       .then(
@@ -596,6 +607,53 @@ export function createReaderSession(input: SessionInput, deps: SessionDeps): Rea
     report();
   }
 
+  // A batch that was already sent when the session left the chapter or got a new
+  // segment list still finishes (cancelChapter with finishSent). It was paid for, so its
+  // usage is recorded and its whole segments are cached by hash for the next opening.
+  // A translation stored since is kept; a forced retranslation replaces only one stored
+  // before the batch was sent.
+  async function keepDetached(
+    sent: { seg: number; hash: string; source: string; partIds: number[]; forced: boolean }[],
+    sentAt: number,
+    sourceChars: number,
+    result: BatchResult,
+    used: SessionInput['glossary'],
+  ) {
+    const model = result.model || deps.adapter.model;
+    try {
+      await recordUsage(deps.db, {
+        providerId: deps.providerId,
+        model,
+        workId: key.workId,
+        chapterId: key.chapterId,
+        sourceChars,
+        usage: result.usage,
+        now: now(),
+      });
+    } catch {
+      // A record only.
+    }
+    const rows = { keep: [] as TranslationRow[], replace: [] as TranslationRow[] };
+    for (const s of sent) {
+      const texts = s.partIds.map(id => result.translations.get(id));
+      if (!texts.every(t => typeof t === 'string' && t.trim())) continue;
+      const row = {
+        segIndex: s.seg,
+        hash: s.hash,
+        translation: texts.join(''),
+        glossaryRev: used ? paragraphGlossaryKey(s.source, used.entries, deps.adapter.kind) : null,
+      };
+      (s.forced ? rows.replace : rows.keep).push(row);
+    }
+    const meta = { providerId: deps.providerId, model, promptVersion: PROMPT_VERSION, now: now() };
+    try {
+      await writeTranslations(deps.db, key, rows.keep, { ...meta, keepExisting: true });
+      await writeTranslations(deps.db, key, rows.replace, { ...meta, replaceOlderThan: sentAt });
+    } catch {
+      // Not cached: the next opening sends these again.
+    }
+  }
+
   function requeueMissing(missing: Part[], declined: boolean) {
     const failedSegs: number[] = [];
     for (const p of missing) {
@@ -674,7 +732,7 @@ export function createReaderSession(input: SessionInput, deps: SessionDeps): Rea
     const list = ++listGen;
     approved = false;
     awaiting = null;
-    deps.scheduler.cancelChapter(cancelTag);
+    deps.scheduler.cancelChapter(cancelTag, { finishSent: true });
     segs.clear();
     order.length = 0;
     partsById.clear();
@@ -800,7 +858,7 @@ export function createReaderSession(input: SessionInput, deps: SessionDeps): Rea
     dispose() {
       if (disposed) return;
       generation += 1;
-      deps.scheduler.cancelChapter(cancelTag);
+      deps.scheduler.cancelChapter(cancelTag, { finishSent: true });
       disposed = true;
     },
     setGlossary(next) {

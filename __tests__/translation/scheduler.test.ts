@@ -998,6 +998,167 @@ describe('cancellation', () => {
     expect(t.error.kind).toBe('aborted');
   });
 
+  test('finishSent lets a sent request finish for its onDetachedResult; queued jobs are dropped', async () => {
+    const { s, clock } = make({ concurrency: 1, rpm: 6000 });
+    const kept: BatchResult[] = [];
+    const a = job('a', { onDetachedResult: r => kept.push(r) });
+    const b = job('b', { onDetachedResult: r => kept.push(r) });
+    const c = job('c', { chapterId: 'ch2' });
+    const [ta, tb, tc] = [a, b, c].map(j => track(s.submit(j.job)));
+    await clock.advance(0);
+    expect([a, b, c].map(j => j.calls.length)).toEqual([1, 0, 0]);
+    s.cancelChapter('ch1', { finishSent: true });
+    await clock.advance(0);
+    // The waiters let go at once; the request itself is not aborted and keeps its slot.
+    expect(ta.error.kind).toBe('aborted');
+    expect(tb.error.kind).toBe('aborted');
+    expect(a.calls[0].signal.aborted).toBe(false);
+    expect(c.calls).toHaveLength(0);
+    const r = result('late');
+    a.calls[0].resolve(r);
+    await clock.advance(0);
+    expect(kept).toEqual([r]);
+    expect(b.calls).toHaveLength(0);
+    expect(c.calls).toHaveLength(1);
+    c.calls[0].resolve(result());
+    await clock.advance(0);
+    expect(tc.status).toBe('fulfilled');
+    expect(s.state()).toEqual({ status: 'running' });
+    expect(clock.pendingTimers()).toBe(0);
+  });
+
+  test('a detached request that fails or times out is dropped and frees its slot', async () => {
+    const { s, clock } = make({ concurrency: 1, rpm: 6000 });
+    const kept: BatchResult[] = [];
+    const a = job('a', { onDetachedResult: r => kept.push(r) });
+    const b = job('b', { chapterId: 'ch2' });
+    track(s.submit(a.job));
+    await clock.advance(0);
+    s.cancelChapter('ch1', { finishSent: true });
+    track(s.submit(b.job));
+    a.calls[0].reject(err('overloaded', { status: 503 }));
+    await clock.advance(0);
+    // An error of a request nobody waits for is not retried; this one changes no state.
+    expect(s.state()).toEqual({ status: 'running' });
+    expect(a.calls).toHaveLength(1);
+    expect(b.calls).toHaveLength(1);
+    const d = job('d', { onDetachedResult: r => kept.push(r) });
+    track(s.submit(d.job));
+    b.calls[0].resolve(result());
+    await clock.advance(0);
+    expect(d.calls).toHaveLength(1);
+    s.cancelChapter('ch1', { finishSent: true });
+    await clock.advance(requestTimeoutMs(100));
+    expect(d.calls[0].signal.aborted).toBe(true);
+    d.calls[0].resolve(result());
+    await clock.advance(0);
+    expect(kept).toEqual([]);
+    expect(clock.pendingTimers()).toBe(0);
+  });
+
+  test("a detached request's provider-wide errors still count: a 429 pauses, a wrong key stops", async () => {
+    const { s, clock } = make({ concurrency: 1, rpm: 6000 });
+    const a = job('a');
+    track(s.submit(a.job));
+    await clock.advance(0);
+    s.cancelChapter('ch1', { finishSent: true });
+    a.calls[0].reject(err('rate_limit', { status: 429, retryAfterMs: 30_000 }));
+    await clock.advance(0);
+    expect(s.state().status).toBe('paused');
+    expect(a.calls).toHaveLength(1);
+    await clock.advance(30_000);
+    const b = job('b', { chapterId: 'ch2' });
+    track(s.submit(b.job));
+    await clock.advance(0);
+    s.cancelChapter('ch2', { finishSent: true });
+    b.calls[0].reject(err('auth', { status: 401 }));
+    await clock.advance(0);
+    expect(s.state().status).toBe('stopped');
+    expect(b.calls).toHaveLength(1);
+  });
+
+  test('a detached probe that meets another 429 pauses the queue again', async () => {
+    const { s, clock } = make({ concurrency: 2, rpm: 6000 });
+    const a = job('a', { chapterId: 'ch2' });
+    track(s.submit(a.job));
+    await clock.advance(0);
+    a.calls[0].reject(err('rate_limit', { status: 429 }));
+    await clock.advance(0);
+    s.cancelChapter('ch2'); // a, waiting to be retried, is dropped
+    expect(s.state().status).toBe('paused');
+    const p = job('p');
+    const q = job('q', { chapterId: 'ch3' });
+    track(s.submit(p.job));
+    track(s.submit(q.job));
+    await clock.advance(5_000);
+    // After the pause p probes alone.
+    expect([p.calls.length, q.calls.length]).toEqual([1, 0]);
+    s.cancelChapter('ch1', { finishSent: true });
+    p.calls[0].reject(err('rate_limit', { status: 429 }));
+    await clock.advance(0);
+    expect(s.state().status).toBe('paused');
+    expect(q.calls).toHaveLength(0);
+    await clock.advance(10_000);
+    // q probes next; its success lets the queue run.
+    expect(q.calls).toHaveLength(1);
+    q.calls[0].resolve(result());
+    await clock.advance(0);
+    expect(s.state()).toEqual({ status: 'running' });
+    expect(p.calls).toHaveLength(1);
+  });
+
+  test('a later plain cancel of the same chapter aborts its detached requests', async () => {
+    const { s, clock } = make({ concurrency: 1, rpm: 6000 });
+    const kept: BatchResult[] = [];
+    const a = job('a', { onDetachedResult: r => kept.push(r) });
+    const b = job('b', { chapterId: 'ch2' });
+    track(s.submit(a.job));
+    await clock.advance(0);
+    s.cancelChapter('ch1', { finishSent: true });
+    track(s.submit(b.job));
+    s.cancelChapter('ch3');
+    await clock.advance(0);
+    expect(a.calls[0].signal.aborted).toBe(false);
+    expect(b.calls).toHaveLength(0);
+    s.cancelChapter('ch1');
+    await clock.advance(0);
+    expect(a.calls[0].signal.aborted).toBe(true);
+    expect(b.calls).toHaveLength(1);
+    a.calls[0].resolve(result());
+    await clock.advance(0);
+    expect(kept).toEqual([]);
+  });
+
+  test('a detached request still shared with another chapter stays theirs', async () => {
+    const { s, clock } = make({ concurrency: 1, rpm: 6000 });
+    const kept: BatchResult[] = [];
+    const a = job('a', { onDetachedResult: r => kept.push(r) });
+    const ta = track(s.submit(a.job));
+    const tShared = track(s.submit({ ...a.job, chapterId: 'ch2' }));
+    await clock.advance(0);
+    s.cancelChapter('ch1', { finishSent: true });
+    a.calls[0].resolve(result());
+    await clock.advance(0);
+    expect(ta.error.kind).toBe('aborted');
+    expect(tShared.status).toBe('fulfilled');
+    expect(kept).toEqual([]);
+  });
+
+  test('disposing the scheduler aborts detached requests too', async () => {
+    const { s, clock } = make({ concurrency: 1, rpm: 6000 });
+    const kept: BatchResult[] = [];
+    const a = job('a', { onDetachedResult: r => kept.push(r) });
+    track(s.submit(a.job));
+    await clock.advance(0);
+    s.cancelChapter('ch1', { finishSent: true });
+    s.dispose();
+    expect(a.calls[0].signal.aborted).toBe(true);
+    a.calls[0].resolve(result());
+    await clock.advance(0);
+    expect(kept).toEqual([]);
+    expect(clock.pendingTimers()).toBe(0);
+  });
+
   test('a cancel does not stop the queue for later submits of the same chapter', async () => {
     const { s, clock } = make();
     s.cancelChapter('ch1');

@@ -282,6 +282,11 @@ export interface WriteMeta {
   promptVersion: number;
   glossaryRev?: string | null;
   now: number;
+  // Leave a row that is already there (a later translation of the same text) alone.
+  keepExisting?: boolean;
+  // Replace a row only if it was stored before this time (ms), as created_at counts:
+  // a request sent at that time never overwrites a translation made after it.
+  replaceOlderThan?: number;
 }
 
 const HASH_RE = /^[0-9a-z]{1,12}-[0-9a-z]{1,8}$/;
@@ -299,30 +304,48 @@ export async function writeTranslations(
   if (!meta.providerId || !meta.model) throw new CacheError('Missing provider or model');
   if (!Number.isSafeInteger(meta.promptVersion)) throw new CacheError('Invalid prompt version');
   if (!Number.isSafeInteger(meta.now)) throw new CacheError('Invalid time');
-  const statements: [string, unknown[]][] = rows.map(row => {
+  const olderThan = meta.replaceOlderThan;
+  if (olderThan !== undefined && !Number.isSafeInteger(olderThan)) throw new CacheError('Invalid time');
+  const statements: [string, unknown[]][] = rows.flatMap(row => {
     if (!Number.isSafeInteger(row.segIndex) || row.segIndex < 0) throw new CacheError('Invalid segment index');
     if (!HASH_RE.test(row.hash)) throw new CacheError('Invalid segment hash');
     if (typeof row.translation !== 'string' || !row.translation.trim()) {
       throw new CacheError('Empty translation');
     }
+    // Android's SQLite (3.9 on API 24) has no upsert: an older row is deleted first,
+    // in the same transaction, and the insert leaves a newer one alone.
+    const removeOlder: [string, unknown[]][] =
+      olderThan === undefined
+        ? []
+        : [
+            [
+              `DELETE FROM translation_segment
+                WHERE work_id = ? AND chapter_id = ? AND source_hash = ? AND target_lang = ? AND created_at < ?`,
+              [key.workId, key.chapterId, row.hash, key.target, olderThan],
+            ],
+          ];
+    const keep = meta.keepExisting || olderThan !== undefined;
     return [
-      `INSERT OR REPLACE INTO translation_segment
-         (work_id, chapter_id, seg_index, source_hash, target_lang, translation,
-          provider_id, model, prompt_version, glossary_rev, created_at)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+      ...removeOlder,
       [
-        key.workId,
-        key.chapterId,
-        row.segIndex,
-        row.hash,
-        key.target,
-        row.translation,
-        meta.providerId,
-        meta.model,
-        meta.promptVersion,
-        (row.glossaryRev !== undefined ? row.glossaryRev : meta.glossaryRev) ?? null,
-        meta.now,
-      ],
+        `INSERT OR ${keep ? 'IGNORE' : 'REPLACE'} INTO translation_segment
+           (work_id, chapter_id, seg_index, source_hash, target_lang, translation,
+            provider_id, model, prompt_version, glossary_rev, created_at)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+        [
+          key.workId,
+          key.chapterId,
+          row.segIndex,
+          row.hash,
+          key.target,
+          row.translation,
+          meta.providerId,
+          meta.model,
+          meta.promptVersion,
+          (row.glossaryRev !== undefined ? row.glossaryRev : meta.glossaryRev) ?? null,
+          meta.now,
+        ],
+      ] as [string, unknown[]],
     ];
   });
   await db.sqlBatch(statements);
