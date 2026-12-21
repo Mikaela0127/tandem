@@ -3,11 +3,11 @@
 ## Working on
 Public name **Tandem** (not renamed yet). Design: `docs/design/translation.md`
 (decisions 13.4, 4.4). 0.1.0 = full plan steps 1-3 (decision 7); parked ideas 13.5.
-Step 1 (13.1) done: items 1-9 committed locally (item 9: zh-Hans/zh-Hant, device language).
+Step 1 (13.1) done, committed locally. Step 2 planned in 13.6 (nine items, not started).
 
 ## Next step
-- Next: write "13.6 Step 2, in order" in `docs/design/translation.md` from its "Step 2:"
-  lines (`grep -n 'Step 2' docs/design/translation.md`); check items 8-9 on iOS Sim.
+- Next: step 2 item 1, design gaps (doc only) in `docs/design/translation.md` 13.6:
+  AO3 tag translation, whole-work jobs, glossary DB; user reviews. Items 8-9 on iOS Sim.
   Device-language detection is unit-tested only (emulator cannot change locale).
 - Before release: native redirect guard for provider requests (design section 12).
 
