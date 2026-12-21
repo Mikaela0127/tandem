@@ -79,6 +79,23 @@ export interface SessionDeps {
   // Per glossary: names checked in finished paragraphs, and how many of them the
   // translation did not use (section 11; counted, never fixed automatically).
   onTermCheck?: (counts: Map<number, TermCheck>) => void;
+  // Added to every batch's priority: a whole-work job runs behind the open chapter.
+  priorityBase?: number;
+  // Keeps a job's scheduler entries apart from the reader's for the same chapter, so
+  // one never cancels the other's requests.
+  tagPrefix?: string;
+}
+
+// Why a segment list would be ignored, or null when it is usable.
+export function segmentListProblem(raw: unknown): string | null {
+  if (!Array.isArray(raw)) return 'not a list';
+  if (raw.length > MAX_SEGMENTS) return 'too many segments';
+  let total = 0;
+  for (const item of raw) {
+    const text = (item as any)?.text;
+    if (typeof text === 'string') total += text.length;
+  }
+  return total > MAX_TOTAL_CHARS ? 'too long' : null;
 }
 
 export interface TermCheck {
@@ -240,7 +257,7 @@ function asSeg(v: unknown): number | null {
 export function createReaderSession(input: SessionInput, deps: SessionDeps): ReaderSession {
   const now = deps.now ?? (() => Date.now());
   const key = input.key;
-  const chapterTag = `${key.workId}:${key.chapterId}:${key.target}`;
+  const chapterTag = `${deps.tagPrefix ?? ''}${key.workId}:${key.chapterId}:${key.target}`;
   const kinds = input.kinds ?? KINDS;
   let glossary = input.glossary;
   const segs = new Map<number, SegInfo>();
@@ -300,8 +317,8 @@ export function createReaderSession(input: SessionInput, deps: SessionDeps): Rea
 
   function staleness(s: SegInfo): 'prompt' | 'glossary' | null {
     if (s.promptVersion !== PROMPT_VERSION) return 'prompt';
-    const now = currentKey(s.source);
-    return now !== undefined && now !== s.gkey ? 'glossary' : null;
+    const current = currentKey(s.source);
+    return current !== undefined && current !== s.gkey ? 'glossary' : null;
   }
 
   // Glossary-stale paragraphs get a chip; a prompt change only counts (it touches every
@@ -408,7 +425,7 @@ export function createReaderSession(input: SessionInput, deps: SessionDeps): Rea
     const segments: Segment[] = batch.map(p => ({ index: p.id, text: p.text, hash: segs.get(p.seg)!.hash }));
     const sourceChars = segments.reduce((n, s) => n + plainChars(s.text), 0);
     setStates([...new Set(batch.map(p => p.seg))], 'waiting');
-    const priority = Math.min(...batch.map(p => distance(p.seg)));
+    const priority = (deps.priorityBase ?? 0) + Math.min(...batch.map(p => distance(p.seg)));
     // The glossary the batch is sent with, recorded with its translations.
     let used = glossary;
     deps.scheduler
@@ -592,13 +609,7 @@ export function createReaderSession(input: SessionInput, deps: SessionDeps): Rea
   }
 
   async function onSegments(raw: unknown) {
-    if (disposed || !Array.isArray(raw) || raw.length > MAX_SEGMENTS) return;
-    let total = 0;
-    for (const item of raw) {
-      const text = (item as any)?.text;
-      if (typeof text === 'string') total += text.length;
-    }
-    if (total > MAX_TOTAL_CHARS) return;
+    if (disposed || segmentListProblem(raw) || !Array.isArray(raw)) return;
     // A later list replaces this one, even while this one waits for the cache.
     generation += 1;
     const list = ++listGen;

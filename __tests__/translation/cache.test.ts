@@ -40,18 +40,29 @@ function count(db: { raw: DatabaseSync }, table: string): number {
 }
 
 describe('schema', () => {
-  test('creates both tables and sets user_version; running again changes nothing', async () => {
+  test('creates the tables and sets user_version; running again changes nothing', async () => {
     const db = nodeDb();
     await migrateCache(db);
     const tables = db.raw
       .prepare("SELECT name FROM sqlite_master WHERE type = 'table' ORDER BY name")
       .all()
       .map((r: any) => r.name);
-    expect(tables).toEqual(['translation_segment', 'translation_usage']);
+    expect(tables).toEqual(['translation_job', 'translation_segment', 'translation_usage']);
     expect((db.raw.prepare('PRAGMA user_version').get() as any).user_version).toBe(CACHE_SCHEMA_VERSION);
     await writeTranslations(db, KEY, [{ segIndex: 0, hash: h('Hello.'), translation: '你好。' }], META);
     await migrateCache(db);
     expect(count(db, 'translation_segment')).toBe(1);
+  });
+
+  test('a version 1 file gains the job table and keeps its rows', async () => {
+    const db = nodeDb();
+    await migrateCache(db);
+    await writeTranslations(db, KEY, [{ segIndex: 0, hash: h('Hello.'), translation: '你好。' }], META);
+    db.raw.exec('DROP TABLE translation_job; PRAGMA user_version = 1');
+    await migrateCache(db);
+    expect(count(db, 'translation_segment')).toBe(1);
+    expect(count(db, 'translation_job')).toBe(0);
+    expect((db.raw.prepare('PRAGMA user_version').get() as any).user_version).toBe(2);
   });
 
   test('a file from a newer app version is left alone', async () => {

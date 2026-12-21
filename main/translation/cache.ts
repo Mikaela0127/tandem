@@ -26,7 +26,7 @@ export interface SqlDb {
   sqlBatch(statements: [string, unknown[]][]): Promise<unknown>;
 }
 
-export const CACHE_SCHEMA_VERSION = 1;
+export const CACHE_SCHEMA_VERSION = 2;
 
 const SCHEMA_V1: string[] = [
   `CREATE TABLE IF NOT EXISTS translation_segment (
@@ -61,6 +61,24 @@ const SCHEMA_V1: string[] = [
    )`,
   `CREATE INDEX IF NOT EXISTS translation_usage_by_time
      ON translation_usage (provider_id, created_at)`,
+];
+
+// Whole-work translation jobs (design 6.5), one per work and target.
+const SCHEMA_V2: string[] = [
+  `CREATE TABLE IF NOT EXISTS translation_job (
+     work_id     INTEGER NOT NULL,
+     target_lang TEXT    NOT NULL,
+     provider_id TEXT    NOT NULL,
+     model       TEXT    NOT NULL,
+     chapters    TEXT    NOT NULL,
+     next_index  INTEGER NOT NULL DEFAULT 0,
+     state       TEXT    NOT NULL,
+     error       TEXT,
+     chars_done  INTEGER NOT NULL DEFAULT 0,
+     created_at  INTEGER NOT NULL,
+     updated_at  INTEGER NOT NULL,
+     PRIMARY KEY (work_id, target_lang)
+   )`,
 ];
 
 export class CacheError extends Error {
@@ -150,13 +168,14 @@ async function userVersion(db: SqlDb): Promise<number> {
   return Number.isFinite(v) ? v : 0;
 }
 
-// Creates or upgrades the schema. Idempotent. A file from a newer app version (higher
+// Creates or upgrades the schema. Idempotent: every statement is IF NOT EXISTS, so an
+// older file gets only what it lacks. A file from a newer app version (higher
 // user_version) is left as it is: its tables are a superset this code can read.
 export async function migrateCache(db: SqlDb): Promise<void> {
   const version = await userVersion(db);
   if (version >= CACHE_SCHEMA_VERSION) return;
   await db.sqlBatch([
-    ...SCHEMA_V1.map(sql => [sql, []] as [string, unknown[]]),
+    ...[...SCHEMA_V1, ...SCHEMA_V2].map(sql => [sql, []] as [string, unknown[]]),
     [`PRAGMA user_version = ${CACHE_SCHEMA_VERSION}`, []],
   ]);
 }
