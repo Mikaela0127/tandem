@@ -20,9 +20,9 @@ import { getJsonSettings } from '../storage/jsonSettings';
 import Toast from 'react-native-toast-message';
 import { useTranslation } from 'react-i18next';
 import InAppBrowser from 'react-native-inappbrowser-reborn';
-import AsyncStorage from '@react-native-async-storage/async-storage';
 import { positionScript } from '../reader/positionScript';
 // Tandem: bilingual translation (translation design 8).
+import { applyWordReplaceRules } from '../reader/wordRules';
 import { useChapterTranslation } from './translation/useChapterTranslation';
 
 const PULL_THRESHOLD = 150;
@@ -137,54 +137,15 @@ const ChapterReader = ({
 
   // Apply the word replacer rule
   useEffect(() => {
-    AsyncStorage.getItem('WordReplaceRules').then(rulesString => {
-      if (!rulesString) {
-        setModifiedHtmlContent(htmlContent);
-        return;
-      }
-
-      let rules;
-      try {
-        rules = JSON.parse(rulesString);
-      } catch (e) {
-        console.warn('Failed to parse WordReplaceRules:', e);
-        setModifiedHtmlContent(htmlContent);
-        return;
-      }
-
-      if (!Array.isArray(rules) || rules.length === 0) {
-        setModifiedHtmlContent(htmlContent);
-        return;
-      }
-
-      let result = htmlContent;
-
-      for (const rule of rules) {
-        const { match, replace, caseSensitive, useRegex } = rule;
-
-        if (!match) continue;
-
-        let pattern;
-
-        try {
-          if (useRegex) {
-            pattern = new RegExp(match, caseSensitive ? 'g' : 'gi');
-          } else {
-            const escaped = match.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-            pattern = new RegExp(escaped, caseSensitive ? 'g' : 'gi');
-          }
-
-          result = result.replace(pattern, replace ?? '');
-        } catch (e) {
-          console.warn(
-            `Invalid word replacer rule "${rule.title || match}":`,
-            e,
-          );
-        }
-      }
-
-      setModifiedHtmlContent(result);
-    });
+    let current = true;
+    applyWordReplaceRules(htmlContent)
+      .catch(() => htmlContent)
+      .then(result => {
+        if (current) setModifiedHtmlContent(result);
+      });
+    return () => {
+      current = false;
+    };
   }, [htmlContent]);
 
   // Load settings when component mounts

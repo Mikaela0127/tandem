@@ -32,3 +32,35 @@ export function adherence(stats) {
   if (!stats || stats.checked < 10) return null;
   return Math.round(((stats.checked - stats.missed) / stats.checked) * 100);
 }
+
+// A glossary that cannot be read is no reason not to translate. CO3 stores a work's
+// tags without their kind, so every tag is offered as a fandom: a fandom glossary's
+// key is an AO3 fandom tag, which no other kind of tag repeats.
+export async function loadGlossary(workId, tags) {
+  try {
+    const store = await glossaryStore();
+    return await store.loadForWork({ workId: String(workId), fandoms: tags });
+  } catch {
+    return undefined;
+  }
+}
+
+// Work context for the prompt from CO3's stored work, plus its tags. Tags are stored
+// without their type, so only relationship tags (with '/' or ' & ') are recognised.
+export async function workContext(workDAO, workId, fallbackTitle) {
+  let work = null;
+  try {
+    work = await workDAO?.get(String(workId));
+  } catch {
+    work = null;
+  }
+  const tags = Array.isArray(work?.tags) ? work.tags.filter(x => typeof x === 'string') : [];
+  return {
+    tags,
+    title: String(work?.title || fallbackTitle || ''),
+    fandoms: [],
+    relationships: tags.filter(x => /\/| & /.test(x)).slice(0, 20),
+    characters: [],
+    rating: typeof work?.rating === 'string' ? work.rating : undefined,
+  };
+}
