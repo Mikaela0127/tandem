@@ -19,6 +19,7 @@ import {
   recordUsage,
   segmentHash,
   storageByWork,
+  tagStorage,
   toIntId,
   translatedChapters,
   usageTotals,
@@ -96,6 +97,7 @@ describe('schema', () => {
       ['source', 'TEXT', 1, 0],
       ['provider_id', 'TEXT', 0, 0],
       ['model', 'TEXT', 0, 0],
+      ['glossary_key', 'TEXT', 0, 0],
       ['created_at', 'INTEGER', 1, 0],
     ]);
   });
@@ -329,6 +331,22 @@ describe('segments', () => {
       { workId: 2, segments: 2, bytes: 11 },
       { workId: 1, segments: 1, bytes: 6 },
     ]);
+  });
+
+  test('tag storage counts rows and UTF-8 bytes of both targets', async () => {
+    const db = await freshDb();
+    expect(await tagStorage(db)).toEqual({ tags: 0, bytes: 0 });
+    const insert = db.raw.prepare(
+      `INSERT INTO tag_translation (tag, target_lang, translation, source, provider_id, model, created_at)
+       VALUES (?, ?, ?, 'provider', 'deepseek', 'deepseek-flash', 1)`,
+    );
+    insert.run('Fluff', 'zh-Hans', '甜文');
+    insert.run('Fluff', 'zh-Hant', '甜文');
+    insert.run('AU', 'zh-Hans', 'AU');
+    expect(await tagStorage(db)).toEqual({ tags: 3, bytes: 14 });
+    // Translations of works are counted apart.
+    await writeTranslations(db, chapterKey(1, 1, 'zh-Hant'), [{ segIndex: 0, hash: h('a'), translation: '甲乙' }], META);
+    expect(await tagStorage(db)).toEqual({ tags: 3, bytes: 14 });
   });
 });
 

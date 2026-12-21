@@ -83,16 +83,19 @@ const SCHEMA_V2: string[] = [
 
 // AO3 tag translations (design 11.1), one per tag and target. Tags repeat across
 // works, so each is paid for once. `source` is 'provider' for now; glossary results
-// are computed when shown and not stored.
+// are computed when shown and not stored. `glossary_key` is what the glossary gave the
+// tag when it was sent (readerSession paragraphGlossaryKey, NULL for nothing): a row
+// is used only while the glossary still gives the tag the same.
 const SCHEMA_V3: string[] = [
   `CREATE TABLE IF NOT EXISTS tag_translation (
-     tag         TEXT    NOT NULL,
-     target_lang TEXT    NOT NULL,
-     translation TEXT    NOT NULL,
-     source      TEXT    NOT NULL,
-     provider_id TEXT,
-     model       TEXT,
-     created_at  INTEGER NOT NULL,
+     tag          TEXT    NOT NULL,
+     target_lang  TEXT    NOT NULL,
+     translation  TEXT    NOT NULL,
+     source       TEXT    NOT NULL,
+     provider_id  TEXT,
+     model        TEXT,
+     glossary_key TEXT,
+     created_at   INTEGER NOT NULL,
      PRIMARY KEY (tag, target_lang)
    )`,
 ];
@@ -374,6 +377,20 @@ export async function storageByWork(db: SqlDb): Promise<WorkStorage[]> {
     segments: Number(r.segments),
     bytes: Number(r.bytes ?? 0),
   }));
+}
+
+export interface TagStorage {
+  tags: number; // rows, one per tag and target
+  bytes: number; // UTF-8 bytes of the translated text
+}
+
+// The stored AO3 tag translations, for the storage screen.
+export async function tagStorage(db: SqlDb): Promise<TagStorage> {
+  const [res] = await db.executeSql(
+    'SELECT COUNT(*) AS tags, SUM(LENGTH(CAST(translation AS BLOB))) AS bytes FROM tag_translation',
+  );
+  const row = res.rows.length ? res.rows.item(0) : null;
+  return { tags: Number(row?.tags ?? 0), bytes: Number(row?.bytes ?? 0) };
 }
 
 // --- Usage ---------------------------------------------------------------------------

@@ -10,6 +10,14 @@ export type TagSource = 'glossary' | 'dictionary' | 'provider';
 export interface TagRow {
   tag: string;
   translation: string;
+  // What the glossary gave the tag when it was sent (paragraphGlossaryKey); null or
+  // absent when it gave nothing.
+  glossaryKey?: string | null;
+}
+
+export interface CachedTag {
+  translation: string;
+  glossaryKey: string | null;
 }
 
 export interface TagWriteMeta {
@@ -27,25 +35,29 @@ function checkTarget(target: TargetLang): void {
   if (target !== 'zh-Hans' && target !== 'zh-Hant') throw new CacheError('Invalid target');
 }
 
-// The cached translations of `tags` into `target`, by tag.
+// The cached translations of `tags` into `target`, by tag, each with the glossary key
+// it was made with: the caller uses a row only when the glossary still gives that key.
 export async function lookupTagTranslations(
   db: SqlDb,
   tags: readonly string[],
   target: TargetLang,
-): Promise<Map<string, string>> {
+): Promise<Map<string, CachedTag>> {
   checkTarget(target);
-  const out = new Map<string, string>();
+  const out = new Map<string, CachedTag>();
   const unique = [...new Set(tags.filter(t => typeof t === 'string' && t))];
   for (let i = 0; i < unique.length; i += LOOKUP_CHUNK) {
     const chunk = unique.slice(i, i + LOOKUP_CHUNK);
     const [res] = await db.executeSql(
-      `SELECT tag, translation FROM tag_translation
+      `SELECT tag, translation, glossary_key FROM tag_translation
         WHERE target_lang = ? AND tag IN (${chunk.map(() => '?').join(', ')})`,
       [target, ...chunk],
     );
     for (let r = 0; r < res.rows.length; r++) {
       const row = res.rows.item(r);
-      out.set(String(row.tag), String(row.translation));
+      out.set(String(row.tag), {
+        translation: String(row.translation),
+        glossaryKey: row.glossary_key == null ? null : String(row.glossary_key),
+      });
     }
   }
   return out;
@@ -66,11 +78,21 @@ export async function writeTagTranslations(db: SqlDb, rows: readonly TagRow[], m
   const statements: [string, unknown[]][] = rows.map(row => {
     if (typeof row.tag !== 'string' || !row.tag.trim()) throw new CacheError('Empty tag');
     if (typeof row.translation !== 'string' || !row.translation.trim()) throw new CacheError('Empty translation');
+    if (row.glossaryKey != null && typeof row.glossaryKey !== 'string') throw new CacheError('Invalid glossary key');
     return [
       `INSERT OR REPLACE INTO tag_translation
-         (tag, target_lang, translation, source, provider_id, model, created_at)
-       VALUES (?, ?, ?, ?, ?, ?, ?)`,
-      [row.tag, meta.target, row.translation, meta.source, meta.providerId ?? null, meta.model ?? null, meta.now],
+         (tag, target_lang, translation, source, provider_id, model, glossary_key, created_at)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
+      [
+        row.tag,
+        meta.target,
+        row.translation,
+        meta.source,
+        meta.providerId ?? null,
+        meta.model ?? null,
+        row.glossaryKey ?? null,
+        meta.now,
+      ],
     ];
   });
   await db.sqlBatch(statements);

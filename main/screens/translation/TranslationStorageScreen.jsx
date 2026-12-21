@@ -1,6 +1,7 @@
 // Settings > Translation > Stored translations (design 9, "Size"): the size of
-// translations.db's translations, per work, largest first, with delete. Usage records
-// are kept. Titles come from CO3's library; a work not in it shows its id.
+// translations.db's translations, per work, largest first, with delete, and of its AO3
+// tag translations (design 11.1), which "Delete all" removes too. Usage records are
+// kept. Titles come from CO3's library; a work not in it shows its id.
 
 import React, { useCallback, useContext, useRef, useState } from 'react';
 import { ActivityIndicator, Alert, ScrollView, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
@@ -9,11 +10,13 @@ import { useTranslation } from 'react-i18next';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import Icon from 'react-native-vector-icons/MaterialIcons';
 import { AppContext } from '../../app';
-import { deleteAllTranslations, deleteWork, storageByWork } from '../../translation/cache';
+import { deleteAllTranslations, deleteWork, storageByWork, tagStorage } from '../../translation/cache';
 import { translationCache } from '../../translation/cacheDb';
 import { formatBytes } from '../../translation/usage';
 import { Button, Header, Message, SectionTitle, styles } from './common';
 import { forgetTagTranslations } from './tagTranslation';
+
+const NO_TAGS = { tags: 0, bytes: 0 };
 
 async function libraryTitle(workDAO, workId) {
   if (!workDAO) return null;
@@ -31,6 +34,7 @@ export default function TranslationStorageScreen() {
   const { t } = useTranslation();
   const navigation = useNavigation();
   const [works, setWorks] = useState(null); // null while loading
+  const [tags, setTags] = useState(NO_TAGS); // stored AO3 tag translations
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const loadId = useRef(0);
@@ -40,14 +44,17 @@ export default function TranslationStorageScreen() {
     try {
       const db = await translationCache();
       const rows = await storageByWork(db);
+      const tagRows = await tagStorage(db);
       const out = [];
       for (const row of rows) out.push({ ...row, title: await libraryTitle(workDAO, row.workId) });
       if (id !== loadId.current) return;
       setWorks(out);
+      setTags(tagRows);
       setError('');
     } catch {
       if (id !== loadId.current) return;
       setWorks([]);
+      setTags(NO_TAGS);
       setError(t('translation_advice_unknown'));
     }
   }, [t, workDAO]);
@@ -96,7 +103,8 @@ export default function TranslationStorageScreen() {
   };
 
   const list = works ?? [];
-  const totalBytes = list.reduce((sum, w) => sum + w.bytes, 0);
+  const stored = list.length > 0 || tags.tags > 0;
+  const totalBytes = list.reduce((sum, w) => sum + w.bytes, 0) + tags.bytes;
   const totalSegments = list.reduce((sum, w) => sum + w.segments, 0);
   const secondary = { color: theme.secondaryTextColor };
   const danger = { color: theme.warningTextColor ?? theme.primaryColor };
@@ -112,16 +120,28 @@ export default function TranslationStorageScreen() {
           </Message>
         ) : null}
         {works == null ? <ActivityIndicator color={theme.primaryColor} style={local.spinner} /> : null}
-        {works && works.length === 0 && !error ? <Message theme={theme}>{t('translation_storage_empty')}</Message> : null}
+        {works && !stored && !error ? <Message theme={theme}>{t('translation_storage_empty')}</Message> : null}
 
-        {list.length ? (
+        {stored ? (
           <View style={[styles.section, { borderBottomColor: theme.borderColor }]}>
             <SectionTitle theme={theme} icon="storage">
               {t('translation_storage_total', { size: formatBytes(totalBytes) })}
             </SectionTitle>
-            <Text style={[styles.small, local.summary, secondary]}>
-              {t('translation_storage_paragraphs', { paragraphs: totalSegments })}
-            </Text>
+            {list.length ? (
+              <Text style={[styles.small, local.summary, secondary]}>
+                {t('translation_storage_paragraphs', { paragraphs: totalSegments })}
+              </Text>
+            ) : null}
+            {tags.tags > 0 ? (
+              <View style={[styles.card, { backgroundColor: theme.cardBackground, borderColor: theme.borderColor }]}>
+                <View style={local.workText}>
+                  <Text style={[local.title, { color: theme.textColor }]}>{t('translation_storage_tags')}</Text>
+                  <Text style={[styles.small, local.detail, secondary]}>
+                    {formatBytes(tags.bytes)} · {t('translation_storage_tag_count', { tags: tags.tags })}
+                  </Text>
+                </View>
+              </View>
+            ) : null}
             {list.map(work => (
               <View
                 key={String(work.workId)}
@@ -152,7 +172,7 @@ export default function TranslationStorageScreen() {
           </View>
         ) : null}
 
-        {list.length ? (
+        {stored ? (
           <Button
             theme={theme}
             kind="secondary"

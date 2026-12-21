@@ -615,6 +615,22 @@ describe('reply', () => {
     expect(result.translations.size).toBe(0);
   });
 
+  test('a tag batch keeps short translations and tags kept in English (design 11.1)', async () => {
+    const reply = message({}, '<seg id="1">原神</seg>\n<seg id="2">Fate/Grand Order</seg>\n<end/>');
+    const { fetch } = mockFetch(() => json(reply));
+    const segments = [
+      { index: 0, text: '原神 | Genshin Impact (Video Game)', hash: '' },
+      { index: 1, text: 'Fate/Grand Order', hash: '' },
+    ];
+    const adapter = createAnthropicAdapter(preset(), config(), deps(fetch));
+    const tags = await adapter.translateBatch(request({ segments, purpose: 'tags' }));
+    expect([...tags.translations.entries()]).toEqual([
+      [0, '原神'],
+      [1, 'Fate/Grand Order'],
+    ]);
+    expect((await adapter.translateBatch(request({ segments }))).translations.size).toBe(0);
+  });
+
   test('an echoed or empty segment is left out (validated by batch.ts)', async () => {
     const reply = message({}, `<seg id="1">${SEGMENTS[0].text}</seg>\n<seg id="2"></seg>\n<end/>`);
     const { fetch } = mockFetch(() => json(reply));

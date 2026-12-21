@@ -893,5 +893,7 @@
   "ao3_category_gen": "无 CP",
   "ao3_category_mm": "男/男",
   "ao3_category_multi": "多元",
-  "ao3_category_other": "其他"
+  "ao3_category_other": "其他",
+  "translation_storage_tags": "AO3 标签",
+  "translation_storage_tag_count": "标签：{{tags}}"
 }

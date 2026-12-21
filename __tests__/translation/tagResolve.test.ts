@@ -153,12 +153,14 @@ describe('tag cache', () => {
     const hans = await lookupTagTranslations(db, ['Fluff', 'Angst', 'Missing', 'Fluff'], 'zh-Hans');
     expect([...hans]).toEqual(
       expect.arrayContaining([
-        ['Fluff', '甜文'],
-        ['Angst', '虐'],
+        ['Fluff', { translation: '甜文', glossaryKey: null }],
+        ['Angst', { translation: '虐', glossaryKey: null }],
       ]),
     );
     expect(hans.size).toBe(2);
-    expect(await lookupTagTranslations(db, ['Fluff'], 'zh-Hant')).toEqual(new Map([['Fluff', '甜文（繁）']]));
+    expect(await lookupTagTranslations(db, ['Fluff'], 'zh-Hant')).toEqual(
+      new Map([['Fluff', { translation: '甜文（繁）', glossaryKey: null }]]),
+    );
     const row = db.raw.prepare("SELECT * FROM tag_translation WHERE tag = 'Fluff' AND target_lang = 'zh-Hans'").get() as any;
     expect(row).toMatchObject({ source: 'provider', provider_id: 'deepseek', model: 'm', created_at: META.now });
   });
@@ -171,7 +173,22 @@ describe('tag cache', () => {
     await writeTagTranslations(db, many.map(tag => ({ tag, translation: `标签${tag}` })), META);
     const found = await lookupTagTranslations(db, ['Fluff', ...many], 'zh-Hans');
     expect(found.size).toBe(1001);
-    expect(found.get('Fluff')).toBe('糖');
+    expect(found.get('Fluff')?.translation).toBe('糖');
+  });
+
+  test('keeps the glossary key each row was made with', async () => {
+    const db = await freshDb();
+    await writeTagTranslations(
+      db,
+      [
+        { tag: 'Lan Zhan Is Whipped', translation: '蓝湛是妻管严', glossaryKey: 'k1' },
+        { tag: 'Fluff', translation: '甜文', glossaryKey: null },
+      ],
+      META,
+    );
+    const found = await lookupTagTranslations(db, ['Lan Zhan Is Whipped', 'Fluff'], 'zh-Hans');
+    expect(found.get('Lan Zhan Is Whipped')).toEqual({ translation: '蓝湛是妻管严', glossaryKey: 'k1' });
+    expect(found.get('Fluff')).toEqual({ translation: '甜文', glossaryKey: null });
   });
 
   test('refuses empty rows, a bad target and a provider row without provider', async () => {

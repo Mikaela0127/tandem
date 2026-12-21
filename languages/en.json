@@ -860,5 +860,7 @@
   "ao3_category_gen": "Gen",
   "ao3_category_mm": "M/M",
   "ao3_category_multi": "Multi",
-  "ao3_category_other": "Other"
+  "ao3_category_other": "Other",
+  "translation_storage_tags": "AO3 tags",
+  "translation_storage_tag_count": "Tags: {{tags}}"
 }

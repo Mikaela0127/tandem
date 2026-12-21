@@ -23,6 +23,16 @@ const WELL_FORMED =
   '<end/>';
 
 describe('parseBatchReply', () => {
+  it('checks a tag batch with the tag rules', () => {
+    const tags = [seg(0, 'Fate/Grand Order'), seg(1, '原神 | Genshin Impact (Video Game)'), seg(2, 'Fluff')];
+    const reply = '<seg id="1">Fate/Grand Order</seg><seg id="2">原神</seg><seg id="3"> </seg><end/>';
+    expect(parseBatchReply(reply, tags, 'zh-Hans').translations.size).toBe(0);
+    expect([...parseBatchReply(reply, tags, 'zh-Hans', 'tags').translations]).toEqual([
+      [0, 'Fate/Grand Order'],
+      [1, '原神'],
+    ]);
+  });
+
   it('reads a well-formed reply and maps batch ids to segment indexes', () => {
     const r = parseBatchReply(WELL_FORMED, SEGS, 'zh-Hant');
     expect(r.sawEnd).toBe(true);
@@ -299,6 +309,20 @@ describe('validateTranslation', () => {
   it('counts letters in other scripts', () => {
     expect(validateTranslation('Я тебя люблю', 'Я тебя люблю', 'zh-Hans')).toBe(false);
     expect(validateTranslation('Я тебя люблю', '我愛你', 'zh-Hant')).toBe(true);
+  });
+
+  it('AO3 tags only need some text: short names and names kept in English pass (design 11.1)', () => {
+    const fandom = '魔道祖师 - 墨香铜臭 | Módào Zǔshī - Mòxiāng Tóngxiù';
+    expect(validateTranslation(fandom, '魔道祖师', 'zh-Hans')).toBe(false);
+    expect(validateTranslation(fandom, '魔道祖师', 'zh-Hans', 'tags')).toBe(true);
+    expect(validateTranslation('Fate/Grand Order', 'Fate/Grand Order', 'zh-Hans')).toBe(false);
+    expect(validateTranslation('Fate/Grand Order', 'Fate/Grand Order', 'zh-Hans', 'tags')).toBe(true);
+    expect(validateTranslation('My Chemical Romance', 'My Chemical Romance', 'zh-Hant', 'tags')).toBe(true);
+    expect(validateTranslation('AU', '平行宇宙设定', 'zh-Hans', 'tags')).toBe(true);
+    expect(validateTranslation('Fluff', '', 'zh-Hans', 'tags')).toBe(false);
+    expect(validateTranslation('Fluff', ' <i1></i1> ', 'zh-Hans', 'tags')).toBe(false);
+    // Chapter text keeps every check.
+    expect(validateTranslation('Fate/Grand Order', 'Fate/Grand Order', 'zh-Hans', 'chapter')).toBe(false);
   });
 });
 

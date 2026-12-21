@@ -292,7 +292,7 @@ export function createOnDeviceAdapter(
       for (const i of lines) out.push(typeof i === 'string' ? i : (reply[i] as string).replace(/[\r\n]+/g, ' ').trim());
       let text = plainTextToSegment(out.join('\n'));
       if (convert) text = toTraditional(text);
-      if (validateTranslation(segment.text, text, req.target)) translations.set(segment.index, text);
+      if (validateTranslation(segment.text, text, req.target, req.purpose)) translations.set(segment.index, text);
     }
     return { translations, finish: 'complete', model };
   }

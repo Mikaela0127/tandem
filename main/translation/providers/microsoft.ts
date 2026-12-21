@@ -112,7 +112,7 @@ export function createMicrosoftAdapter(
     // length); X-metered-usage is the provider's own count when it sends one.
     const sent = texts.reduce((n, t) => n + t.length, 0);
     return {
-      translations: collectMtTranslations(req.segments, out, req.target),
+      translations: collectMtTranslations(req.segments, out, req.target, req.purpose),
       finish: 'complete',
       model,
       usage: { billedChars: meteredUsage(reply.headers) ?? sent },

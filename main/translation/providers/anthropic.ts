@@ -342,7 +342,7 @@ export function createAnthropicAdapter(
       }
 
       const text = joinText(m.content);
-      const parsed = parseBatchReply(text, req.segments, req.target);
+      const parsed = parseBatchReply(text, req.segments, req.target, req.purpose);
       if (!parsed.sawSeg && looksLikeRefusal(text)) {
         return {
           ...base,

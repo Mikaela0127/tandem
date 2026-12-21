@@ -9,7 +9,10 @@
 //   3. the tag cache in translations.db (and translations already read this session);
 //   4. the active provider, for what is left.
 // Glossary results are computed whenever tags are shown and never stored, so a
-// glossary change applies at once without a revision check.
+// glossary change applies at once without a revision check. A provider translation is
+// kept with what the glossary gave the tag when it was sent (paragraphGlossaryKey) and
+// used only while the glossary still gives the tag the same, so a glossary change (or
+// another work's own glossary) reaches those too.
 //
 // Provider requests: the tags asked for within FLUSH_DELAY_MS (all the tags of a
 // screen) go out together, one tag per segment, split only by the provider's batch
@@ -18,16 +21,22 @@
 // A tag already asked for is never sent twice at once. Nothing asks for approval. After
 // a halting error (wrong key, payment, quota) no tag request is sent until the active
 // provider changes, the app restarts, or the shared queue runs again (the reader
-// resumed it, or a quota reset passed); tags then simply stay in the original.
+// resumed it, or a quota reset passed); tags then simply stay in the original. Tags a
+// reply leaves out, or a provider declines, are sent again in smaller batches (6.2
+// step 4), so one tag the provider declines does not hold back the others; a tag it
+// declines on its own is not sent to that provider again this session (6.2 step 5).
+// The switch is checked again right before each request leaves the queue.
 //
 // Nothing here logs: tags and translations reach only the provider the reader chose.
 
-import { makeBatches, plainText } from '../batch';
+import { makeBatches, plainText, splitForRetry } from '../batch';
 import { recordUsage, segmentHash, type SqlDb } from '../cache';
 import { findTerms, type GlossaryEntry } from '../glossary/match';
+import { paragraphGlossaryKey } from '../readerSession';
 import type { Scheduler } from '../scheduler';
 import {
   TranslationError,
+  type AdapterKind,
   type BatchResult,
   type ErrorKind,
   type Limits,
@@ -47,7 +56,8 @@ export const TAG_PRIORITY = 1;
 export const TAG_CHAPTER_ID = 'ao3-tags';
 // Requests within this window share one provider batch.
 export const FLUSH_DELAY_MS = 50;
-// A tag that failed (no usable translation, network trouble) is not sent again sooner.
+// A tag that failed (no usable translation when sent alone, network trouble) is not
+// sent again sooner.
 export const RETRY_AFTER_MS = 10 * 60_000;
 // Longer text is not a tag; longer translations are not kept.
 export const MAX_TAG_CHARS = 300;
@@ -55,6 +65,8 @@ const MAX_TRANSLATION_CHARS = 300;
 
 // The reader's halting errors (readerSession): the scheduler stops on all of them.
 const HALTING: ReadonlySet<ErrorKind> = new Set<ErrorKind>(['auth', 'payment', 'quota', 'bad_request', 'not_found']);
+// The provider declined the text (6.2 step 5), as an error rather than a result.
+const DECLINING: ReadonlySet<ErrorKind> = new Set<ErrorKind>(['refusal', 'content_filter']);
 
 const NO_WORK: WorkContext = { title: '', fandoms: [], relationships: [], characters: [] };
 
@@ -104,9 +116,11 @@ export interface TagTranslator {
 interface Pending {
   key: string;
   tag: string; // normalised
+  gkey: string | null; // what the glossary gives the tag (glossaryKeyOf)
   target: TargetLang;
   entries: readonly GlossaryEntry[];
   provider: TagProvider;
+  attempt: number; // retry round (6.2 step 4); 0 for the first request
   settle: (translation: string | null) => void;
 }
 
@@ -127,6 +141,18 @@ function cleanTranslation(text: string | undefined): string | null {
   return plain;
 }
 
+// What the glossary gives a tag, stored with its provider translation: a row made with
+// other glossary terms (an older glossary, another work's own entries) is not used.
+// Engines that take no terms get null (paragraphGlossaryKey).
+function glossaryKeyOf(tag: string, entries: readonly GlossaryEntry[], kind: AdapterKind): string | null {
+  if (!entries.length) return null;
+  try {
+    return paragraphGlossaryKey(tag, entries as GlossaryEntry[], kind);
+  } catch {
+    return null;
+  }
+}
+
 // The entries of several requests, in order, each once.
 function unionEntries(lists: (readonly GlossaryEntry[])[]): GlossaryEntry[] {
   const seen = new Set<number>();
@@ -145,15 +171,26 @@ export function createTagTranslator(deps: TagTranslatorDeps): TagTranslator {
   const now = deps.now ?? (() => Date.now());
   const setTimer = deps.setTimer ?? ((fn: () => void, ms: number): unknown => setTimeout(fn, ms));
 
-  const memory = new Map<string, string>(); // target + tag -> translation
+  const memory = new Map<string, string>(); // target + glossary key + tag -> translation
   const inflight = new Map<string, Promise<string | null>>(); // asked for, not yet answered
   const failedAt = new Map<string, number>();
+  // Tags a provider declined on their own, with the scheduler of that provider: not
+  // sent to it again until it changes (6.2 step 5).
+  const declined = new Map<string, Scheduler>();
   let pending: Pending[] = [];
   let flushQueued = false;
   // The scheduler of the provider whose halting error stopped tag requests.
   let haltedOn: Scheduler | null = null;
 
-  const keyOf = (target: TargetLang, tag: string) => `${target}\u0001${tag}`;
+  const keyOf = (target: TargetLang, tag: string, gkey: string | null) => `${target}\u0001${gkey ?? ''}\u0001${tag}`;
+
+  async function isEnabled(): Promise<boolean> {
+    try {
+      return (await deps.enabled()) === true;
+    } catch {
+      return false;
+    }
+  }
 
   function halted(provider: TagProvider): boolean {
     if (!haltedOn) return false;
@@ -187,15 +224,17 @@ export function createTagTranslator(deps: TagTranslatorDeps): TagTranslator {
 
   function request(
     tag: string,
+    gkey: string | null,
     target: TargetLang,
     entries: readonly GlossaryEntry[],
     provider: TagProvider,
   ): Promise<string | null> {
-    const key = keyOf(target, tag);
+    const key = keyOf(target, tag, gkey);
     const known = memory.get(key);
     if (known) return Promise.resolve(known);
     const existing = inflight.get(key);
     if (existing) return existing;
+    if (declined.get(key) === provider.scheduler) return Promise.resolve(null);
     const failed = failedAt.get(key);
     if (failed != null && now() - failed < RETRY_AFTER_MS) return Promise.resolve(null);
     if (halted(provider)) return Promise.resolve(null);
@@ -207,9 +246,11 @@ export function createTagTranslator(deps: TagTranslatorDeps): TagTranslator {
     pending.push({
       key,
       tag,
+      gkey,
       target,
       entries,
       provider,
+      attempt: 0,
       settle: translation => {
         if (inflight.get(key) === promise) inflight.delete(key);
         resolve(translation);
@@ -237,12 +278,7 @@ export function createTagTranslator(deps: TagTranslatorDeps): TagTranslator {
       if (list) list.push(p);
       else byTarget.set(p.target, [p]);
     }
-    let on = false;
-    try {
-      on = (await deps.enabled()) === true;
-    } catch {
-      on = false;
-    }
+    const on = await isEnabled();
     for (const byTarget of groups.values()) {
       for (const [target, list] of byTarget) {
         // Turned off meanwhile, or halted: nothing is sent.
@@ -254,7 +290,7 @@ export function createTagTranslator(deps: TagTranslatorDeps): TagTranslator {
         const segments: Segment[] = list.map((p, i) => ({ index: i, text: segmentText(p.tag), hash: '' }));
         try {
           for (const batch of makeBatches(segments, provider.limits)) {
-            sendBatch(provider, target, batch, batch.map(s => list[s.index]));
+            sendBatch(provider, target, batch.map(s => list[s.index]));
           }
         } catch {
           settleAll(list, null); // settled ones stay as they are
@@ -263,19 +299,26 @@ export function createTagTranslator(deps: TagTranslatorDeps): TagTranslator {
     }
   }
 
-  function sendBatch(provider: TagProvider, target: TargetLang, segments: Segment[], items: Pending[]): void {
+  function sendBatch(provider: TagProvider, target: TargetLang, items: Pending[]): void {
+    const segments: Segment[] = items.map((p, i) => ({ index: i, text: segmentText(p.tag), hash: '' }));
     const entries = unionEntries(items.map(p => p.entries));
     const terms = entries.length ? findTerms(items.map(p => p.tag).join('\n'), entries) : [];
     const sourceChars = items.reduce((n, p) => n + Array.from(p.tag).length, 0);
+    // The terms are part of the key: the same tags with other terms are another request.
+    const keyText = `${segments.map(s => s.text).join('\n')}\u0002${terms
+      .map(h => `${h.source}\u0001${h.target ?? ''}`)
+      .join('\n')}`;
     let submitted: Promise<BatchResult>;
     try {
       submitted = provider.scheduler.submit({
-        key: `tags:${target}:${segmentHash(segments.map(s => s.text).join('\n'))}`,
+        key: `tags:${target}:${segmentHash(keyText)}`,
         chapterId: TAG_CHAPTER_ID,
         priority: TAG_PRIORITY,
         sourceChars,
-        run: signal =>
-          provider.adapter.translateBatch({
+        run: async signal => {
+          // Turned off while the job waited in the queue: nothing is sent.
+          if (!(await isEnabled())) throw new TranslationError('aborted');
+          return provider.adapter.translateBatch({
             segments,
             target,
             work: NO_WORK,
@@ -284,14 +327,15 @@ export function createTagTranslator(deps: TagTranslatorDeps): TagTranslator {
             instructions: provider.instructions,
             signal,
             purpose: 'tags',
-          }),
+          });
+        },
       });
     } catch (e) {
       submitted = Promise.reject(e);
     }
     submitted.then(
-      result => onResult(provider, target, segments, items, sourceChars, result).catch(() => settleAll(items, null)),
-      error => onError(provider, items, error),
+      result => onResult(provider, target, items, sourceChars, result).catch(() => settleAll(items, null)),
+      error => onError(provider, target, items, error),
     );
   }
 
@@ -302,7 +346,6 @@ export function createTagTranslator(deps: TagTranslatorDeps): TagTranslator {
   async function onResult(
     provider: TagProvider,
     target: TargetLang,
-    segments: Segment[],
     items: Pending[],
     sourceChars: number,
     result: BatchResult,
@@ -321,8 +364,8 @@ export function createTagTranslator(deps: TagTranslatorDeps): TagTranslator {
         // Usage is a record, not a reason to drop translations that were paid for.
       }
     }
-    const texts = items.map((_p, i) => cleanTranslation(result.translations.get(segments[i].index)));
-    const rows = items.flatMap((p, i) => (texts[i] ? [{ tag: p.tag, translation: texts[i]! }] : []));
+    const texts = items.map((_p, i) => cleanTranslation(result.translations.get(i)));
+    const rows = items.flatMap((p, i) => (texts[i] ? [{ tag: p.tag, translation: texts[i]!, glossaryKey: p.gkey }] : []));
     if (db && rows.length) {
       try {
         await writeTagTranslations(db, rows, { target, source: 'provider', providerId: provider.providerId, model, now: now() });
@@ -330,21 +373,63 @@ export function createTagTranslator(deps: TagTranslatorDeps): TagTranslator {
         // Shown anyway; it is simply not cached.
       }
     }
+    const missing: Pending[] = [];
     items.forEach((p, i) => {
       const text = texts[i];
-      if (text) {
-        memory.set(p.key, text);
-        failedAt.delete(p.key);
-      } else {
-        failedAt.set(p.key, now());
+      if (!text) {
+        missing.push(p);
+        return;
       }
+      memory.set(p.key, text);
+      failedAt.delete(p.key);
       p.settle(text);
     });
+    if (missing.length) {
+      retryMissing(provider, target, items, missing, result.finish === 'refused' || result.finish === 'filtered');
+    }
   }
 
-  function onError(provider: TagProvider, items: Pending[], error: unknown): void {
+  // Tags a batch did not return (6.2 step 4) are sent again in halves, then one by one
+  // (splitForRetry), so a tag the provider declines or drops does not hold back the
+  // others. Not split again: a tag sent alone; the only tag missing from a declined
+  // batch; a batch with no usable translation at all that was not declined (the
+  // provider is not answering in the format; smaller batches would only cost more).
+  // A declined tag is then not sent to this provider again this session (6.2 step 5);
+  // any other waits RETRY_AFTER_MS.
+  function retryMissing(
+    provider: TagProvider,
+    target: TargetLang,
+    batch: Pending[],
+    missing: Pending[],
+    declinedBatch: boolean,
+  ): void {
+    const final =
+      batch.length === 1 ||
+      (declinedBatch && missing.length === 1) ||
+      (!declinedBatch && missing.length === batch.length);
+    if (final) {
+      for (const p of missing) {
+        if (declinedBatch) declined.set(p.key, provider.scheduler);
+        else failedAt.set(p.key, now());
+        p.settle(null);
+      }
+      return;
+    }
+    const attempt = Math.max(...missing.map(p => p.attempt)) + 1;
+    for (const p of missing) p.attempt = attempt;
+    const positions: Segment[] = missing.map((_p, i) => ({ index: i, text: '', hash: '' }));
+    for (const group of splitForRetry(positions, attempt)) {
+      sendBatch(provider, target, group.map(s => missing[s.index]));
+    }
+  }
+
+  function onError(provider: TagProvider, target: TargetLang, items: Pending[], error: unknown): void {
     const kind: ErrorKind = error instanceof TranslationError ? error.kind : 'bad_output';
     if (HALTING.has(kind)) haltedOn = provider.scheduler;
+    if (DECLINING.has(kind)) {
+      retryMissing(provider, target, items, items, true);
+      return;
+    }
     // A halt or a provider change is not the tags' fault: they may be asked for again.
     const failed = !HALTING.has(kind) && kind !== 'aborted';
     for (const p of items) {
@@ -378,13 +463,7 @@ export function createTagTranslator(deps: TagTranslatorDeps): TagTranslator {
     const vocabulary = uniqueStrings(req.vocabulary);
     if (!tags.length && !vocabulary.length) return result;
     // Off (decision D4): nothing is read, sent or shown.
-    let on = false;
-    try {
-      on = (await deps.enabled()) === true;
-    } catch {
-      on = false;
-    }
-    if (!on) return result;
+    if (!(await isEnabled())) return result;
     let context: TagContext;
     try {
       context = await deps.context();
@@ -421,7 +500,11 @@ export function createTagTranslator(deps: TagTranslatorDeps): TagTranslator {
         entries = []; // a glossary that cannot be read is no reason not to translate
       }
     }
-    const unresolved: typeof rest = [];
+    // What the glossary gives each tag left (glossaryKeyOf); a stored translation made
+    // with other terms is not used. Without a provider, keys are those of engines that
+    // take terms.
+    const kind: AdapterKind = context.provider?.adapter.kind ?? 'openai-compatible';
+    const unresolved: { original: string; tag: string; gkey: string | null }[] = [];
     for (const r of rest) {
       let text: string | null = null;
       try {
@@ -430,13 +513,13 @@ export function createTagTranslator(deps: TagTranslatorDeps): TagTranslator {
         text = null;
       }
       if (text) result.set(r.original, text);
-      else unresolved.push(r);
+      else unresolved.push({ ...r, gkey: glossaryKeyOf(r.tag, entries, kind) });
     }
 
     // 3. Memory, then the cache.
-    const needed: typeof rest = [];
+    const needed: typeof unresolved = [];
     for (const r of unresolved) {
-      const known = memory.get(keyOf(target, r.tag));
+      const known = memory.get(keyOf(target, r.tag, r.gkey));
       if (known) result.set(r.original, known);
       else needed.push(r);
     }
@@ -452,10 +535,11 @@ export function createTagTranslator(deps: TagTranslatorDeps): TagTranslator {
       try {
         const cached = await lookupTagTranslations(db, needed.map(r => r.tag), target);
         for (const r of needed) {
-          const text = cached.get(r.tag);
-          if (!text) continue;
-          memory.set(keyOf(target, r.tag), text);
-          result.set(r.original, text);
+          const row = cached.get(r.tag);
+          // Made with other glossary terms than the tag now gets: asked for again.
+          if (!row || row.glossaryKey !== r.gkey) continue;
+          memory.set(keyOf(target, r.tag, r.gkey), row.translation);
+          result.set(r.original, row.translation);
         }
       } catch {
         // A failed lookup: the provider is asked.
@@ -470,7 +554,7 @@ export function createTagTranslator(deps: TagTranslatorDeps): TagTranslator {
     if (!toSend.length || !provider || !db) return result;
     await Promise.all(
       toSend.map(r =>
-        request(r.tag, target, entries, provider).then(text => {
+        request(r.tag, r.gkey, target, entries, provider).then(text => {
           if (!text) return;
           result.set(r.original, text);
           emit();
@@ -483,6 +567,7 @@ export function createTagTranslator(deps: TagTranslatorDeps): TagTranslator {
   function forget(): void {
     memory.clear();
     failedAt.clear();
+    declined.clear();
   }
 
   return { translate, forget };

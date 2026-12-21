@@ -343,7 +343,7 @@ export function createOpenAICompatibleAdapter(
 
     const usage = readUsage(body, preset);
     const finishReason = typeof choice.finish_reason === 'string' ? choice.finish_reason.toLowerCase() : '';
-    const parsedReply = parseBatchReply(content, req.segments, req.target);
+    const parsedReply = parseBatchReply(content, req.segments, req.target, req.purpose);
     const translations = parsedReply.translations;
 
     // 6.2 step 5: provider signals first, then refusal-shaped text.

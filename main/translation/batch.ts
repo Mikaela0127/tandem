@@ -4,7 +4,7 @@
 // Translations are matched by id only, never by position, and are brought back to
 // the segment format (markers, &lt; &gt; &amp;, '\n') before they are checked.
 
-import { Segment, TargetLang } from './providers/types';
+import { BatchPurpose, Segment, TargetLang } from './providers/types';
 
 // ---------------------------------------------------------------------------
 // Entities and markers
@@ -165,11 +165,20 @@ function charCount(plain: string): number {
 // echoed back (source of three or more words); under 10% or over 300% of the source's
 // length; or no Han characters for a source of three or more words. Lengths count
 // characters of the plain text (markers removed, entities decoded, whitespace runs as
-// one space).
-export function validateTranslation(sourceText: string, translated: string, target: TargetLang): boolean {
-  const src = plainText(sourceText);
+// one space). AO3 tags (purpose 'tags', design 11.1) only have to be non-empty: a
+// fandom tag's usual name is often far shorter than the tag ('原神' for 'Genshin
+// Impact (Video Game)'), and the tag rules ask for names fans keep in English to come
+// back unchanged.
+export function validateTranslation(
+  sourceText: string,
+  translated: string,
+  target: TargetLang,
+  purpose?: BatchPurpose,
+): boolean {
   const tr = plainText(translated);
   if (!tr) return false;
+  if (purpose === 'tags') return true;
+  const src = plainText(sourceText);
   const words = wordCount(src);
   if (words >= 3 && tr === src) return false;
   const srcLen = charCount(src);
@@ -195,6 +204,7 @@ export function parseBatchReply(
   reply: string,
   segments: Segment[],
   target: TargetLang,
+  purpose?: BatchPurpose,
 ): { translations: Map<number, string>; sawEnd: boolean; sawSeg: boolean } {
   const text = String(reply ?? '')
     .replace(/\r\n?/g, '\n')
@@ -229,7 +239,7 @@ export function parseBatchReply(
     const segment = segments[id - 1];
     // Trimmed again: a decoded &nbsp; or <br> at either end is whitespace too.
     const canon = canonicalizeTranslation(segment.text, raw.trim()).trim();
-    if (validateTranslation(segment.text, canon, target)) translations.set(segment.index, canon);
+    if (validateTranslation(segment.text, canon, target, purpose)) translations.set(segment.index, canon);
   });
 
   return { translations, sawEnd, sawSeg };
