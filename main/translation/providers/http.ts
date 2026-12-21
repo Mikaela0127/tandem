@@ -324,17 +324,57 @@ function requestUrl(input: unknown): string {
   return String(input);
 }
 
+// Marks a provider request for the native redirect guards (design section 12):
+// ProviderRedirectGuard.kt on Android, ProviderRedirectGuard.m on iOS. Android removes
+// it before the request goes out; iOS sends it as is (it says nothing about the reader).
+export const GUARD_HEADER = 'X-Tandem-Guard';
+
+function withGuardHeader(headers: unknown): HeadersInit {
+  const isGuard = (name: unknown) => String(name).toLowerCase() === GUARD_HEADER.toLowerCase();
+  if (headers == null) return { [GUARD_HEADER]: '1' };
+  if (typeof Headers !== 'undefined' && headers instanceof Headers) {
+    const h = new Headers(headers);
+    h.set(GUARD_HEADER, '1');
+    return h;
+  }
+  if (Array.isArray(headers)) {
+    return [...(headers as [string, string][]).filter(([k]) => !isGuard(k)), [GUARD_HEADER, '1']];
+  }
+  if (typeof headers === 'object') {
+    const out: Record<string, string> = {};
+    for (const [k, v] of Object.entries(headers as Record<string, string>)) if (!isGuard(k)) out[k] = v;
+    out[GUARD_HEADER] = '1';
+    return out;
+  }
+  return { [GUARD_HEADER]: '1' };
+}
+
 // The fetch every adapter uses (the Anthropic SDK included). It sends no cookies (the
 // app's cookie store holds the AO3 session) and asks fetch not to follow redirects, so
 // a key in a custom header or the body never goes to a host the reader did not
 // choose. React Native's fetch ignores `redirect` and its native layer follows
 // redirects: Android keeps custom headers on a cross-host redirect, iOS drops all of
-// them, and both re-send the body on a 307/308 (NiuTrans's key is in the body).
-// Rejecting a reply that came from another host below keeps its content out, but
-// cannot unsend the key; the native fix is a follow-up (design section 12).
+// them, and both re-send the body on a 307/308 (NiuTrans's key is in the body). So the
+// request carries GUARD_HEADER, and the native guards do not follow a redirect that
+// leaves the request's origin: the 3xx itself arrives here and is refused, as is a
+// reply that came from another host or after a redirect.
 export function guardedFetch(fetchImpl: typeof fetch): typeof fetch {
   const guarded = async (input: unknown, init?: RequestInit): Promise<Response> => {
-    const res = await fetchImpl(input as never, { ...(init ?? {}), redirect: 'error', credentials: 'omit' });
+    // A Request object carries its own headers when init has none.
+    const given =
+      init?.headers ?? (input && typeof input === 'object' ? (input as { headers?: unknown }).headers : undefined);
+    const res = await fetchImpl(input as never, {
+      ...(init ?? {}),
+      headers: withGuardHeader(given),
+      redirect: 'error',
+      credentials: 'omit',
+    });
+    if (res && typeof res.status === 'number' && res.status >= 300 && res.status < 400) {
+      throw new TranslationError('bad_request', {
+        status: res.status,
+        providerMessage: 'The provider redirected the request to another address; it was not used',
+      });
+    }
     const want = URL_HOST.exec(requestUrl(input))?.[1]?.toLowerCase();
     const got = res && typeof res.url === 'string' && res.url ? URL_HOST.exec(res.url)?.[1]?.toLowerCase() : undefined;
     if ((res as Response & { redirected?: boolean }).redirected === true || (want && got && want !== got)) {

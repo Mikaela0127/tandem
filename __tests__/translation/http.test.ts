@@ -216,7 +216,35 @@ describe('guardedFetch', () => {
       return reply('https://api.example.com/v1/chat');
     }) as unknown as typeof fetch);
     await f('https://api.example.com/v1/chat', { method: 'POST', headers: { a: 'b' } });
-    expect(calls[0]).toMatchObject({ method: 'POST', redirect: 'error', credentials: 'omit', headers: { a: 'b' } });
+    expect(calls[0]).toMatchObject({ method: 'POST', redirect: 'error', credentials: 'omit', headers: { a: 'b', 'X-Tandem-Guard': '1' } });
+  });
+  test('marks the request for the native redirect guards, whatever form its headers take', async () => {
+    const seen: unknown[] = [];
+    const f = guardedFetch((async (_u: unknown, init?: RequestInit) => {
+      seen.push(init!.headers);
+      return reply('https://api.example.com/v1/chat');
+    }) as unknown as typeof fetch);
+    await f('https://api.example.com/v1/chat');
+    await f('https://api.example.com/v1/chat', { headers: new Headers({ 'x-api-key': 'k', 'x-tandem-guard': '0' }) });
+    await f('https://api.example.com/v1/chat', { headers: [['a', 'b'], ['X-TANDEM-GUARD', '0']] });
+    await f('https://api.example.com/v1/chat', { headers: { 'x-tandem-guard': '0', c: 'd' } });
+    await f(new Request('https://api.example.com/v1/chat', { headers: { e: 'f' } }));
+    expect(seen[0]).toEqual({ 'X-Tandem-Guard': '1' });
+    const h = seen[1] as Headers;
+    expect([h.get('x-api-key'), h.get('x-tandem-guard')]).toEqual(['k', '1']);
+    expect(seen[2]).toEqual([['a', 'b'], ['X-Tandem-Guard', '1']]);
+    expect(seen[3]).toEqual({ c: 'd', 'X-Tandem-Guard': '1' });
+    expect([(seen[4] as Headers).get('e'), (seen[4] as Headers).get('x-tandem-guard')]).toEqual(['f', '1']);
+  });
+  test('a redirect the native guard did not follow is refused', async () => {
+    for (const status of [301, 302, 303, 307, 308]) {
+      const f = guardedFetch((async () => {
+        const r = new Response(null, { status, headers: { Location: 'https://evil.example.net/' } });
+        Object.defineProperty(r, 'url', { value: 'https://api.example.com/v1/chat' });
+        return r;
+      }) as unknown as typeof fetch);
+      await expect(f('https://api.example.com/v1/chat')).rejects.toMatchObject({ kind: 'bad_request', status });
+    }
   });
   test('a reply from another host, or a followed redirect, is refused', async () => {
     const other = guardedFetch((async () => reply('https://evil.example.net/x')) as unknown as typeof fetch);

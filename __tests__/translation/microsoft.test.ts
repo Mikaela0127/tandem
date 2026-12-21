@@ -116,6 +116,7 @@ describe('Microsoft request', () => {
       'Content-Type': 'application/json; charset=UTF-8',
       'Ocp-Apim-Subscription-Key': KEY,
       'Ocp-Apim-Subscription-Region': 'westeurope',
+      'X-Tandem-Guard': '1',
     });
     // No context for machine translation (6.3): the previous segment is not sent.
     expect(JSON.parse(init.body as string)).toEqual([
@@ -215,6 +216,7 @@ describe('Microsoft request', () => {
       'Content-Type': 'application/json; charset=UTF-8',
       'Ocp-Apim-Subscription-Key': KEY,
       'Ocp-Apim-Subscription-Region': 'westeurope',
+      'X-Tandem-Guard': '1',
     });
   });
 

@@ -1554,10 +1554,16 @@ Rules for the code:
   cross-host redirect. On both, a 307/308 re-sends the body. So a key sent as
   `x-api-key` (Claude), `Ocp-Apim-Subscription-Key` (Microsoft) or a custom header
   (Android), or in the body (NiuTrans, both platforms), would follow a redirect from
-  the chosen host to another one. Before the first release, on both platforms, for
-  provider requests only (AO3 pages rely on redirects): refuse a redirect that changes
-  host (Android: a network interceptor; iOS: return nil from
-  `willPerformHTTPRedirection`).
+  the chosen host to another one. Built 2026-12-21, for provider requests only (AO3
+  pages rely on redirects): `guardedFetch` marks each request with `X-Tandem-Guard`
+  and refuses any 3xx it receives; Android's `ProviderRedirectGuard.kt` (an OkHttp
+  network interceptor in a client factory set in `MainApplication`) strips the marker
+  and removes the `Location` of a redirect that leaves the first request's origin
+  (scheme, host, port); iOS's `ProviderRedirectGuard.m` swizzles
+  `RCTHTTPRequestHandler`'s `willPerformHTTPRedirection` to return no new request for
+  such a redirect (it logs an error if React Native no longer has that method: check
+  after every React Native upgrade). Same-origin redirects are followed. Checked on
+  emulator-5554 and the iOS simulator against a public redirect test service.
 - `http://` is allowed only for `localhost` and private LAN addresses (Ollama, LM
   Studio), and today neither platform permits it in release builds: Android blocks
   cleartext (CO3 enables it only in the debug manifest), and iOS App Transport Security

@@ -114,6 +114,7 @@ describe('DeepL request', () => {
     expect(init.headers).toEqual({
       'Content-Type': 'application/json',
       Authorization: `DeepL-Auth-Key ${PAID_KEY}`,
+      'X-Tandem-Guard': '1',
     });
     expect(JSON.parse(init.body as string)).toEqual({
       text: ['She did not look back.', 'Tom &amp; Jerry ran.<br>Then they stopped.'],
@@ -195,6 +196,7 @@ describe('DeepL request', () => {
       'X-Reader': 'r',
       'Content-Type': 'application/json',
       Authorization: `DeepL-Auth-Key ${PAID_KEY}`,
+      'X-Tandem-Guard': '1',
     });
   });
 

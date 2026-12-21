@@ -9,7 +9,6 @@ screens, stale badge, whole-work, calibration, tag translation).
 ## Next step
 - Autonomous run to a launch-ready MVP (user, 2026-12-21 02:31 UTC): step 2 items 3-9
   (13.6), then 13.3 release work. Next: 13.3 (CI, rename, ML Kit attribution, redirect guard).
-- Before release: native redirect guard for provider requests (design section 12).
 
 ## Build environment (this Mac)
 - Android SDK, Gradle, AVD `tandem_api36`, iOS DerivedData in `<dev volume>/` (external drive;

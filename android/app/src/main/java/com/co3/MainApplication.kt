@@ -10,6 +10,9 @@ import com.facebook.react.ReactNativeHost
 import com.facebook.react.ReactPackage
 import com.facebook.react.defaults.DefaultReactHost.getDefaultReactHost
 import com.facebook.react.defaults.DefaultReactNativeHost
+import com.facebook.react.modules.network.OkHttpClientFactory
+import com.facebook.react.modules.network.OkHttpClientProvider
+import com.facebook.react.modules.network.ReactCookieJarContainer
 import com.swmansion.rnscreens.RNScreensPackage;
 
 class MainApplication : Application(), ReactApplication {
@@ -36,6 +39,17 @@ class MainApplication : Application(), ReactApplication {
   override fun onCreate() {
     super.onCreate()
     ProcessLifecycleOwner.get().lifecycle.addObserver(AppForegroundTracker)
+    // React Native's default client (10 MB cache, no timeouts) plus the redirect guard
+    // for translation provider requests. Built once, so every caller shares one cache
+    // directory and connection pool; each gets its own cookie jar container, as
+    // NetworkingModule expects.
+    val base by lazy {
+      OkHttpClientProvider.createClientBuilder(applicationContext)
+          .addNetworkInterceptor(ProviderRedirectGuard())
+          .build()
+    }
+    OkHttpClientProvider.setOkHttpClientFactory(
+        OkHttpClientFactory { base.newBuilder().cookieJar(ReactCookieJarContainer()).build() })
     loadReactNative(this)
   }
 }

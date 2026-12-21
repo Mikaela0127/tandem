@@ -98,7 +98,7 @@ describe('NiuTrans request', () => {
     expect(url).toBe(ENDPOINT);
     expect(init.method).toBe('POST');
     expect(init.signal).toBe(ctrl.signal);
-    expect(init.headers).toEqual({ 'Content-Type': 'application/json' });
+    expect(init.headers).toEqual({ 'Content-Type': 'application/json', 'X-Tandem-Guard': '1' });
     expect(sentBody(fetch)).toEqual({ from: 'en', to: 'zh', apikey: KEY, src_text: 'She did not look back.' });
   });
 

@@ -135,6 +135,7 @@ describe('request', () => {
     expect(t.headers()).toEqual({
       'Content-Type': 'application/json',
       Authorization: `Bearer ${KEY}`,
+      'X-Tandem-Guard': '1',
     });
     const sys = buildSystemParts('zh-Hant', WORK, { instructions: 'Keep honorifics.', hasTerms: false });
     expect(t.body()).toEqual({
@@ -459,6 +460,7 @@ describe('headers and key', () => {
       'X-Title': 'Mine',
       'Content-Type': 'application/json',
       Authorization: `Bearer ${KEY}`,
+      'X-Tandem-Guard': '1',
     });
   });
 
@@ -468,13 +470,13 @@ describe('headers and key', () => {
       config: { extraHeaders: { 'x-custom-key': 'other' } },
     });
     await t.adapter.translateBatch(request());
-    expect(t.headers()).toEqual({ 'Content-Type': 'application/json', 'X-Custom-Key': KEY });
+    expect(t.headers()).toEqual({ 'Content-Type': 'application/json', 'X-Custom-Key': KEY, 'X-Tandem-Guard': '1' });
   });
 
   test('an empty key sends no auth header (keyless custom endpoints)', async () => {
     const t = setup([json(completion(GOOD_REPLY))], { key: '   ' });
     await t.adapter.translateBatch(request());
-    expect(t.headers()).toEqual({ 'Content-Type': 'application/json' });
+    expect(t.headers()).toEqual({ 'Content-Type': 'application/json', 'X-Tandem-Guard': '1' });
   });
 
   test('a key with a line break inside is refused before sending', async () => {
