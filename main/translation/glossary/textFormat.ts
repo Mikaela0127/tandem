@@ -55,18 +55,21 @@ const META: Record<string, 'version' | 'maintainer' | 'updated'> = {
 const SEPARATORS = new Set([':', '：', '=', '＝']);
 const QUOTES: Record<string, string> = { '"': '"', '“': '”', "'": "'" };
 
-// Splits at the first separator outside quotes: [source, separator, target].
+// Where the search for a separator or a comment may start: after the closing quote
+// when the line opens with one (a quoted source), else at the start. A quote inside
+// a word is an apostrophe ("Girls' School").
+function afterQuotedSource(line: string): number {
+  const lead = line.length - line.trimStart().length;
+  const close = QUOTES[line[lead]];
+  if (!close) return 0;
+  const end = line.indexOf(close, lead + 1);
+  return end < 0 ? 0 : end + 1;
+}
+
+// Splits at the first separator outside a quoted source: [source, separator, target].
 function splitEntry(line: string): [string, string, string] | null {
-  let quote: string | null = null;
-  for (let i = 0; i < line.length; i++) {
-    const ch = line[i];
-    if (quote) {
-      if (ch === quote) quote = null;
-    } else if (QUOTES[ch]) {
-      quote = QUOTES[ch];
-    } else if (SEPARATORS.has(ch)) {
-      return [line.slice(0, i), ch, line.slice(i + 1)];
-    }
+  for (let i = afterQuotedSource(line); i < line.length; i++) {
+    if (SEPARATORS.has(line[i])) return [line.slice(0, i), line[i], line.slice(i + 1)];
   }
   return null;
 }
@@ -77,19 +80,11 @@ function unquote(s: string): string {
   return close && t.length >= 2 && t.endsWith(close) ? t.slice(1, -1) : t;
 }
 
-// Comments: a line starting with //, or // after a space outside quotes.
+// Comments: a line starting with //, or // after a space outside a quoted source.
 function stripComment(line: string): string {
   if (/^\s*\/\//.test(line)) return '';
-  let quote: string | null = null;
-  for (let i = 0; i < line.length - 1; i++) {
-    const ch = line[i];
-    if (quote) {
-      if (ch === quote) quote = null;
-    } else if (QUOTES[ch]) {
-      quote = QUOTES[ch];
-    } else if (ch === '/' && line[i + 1] === '/' && /\s/.test(line[i - 1] ?? ' ')) {
-      return line.slice(0, i);
-    }
+  for (let i = Math.max(1, afterQuotedSource(line)); i < line.length - 1; i++) {
+    if (line[i] === '/' && line[i + 1] === '/' && /\s/.test(line[i - 1])) return line.slice(0, i);
   }
   return line;
 }
@@ -176,7 +171,7 @@ export function formatGlossaryText(
   meta: { version: string; maintainer?: string | null; updated?: string | null },
   entries: NewEntry[],
 ): string {
-  const q = (s: string) => (/[:：=＝"“”'\/,，]/.test(s) ? `"${s.replace(/"/g, '')}"` : s);
+  const q = (s: string) => (/[:：=＝"“”'/,，]/.test(s) ? `"${s.replace(/"/g, '')}"` : s);
   const lines = [`版本号：${meta.version}`];
   if (meta.maintainer) lines.push(`维护者：${meta.maintainer}`);
   if (meta.updated) lines.push(`更新时间：${meta.updated}`);

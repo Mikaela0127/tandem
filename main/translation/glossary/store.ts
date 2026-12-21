@@ -287,6 +287,13 @@ export class GlossaryStore {
     if (ops.length) await this.db.sqlBatch(ops);
   }
 
+  async entryCounts(): Promise<Map<number, number>> {
+    const [r] = await this.db.executeSql(
+      'SELECT glossary_id, COUNT(*) AS n FROM glossary_entry GROUP BY glossary_id',
+    );
+    return new Map(rows(r, x => [Number(x.glossary_id), Number(x.n)] as const));
+  }
+
   async stats(): Promise<Map<number, GlossaryStats>> {
     const [r] = await this.db.executeSql('SELECT * FROM glossary_stats');
     return new Map(

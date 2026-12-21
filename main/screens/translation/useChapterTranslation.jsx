@@ -8,11 +8,11 @@
 // Nothing here logs: chapter text and translations must not reach a device log.
 
 import React, { useCallback, useEffect, useRef, useState } from 'react';
-import { Modal, Pressable, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
+import { Modal, Pressable, StyleSheet, Text, TextInput, TouchableOpacity, View } from 'react-native';
 import Icon from 'react-native-vector-icons/MaterialIcons';
 import Clipboard from '@react-native-clipboard/clipboard';
 import Toast from 'react-native-toast-message';
-import { useNavigation } from '@react-navigation/native';
+import { useFocusEffect, useNavigation } from '@react-navigation/native';
 import { TRANSLATION_SCRIPT_BODY, translationCommandJs } from '../../reader/translationScript';
 import { activeRuntime } from '../../translation/runtime';
 import { translationCache } from '../../translation/cacheDb';
@@ -29,8 +29,8 @@ import {
 } from '../../translation/estimate';
 import { loadTranslationSettings } from '../../translation/configStore';
 import { adviceFor } from '../../translation/setup';
-import { database } from '../../storage/Database';
-import { GlossaryStore } from '../../translation/glossary/store';
+import { glossaryStore } from './glossaryShared';
+import { nameCandidates } from '../../translation/glossary/candidates';
 
 const MODES = ['bilingual', 'translation', 'original'];
 // A sheet opened by a long press appears under the finger that is still pressing; the
@@ -58,25 +58,13 @@ function estimateLines(info, t) {
 
 // Work context for the prompt from CO3's stored work. Tags are stored without their
 // type, so only relationship tags (with '/' or ' & ') are recognised.
-// The glossary lives in library.db (design 11, D1). A backup, export or import
-// reopens the database, so the store follows the current connection. ensureSchema
-// is idempotent and covers a database restored from an older backup.
-let cachedStore = null;
-export async function glossaryStore() {
-  const db = await database.open();
-  if (!cachedStore || cachedStore.db !== db) {
-    const store = new GlossaryStore(db);
-    await store.ensureSchema();
-    cachedStore = { db, store };
-  }
-  return cachedStore.store;
-}
-
-// A glossary that cannot be read is no reason not to translate.
-async function loadGlossary(workId, work) {
+// A glossary that cannot be read is no reason not to translate. CO3 stores a work's
+// tags without their kind, so every tag is offered as a fandom: a fandom glossary's
+// key is an AO3 fandom tag, which no other kind of tag repeats.
+async function loadGlossary(workId, tags) {
   try {
     const store = await glossaryStore();
-    return await store.loadForWork({ workId: String(workId), fandoms: work.fandoms ?? [] });
+    return await store.loadForWork({ workId: String(workId), fandoms: tags });
   } catch {
     return undefined;
   }
@@ -91,6 +79,7 @@ async function workContext(workDAO, workId, fallbackTitle) {
   }
   const tags = Array.isArray(work?.tags) ? work.tags.filter(x => typeof x === 'string') : [];
   return {
+    tags,
     title: String(work?.title || fallbackTitle || ''),
     fandoms: [],
     relationships: tags.filter(x => /\/| & /.test(x)).slice(0, 20),
@@ -111,7 +100,12 @@ export function useChapterTranslation({ webViewRef, workId, chapterID, chapterKe
   const [menuOpen, setMenuOpen] = useState(false);
   const [sheetSeg, setSheetSeg] = useState(null);
   const [declinedSeg, setDeclinedSeg] = useState(null);
+  // "Add a name to the glossary": { candidates, source, target, kind } while open.
+  const [addName, setAddName] = useState(null);
   const sessionRef = useRef(null);
+  // The work's tags and the glossary the session uses, to reload it after a change.
+  const tagsRef = useRef([]);
+  const glossaryRef = useRef(undefined);
   const sheetOpenedAtRef = useRef(0);
   // The chapter whose page has reported ready (webview-ready). Compared with the
   // current key rather than reset by an effect, so effects that run again (a language
@@ -150,8 +144,10 @@ export function useChapterTranslation({ webViewRef, workId, chapterID, chapterKe
       const rt = await activeRuntime();
       if (!rt || key !== keyRef.current || !enabledRef.current) return;
       const db = await translationCache();
-      const work = await workContext(workDAO, workId, workTitle);
-      const glossary = await loadGlossary(workId, work);
+      const { tags, ...work } = await workContext(workDAO, workId, workTitle);
+      const glossary = await loadGlossary(workId, tags);
+      tagsRef.current = tags;
+      glossaryRef.current = glossary;
       // The threshold may have changed in settings since the reader opened.
       const prefs = await loadReaderPrefs().catch(() => null);
       if (key !== keyRef.current || !enabledRef.current) return;
@@ -321,6 +317,54 @@ export function useChapterTranslation({ webViewRef, workId, chapterID, chapterKe
     [sheetSeg, t],
   );
 
+  // A glossary changed here or on the glossary screens applies to what is sent next.
+  const reloadGlossary = useCallback(async () => {
+    if (!sessionRef.current) return;
+    const glossary = await loadGlossary(workId, tagsRef.current);
+    glossaryRef.current = glossary;
+    sessionRef.current?.setGlossary(glossary);
+  }, [workId]);
+
+  useFocusEffect(
+    useCallback(() => {
+      reloadGlossary();
+    }, [reloadGlossary]),
+  );
+
+  const openAddName = useCallback(() => {
+    const texts = sessionRef.current?.texts(sheetSeg);
+    setSheetSeg(null);
+    const known = (glossaryRef.current?.entries ?? []).map(e => e.source);
+    const candidates = texts ? nameCandidates(texts.source, known) : [];
+    setAddName({ candidates, source: candidates[0] ?? '', target: '', kind: 'name' });
+  }, [sheetSeg]);
+
+  const saveName = useCallback(async () => {
+    const entry = addName;
+    const source = entry?.source.trim() ?? '';
+    const target = entry?.kind === 'keep' ? source : entry?.target.trim() ?? '';
+    if (!source || !target) return;
+    try {
+      const store = await glossaryStore();
+      const own = (await store.listGlossaries()).find(
+        g => g.scope === 'work' && g.scopeKey === String(workId) && g.sourceUrl == null,
+      );
+      const id =
+        own?.id ??
+        (await store.createGlossary({
+          name: String(workTitle || t('glossary_default_name')),
+          scope: 'work',
+          scopeKey: String(workId),
+        }));
+      await store.addEntry(id, { source, target, kind: entry.kind, caseSensitive: true });
+      setAddName(null);
+      await reloadGlossary();
+      Toast.show({ type: 'success', text1: t('glossary_reader_added', { source }) });
+    } catch {
+      Toast.show({ type: 'error', text1: t('glossary_save_failed') });
+    }
+  }, [addName, reloadGlossary, t, workId, workTitle]);
+
   const button = (
     <TouchableOpacity
       onPress={onButtonPress}
@@ -429,6 +473,10 @@ export function useChapterTranslation({ webViewRef, workId, chapterID, chapterKe
             setMenuOpen(false);
             onButtonPress();
           })}
+          {item(t('glossary_title'), () => {
+            setMenuOpen(false);
+            navigation.navigate('GlossaryList', { workId: String(workId), workTitle, tags: tagsRef.current });
+          })}
           {item(t('translation_reader_settings'), () => {
             setMenuOpen(false);
             navigation.navigate('TranslationSettings');
@@ -444,12 +492,57 @@ export function useChapterTranslation({ webViewRef, workId, chapterID, chapterKe
           })}
           {item(t('translation_reader_copy_translation'), () => copy('translation'))}
           {item(t('translation_reader_copy_original'), () => copy('source'))}
+          {item(t('glossary_reader_add'), openAddName)}
           {mode === 'translation'
             ? item(t('translation_reader_show_original'), () => {
                 send({ cmd: 'toggleOriginal', seg: sheetSeg });
                 setSheetSeg(null);
               })
             : null}
+        </>
+      ))}
+
+      {sheet(addName != null, () => setAddName(null), (
+        <>
+          <Text style={[styles.sheetTitle, { color: theme.textColor }]}>{t('glossary_reader_add')}</Text>
+          {addName?.candidates.length ? (
+            <View style={styles.chips}>
+              {addName.candidates.map(c => (
+                <TouchableOpacity
+                  key={c}
+                  style={[styles.chip, { borderColor: c === addName.source ? theme.primaryColor : theme.borderColor }]}
+                  onPress={() => setAddName(a => ({ ...a, source: c }))}
+                  accessibilityRole="button"
+                >
+                  <Text style={{ color: c === addName.source ? theme.primaryColor : theme.textColor }}>{c}</Text>
+                </TouchableOpacity>
+              ))}
+            </View>
+          ) : null}
+          <TextInput
+            style={[styles.input, { color: theme.textColor, borderColor: theme.borderColor }]}
+            value={addName?.source ?? ''}
+            onChangeText={source => setAddName(a => ({ ...a, source }))}
+            placeholder={t('glossary_entry_source')}
+            placeholderTextColor={theme.placeholderColor}
+            accessibilityLabel={t('glossary_entry_source')}
+            autoCorrect={false}
+          />
+          {addName?.kind !== 'keep' ? (
+            <TextInput
+              style={[styles.input, { color: theme.textColor, borderColor: theme.borderColor }]}
+              value={addName?.target ?? ''}
+              onChangeText={target => setAddName(a => ({ ...a, target }))}
+              placeholder={t('glossary_entry_target')}
+              placeholderTextColor={theme.placeholderColor}
+              accessibilityLabel={t('glossary_entry_target')}
+            />
+          ) : null}
+          {item(t('glossary_kind_name'), () => setAddName(a => ({ ...a, kind: 'name' })), addName?.kind === 'name')}
+          {item(t('glossary_kind_keep'), () => setAddName(a => ({ ...a, kind: 'keep' })), addName?.kind === 'keep')}
+          <View style={[styles.rule, { backgroundColor: theme.borderColor }]} />
+          {item(t('glossary_reader_save'), saveName)}
+          <Text style={[styles.estimateNote, styles.sheetNote, { color: theme.secondaryTextColor }]}>{t('glossary_reader_note')}</Text>
         </>
       ))}
 
@@ -501,4 +594,8 @@ const styles = StyleSheet.create({
   item: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingHorizontal: 20, paddingVertical: 13 },
   itemText: { fontSize: 16 },
   rule: { height: StyleSheet.hairlineWidth, marginVertical: 6 },
+  sheetNote: { paddingHorizontal: 20, paddingBottom: 8 },
+  chips: { flexDirection: 'row', flexWrap: 'wrap', paddingHorizontal: 20, paddingBottom: 4 },
+  chip: { borderWidth: 1, borderRadius: 14, paddingHorizontal: 10, paddingVertical: 4, marginRight: 6, marginBottom: 6 },
+  input: { borderWidth: 1, borderRadius: 8, paddingHorizontal: 12, paddingVertical: 8, fontSize: 15, marginHorizontal: 20, marginTop: 8 },
 });

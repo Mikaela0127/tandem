@@ -394,6 +394,20 @@ describe('glossary (section 11)', () => {
     expect(cached.get(segmentHash('Harry smiled.'))).toMatchObject({ glossaryRev: '3' });
   });
 
+  test('a new glossary applies to the batches sent after it', async () => {
+    const t = await setup(reply, { concurrency: 1, batchSegments: 1, batchChars: 2500 }, {}, { glossary: { entries: [], rev: 1 } });
+    await t.session.onSegments([{ seg: 0, text: texts[0], kind: 'body' }]);
+    await settle();
+    t.session.setGlossary({ entries, rev: 2 });
+    await t.session.onSegments(texts.map((text, seg) => ({ seg, text, kind: 'body' })));
+    await settle();
+    expect(t.requests[0].terms).toEqual([]);
+    expect(t.requests.slice(1).flatMap(r => r.terms.map(h => h.source))).toEqual(['Hogwarts', 'portkey']);
+    const cached = await lookupChapter(t.db, KEY);
+    expect(cached.get(segmentHash(texts[0]))).toMatchObject({ glossaryRev: '1' });
+    expect(cached.get(segmentHash(texts[1]))).toMatchObject({ glossaryRev: '2' });
+  });
+
   test('without a glossary nothing is listed and no revision is stored', async () => {
     const t = await setup(reply);
     await t.session.onSegments(texts.map((text, seg) => ({ seg, text, kind: 'body' })));

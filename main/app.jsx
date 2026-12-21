@@ -89,6 +89,8 @@ import TranslationSettingsScreen from './screens/translation/TranslationSettings
 import TranslationSetupScreen from './screens/translation/TranslationSetupScreen';
 import TranslationStorageScreen from './screens/translation/TranslationStorageScreen';
 import TranslationUsageScreen from './screens/translation/TranslationUsageScreen';
+import GlossaryListScreen from './screens/translation/GlossaryListScreen';
+import GlossaryEditScreen from './screens/translation/GlossaryEditScreen';
 import { initTranslationKeys } from './translation/configStore';
 import {JSErrorScreen} from "./screens/JSErrorScreen";
 
@@ -341,6 +343,14 @@ const AppWrapper = () => {
                     <Stack.Screen
                       name={'TranslationStorage'}
                       component={TranslationStorageScreen}
+                    />
+                    <Stack.Screen
+                      name={'GlossaryList'}
+                      component={GlossaryListScreen}
+                    />
+                    <Stack.Screen
+                      name={'GlossaryEdit'}
+                      component={GlossaryEditScreen}
                     />
                   </Stack.Navigator>
                 </NavigationContainer>

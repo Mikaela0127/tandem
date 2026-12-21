@@ -251,6 +251,19 @@ export default function TranslationSettingsScreen() {
         </View>
 
         <View style={[styles.section, { borderBottomColor: theme.borderColor }]}>
+          <SectionTitle theme={theme} icon="menu-book">
+            {t('glossary_section')}
+          </SectionTitle>
+          <LinkRow
+            theme={theme}
+            icon="menu-book"
+            label={t('glossary_title')}
+            detail={t('glossary_open_detail')}
+            onPress={() => navigation.push('GlossaryList')}
+          />
+        </View>
+
+        <View style={[styles.section, { borderBottomColor: theme.borderColor }]}>
           <SectionTitle theme={theme} icon="insights">
             {t('translation_usage_section')}
           </SectionTitle>

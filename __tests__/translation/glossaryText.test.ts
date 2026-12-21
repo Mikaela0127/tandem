@@ -12,6 +12,7 @@ const SAMPLE = `版本号：1.0.1
 词条
 Wakaba Mutsumi = 若叶 睦
 Hypatia：伊帕希娅，
+Girls' School：女子学园
 "Dr. Who: Origins" = 神秘博士：起源
 Bad line without separator
 
@@ -36,6 +37,7 @@ describe('parseGlossaryText', () => {
       ['Wakaba', '若叶', 'name', true],
       ['Mutsumi', '睦', 'name', true],
       ['Hypatia', '伊帕希娅', 'name', true],
+      ["Girls' School", '女子学园', 'name', true],
       ['Dr. Who: Origins', '神秘博士：起源', 'name', true],
       ['Hypercube', '异方晶', 'term', false],
       ['portkey', '门钥匙', 'term', false],

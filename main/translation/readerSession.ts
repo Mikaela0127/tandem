@@ -128,6 +128,8 @@ export interface ReaderSession {
   dispose(): void;
   texts(seg: unknown): { source: string; translation: string } | null;
   progress(): SessionProgress;
+  // A changed glossary applies to batches sent from now on; done paragraphs stay.
+  setGlossary(glossary: SessionInput['glossary']): void;
 }
 
 const KINDS: ReadonlySet<string> = new Set(['body', 'title', 'summary', 'notes']);
@@ -210,6 +212,7 @@ export function createReaderSession(input: SessionInput, deps: SessionDeps): Rea
   const key = input.key;
   const chapterTag = `${key.workId}:${key.chapterId}:${key.target}`;
   const kinds = input.kinds ?? KINDS;
+  let glossary = input.glossary;
   const segs = new Map<number, SegInfo>();
   const order: number[] = []; // segment indexes in page order
   const partsById = new Map<number, Part>();
@@ -345,27 +348,29 @@ export function createReaderSession(input: SessionInput, deps: SessionDeps): Rea
     const sourceChars = segments.reduce((n, s) => n + plainChars(s.text), 0);
     setStates([...new Set(batch.map(p => p.seg))], 'waiting');
     const priority = Math.min(...batch.map(p => distance(p.seg)));
+    // The glossary the batch is sent with, recorded with its translations.
+    let used = glossary;
     deps.scheduler
       .submit({
         key: `${chapterTag}:${batch.map(p => `${segs.get(p.seg)!.hash}/${p.id}`).join(',')}`,
         chapterId: chapterTag,
         priority,
         sourceChars,
-        run: signal =>
-          deps.adapter.translateBatch({
+        run: signal => {
+          used = glossary;
+          return deps.adapter.translateBatch({
             segments,
             target: key.target,
             work: input.work,
-            terms: input.glossary
-              ? findTerms(segments.map(s => plainText(s.text)).join('\n'), input.glossary.entries)
-              : [],
+            terms: used ? findTerms(segments.map(s => plainText(s.text)).join('\n'), used.entries) : [],
             previous: previousContext(batch[0].seg),
             instructions: input.instructions,
             signal,
-          }),
+          });
+        },
       })
       .then(
-        result => onResult(gen, batch, sourceChars, result),
+        result => onResult(gen, batch, sourceChars, result, used),
         error => onError(gen, batch, error),
       )
       .finally(() => {
@@ -374,7 +379,13 @@ export function createReaderSession(input: SessionInput, deps: SessionDeps): Rea
       });
   }
 
-  async function onResult(gen: number, batch: Part[], sourceChars: number, result: BatchResult) {
+  async function onResult(
+    gen: number,
+    batch: Part[],
+    sourceChars: number,
+    result: BatchResult,
+    used: SessionInput['glossary'],
+  ) {
     try {
       await recordUsage(deps.db, {
         providerId: deps.providerId,
@@ -420,18 +431,18 @@ export function createReaderSession(input: SessionInput, deps: SessionDeps): Rea
             providerId: deps.providerId,
             model: result.model || deps.adapter.model,
             promptVersion: PROMPT_VERSION,
-            glossaryRev: input.glossary ? String(input.glossary.rev) : null,
+            glossaryRev: used ? String(used.rev) : null,
             now: now(),
           },
         );
       } catch {
         // Shown anyway; it is simply not cached.
       }
-      if (input.glossary?.entries.length && deps.onTermCheck) {
+      if (used?.entries.length && deps.onTermCheck) {
         try {
           const counts = checkTerms(
             finished.map(s => ({ source: s.source, translation: s.translation! })),
-            input.glossary.entries,
+            used.entries,
             key.target,
           );
           if (counts.size) deps.onTermCheck(counts);
@@ -646,6 +657,9 @@ export function createReaderSession(input: SessionInput, deps: SessionDeps): Rea
       generation += 1;
       deps.scheduler.cancelChapter(chapterTag);
       disposed = true;
+    },
+    setGlossary(next) {
+      glossary = next;
     },
     texts(seg) {
       const n = asSeg(seg);
