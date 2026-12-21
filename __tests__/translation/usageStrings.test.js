@@ -5,7 +5,7 @@ const path = require('path');
 
 const root = path.join(__dirname, '..', '..');
 const en = require('../../languages/en.json');
-const zh = require('../../languages/zh-CN.json');
+const zh = require('../../languages/zh-Hans.json');
 
 const SCREENS = ['TranslationUsageScreen.jsx', 'TranslationStorageScreen.jsx', 'TranslationSettingsScreen.jsx'].map(
   name => path.join(root, 'main', 'screens', 'translation', name),
@@ -20,7 +20,7 @@ function placeholders(value) {
   return [...String(value).matchAll(/{{\s*(\w+)\s*}}/g)].map(m => m[1]).sort();
 }
 
-test('every key the screens use exists in en and zh-CN with the same placeholders', () => {
+test('every key the screens use exists in en and zh-Hans with the same placeholders', () => {
   const keys = [...new Set(SCREENS.flatMap(keysIn))];
   expect(keys.length).toBeGreaterThan(20);
   const missing = keys.filter(k => !(k in en) || !(k in zh));

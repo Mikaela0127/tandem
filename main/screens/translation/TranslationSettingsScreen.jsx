@@ -11,6 +11,7 @@ import Icon from 'react-native-vector-icons/MaterialIcons';
 import { AppContext } from '../../app';
 import { deleteProviderConfig, loadTranslationSettings, setActiveConfig, setTargetLang } from '../../translation/configStore';
 import { hasKey } from '../../translation/keys';
+import { presetName } from '../../translation/presetText';
 import { findPreset } from '../../translation/providers/registry';
 import { loadReaderPrefs, updateReaderPrefs } from '../../translation/readerPrefs';
 import { keyRequired } from '../../translation/setup';
@@ -144,7 +145,7 @@ export default function TranslationSettingsScreen() {
           ) : null}
           {(settings?.configs ?? []).map(config => {
             const preset = findPreset(config.presetId);
-            const name = preset ? preset.name : config.presetId;
+            const name = preset ? presetName(preset, t) : config.presetId;
             const active = settings.activeId === config.id;
             return (
               <View

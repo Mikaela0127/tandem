@@ -33,7 +33,15 @@ export interface TranslationSettings {
   target: TargetLang;
 }
 
-export function defaultSettings(target: TargetLang = 'zh-Hans'): TranslationSettings {
+// The target before the reader chooses one: follows the app language
+// (LanguageManager.js calls setDefaultTargetLang).
+let defaultTarget: TargetLang = 'zh-Hans';
+
+export function setDefaultTargetLang(target: TargetLang): void {
+  if (target === 'zh-Hans' || target === 'zh-Hant') defaultTarget = target;
+}
+
+export function defaultSettings(target: TargetLang = defaultTarget): TranslationSettings {
   return { version: 1, configs: [], activeId: null, target };
 }
 

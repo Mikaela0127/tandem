@@ -22,6 +22,7 @@ export default function Step2({ currentTheme, setScreen }) {
     key: lang.code,
     label: lang.label,
     flag: lang.flag,
+    badge: lang.badge,
   }));
 
   const selectLanguage = async lng => {
@@ -66,11 +67,28 @@ export default function Step2({ currentTheme, setScreen }) {
                 onPress={() => selectLanguage(lang.key)}
                 activeOpacity={0.85}
               >
-                <Image
-                  source={getFlagImage(lang.flag)}
-                  style={styles.flag}
-                  resizeMode="contain"
-                />
+                {lang.flag ? (
+                  <Image
+                    source={getFlagImage(lang.flag)}
+                    style={styles.flag}
+                    resizeMode="contain"
+                  />
+                ) : (
+                  // Tandem: Chinese is shown by script, not by a flag.
+                  <View
+                    style={[
+                      styles.flag,
+                      styles.badge,
+                      { borderColor: currentTheme.borderColor },
+                    ]}
+                  >
+                    <Text
+                      style={[styles.badgeText, { color: currentTheme.textColor }]}
+                    >
+                      {lang.badge}
+                    </Text>
+                  </View>
+                )}
                 <Text
                   style={[
                     styles.languageLabel,
@@ -164,6 +182,15 @@ const styles = StyleSheet.create({
     marginBottom: 12,
     borderRadius: 4,
     alignSelf: 'center',
+  },
+  badge: {
+    borderWidth: 1,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  badgeText: {
+    fontSize: 36,
+    fontWeight: '600',
   },
   languageLabel: {
     fontSize: 15,

@@ -17,6 +17,7 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import Icon from 'react-native-vector-icons/MaterialIcons';
 import { AppContext } from '../../app';
 import { baseDeps } from '../../translation/appDeps';
+import { presetName, presetNotice } from '../../translation/presetText';
 import { loadTranslationSettings, newConfigId, saveProviderConfig, setTargetLang } from '../../translation/configStore';
 import { bindingFor, hasKey, readKey } from '../../translation/keys';
 import { onDeviceInfo, onDeviceStatus, prepareOnDevice } from '../../translation/providers/onDevice';
@@ -387,7 +388,7 @@ export default function TranslationSetupScreen({ route }) {
               accessibilityRole="button"
             >
               <View style={styles.row}>
-                <Text style={{ color: theme.textColor, fontSize: 16, fontWeight: '600', flex: 1 }}>{p.name}</Text>
+                <Text style={{ color: theme.textColor, fontSize: 16, fontWeight: '600', flex: 1 }}>{presetName(p, t)}</Text>
                 <Icon name="chevron-right" size={22} color={theme.iconColor} />
               </View>
               <View style={[styles.row, { flexWrap: 'wrap' }]}>
@@ -419,7 +420,7 @@ export default function TranslationSetupScreen({ route }) {
       <View style={{ marginBottom: 8 }}>
         {preset.notices.map(n => (
           <Text key={n} style={[styles.small, { color: theme.secondaryTextColor, marginBottom: 6 }]}>
-            • {n}
+            • {presetNotice(n, t)}
           </Text>
         ))}
       </View>
@@ -656,7 +657,7 @@ export default function TranslationSetupScreen({ route }) {
   const renderConfigure = () => (
     <>
       <SectionTitle theme={theme} icon="translate">
-        {preset.name}
+        {presetName(preset, t)}
       </SectionTitle>
       {renderNotices()}
       {preset.kind === 'on-device' ? renderOnDevice() : renderAccount()}

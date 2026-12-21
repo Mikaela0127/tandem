@@ -10,6 +10,7 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { AppContext } from '../../app';
 import { usageTotals } from '../../translation/cache';
 import { translationCache } from '../../translation/cacheDb';
+import { presetName } from '../../translation/presetText';
 import { formatAmount, formatCount, monthRanges, usageRows } from '../../translation/usage';
 import { Header, Message, SectionTitle, styles } from './common';
 
@@ -29,7 +30,11 @@ function monthLabel(language, year, month) {
 }
 
 function UsageCard({ theme, t, row }) {
-  const name = row.custom ? t('translation_usage_custom') : row.presetName ?? row.providerId;
+  const name = row.custom
+    ? t('translation_usage_custom')
+    : row.presetName
+      ? presetName({ id: row.providerId, name: row.presetName }, t)
+      : row.providerId;
   const cost = row.free
     ? t('translation_usage_free')
     : row.cost == null || row.currency == null

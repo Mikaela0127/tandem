@@ -79,7 +79,7 @@ without adding packages.
 | Settings | `main/storage/jsonSettings.js` (`DEFAULT_SETTINGS` merged over the AsyncStorage key `Settings`) | Do not add columns to the SQLite `settings` row: `SettingsDAO` writes it with `INSERT OR REPLACE` and a fixed column list. |
 | Cache | a new SQLite file `translations.db` (section 9) | `library.db` is copied whole into backup zips in the public Download folder (`main/storage/Backups.js`), which would publish translations. |
 | Glossaries (step 2) | `library.db`, migration `from6to7` in `main/storage/DatabaseManager.js` | User data worth backing up. Every migration step must be idempotent: migrations are not transactional. |
-| UI strings | `languages/*.json` via i18next | `zh-CN.json` exists (524 of 534 keys). Step 1 renames it to `zh-Hans.json` and adds `zh-Hant.json`. |
+| UI strings | `languages/*.json` via i18next | `zh-Hans.json` (was CO3's `zh-CN.json`, missing keys filled) and `zh-Hant.json`, built from it by `scripts/make-zh-hant.js` (OpenCC Taiwan phrases, 「」 quotes, a list of Taiwan terms). Item 9, see 13.1. |
 
 **Existing problems that translation depends on.** These are fixed first, in their own
 commits, because translation builds on them:
@@ -1574,8 +1574,8 @@ As built (step 1 item 5, 2026-12-20):
   removed and requires a new one; a custom host shows "Your key and the text will be
   sent to <host>" and asks again before saving.
 - Cards show the free allowance, the price per million tokens (not yet a band per
-  100,000 words: that needs item 8's estimate) and the date read. Preset notices are
-  shown in English for now; zh-Hant strings come with item 9.
+  100,000 words: that needs item 8's estimate) and the date read. Preset names and
+  notices are translated by keys derived from their English (`presetText.ts`, item 9).
 - Test uses the typed key if any, else the saved one; 90 s timeout. Errors map to
   advice keys (`setup.ts` `adviceFor`); the provider's message is shown after
   redaction of the typed key.
@@ -1612,6 +1612,15 @@ Each item is its own commit; the first two fix CO3 code that translation builds 
 8. **Estimate and usage**: chapter estimate, threshold, usage screen, storage screen.
 9. **Strings**: `zh-CN.json` renamed to `zh-Hans.json`, new `zh-Hant.json`, the missing
    keys filled, device-locale detection.
+   As built (2026-12-21): `zh-Hant.json` is generated, so wording fixes go into
+   `scripts/make-zh-hant.js`. Before the reader picks a language, the app follows the
+   device (`main/storage/deviceLanguage.js`: Chinese by script, else by region; iOS
+   preferred languages, Android's locale, then Intl); a saved `zh-CN` becomes
+   `zh-Hans`. The translation target defaults to the app's Chinese. Onboarding shows
+   简 / 繁 instead of flags. Preset names and notices go through `presetText.ts` keys
+   (an FNV hash of the English), so an edited notice falls back to English. Checked on
+   the Android emulator (switching, setup notices, onboarding); device-locale
+   detection and iOS are covered by unit tests only.
 
 Not in step 1: glossary, whole-work translation, AO3 tag translation, Google
 Translation LLM, local servers over plain HTTP (decision 5 in 13.4), the blur style.

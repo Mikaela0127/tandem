@@ -1,9 +1,13 @@
 import i18n from 'i18next';
 import { initReactI18next } from 'react-i18next';
 import AsyncStorage from '@react-native-async-storage/async-storage';
+import { I18nManager, Platform, Settings } from 'react-native';
 import en from '../../languages/en.json';
 import fr from '../../languages/fr.json';
-import cn from '../../languages/zh-CN.json';
+import zhHans from '../../languages/zh-Hans.json';
+import zhHant from '../../languages/zh-Hant.json';
+import { setDefaultTargetLang } from '../translation/configStore';
+import { defaultTargetFor, pickLanguage } from './deviceLanguage';
 
 export const availableLanguages = [
   {
@@ -18,31 +22,79 @@ export const availableLanguages = [
     flag: 'FR',
     translation: fr,
   },
+  // Chinese is shown by script, not by a country's flag.
   {
-    code: 'zh-CN',
+    code: 'zh-Hans',
     label: '简体中文',
-    flag: 'CN',
-    translation: cn,
+    badge: '简',
+    translation: zhHans,
+  },
+  {
+    code: 'zh-Hant',
+    label: '繁體中文',
+    badge: '繁',
+    translation: zhHant,
   },
 ];
+
+// Codes saved by earlier versions.
+const RENAMED = { 'zh-CN': 'zh-Hans' };
+
+// The device's preferred locales, most preferred first. iOS lists the reader's
+// languages; Android gives the current locale.
+export function deviceLocales() {
+  const locales = [];
+  try {
+    if (Platform.OS === 'ios') {
+      const apple = Settings.get('AppleLanguages');
+      if (Array.isArray(apple)) locales.push(...apple);
+    }
+  } catch {
+    // Not available: fall through.
+  }
+  try {
+    const id = I18nManager.getConstants?.().localeIdentifier;
+    if (id) locales.push(id);
+  } catch {
+    // Not available: fall through.
+  }
+  try {
+    locales.push(Intl.DateTimeFormat().resolvedOptions().locale);
+  } catch {
+    // Not available: English.
+  }
+  return locales;
+}
+
+const DEVICE_LOCALES = deviceLocales();
+const DEVICE_LANGUAGE = pickLanguage(DEVICE_LOCALES);
 
 const resources = {};
 availableLanguages.forEach(lang => {
   resources[lang.code] = { translation: lang.translation };
 });
 
+// The reader's choice; before they choose, the device's language.
 export const getSavedLanguage = async () => {
   try {
     const savedLang = await AsyncStorage.getItem('app_language');
-    return savedLang || 'en';
+    if (savedLang && RENAMED[savedLang]) {
+      await AsyncStorage.setItem('app_language', RENAMED[savedLang]);
+      return RENAMED[savedLang];
+    }
+    if (savedLang && resources[savedLang]) return savedLang;
   } catch (e) {
-    return 'en';
+    // Unreadable: use the device's language.
   }
+  return DEVICE_LANGUAGE;
 };
+
+// A reader who has not chosen a translation target gets the Chinese of the app.
+i18n.on('languageChanged', lng => setDefaultTargetLang(defaultTargetFor(lng, DEVICE_LOCALES)));
 
 i18n.use(initReactI18next).init({
   resources,
-  lng: 'en',
+  lng: DEVICE_LANGUAGE,
   fallbackLng: 'en',
   interpolation: {
     escapeValue: false,
