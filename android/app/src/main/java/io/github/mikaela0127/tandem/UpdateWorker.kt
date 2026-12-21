@@ -1,4 +1,4 @@
-package com.co3
+package io.github.mikaela0127.tandem
 
 import android.content.Context
 import android.content.Intent

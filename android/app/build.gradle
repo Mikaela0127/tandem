@@ -23,13 +23,13 @@ android {
     buildToolsVersion rootProject.ext.buildToolsVersion
     compileSdk rootProject.ext.compileSdkVersion
 
-    namespace "com.co3"
+    namespace "io.github.mikaela0127.tandem"
     defaultConfig {
-        applicationId "com.co3"
+        applicationId "io.github.mikaela0127.tandem"
         minSdkVersion rootProject.ext.minSdkVersion
         targetSdkVersion rootProject.ext.targetSdkVersion
-        versionCode 21
-        versionName "V0.1.0-RC1"
+        versionCode 1
+        versionName "V0.1.0"
     }
 
     splits {

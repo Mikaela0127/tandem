@@ -1,4 +1,4 @@
-package com.co3
+package io.github.mikaela0127.tandem
 
 import com.facebook.react.ReactPackage
 import com.facebook.react.bridge.NativeModule

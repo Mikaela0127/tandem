@@ -81,8 +81,8 @@ xcodebuild -workspace ios/CO3.xcworkspace -scheme CO3 -configuration Debug \
 npx jest
 ```
 
-部分内部名称仍沿用 CO3：Android 包名为 `com.co3`（会在首次发布前更改），Xcode workspace 和 scheme
-为 `CO3`。iOS 上的本机翻译
+两个平台的 app id 均为 `io.github.mikaela0127.tandem`。部分内部名称仍沿用 CO3：Xcode workspace
+和 scheme 为 `CO3`。iOS 上的本机翻译
 需要运行 iOS 18 或更高版本的真机，模拟器无法使用。
 
 ## 许可证

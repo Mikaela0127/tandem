@@ -9,20 +9,20 @@ import { databaseDir, databasePath } from '../main/storage/dbPath';
 
 describe('databaseDir', () => {
   test('Android: the sibling of the files directory, whatever the application id', () => {
-    expect(databaseDir('android', { documentDir: '/data/user/0/com.co3/files' })).toBe(
-      '/data/user/0/com.co3/databases',
+    expect(databaseDir('android', { documentDir: '/data/user/0/io.github.mikaela0127.tandem/files' })).toBe(
+      '/data/user/0/io.github.mikaela0127.tandem/databases',
     );
     expect(databaseDir('android', { documentDir: '/data/data/org.example.tandem/files/' })).toBe(
       '/data/data/org.example.tandem/databases',
     );
     // A secondary user or work profile.
-    expect(databaseDir('android', { documentDir: '/data/user/10/com.co3/files' })).toBe(
-      '/data/user/10/com.co3/databases',
+    expect(databaseDir('android', { documentDir: '/data/user/10/io.github.mikaela0127.tandem/files' })).toBe(
+      '/data/user/10/io.github.mikaela0127.tandem/databases',
     );
   });
 
   test('Android: refuses a files directory it does not recognise', () => {
-    expect(() => databaseDir('android', { documentDir: '/data/user/0/com.co3/cache' })).toThrow();
+    expect(() => databaseDir('android', { documentDir: '/data/user/0/io.github.mikaela0127.tandem/cache' })).toThrow();
     expect(() => databaseDir('android', { documentDir: '/files' })).toThrow();
     expect(() => databaseDir('android', { documentDir: '' })).toThrow();
     expect(() => databaseDir('android', {})).toThrow();

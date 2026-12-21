@@ -97,8 +97,8 @@ xcodebuild -workspace ios/CO3.xcworkspace -scheme CO3 -configuration Debug \
 npx jest
 ```
 
-Some internal names still come from CO3: the Android package is `com.co3` (it changes
-before the first release), and the Xcode workspace and scheme are `CO3`. On-device translation on
+The app id is `io.github.mikaela0127.tandem` on both platforms. Some internal names still
+come from CO3: the Xcode workspace and scheme are `CO3`. On-device translation on
 iOS needs a real device with iOS 18 or later; the Simulator cannot run it.
 
 ## Licence

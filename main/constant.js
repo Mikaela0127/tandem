@@ -1,9 +1,9 @@
-export const co3Version = "V0.1.0-RC1"
+export const co3Version = "V0.1.0"
 
 // Tandem's own repository, for example "https://github.com/<owner>/<repo>" (issue and
 // release links are made from it, GitHub style). Empty until the repository exists;
 // every link that needs it is hidden while it is empty.
-export const projectUrl = '';
+export const projectUrl = 'https://github.com/Mikaela0127/tandem';
 
 // A page of the project's repository ('' for the repository itself, '/issues',
 // '/releases'), or '' while there is no project URL.
