@@ -10,6 +10,7 @@ import {
   from6to7,
   from7to8,
 } from './dbMigration';
+import { databasePath } from './dbPath';
 
 SQLite.enablePromise(true);
 
@@ -245,12 +246,9 @@ export async function exportDb(db) {
     }
 
     const dbFileName = 'library.db';
-    const exportFileName = 'CO3-Database-Export.db';
+    const exportFileName = 'Tandem-Database-Export.db';
 
-    const dbPath = Platform.select({
-      android: `/data/data/com.co3/databases/${dbFileName}`,
-      ios: `${RNFS.LibraryDirectoryPath}/LocalDatabase/${dbFileName}`,
-    });
+    const dbPath = databasePath(dbFileName);
 
     const exportPath = Platform.select({
       android: `${RNFS.DownloadDirectoryPath}/${exportFileName}`,

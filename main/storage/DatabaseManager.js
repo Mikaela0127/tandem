@@ -10,6 +10,7 @@ import {
   from6to7,
   from7to8,
 } from './dbMigration';
+import { databasePath } from './dbPath';
 
 // Keep in step with Database.js, which runs the same migrations.
 const TARGET_VERSION = 8;
@@ -302,12 +303,9 @@ export async function exportDb(db) {
 
     if (Platform.OS === 'ios' || Platform.OS === 'android') {
       const dbFileName = 'library.db';
-      const exportFileName = 'CO3-DatabaseManager-Export.db';
+      const exportFileName = 'Tandem-DatabaseManager-Export.db';
 
-      const dbPath = Platform.select({
-        android: `/data/data/com.co3/databases/${dbFileName}`,
-        ios: `${RNFS.LibraryDirectoryPath}/LocalDatabase/${dbFileName}`,
-      });
+      const dbPath = databasePath(dbFileName);
 
       const exportPath = Platform.select({
         android: `${RNFS.DownloadDirectoryPath}/${exportFileName}`,
