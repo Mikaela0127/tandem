@@ -1,6 +1,7 @@
 // Translation cache (design section 9) against a real SQLite: Node's built-in
 // node:sqlite behind the same promise interface react-native-sqlite-storage offers.
-import { DatabaseSync } from 'node:sqlite';
+import type { DatabaseSync } from 'node:sqlite';
+import { nodeDb } from './helpers/nodeDb';
 import {
   CACHE_SCHEMA_VERSION,
   CacheError,
@@ -22,37 +23,7 @@ import {
   usageTotals,
   writeTranslations,
   type SqlDb,
-  type SqlResult,
 } from '../../main/translation/cache';
-
-function nodeDb(): SqlDb & { raw: DatabaseSync } {
-  const raw = new DatabaseSync(':memory:');
-  const exec = (sql: string, params: unknown[] = []): SqlResult => {
-    const st = raw.prepare(sql);
-    if (st.columns().length) {
-      const rows = st.all(...(params as any[]));
-      return { rows: { length: rows.length, item: (i: number) => rows[i] } };
-    }
-    const r = st.run(...(params as any[]));
-    return { rows: { length: 0, item: () => undefined }, rowsAffected: Number(r.changes) };
-  };
-  return {
-    raw,
-    async executeSql(sql, params) {
-      return [exec(sql, params)];
-    },
-    async sqlBatch(statements) {
-      raw.exec('BEGIN');
-      try {
-        for (const [sql, params] of statements) exec(sql, params);
-        raw.exec('COMMIT');
-      } catch (e) {
-        raw.exec('ROLLBACK');
-        throw e;
-      }
-    },
-  };
-}
 
 async function freshDb() {
   const db = nodeDb();

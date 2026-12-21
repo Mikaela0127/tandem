@@ -22,6 +22,8 @@ import { useTranslation } from 'react-i18next';
 import InAppBrowser from 'react-native-inappbrowser-reborn';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { positionScript } from '../reader/positionScript';
+// Tandem: bilingual translation (translation design 8).
+import { useChapterTranslation } from './translation/useChapterTranslation';
 
 const PULL_THRESHOLD = 150;
 const PROGRESS_SAVE_DEBOUNCE = 1000;
@@ -121,6 +123,17 @@ const ChapterReader = ({
   const chapterKey = `${workId}:${chapterID}`;
   const chapterKeyRef = useRef(chapterKey);
   chapterKeyRef.current = chapterKey;
+  // Tandem: translation button, progress line, menus and the bridge's messages.
+  const translation = useChapterTranslation({
+    webViewRef,
+    workId,
+    chapterID,
+    chapterKey,
+    workTitle,
+    workDAO,
+    theme: currentTheme,
+    t,
+  });
 
   // Apply the word replacer rule
   useEffect(() => {
@@ -362,10 +375,13 @@ const ChapterReader = ({
     (event) => {
       try {
         const data = JSON.parse(event.nativeEvent.data);
+        // Tandem: translation messages (tr:*) are handled, and never logged, there.
+        if (translation.onMessage(data)) return;
 
         switch (data.type) {
           case 'webview-ready': {
             setWebViewReady(true);
+            if (data.key === chapterKey) translation.onPageReady();
             if (data.key !== chapterKey || !positionLoadedRef.current) break;
             // A new page for this chapter, including a reload of the same chapter
             // (word replacement, settings): put the reader back where they were.
@@ -468,6 +484,7 @@ const ChapterReader = ({
       chapterKey,
       progressDAO,
       sendWebViewCommand,
+      translation,
     ]
   );
 
@@ -495,6 +512,7 @@ const ChapterReader = ({
 
   const injectedJavaScript = `
     ${positionScript(chapterKey)}
+    ${translation.script}
 
     // Function to send logs from WebView to React Native
     function webViewLog(message) {
@@ -665,6 +683,7 @@ const ChapterReader = ({
           </Text>
         )}
       </View>
+      <View style={styles.topBarAction}>{translation.button}</View>
     </Animated.View>
   );
 
@@ -837,6 +856,7 @@ const ChapterReader = ({
         {renderTopBar()}
         {renderBottomBar()}
         {renderCommentsButton()}
+        {translation.overlay}
 
         <Modal
           transparent={false}
@@ -878,6 +898,12 @@ const styles = StyleSheet.create({
   },
   titleContainer: {
     alignItems: 'center',
+    paddingHorizontal: 36,
+  },
+  topBarAction: {
+    position: 'absolute',
+    right: 8,
+    bottom: 10,
   },
   workTitle: {
     fontSize: 18,

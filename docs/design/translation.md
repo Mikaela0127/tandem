@@ -148,8 +148,11 @@ main/translation/
   configStore.ts             saved provider configurations, active one, target (section 12)
   setup.ts                   setup logic without React: sections, defaults, test, advice
   appDeps.ts                 fetch, native module and key reader for the adapters
-  bridge/readerBridge.js     script injected into the reader WebView (section 8)
-main/screens/translation/    settings, provider setup, glossary screens
+  runtime.ts                 active configuration -> adapter and scheduler
+  readerSession.ts           one chapter: cache, queue, batches, retries (section 8.6)
+  readerPrefs.ts             mode, style, works with translation on
+main/reader/translationScript.js   script injected into the reader WebView (section 8)
+main/screens/translation/    settings, provider setup, glossary screens, reader hook
 ```
 
 Flow for one chapter:
@@ -1105,6 +1108,61 @@ URL.
 
 Step 1: 8.1 to 8.5 except the blur style, the glossary item and automatic translation of
 new works.
+
+### 8.6 As built (step 1 item 7, 2026-12-21)
+
+- **Files.** `main/reader/translationScript.js` is the page side (a source string, like
+  `positionScript.js`, appended after it to the reader's injected script).
+  `main/translation/readerSession.ts` is the controller for one chapter: cache lookup,
+  queue, batches, retries, cache writes, usage rows. `runtime.ts` builds one adapter and
+  one scheduler per active configuration; `readerPrefs.ts` keeps the mode, the style
+  and the works with translation on (AsyncStorage, no text).
+  `main/screens/translation/useChapterTranslation.jsx` is the React side: the button,
+  the progress line, the menu and the sheets. `chapterReader.jsx` only forwards `tr:`
+  messages, reports page-ready and renders what the hook returns.
+- **Messages as built.** Every message from the page carries the chapter key
+  (`workId:chapterID`) and is dropped if it is not the current one. Page to React
+  Native: `tr:segments {segments: [{seg, text, kind}]}` (React Native hashes the text
+  itself), `tr:visible {first, last}`, `tr:longpress {seg}`, `tr:retry {seg}`,
+  `tr:declined {seg}`. `tr:anchor` was not needed: the position script of item 2
+  already saves anchors. React Native to page: `init`, `apply`, `state` (waiting,
+  failed, declined, or `none` to remove a status line), `mode`, `clear`,
+  `toggleOriginal`, delivered as a JSON literal to `window.tdmTrCommand` rather than
+  through CO3's `onMessageFromReactNative`, which logs every payload.
+- **Checks on incoming data.** A segment index is an integer from 0 to 999,999, text at
+  most 100,000 characters, at most 20,000 segments and 5 million characters in all,
+  `kind` one of the four. React Native takes one segment list per `init` it sent, so a
+  page cannot restart (and re-bill) a chapter on its own. A newer list stops an older
+  one that is still reading the cache. The page skips `pre`, `code`, blocks with no
+  letters, and blocks more than half Han characters.
+- **Order and batching.** The queue is sorted by distance from the visible range, text
+  ahead counting once and text behind twice; at most twice the provider's concurrency
+  (8 at most) batches are in flight. Each batch carries the two previous translated
+  body paragraphs as context. A paragraph over 2,500 characters is sent as parts split
+  at sentence ends outside markers and cached as one row.
+- **Failures.** A paragraph a reply leaves out is retried in batches of half, then a
+  quarter, then alone, then marked failed (a retry chip). A refusal of a single
+  paragraph marks it declined. Wrong key, no balance, bad request, unknown model and
+  exhausted quota stop the chapter: the progress line shows the advice and a button to
+  the settings, and Continue resumes. Network errors that outlast the scheduler's
+  retries mark their paragraphs failed.
+- **Touch.** The long press is 550 ms, timed in the page. Android fires `contextmenu`
+  and no click after it, and WKWebView fires `touchcancel` when the sheet opens, so the
+  flag that swallows the gesture's click is reset at the next `touchstart`. A sheet
+  ignores presses for 400 ms after it opens, because the finger that opened it may
+  still be down (the iOS Simulator delivered the lift to the sheet).
+- **Work context.** CO3 stores tags without their type, so the prompt gets the title,
+  the rating and, as relationships, the tags containing `/` or ` & `; fandoms and
+  characters stay empty until tags are typed.
+- **Not built yet.** The estimate and cost in the menu and the progress line (item 8),
+  provider per work, the AO3-language check, translating new works automatically, and
+  the chapter-list mark.
+- **Checked** on the Android emulator with on-device translation (ML Kit, zh-Hant): a
+  411-paragraph chapter, cache hits on reopening, modes and styles, show original,
+  copy, turning off and on, the next chapter. ML Kit sometimes repeats a word
+  ("究竟究竟"); the engine returns that, the pipeline does not. The iOS Simulator has no
+  on-device translation, so the WKWebView check used a temporary stub adapter, since
+  removed.
 
 ---
 

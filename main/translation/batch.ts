@@ -147,7 +147,7 @@ const HAN = /[㐀-䶿一-鿿豈-﫿]|[\ud840-\ud8bf][\udc00-\udfff]/;
 const TARGET_NEEDS_HAN: Record<TargetLang, boolean> = { 'zh-Hans': true, 'zh-Hant': true };
 
 // The text a reader sees: no markers, entities decoded, whitespace collapsed.
-function plainText(s: string): string {
+export function plainText(s: string): string {
   return decodeEntities(String(s ?? '').replace(/<\/?[a-zA-Z]+\d+>/g, ''))
     .replace(/\s+/g, ' ')
     .trim();

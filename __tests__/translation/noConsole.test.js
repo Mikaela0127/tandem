@@ -11,9 +11,14 @@ function sourceFiles(dir) {
   });
 }
 
-test('main/translation and the translation screens have no console calls', () => {
+test('main/translation, the translation screens and the reader bridge have no console calls', () => {
   const main = path.join(__dirname, '..', '..', 'main');
-  const files = [...sourceFiles(path.join(main, 'translation')), ...sourceFiles(path.join(main, 'screens', 'translation'))];
+  const files = [
+    ...sourceFiles(path.join(main, 'translation')),
+    ...sourceFiles(path.join(main, 'screens', 'translation')),
+    // Runs in the reader WebView, where it sees chapter text and translations.
+    path.join(main, 'reader', 'translationScript.js'),
+  ];
   const offenders = files.filter(file =>
     /\bconsole\s*(\.|\[)/.test(fs.readFileSync(file, 'utf8')),
   );
