@@ -1,6 +1,7 @@
 # Translation design (plan step 1, with room for step 2)
 
-Status: draft for review, 2026-12-19. Nothing here is implemented yet.
+Status: step 1 implemented (13.1, 2026-12-21; "As built" notes in each section). Step 2
+is planned in 13.6.
 
 Plan step 1 is "provider layer, key settings, translate one chapter, bilingual view,
 cache"; step 2 adds the glossary, whole-work translation, the cost estimate and AO3 tag
@@ -1729,6 +1730,60 @@ Ideas the user wants kept but not worked on yet.
   candidate. Needs configurations to have roles (outside / reading) instead of one
   active id, and the outside text only exists in the UI once tag and card translation
   (step 2) do.
+
+### 13.6 Step 2, in order (planned 2026-12-21)
+
+Collected from the "step 2" notes in sections 3, 6, 7, 8, 9, 10 and 11. Each item is
+its own commit, as in step 1; sizes are rough (S a day or less, M a few days, L a week).
+0.1.0 needs all of it (decision 7), then the release work of 13.3 (plan step 3).
+
+1. **Design the gaps (doc only, S).** Write down for review before any code:
+   - *AO3 tag translation*: there is no section for it yet. Decide which tags (fandom,
+     relationship, character, additional; warnings and ratings are fixed strings), where
+     they show (work cards in browse, search and library, the work page), whether the
+     glossary and a shared tag dictionary come first and the provider only for the
+     rest, the cache (tags repeat across works: one table keyed by tag text and target),
+     and what a card shows while a tag is untranslated.
+   - *Whole-work translation*: the job model (one job per work, chapters in order,
+     resumable after the app is killed), how it fetches chapters through CO3's download
+     code, its place in the scheduler (only when nothing else waits, 6.4), the dialog
+     with the estimate and Start (10), and what the reader sees per chapter.
+   - *Glossary storage*: section 3 says `library.db` (backed up with the library),
+     section 11 says the cache's database. Pick one. `from6to7` is taken by anchor
+     progress (item 2 of 13.1), so a `library.db` table needs `from7to8`.
+2. **AO3 request pacing (S-M).** CO3 has no handling for AO3's 429 or "Retry later"
+   page (section 3). Whole-work fetching must not hammer AO3: one request at a time,
+   back off on 429 with `Retry-After`, stop and tell the reader on "Retry later".
+   Covers the existing download code too.
+3. **Glossary data and matching (M).** Tables of section 11, the matching rules
+   (scope order, first definition wins, longest first, word edges, plural forms), unit
+   tests on ao3-chinese style samples.
+4. **Glossary in translation (M).** The `<terms>` block for LLMs (at most 40 per batch,
+   longest first, rules appended only when present), the adherence check with miss
+   counts, protected tokens for machine translation (5.4), OpenCC conversion of terms
+   for zh-Hant machine translation, `glossary_rev` in cache writes.
+5. **Glossary screens and import (M).** List and edit per work, fandom and global;
+   import of ao3-chinese text files (port `parseCustomGlossaryFormat` with GPL
+   attribution; regex section skipped and counted); "Add a name to the glossary" in the
+   paragraph sheet (8.3).
+6. **Stale translations (S).** A cached paragraph whose prompt version or glossary
+   revision is older than the current one gets a small badge and retranslates on tap
+   or with the chapter (section 9).
+7. **Whole-work translation (L).** As designed in item 1: background job, progress,
+   pause and resume, the whole-work estimate dialog from AO3's word and chapter counts,
+   the monthly budget warning before a job would cross it (10).
+8. **Estimate calibration and free allowances (S-M).** After five calls with a model,
+   the output ratio comes from `translation_usage` (`recentOutputRatios`); free presets
+   show the share of their allowance used today or this month ("at least", 10).
+9. **AO3 tag translation (M-L).** As designed in item 1.
+
+Optional, decided when step 2 is otherwise done: the blur style (8.2), automatic term
+extraction (7.4, about 30% more tokens), Google's Translation LLM through v2 (5.4),
+plain-HTTP local servers (decision 5, a separately reviewed change).
+
+Carried over from step 1: the item 8 and 9 screens on the iOS Simulator; device-locale
+detection on real devices; the native redirect guard (section 12) before release; the
+user's manual tests with real keys (13.2). The parked idea in 13.5 needs item 9 first.
 
 ---
 
