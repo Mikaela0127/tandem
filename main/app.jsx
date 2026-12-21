@@ -60,6 +60,7 @@ import { ChapterDAO } from './storage/dao/ChapterDAO';
 import GlobalSearchScreen from './screens/GlobalSearchScreen';
 import { Host } from 'react-native-portalize';
 import WebviewFetcher from './web/WebviewFetcher';
+import WholeWorkHost from './screens/translation/WholeWorkHost';
 import MainOnboardScreen from './onboard/MainOnboardScreen';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import './storage/LanguageManager';
@@ -358,6 +359,7 @@ const AppWrapper = () => {
             </SafeAreaProvider>
           </GestureHandlerRootView>
           <WebviewFetcher />
+          <WholeWorkHost workDAO={workDAO} settingsDAO={settingsDAO} theme={currentTheme} />
         </Host>
         <CustomToast currentTheme={currentTheme} />
       </AppContext.Provider>

@@ -12,7 +12,9 @@ import {
   formatBytes,
   formatCount,
   monthRanges,
+  budgetWarning,
   parseCostThreshold,
+  parseMonthlyBudget,
   usageRows,
 } from '../../main/translation/usage';
 
@@ -308,5 +310,24 @@ describe('parseCostThreshold', () => {
     for (const bad of ['', ' ', '-1', '1000.01', '1e2', 'abc', '0x10', '1.2.3', '1,0,0', 'Infinity', 'NaN', '.']) {
       expect(parseCostThreshold(bad)).toBeNull();
     }
+  });
+});
+
+describe('monthly budget', () => {
+  test('parses empty as none and rejects bad text', () => {
+    expect(parseMonthlyBudget('')).toBe(0);
+    expect(parseMonthlyBudget(' 20,5 ')).toBe(20.5);
+    expect(parseMonthlyBudget('1000000')).toBe(1_000_000);
+    expect(parseMonthlyBudget('1000001')).toBeNull();
+    expect(parseMonthlyBudget('-3')).toBeNull();
+  });
+
+  test('warns only when the job would cross a budget in its currency', () => {
+    const spent = [{ currency: 'USD' as const, cost: 4 }];
+    expect(budgetWarning({ cost: 2, currency: 'USD' }, spent, { USD: 5 })).toEqual({ currency: 'USD', budget: 5, spent: 4, after: 6 });
+    expect(budgetWarning({ cost: 0.5, currency: 'USD' }, spent, { USD: 5 })).toBeNull();
+    expect(budgetWarning({ cost: 2, currency: 'USD' }, spent, { USD: 0 })).toBeNull();
+    expect(budgetWarning({ cost: 9, currency: 'CNY' }, spent, { USD: 5, CNY: 8 })).toMatchObject({ spent: 0, after: 9 });
+    expect(budgetWarning(null, spent, { USD: 5 })).toBeNull();
   });
 });

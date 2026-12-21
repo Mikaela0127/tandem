@@ -1,0 +1,316 @@
+// Whole-work translation on the work page (translation design 6.5): the start dialog
+// with the estimate and the monthly budget check, the progress strip with Pause,
+// Resume and Stop, and which chapters already have a translation.
+
+import React, { useCallback, useEffect, useRef, useState } from 'react';
+import { ActivityIndicator, Modal, Pressable, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
+import Icon from 'react-native-vector-icons/MaterialIcons';
+import { translationCache } from '../../translation/cacheDb';
+import { translatedChapters, usageTotals } from '../../translation/cache';
+import { activeRuntime } from '../../translation/runtime';
+import { loadTranslationSettings } from '../../translation/configStore';
+import { pricingFor } from '../../translation/pricing';
+import { batchOverheadTokens, estimateWork, formatMoney } from '../../translation/estimate';
+import { loadReaderPrefs } from '../../translation/readerPrefs';
+import { budgetWarning, monthRanges, usageRows } from '../../translation/usage';
+import { adviceFor } from '../../translation/setup';
+import { TranslationError } from '../../translation/providers/types';
+import { estimateLines } from './estimateText';
+import { wholeWorkJobs } from './wholeWorkJobs';
+
+// AO3 shows "12,345"; CO3 may keep a number or the text.
+export function parseWords(words) {
+  const n = Number(String(words ?? '').replace(/[^\d]/g, ''));
+  return Number.isFinite(n) ? n : 0;
+}
+
+const OWN_REASONS = {
+  fetch: 'whole_work_reason_fetch',
+  provider: 'whole_work_reason_provider',
+  failed: 'whole_work_reason_failed',
+  segments: 'whole_work_reason_segments',
+};
+
+function reasonText(error, t) {
+  if (!error) return '';
+  if (OWN_REASONS[error]) return t(OWN_REASONS[error]);
+  return t(adviceFor(new TranslationError(error)).key);
+}
+
+function costText(totals, t) {
+  if (!totals?.length) return '';
+  return t('whole_work_cost_so_far', { cost: totals.map(x => formatMoney(x.cost, x.currency)).join(' + ') });
+}
+
+// The job of this work for the reader's current target, the chapters that have a
+// translation, and the cost of this job so far. Follows the controller's events;
+// `reload` (stable) reads the target and the job again, as on focus.
+export function useWholeWork(workId) {
+  const [target, setTarget] = useState(null);
+  const [job, setJob] = useState(null);
+  const [translated, setTranslated] = useState(() => new Set());
+  const [cost, setCost] = useState([]);
+  const targetRef = useRef(null);
+  const liveRef = useRef(true);
+
+  const readExtras = useCallback(
+    async (tgt, current) => {
+      if (!workId || !tgt) return;
+      try {
+        const db = await translationCache();
+        const have = await translatedChapters(db, workId, tgt);
+        const totals = current
+          ? usageRows(await usageTotals(db, { since: current.createdAt, workId: Number(workId) })).totals
+          : [];
+        if (!liveRef.current || targetRef.current !== tgt) return;
+        // Keep the same objects when nothing changed, so the chapter list does not redraw.
+        setTranslated(prev => (prev.size === have.size && [...have].every(id => prev.has(id)) ? prev : have));
+        setCost(prev => (JSON.stringify(prev) === JSON.stringify(totals) ? prev : totals));
+      } catch {
+        // the marks and the cost are extras; the job itself is unaffected
+      }
+    },
+    [workId],
+  );
+
+  const reload = useCallback(async () => {
+    try {
+      const { target: tgt } = await loadTranslationSettings();
+      const current = await wholeWorkJobs.get(Number(workId), tgt);
+      if (!liveRef.current) return;
+      targetRef.current = tgt;
+      setTarget(tgt);
+      setJob(current);
+      readExtras(tgt, current);
+    } catch {
+      // no translation set up: nothing to show
+    }
+  }, [workId, readExtras]);
+
+  useEffect(() => {
+    liveRef.current = true;
+    const unsubscribe = wholeWorkJobs.subscribe(e => {
+      if (!liveRef.current || String(e.workId) !== String(workId) || e.target !== targetRef.current) return;
+      setJob(e.job);
+      readExtras(e.target, e.job);
+    });
+    reload();
+    return () => {
+      liveRef.current = false;
+      unsubscribe();
+    };
+  }, [workId, reload, readExtras]);
+
+  return { target, job, translated, cost, reload };
+}
+
+export function WholeWorkStrip({ workId, state, theme, t }) {
+  const { job, cost } = state;
+  if (!job) return null;
+  const total = job.chapters.length;
+  const done = Math.min(job.nextIndex, total);
+  const target = job.target;
+  const pause = () => wholeWorkJobs.pause(job.workId, target).catch(() => undefined);
+  const resume = () => wholeWorkJobs.resume(job.workId, target).catch(() => undefined);
+  const stop = () => wholeWorkJobs.cancel(job.workId, target).catch(() => undefined);
+  const title =
+    job.state === 'done'
+      ? t('whole_work_done', { n: total })
+      : job.state === 'paused'
+        ? t('whole_work_paused', { done, total })
+        : t('whole_work_running', { done, total });
+  const reason = job.state === 'paused' ? reasonText(job.error, t) : '';
+  const spent = costText(cost, t);
+  const button = (label, onPress, primary) => (
+    <TouchableOpacity onPress={onPress} hitSlop={{ top: 8, bottom: 8, left: 6, right: 6 }} accessibilityRole="button">
+      <Text style={[styles.action, { color: primary ? theme.primaryColor : theme.secondaryTextColor }]}>{label}</Text>
+    </TouchableOpacity>
+  );
+  return (
+    <View
+      style={[styles.strip, { backgroundColor: theme.headerBackground, borderBottomColor: theme.borderColor }]}
+      accessibilityLiveRegion="polite"
+      testID={`whole-work-${workId}`}
+    >
+      <View style={styles.stripText}>
+        <View style={styles.titleRow}>
+          {job.state === 'running' ? (
+            <ActivityIndicator size="small" color={theme.primaryColor} style={styles.spinner} />
+          ) : (
+            <Icon
+              name={job.state === 'done' ? 'check-circle' : 'pause-circle-outline'}
+              size={18}
+              color={job.state === 'done' ? theme.primaryColor : theme.secondaryTextColor}
+              style={styles.spinner}
+            />
+          )}
+          <Text style={[styles.title, { color: theme.textColor }]}>{title}</Text>
+        </View>
+        {reason ? <Text style={[styles.note, { color: theme.secondaryTextColor }]}>{reason}</Text> : null}
+        {spent ? <Text style={[styles.note, { color: theme.secondaryTextColor }]}>{spent}</Text> : null}
+      </View>
+      <View style={styles.actions}>
+        {job.state === 'running' ? button(t('whole_work_pause'), pause, true) : null}
+        {job.state === 'paused' ? button(t('whole_work_resume'), resume, true) : null}
+        {job.state === 'done' ? button(t('whole_work_close'), stop, false) : button(t('whole_work_stop'), stop, false)}
+      </View>
+    </View>
+  );
+}
+
+export function WholeWorkDialog({ visible, onClose, workId, chapterIds, words, state, theme, t }) {
+  const [info, setInfo] = useState(null); // { rt, estimate, chapters, done, warning } | { none: true }
+  const [starting, setStarting] = useState(false);
+
+  useEffect(() => {
+    if (!visible) {
+      setInfo(null);
+      return undefined;
+    }
+    let live = true;
+    (async () => {
+      try {
+        const rt = await activeRuntime();
+        if (!rt) {
+          if (live) setInfo({ none: true });
+          return;
+        }
+        const db = await translationCache();
+        const have = await translatedChapters(db, workId, rt.target);
+        const done = chapterIds.filter(id => have.has(String(id))).length;
+        const pricing = pricingFor(rt.providerId, rt.config.model);
+        const work = estimateWork({
+          words: parseWords(words),
+          chapters: chapterIds.length,
+          done,
+          pricing,
+          limits: rt.limits,
+          overheadTokens: batchOverheadTokens({ target: rt.target, instructions: rt.config.instructions }),
+        });
+        const prefs = await loadReaderPrefs();
+        const [month] = monthRanges(new Date(), 1);
+        const spent = usageRows(await usageTotals(db, { since: month.since, until: month.until })).totals;
+        const e = work.estimate;
+        const warning = budgetWarning(e.kind === 'priced' ? { cost: e.cost, currency: e.currency } : null, spent, prefs.monthlyBudget);
+        if (live) setInfo({ rt, estimate: e, chapters: work.chapters, total: chapterIds.length, warning });
+      } catch (err) {
+        if (live) setInfo({ error: t(adviceFor(err).key) });
+      }
+    })();
+    return () => {
+      live = false;
+    };
+  }, [visible, workId, chapterIds, words, t]);
+
+  const start = async () => {
+    if (!info?.rt || starting) return;
+    setStarting(true);
+    try {
+      await wholeWorkJobs.start({
+        workId: Number(workId),
+        target: info.rt.target,
+        providerId: info.rt.providerId,
+        model: info.rt.config.model,
+        chapters: chapterIds.map(String),
+      });
+      state.reload();
+      onClose();
+    } catch (err) {
+      setInfo(i => ({ ...i, error: t(adviceFor(err).key) }));
+    } finally {
+      setStarting(false);
+    }
+  };
+
+  let body = null;
+  if (!info) {
+    body = <ActivityIndicator color={theme.primaryColor} style={styles.loading} />;
+  } else if (info.none) {
+    body = <Text style={[styles.body, { color: theme.textColor }]}>{t('whole_work_no_provider')}</Text>;
+  } else {
+    const e = info.estimate;
+    const lines = e
+      ? e.kind === 'free'
+        ? { text: t('whole_work_free', { provider: info.rt.providerName }), notes: [] }
+        : estimateLines({ estimate: e, model: info.rt.config.model, providerName: info.rt.providerName }, t, t('whole_work_no_price'))
+      : null;
+    body = (
+      <>
+        <Text style={[styles.body, { color: theme.textColor }]}>
+          {info.chapters > 0 ? t('whole_work_left', { n: info.chapters, total: info.total }) : t('whole_work_all_done')}
+        </Text>
+        {lines && info.chapters > 0 ? (
+          <Text style={[styles.body, { color: theme.textColor }]}>{lines.text}</Text>
+        ) : null}
+        {lines && info.chapters > 0
+          ? lines.notes.map(n => (
+              <Text key={n} style={[styles.note, { color: theme.secondaryTextColor }]}>
+                {n}
+              </Text>
+            ))
+          : null}
+        {info.warning ? (
+          <Text style={[styles.warn, { color: theme.textColor, borderColor: theme.borderColor }]}>
+            {t('whole_work_budget', {
+              after: formatMoney(info.warning.after, info.warning.currency),
+              budget: formatMoney(info.warning.budget, info.warning.currency),
+            })}
+          </Text>
+        ) : null}
+        <Text style={[styles.note, { color: theme.secondaryTextColor }]}>{t('whole_work_note')}</Text>
+        {info.error ? <Text style={[styles.note, { color: theme.textColor }]}>{info.error}</Text> : null}
+      </>
+    );
+  }
+
+  return (
+    <Modal transparent visible={visible} animationType="fade" onRequestClose={onClose}>
+      <Pressable style={styles.overlay} onPress={onClose}>
+        <Pressable
+          style={[styles.dialog, { backgroundColor: theme.headerBackground, borderColor: theme.borderColor }]}
+          onPress={() => undefined}
+        >
+          <Text style={[styles.dialogTitle, { color: theme.textColor }]}>{t('whole_work_title')}</Text>
+          {body}
+          <View style={styles.dialogActions}>
+            <TouchableOpacity onPress={onClose} style={styles.dialogButton} accessibilityRole="button">
+              <Text style={[styles.action, { color: theme.secondaryTextColor }]}>{t('whole_work_cancel')}</Text>
+            </TouchableOpacity>
+            {info?.rt ? (
+              <TouchableOpacity onPress={start} disabled={starting} style={styles.dialogButton} accessibilityRole="button">
+                <Text style={[styles.action, { color: theme.primaryColor }]}>
+                  {info.chapters > 0 ? t('whole_work_start') : t('whole_work_check')}
+                </Text>
+              </TouchableOpacity>
+            ) : null}
+          </View>
+        </Pressable>
+      </Pressable>
+    </Modal>
+  );
+}
+
+const styles = StyleSheet.create({
+  strip: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    paddingHorizontal: 16,
+    paddingVertical: 10,
+    borderBottomWidth: StyleSheet.hairlineWidth,
+  },
+  stripText: { flex: 1, paddingRight: 8 },
+  titleRow: { flexDirection: 'row', alignItems: 'center' },
+  spinner: { marginRight: 8 },
+  title: { fontSize: 14, fontWeight: '600', flexShrink: 1 },
+  note: { fontSize: 12, lineHeight: 17, marginTop: 4 },
+  actions: { flexDirection: 'row', alignItems: 'center', gap: 16 },
+  action: { fontSize: 14, fontWeight: '600' },
+  overlay: { flex: 1, backgroundColor: 'rgba(0,0,0,0.45)', justifyContent: 'center', padding: 24 },
+  dialog: { borderRadius: 12, borderWidth: StyleSheet.hairlineWidth, padding: 20 },
+  dialogTitle: { fontSize: 18, fontWeight: '600', marginBottom: 12 },
+  body: { fontSize: 14, lineHeight: 20, marginBottom: 8 },
+  warn: { fontSize: 13, lineHeight: 19, marginVertical: 6, padding: 10, borderWidth: 1, borderRadius: 8 },
+  loading: { marginVertical: 16 },
+  dialogActions: { flexDirection: 'row', justifyContent: 'flex-end', marginTop: 16, gap: 8 },
+  dialogButton: { paddingVertical: 8, paddingHorizontal: 12 },
+});

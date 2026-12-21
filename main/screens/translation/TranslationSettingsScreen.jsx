@@ -15,7 +15,7 @@ import { presetName } from '../../translation/presetText';
 import { findPreset } from '../../translation/providers/registry';
 import { loadReaderPrefs, updateReaderPrefs } from '../../translation/readerPrefs';
 import { keyRequired } from '../../translation/setup';
-import { parseCostThreshold } from '../../translation/usage';
+import { parseCostThreshold, parseMonthlyBudget } from '../../translation/usage';
 import { Button, Header, Message, RadioRow, SectionTitle, styles } from './common';
 
 const CURRENCIES = ['USD', 'CNY'];
@@ -33,6 +33,9 @@ function LinkRow({ theme, icon, label, detail, onPress }) {
   );
 }
 
+// A budget of 0 (none) shows as an empty field.
+const budgetShown = b => ({ USD: b.USD ? String(b.USD) : '', CNY: b.CNY ? String(b.CNY) : '' });
+
 export default function TranslationSettingsScreen() {
   const { currentTheme: theme } = useContext(AppContext);
   const { t } = useTranslation();
@@ -43,12 +46,16 @@ export default function TranslationSettingsScreen() {
   const [threshold, setThreshold] = useState(null); // saved costThreshold
   const [thresholdText, setThresholdText] = useState({ USD: '', CNY: '' });
   const [costError, setCostError] = useState('');
+  const [budget, setBudget] = useState(null); // saved monthlyBudget; 0 is none
+  const [budgetText, setBudgetText] = useState({ USD: '', CNY: '' });
 
   const loadThreshold = useCallback(async () => {
     try {
       const prefs = await loadReaderPrefs();
       setThreshold(prefs.costThreshold);
       setThresholdText({ USD: String(prefs.costThreshold.USD), CNY: String(prefs.costThreshold.CNY) });
+      setBudget(prefs.monthlyBudget);
+      setBudgetText(budgetShown(prefs.monthlyBudget));
       setCostError('');
     } catch {
       setCostError(t('translation_advice_unknown'));
@@ -79,6 +86,33 @@ export default function TranslationSettingsScreen() {
       showSaved(prefs.costThreshold);
     } catch {
       showSaved(threshold);
+      setCostError(t('translation_save_failed'));
+    }
+  };
+
+  // Saves one currency's monthly budget; empty is none. Bad text shows the saved one.
+  const commitBudget = async currency => {
+    if (!budget) return;
+    const showSaved = saved => setBudgetText(s => ({ ...s, [currency]: budgetShown(saved)[currency] }));
+    const value = parseMonthlyBudget(budgetText[currency]);
+    if (value == null) {
+      showSaved(budget);
+      setCostError(t('translation_budget_invalid'));
+      return;
+    }
+    setCostError('');
+    if (value === budget[currency]) {
+      showSaved(budget);
+      return;
+    }
+    try {
+      const prefs = await updateReaderPrefs(p => {
+        p.monthlyBudget[currency] = value;
+      });
+      setBudget(prefs.monthlyBudget);
+      showSaved(prefs.monthlyBudget);
+    } catch {
+      showSaved(budget);
       setCostError(t('translation_save_failed'));
     }
   };
@@ -242,6 +276,36 @@ export default function TranslationSettingsScreen() {
           </View>
           <Text style={[styles.small, local.note, { color: theme.secondaryTextColor }]}>
             {t('translation_cost_threshold_note')}
+          </Text>
+          <Text style={[styles.label, local.thresholdLabel, { color: theme.textColor }]}>{t('translation_budget_label')}</Text>
+          <View style={styles.row}>
+            {CURRENCIES.map(currency => (
+              <View key={currency} style={[styles.row, local.amount]}>
+                <Text style={[local.currency, { color: theme.textColor }]}>
+                  {t(currency === 'USD' ? 'translation_cost_usd_label' : 'translation_cost_cny_label')}
+                </Text>
+                <TextInput
+                  style={[
+                    styles.input,
+                    local.amountInput,
+                    { backgroundColor: theme.inputBackground, borderColor: theme.borderColor, color: theme.textColor },
+                  ]}
+                  value={budgetText[currency]}
+                  editable={budget != null}
+                  onChangeText={v => setBudgetText(s => ({ ...s, [currency]: v }))}
+                  onBlur={() => commitBudget(currency)}
+                  placeholder={t('translation_budget_none')}
+                  placeholderTextColor={theme.secondaryTextColor}
+                  keyboardType="decimal-pad"
+                  returnKeyType="done"
+                  maxLength={14}
+                  accessibilityLabel={`${t('translation_budget_label')} ${currency}`}
+                />
+              </View>
+            ))}
+          </View>
+          <Text style={[styles.small, local.note, { color: theme.secondaryTextColor }]}>
+            {t('translation_budget_note')}
           </Text>
           {costError ? (
             <Message theme={theme} kind="warn">

@@ -180,6 +180,8 @@ export function createJobController(deps: ControllerDeps) {
       await init();
       const db = await deps.db();
       await updateJob(db, workId, target, { state: 'paused', error: null }, deps.now());
+      // Shown at once; the run may take a while to let go (a chapter download).
+      emit(workId, target, await getJob(db, workId, target));
       await stopAndSettle(keyOf(workId, target));
       emit(workId, target, await getJob(db, workId, target));
     },
@@ -197,8 +199,8 @@ export function createJobController(deps: ControllerDeps) {
       await init();
       const db = await deps.db();
       await deleteJob(db, workId, target);
-      await stopAndSettle(keyOf(workId, target));
       emit(workId, target, null);
+      await stopAndSettle(keyOf(workId, target));
     },
     // The app came to the foreground (true) or went to the background (false).
     setActive(next: boolean) {

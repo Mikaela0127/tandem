@@ -20,16 +20,11 @@ import { chapterKey as cacheChapterKey } from '../../translation/cache';
 import { createReaderSession } from '../../translation/readerSession';
 import { DEFAULT_COST_THRESHOLD, loadReaderPrefs, updateReaderPrefs } from '../../translation/readerPrefs';
 import { pricingFor } from '../../translation/pricing';
-import {
-  batchOverheadTokens,
-  estimateChapter,
-  formatCount,
-  formatMoneyRange,
-  needsApproval,
-} from '../../translation/estimate';
+import { batchOverheadTokens, estimateChapter, needsApproval } from '../../translation/estimate';
 import { loadTranslationSettings } from '../../translation/configStore';
 import { adviceFor } from '../../translation/setup';
 import { glossaryStore, loadGlossary, workContext } from './glossaryShared';
+import { estimateLines } from './estimateText';
 import { nameCandidates } from '../../translation/glossary/candidates';
 
 const MODES = ['bilingual', 'translation', 'original'];
@@ -38,23 +33,6 @@ const MODES = ['bilingual', 'translation', 'original'];
 const SHEET_GUARD_MS = 400;
 const STYLES = ['plain', 'muted', 'bar'];
 
-// The waiting line's text: the estimate, then its notes.
-function estimateLines(info, t) {
-  const e = info?.estimate;
-  if (e?.kind === 'unpriced') {
-    return { text: t('translation_estimate_ask'), notes: [t('translation_estimate_unpriced', { model: info.model })] };
-  }
-  if (e?.kind !== 'priced') return { text: t('translation_estimate_ask'), notes: [] };
-  const cost = formatMoneyRange(e.low, e.high, e.currency);
-  const text =
-    e.unit === 'tokens'
-      ? t('translation_estimate_tokens', { amount: formatCount(e.tokens), cost, model: info.model, date: e.read })
-      : t('translation_estimate_characters', { amount: formatCount(e.characters), cost, model: info.providerName, date: e.read });
-  const notes = [];
-  if (e.mayBeLowerWithCaching) notes.push(t('translation_estimate_caching'));
-  if (e.rough) notes.push(t('translation_estimate_rough'));
-  return { text, notes };
-}
 
 export function useChapterTranslation({ webViewRef, workId, chapterID, chapterKey, workTitle, workDAO, theme, t }) {
   const navigation = useNavigation();

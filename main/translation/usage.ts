@@ -6,7 +6,7 @@
 import type { UsageTotals } from './cache';
 import { pricingFor, usageCost } from './pricing';
 import type { AdapterKind } from './providers/types';
-import { MAX_COST_THRESHOLD, type Currency } from './readerPrefs';
+import { MAX_COST_THRESHOLD, MAX_MONTHLY_BUDGET, type Currency } from './readerPrefs';
 
 // Counts read the same in the reader's estimate and on the usage screen.
 export { formatCount } from './estimate';
@@ -154,4 +154,36 @@ export function parseCostThreshold(text: string): number | null {
   if (!/^(\d{1,7}(\.\d{0,6})?|\.\d{1,6})$/.test(s)) return null;
   const v = Number(s);
   return Number.isFinite(v) && v >= 0 && v <= MAX_COST_THRESHOLD ? v : null;
+}
+
+// The reader's monthly budget text: empty for none (0), else a decimal from 0 to
+// MAX_MONTHLY_BUDGET. Null when it is neither.
+export function parseMonthlyBudget(text: string): number | null {
+  const s = String(text ?? '').trim().replace(',', '.');
+  if (!s) return 0;
+  if (!/^(\d{1,7}(\.\d{0,6})?|\.\d{1,6})$/.test(s)) return null;
+  const v = Number(s);
+  return Number.isFinite(v) && v >= 0 && v <= MAX_MONTHLY_BUDGET ? v : null;
+}
+
+export interface BudgetWarning {
+  currency: Currency;
+  budget: number;
+  spent: number; // this month so far, at list prices
+  after: number; // spent plus the job's central estimate
+}
+
+// Whether a job of `cost` would take this month's spending in its currency past the
+// reader's budget. Null when there is no budget for that currency or it stays within.
+export function budgetWarning(
+  cost: { cost: number; currency: Currency } | null,
+  spentTotals: { currency: Currency; cost: number }[],
+  budget: Partial<Record<Currency, number>>,
+): BudgetWarning | null {
+  if (!cost || !Number.isFinite(cost.cost) || cost.cost <= 0) return null;
+  const limit = budget[cost.currency] ?? 0;
+  if (!(limit > 0)) return null;
+  const spent = spentTotals.find(t => t.currency === cost.currency)?.cost ?? 0;
+  const after = spent + cost.cost;
+  return after > limit ? { currency: cost.currency, budget: limit, spent, after } : null;
 }

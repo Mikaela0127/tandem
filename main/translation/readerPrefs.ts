@@ -16,10 +16,14 @@ export interface ReaderPrefs {
   // A chapter whose estimate is above this, in the provider's currency, asks first
   // (translation design 10).
   costThreshold: Record<Currency, number>;
+  // A soft monthly budget per currency; 0 means none. Whole-work translation warns
+  // before a job would cross it (translation design 10).
+  monthlyBudget: Record<Currency, number>;
 }
 
 export const DEFAULT_COST_THRESHOLD: Readonly<Record<Currency, number>> = { USD: 0.1, CNY: 0.7 };
 export const MAX_COST_THRESHOLD = 1000;
+export const MAX_MONTHLY_BUDGET = 1_000_000;
 
 export const READER_PREFS_KEY = 'TranslationReaderPrefs';
 const MAX_WORKS = 5000;
@@ -31,6 +35,7 @@ export function parseReaderPrefs(text: string | null): ReaderPrefs {
     style: 'plain',
     works: {},
     costThreshold: { ...DEFAULT_COST_THRESHOLD },
+    monthlyBudget: { USD: 0, CNY: 0 },
   };
   let raw: any = null;
   try {
@@ -46,6 +51,14 @@ export function parseReaderPrefs(text: string | null): ReaderPrefs {
       const v = raw.costThreshold[c];
       if (typeof v === 'number' && Number.isFinite(v) && v >= 0 && v <= MAX_COST_THRESHOLD) {
         prefs.costThreshold[c] = v;
+      }
+    }
+  }
+  if (raw.monthlyBudget && typeof raw.monthlyBudget === 'object') {
+    for (const c of ['USD', 'CNY'] as const) {
+      const v = raw.monthlyBudget[c];
+      if (typeof v === 'number' && Number.isFinite(v) && v >= 0 && v <= MAX_MONTHLY_BUDGET) {
+        prefs.monthlyBudget[c] = v;
       }
     }
   }

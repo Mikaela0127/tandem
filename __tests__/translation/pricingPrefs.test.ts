@@ -53,6 +53,8 @@ describe('usageCost', () => {
 describe('cost threshold preference', () => {
   test('defaults, valid values kept, invalid ones dropped', () => {
     expect(parseReaderPrefs(null).costThreshold).toEqual(DEFAULT_COST_THRESHOLD);
+    expect(parseReaderPrefs(null).monthlyBudget).toEqual({ USD: 0, CNY: 0 });
+    expect(parseReaderPrefs(JSON.stringify({ monthlyBudget: { USD: 30, CNY: 'x' } })).monthlyBudget).toEqual({ USD: 30, CNY: 0 });
     const prefs = parseReaderPrefs(JSON.stringify({ costThreshold: { USD: 0.5, CNY: -1 } }));
     expect(prefs.costThreshold).toEqual({ USD: 0.5, CNY: 0.7 });
     expect(parseReaderPrefs(JSON.stringify({ costThreshold: { USD: 1e9, CNY: 'x' } })).costThreshold).toEqual(DEFAULT_COST_THRESHOLD);

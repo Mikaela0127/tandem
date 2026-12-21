@@ -3,7 +3,7 @@ import { chapterKey, lookupChapter, migrateCache } from '../../main/translation/
 import type { Scheduler, SchedulerJob } from '../../main/translation/scheduler';
 import { TranslationError, type BatchRequest, type BatchResult } from '../../main/translation/providers/types';
 import { getJob, startJob } from '../../main/translation/wholeWork/jobStore';
-import { JOB_PRIORITY, runJob, type Prepared, type RunnerDeps } from '../../main/translation/wholeWork/runner';
+import { JOB_PRIORITY, failuresTolerated, runJob, type Prepared, type RunnerDeps } from '../../main/translation/wholeWork/runner';
 
 function scheduler(): Scheduler & { jobs: SchedulerJob[] } {
   const jobs: SchedulerJob[] = [];
@@ -110,6 +110,23 @@ describe('whole-work runner', () => {
     const u = await setup();
     u.deps.segments = async () => 'not a list';
     expect(await runJob(u.job, u.prepared, u.deps, u.control)).toMatchObject({ state: 'paused', error: 'segments', nextIndex: 0 });
+  });
+
+  it('tolerates a few paragraphs that still fail after a second pass, not many', async () => {
+    expect([failuresTolerated(0, 0), failuresTolerated(6, 300), failuresTolerated(7, 300)]).toEqual([true, true, false]);
+    expect([failuresTolerated(1, 2), failuresTolerated(1, 3), failuresTolerated(3, 3)]).toEqual([false, true, false]);
+    // Chapter 11's first paragraph fails every time; the rest translate.
+    const t = await setup(r => ({
+      translations: new Map(r.segments.filter(s => !s.text.startsWith('Chapter 11 first')).map(s => [s.index, `譯${s.text}`])),
+      finish: 'complete',
+      model: 'm1',
+      usage: { inputTokens: 1, outputTokens: 1 },
+    }));
+    t.deps.segments = async (_w, ch) =>
+      Array.from({ length: 60 }, (_, i) => ({ seg: i, text: i === 0 ? `Chapter ${ch} first.` : `Chapter ${ch} line ${i}.`, kind: 'body' }));
+    expect(await runJob(t.job, t.prepared, t.deps, t.control)).toMatchObject({ state: 'done', nextIndex: 2 });
+    const firstPassSends = t.requests.filter(r => r.segments.some(s => s.text === 'Chapter 11 first.')).length;
+    expect(firstPassSends).toBeGreaterThanOrEqual(2);
   });
 
   it('keeps its scheduler entries apart from the reader of the same chapter', async () => {

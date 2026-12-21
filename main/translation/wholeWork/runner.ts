@@ -41,7 +41,17 @@ export interface JobControl {
   onAbort(cancel: () => void): void;
 }
 
-export type ChapterOutcome = { kind: 'done'; chars: number } | { kind: 'halt'; error: string } | { kind: 'aborted' };
+export type ChapterOutcome =
+  | { kind: 'done'; chars: number; failed: number; total: number }
+  | { kind: 'halt'; error: string }
+  | { kind: 'aborted' };
+
+// Paragraphs that still fail after the scheduler's retries and one more pass over the
+// chapter. A few (a paragraph one engine will not take) let the job go on: the reader
+// sees their retry chips. Many (an outage) pause the job on that chapter.
+export function failuresTolerated(failed: number, total: number): boolean {
+  return failed === 0 || (failed <= Math.max(1, Math.floor(total * 0.02)) && failed * 2 < total);
+}
 
 function plainLength(raw: unknown): number {
   if (!Array.isArray(raw)) return 0;
@@ -85,9 +95,7 @@ export function translateChapter(
           onProgress: p => {
             if (p.error) finish({ kind: 'halt', error: p.error.kind });
             else if (!p.running && !p.approval && p.done + p.failed + p.declined >= p.total) {
-              // Paragraphs that failed after their retries (an outage, a rate limit)
-              // keep the chapter: the job pauses on it rather than moving past it.
-              finish(p.failed ? { kind: 'halt', error: 'failed' } : { kind: 'done', chars: plainLength(segments) });
+              finish({ kind: 'done', chars: plainLength(segments), failed: p.failed, total: p.total });
             }
           },
         },
@@ -105,7 +113,7 @@ export function translateChapter(
       () => {
         // Nothing to translate (every block is already Chinese, or none has text).
         const p = session?.progress();
-        if (p && p.total === 0) finish({ kind: 'done', chars: 0 });
+        if (p && p.total === 0) finish({ kind: 'done', chars: 0, failed: 0, total: 0 });
       },
       () => finish({ kind: 'halt', error: 'unknown' }),
     );
@@ -151,10 +159,18 @@ export async function runJob(
     }
     if (control.aborted()) return job;
 
-    const outcome = await translateChapter(job, chapterId, segments, prepared, deps, control);
+    let outcome = await translateChapter(job, chapterId, segments, prepared, deps, control);
+    // One more pass for paragraphs that failed: the rest come from the cache.
+    if (outcome.kind === 'done' && outcome.failed > 0) {
+      outcome = await translateChapter(job, chapterId, segments, prepared, deps, control);
+    }
     if (outcome.kind === 'aborted') return job;
     if (outcome.kind === 'halt') {
       await save({ state: 'paused', error: outcome.error });
+      return job;
+    }
+    if (!failuresTolerated(outcome.failed, outcome.total)) {
+      await save({ state: 'paused', error: 'failed' });
       return job;
     }
     await save({ nextIndex: i + 1, charsDone: job.charsDone + outcome.chars });

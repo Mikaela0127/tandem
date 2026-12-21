@@ -45,7 +45,8 @@ import { deleteDownloaded, isDownloaded } from '../downloads/Downloader';
 import { WorkDescription } from '../components/WorkScreen/DescriptionComponent';
 import RNFS from 'react-native-fs';
 import { useTranslation } from 'react-i18next';
-import { StackActions, useNavigation } from '@react-navigation/native';
+import { StackActions, useFocusEffect, useNavigation } from '@react-navigation/native';
+import { WholeWorkDialog, WholeWorkStrip, useWholeWork } from './translation/WholeWorkPanel';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import InAppBrowser from 'react-native-inappbrowser-reborn';
 
@@ -55,7 +56,7 @@ const ITEM_HEIGHT_COMPACT = 56;
 const ITEM_HEIGHT_EXPANDED = 72;
 
 const ChapterItem = React.memo(
-  ({ chapter, index, currentTheme, onPress, showDate }) => {
+  ({ chapter, index, currentTheme, onPress, showDate, translated }) => {
     const { t } = useTranslation();
     const [isInQueue, setIsInQueue] = useState(false);
     const [hasFailed, setHasFailed] = useState(false);
@@ -272,6 +273,15 @@ const ChapterItem = React.memo(
         </View>
 
         <View style={styles.rightActionContainer}>
+          {translated ? (
+            <Icon
+              name="translate"
+              size={16}
+              color={currentTheme.secondaryTextColor}
+              style={styles.translatedMark}
+              accessibilityLabel={t('whole_work_chapter_translated')}
+            />
+          ) : null}
           {!showDate && hasProgress && (
             <Text
               style={[
@@ -502,6 +512,17 @@ const ChapterInfoScreen = ({ route }) => {
   const { t } = useTranslation();
   const [work, setWork] = useState(null);
   const [chapters, setChapters] = useState([]);
+  const [wholeWorkVisible, setWholeWorkVisible] = useState(false);
+  const chapterIds = useMemo(() => chapters.map(c => String(c.id ?? '')).filter(Boolean), [chapters]);
+  const wholeWork = useWholeWork(workId);
+  const reloadWholeWork = wholeWork.reload;
+  // The reader may have translated chapters, or changed the target, since this page
+  // was last shown.
+  useFocusEffect(
+    useCallback(() => {
+      reloadWholeWork();
+    }, [reloadWholeWork]),
+  );
   const [chapterProgress, setChapterProgress] = useState({});
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
@@ -1024,6 +1045,28 @@ const ChapterInfoScreen = ({ route }) => {
               {t('screen_work_refresh')}
             </Text>
           </TouchableOpacity>
+
+          <View
+            style={[
+              styles.menuDivider,
+              { backgroundColor: currentTheme.borderColor },
+            ]}
+          />
+
+          <TouchableOpacity
+            style={styles.menuItem}
+            onPress={() => {
+              setMenuVisible(false);
+              setWholeWorkVisible(true);
+            }}
+          >
+            <Icon name="translate" size={20} color={currentTheme.textColor} />
+            <Text
+              style={[styles.menuItemText, { color: currentTheme.textColor }]}
+            >
+              {t('whole_work_menu')}
+            </Text>
+          </TouchableOpacity>
         </View>
       </Pressable>
     </Modal>
@@ -1296,9 +1339,10 @@ const ChapterInfoScreen = ({ route }) => {
         currentTheme={currentTheme}
         onPress={() => handleChapterPress(item, item.originalIndex)}
         showDate={showDate}
+        translated={wholeWork.translated.has(String(item.id))}
       />
     ),
-    [currentTheme, handleChapterPress, chapterProgress, showDate, workId],
+    [currentTheme, handleChapterPress, chapterProgress, showDate, workId, wholeWork.translated],
   );
 
   const getItemLayout = useCallback(
@@ -1675,6 +1719,17 @@ const ChapterInfoScreen = ({ route }) => {
       {renderHeaderMenu()}
       {renderDownloadHeaderMenu()}
       {renderNativeDownloadModal()}
+      <WholeWorkDialog
+        visible={wholeWorkVisible}
+        onClose={() => setWholeWorkVisible(false)}
+        workId={workId}
+        chapterIds={chapterIds}
+        words={work.words}
+        state={wholeWork}
+        theme={currentTheme}
+        t={t}
+      />
+      <WholeWorkStrip workId={workId} state={wholeWork} theme={currentTheme} t={t} />
 
       <FlatList
         data={[...chapters]
@@ -1861,6 +1916,7 @@ const styles = StyleSheet.create({
     fontSize: 18,
     fontWeight: '600',
   },
+  translatedMark: { marginRight: 6 },
   chapterCount: {
     fontSize: 14,
   },

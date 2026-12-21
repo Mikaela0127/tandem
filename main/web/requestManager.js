@@ -81,7 +81,8 @@ export default async function getUrl(url, noWebview = false, { bulk = noWebview 
   if (noWebview) {
     getLastLogin().then(async (time) => {
       try {
-        if (Date.now() - time > 14 * 24 * 60 * 60 * 1000) {
+        // Only a reader who logged in can be logged out; null means never.
+        if (time && Date.now() - Number(time) > 14 * 24 * 60 * 60 * 1000) {
           Toast.show(
             {
               type: 'error',
