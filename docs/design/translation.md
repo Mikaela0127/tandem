@@ -1885,9 +1885,22 @@ its own commit, as in step 1; sizes are rough (S a day or less, M a few days, L 
    paragraphs that contain it at once. Planned text: A cached paragraph whose prompt version or glossary
    revision is older than the current one gets a small badge and retranslates on tap
    or with the chapter (section 9).
-7. **Whole-work translation (L).** As designed in item 1: background job, progress,
-   pause and resume, the whole-work estimate dialog from AO3's word and chapter counts,
-   the monthly budget warning before a job would cross it (10).
+7. **Whole-work translation (L). Done 2026-12-21.** As built: `translation_job` in
+   `translations.db` (schema version 2); `main/translation/wholeWork/` holds the job
+   store, the runner (one reader session per chapter at `priorityBase` 1,000,000 with
+   its own scheduler tag, so the job and the reader never cancel each other's requests)
+   and the controller (one job at a time, oldest first; runner writes guarded by the
+   job's `created_at`; the runner never writes `running`, so a pause stands).
+   `WholeWorkHost` at the app root segments in a hidden WebView whose page has
+   `default-src 'none'` and only the reader's injected scripts; the word replacer moved
+   to `main/reader/wordRules.js` so both see the same text. A chapter whose paragraphs
+   still fail after the scheduler's retries gets one more pass; at most 2% of its
+   paragraphs (at least 1, under half) may then stay failed, more pauses the job
+   (`failed`). The dialog (work page menu) estimates from AO3's word count at 5.5
+   characters a word and 300 a paragraph (`estimateWork`), counting chapters with any
+   translation as done; the monthly budget is a new setting (`monthlyBudget`, 0 is none).
+   Checked on emulator-5554 with on-device translation: 8 chapters, pause, resume,
+   background stop and return, and the reader opening a job's chapter sends nothing.
 8. **Estimate calibration and free allowances (S-M).** After five calls with a model,
    the output ratio comes from `translation_usage` (`recentOutputRatios`); free presets
    show the share of their allowance used today or this month ("at least", 10).
