@@ -9,14 +9,24 @@ on:
     - cron: '30 3 * * 1'
   workflow_dispatch:
 
+# Code scanning only: no secrets, no artifacts, no releases. The Android and iOS steps
+# compile the sources so CodeQL can trace them; they produce no APK or IPA.
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
 jobs:
   analyze:
     name: Analyze (${{ matrix.language }})
     runs-on: ${{ matrix.os }}
+    # actions: read and packages: read are only needed in private repositories or for
+    # private CodeQL packs; the repository is public and uses the default packs.
     permissions:
       security-events: write
-      packages: read
-      actions: read
       contents: read
 
     strategy:
@@ -42,17 +52,19 @@ jobs:
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
+        with:
+          persist-credentials: false
 
       - name: Setup Node
         if: matrix.language == 'java-kotlin'
         uses: actions/setup-node@v4
         with:
-          node-version: '22'
+          node-version: '24'
           cache: 'npm'
 
       - name: Install NPM dependencies
         if: matrix.language == 'java-kotlin'
-        run: npm ci
+        run: npm ci --ignore-scripts
 
       - name: Setup Java
         if: matrix.language == 'java-kotlin'
@@ -75,12 +87,12 @@ jobs:
         if: matrix.language == 'swift'
         uses: actions/setup-node@v4
         with:
-          node-version: '22'
+          node-version: '24'
           cache: 'npm'
 
       - name: Install NPM dependencies
         if: matrix.language == 'swift'
-        run: npm ci
+        run: npm ci --ignore-scripts
 
       - name: Generate codegen artifacts (iOS)
         if: matrix.language == 'swift'
@@ -106,13 +118,15 @@ jobs:
           languages: ${{ matrix.language }}
           build-mode: ${{ matrix.build-mode }}
 
-      - name: Build (Android, single ABI for tracing)
+      # Compiles the app's Kotlin sources for tracing; packages and signs no APK.
+      - name: Compile (Android, Kotlin only)
         if: matrix.language == 'java-kotlin'
         run: |
           cd android
-          ./gradlew assembleRelease -PreactNativeArchitectures=arm64-v8a
+          ./gradlew :app:compileReleaseKotlin --no-daemon -PreactNativeArchitectures=arm64-v8a
 
-      - name: Build (iOS, unsigned)
+      # Unsigned simulator build for tracing; nothing is archived or uploaded.
+      - name: Build (iOS simulator, unsigned)
         if: matrix.language == 'swift'
         run: |
           xcodebuild build \

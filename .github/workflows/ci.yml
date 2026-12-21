@@ -1,0 +1,55 @@
+# Type-check, unit tests and advisory lint.
+#
+# This workflow builds no app, uses no secrets and uploads nothing. Release APKs are
+# built and signed locally by the maintainer, never in CI.
+
+name: CI
+
+on:
+  pull_request:
+  # Branch pushes to main only; tag pushes do not match a branches filter.
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  test:
+    name: Type-check, test and lint
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - name: Set up Node
+        uses: actions/setup-node@v4
+        with:
+          # An LTS line that satisfies package.json engines and the lockfile
+          # (some dependencies need Node >= 22.12); same major as local development.
+          node-version: '24'
+          cache: npm
+
+      # --ignore-scripts: the only install scripts in the lockfile are Electron's binary
+      # download and an Open Collective banner; type-checking and tests need neither.
+      - name: Install dependencies
+        run: npm ci --ignore-scripts
+
+      - name: Type-check (translation module)
+        run: npx tsc -p tsconfig.translation.json
+
+      - name: Unit tests
+        run: npx jest --ci
+
+      # Advisory until the existing errors in CO3's UI code are fixed.
+      - name: Lint (advisory)
+        continue-on-error: true
+        run: npx eslint main __tests__
