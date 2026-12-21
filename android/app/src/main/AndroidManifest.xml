@@ -8,6 +8,11 @@
     <!-- OnDeviceTranslationModule checks for an unmetered network before a model download;
          declared here so it does not depend on a library happening to merge it in. -->
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
+    <!-- Play's install-referrer library is excluded in build.gradle; this also drops the
+         permission should another dependency declare it directly. -->
+    <uses-permission
+      android:name="com.google.android.finsky.permission.BIND_GET_INSTALL_REFERRER_SERVICE"
+      tools:node="remove" />
 
     <application
       android:name=".MainApplication"

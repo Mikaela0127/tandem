@@ -74,6 +74,14 @@ android {
     }
 }
 
+// react-native-device-info brings in Play's install-referrer library and, as soon as its
+// native module is created, connects to Play's install-referrer service. The app only
+// reads disk space from device-info, so the library is left out; device-info loads it by
+// reflection and carries on without it. The manifest also drops its permission.
+configurations.configureEach {
+    exclude group: "com.android.installreferrer", module: "installreferrer"
+}
+
 dependencies {
     implementation "com.facebook.react:react-android"
     implementation "androidx.work:work-runtime:2.11.2"
