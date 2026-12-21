@@ -17,7 +17,7 @@ import { loadTranslationSettings } from '../../translation/configStore';
 import { loadReaderPrefs } from '../../translation/readerPrefs';
 import { createTagTranslator } from '../../translation/tags/translator';
 import { normalizeTag } from '../../translation/tags/resolve';
-import { needsGoogleAttribution } from '../../translation/attribution';
+import { providerNeedsGoogleAttribution } from '../../translation/attribution';
 import { loadGlossary } from './glossaryShared';
 
 let translator = null;
@@ -147,15 +147,21 @@ export function TagText({ tag, translation, style, numberOfLines }) {
 }
 
 // One line for under a tag list: "Translated by Google" when one of `tags` shows a
-// translation a provider made and the active provider is ML Kit (on-device translation
-// on Android, whose terms ask for the credit; main/translation/attribution.ts).
-// Nothing otherwise. `translations` is what useTagTranslations returned.
+// translation ML Kit made (on-device translation on Android, whose terms ask for the
+// credit; main/translation/attribution.ts), by the provider stored with each
+// translation, not the provider active now. Nothing otherwise. `translations` is what
+// useTagTranslations returned.
 export function TagAttribution({ tags, translations, style }) {
   const { t } = useTranslation();
   const sources = SOURCES.get(translations);
-  if (!sources || !needsGoogleAttribution(sources.providerKind, Platform.OS)) return null;
+  if (!sources) return null;
   const list = Array.isArray(tags) ? tags : [];
-  if (!list.some(tag => sources.fromProvider.has(tag) && showsTranslation(tag, translations.get(tag)))) return null;
+  const credited = list.some(
+    tag =>
+      providerNeedsGoogleAttribution(sources.madeBy.get(tag), Platform.OS) &&
+      showsTranslation(tag, translations.get(tag)),
+  );
+  if (!credited) return null;
   return <Text style={[local.attribution, style]}>{t('translation_attribution_google')}</Text>;
 }
 

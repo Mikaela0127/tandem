@@ -21,7 +21,25 @@ class Node {
     return list[list.indexOf(this) + 1] || null;
   }
   get classList() {
-    return { contains: c => this.className.split(' ').includes(c) };
+    const list = () => this.className.split(' ').filter(Boolean);
+    return {
+      contains: c => list().includes(c),
+      add: c => {
+        if (!list().includes(c)) this.className = [...list(), c].join(' ');
+      },
+      remove: c => {
+        this.className = list().filter(x => x !== c).join(' ');
+      },
+    };
+  }
+  setAttribute(name, value) {
+    this.attributes = { ...this.attributes, [name]: String(value) };
+  }
+  replaceWith(n) {
+    const list = this.parent.childNodes;
+    n.parent = this.parent;
+    list[list.indexOf(this)] = n;
+    this.parent = null;
   }
   appendChild(c) {
     c.parent = this;
@@ -201,6 +219,56 @@ describe('credit line (labels.attribution)', () => {
     const line = d.getElementById('tdm-tr-attr');
     expect(line.childNodes).toHaveLength(1);
     expect(line.childNodes[0].nodeType).toBe(3);
+  });
+});
+
+describe('credit line follows each apply (apply.credit)', () => {
+  // The whole bridge on a page with one paragraph as segment 0, as after init.
+  function live() {
+    const body = el('body');
+    const p = el('p', 'Hello.');
+    const skin = el('div', p);
+    skin.id = 'workskin';
+    body.appendChild(skin);
+    const find = (n, id) => {
+      if (n.id === id) return n;
+      for (const c of n.childNodes) {
+        const hit = find(c, id);
+        if (hit) return hit;
+      }
+      return null;
+    };
+    const page = { ...doc, body, addEventListener() {}, getElementById: id => find(body, id) };
+    const win = { addEventListener() {}, scrollY: 0 };
+    const { tdmTr } = new Function(
+      'window',
+      'document',
+      `const TDM_CHAPTER_KEY = "1:2";\n${POSITION_SCRIPT_BODY}\n${TRANSLATION_SCRIPT_BODY}\nreturn { tdmTr };`,
+    )(win, page);
+    tdmTr.inited = true;
+    tdmTr.segs[0] = { el: p, markers: {}, tr: null, st: null, orig: null };
+    tdmTr.labels.attribution = 'Translated by Google';
+    const line = () => page.getElementById('tdm-tr-attr');
+    return { body, skin, line, send: c => win.tdmTrCommand({ key: '1:2', cmd: 'apply', ...c }) };
+  }
+
+  test('shown while the translations on the page need it, removed when they no longer do', () => {
+    const page = live();
+    page.send({ items: [{ seg: 0, text: '你好。' }], credit: true });
+    expect(page.line().textContent).toBe('Translated by Google');
+    expect(page.body.childNodes).toEqual([page.line(), page.skin]);
+    // Another provider's translation replaced the credited one.
+    page.send({ items: [{ seg: 0, text: '您好。' }], credit: false });
+    expect(page.line()).toBeNull();
+  });
+
+  test('a sender that never sets credit (the whole-work host) shows none; an apply that applies nothing changes nothing', () => {
+    const page = live();
+    page.send({ items: [{ seg: 0, text: '你好。' }] });
+    expect(page.line()).toBeNull();
+    page.send({ items: [{ seg: 0, text: '你好。' }], credit: true });
+    page.send({ items: [{ seg: 9, text: '無' }], credit: false });
+    expect(page.line()).not.toBeNull();
   });
 });
 

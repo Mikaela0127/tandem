@@ -1,6 +1,7 @@
 // Credit some engines' terms ask for (design 4.4, 13.3): Google ML Kit, the on-device
 // provider on Android, and nothing else.
-import { needsGoogleAttribution } from '../../main/translation/attribution';
+import { needsGoogleAttribution, providerNeedsGoogleAttribution } from '../../main/translation/attribution';
+import { PRESETS } from '../../main/translation/providers/presets';
 import type { AdapterKind } from '../../main/translation/providers/types';
 
 describe('needsGoogleAttribution', () => {
@@ -18,5 +19,24 @@ describe('needsGoogleAttribution', () => {
     for (const kind of kinds) expect(needsGoogleAttribution(kind, 'android')).toBe(false);
     expect(needsGoogleAttribution(null, 'android')).toBe(false);
     expect(needsGoogleAttribution(undefined, 'android')).toBe(false);
+  });
+});
+
+describe('providerNeedsGoogleAttribution (by the provider id stored with a translation)', () => {
+  test('the on-device preset on Android only', () => {
+    expect(providerNeedsGoogleAttribution('on-device', 'android')).toBe(true);
+    expect(providerNeedsGoogleAttribution('on-device', 'ios')).toBe(false);
+  });
+
+  test('every other shipped preset, custom endpoints and unknown ids: no credit', () => {
+    for (const preset of PRESETS) {
+      if (preset.kind === 'on-device') continue;
+      expect(providerNeedsGoogleAttribution(preset.id, 'android')).toBe(false);
+    }
+    expect(providerNeedsGoogleAttribution('custom:on-device', 'android')).toBe(false);
+    expect(providerNeedsGoogleAttribution('no-such-preset', 'android')).toBe(false);
+    expect(providerNeedsGoogleAttribution('', 'android')).toBe(false);
+    expect(providerNeedsGoogleAttribution(null, 'android')).toBe(false);
+    expect(providerNeedsGoogleAttribution(undefined, 'android')).toBe(false);
   });
 });

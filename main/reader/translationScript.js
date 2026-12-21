@@ -10,8 +10,10 @@
 //   innerHTML; model output is untrusted input to a page that runs JavaScript.
 // - Commands come through window.tdmTrCommand, not CO3's onMessageFromReactNative,
 //   which logs every payload (chapter text and translations must not reach a log).
-// - A credit line some engines' terms ask for (init's optional labels.attribution, see
-//   main/translation/attribution.ts) sits above #workskin, outside the block list.
+// - A credit line some engines' terms ask for (see main/translation/attribution.ts) sits
+//   above #workskin, outside the block list. Its text is init's optional
+//   labels.attribution; each apply's `credit` says whether the translations shown need
+//   it (React Native decides, by the provider that made each one).
 //
 // Kept as source text: Hermes does not keep function source.
 
@@ -194,11 +196,12 @@ export const TRANSLATION_SCRIPT_BODY = `
       s.st = st;
     }
 
-    // The credit an engine's terms ask for (init's labels.attribution, chosen by React
-    // Native): one muted line above the chapter, before #workskin, so the block list
-    // and saved anchors do not change. Made when a translation is shown (create), kept
-    // up to date by init, removed when the text is empty or translation is turned off.
-    // Callers keep the reader's place.
+    // The credit an engine's terms ask for (text from init's labels.attribution, shown
+    // while React Native says the translations on the page need it): one muted line
+    // above the chapter, before #workskin, so the block list and saved anchors do not
+    // change. Made or removed with each apply (create), its text kept up to date by
+    // init, removed when the text is empty or translation is turned off. Callers keep
+    // the reader's place.
     function tdmTrAttribution(doc, text, create) {
       let line = doc.getElementById('tdm-tr-attr');
       if (!text) {
@@ -217,7 +220,8 @@ export const TRANSLATION_SCRIPT_BODY = `
       if (line.textContent !== text) line.textContent = text;
     }
 
-    function tdmTrApply(items) {
+    // credit: whether the translations shown after this apply need the credit line.
+    function tdmTrApply(items, credit) {
       tdmTrKeepPlace(function () {
         let applied = 0;
         for (let i = 0; i < items.length; i++) {
@@ -233,7 +237,7 @@ export const TRANSLATION_SCRIPT_BODY = `
           s.el.classList.add('tdm-has-tr');
           if (tdmTr.mode === 'translation') tdmTrHideOriginal(s);
         }
-        if (applied) tdmTrAttribution(document, tdmTr.labels.attribution, true);
+        if (applied) tdmTrAttribution(document, credit ? tdmTr.labels.attribution : '', true);
       });
     }
 
@@ -395,7 +399,8 @@ export const TRANSLATION_SCRIPT_BODY = `
           }
           tdmTrReportVisible();
           break;
-        case 'apply': if (Array.isArray(cmd.items)) tdmTrApply(cmd.items); break;
+        // A sender that never sets credit (the whole-work host) shows no credit line.
+        case 'apply': if (Array.isArray(cmd.items)) tdmTrApply(cmd.items, cmd.credit === true); break;
         case 'state': if (Array.isArray(cmd.items)) tdmTrStates(cmd.items); break;
         case 'mode': tdmTrSetMode(cmd.mode, cmd.style); break;
         case 'clear': tdmTrClear(); break;

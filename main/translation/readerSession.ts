@@ -9,7 +9,9 @@
 // usage recorded, and applied. Segments a batch did not return are retried in smaller
 // batches before they are marked failed. With an `approve` dep, a chapter's segments
 // are offered to it before the first one is sent (design 10): when it says no, they
-// wait for approve().
+// wait for approve(). With a `credit` dep, every apply command also says whether the
+// chapter now shows a translation whose engine's terms ask for a credit line, by the
+// provider each shown translation was made by (cached ones included).
 
 import { makeBatches, plainText } from './batch';
 import { PROMPT_VERSION } from './prompt';
@@ -18,6 +20,7 @@ import {
   recordUsage,
   segmentHash,
   writeTranslations,
+  type CachedSegment,
   type ChapterKey,
   type SqlDb,
 } from './cache';
@@ -41,8 +44,10 @@ export type SegState = 'waiting' | 'failed' | 'declined' | 'done';
 export type WireState = 'waiting' | 'failed' | 'declined' | 'stale' | 'none';
 
 // Commands to the WebView (translationScript.js); the screen adds the chapter key.
+// `credit` is present only with deps.credit: whether any translation the page shows
+// after this apply needs the credit line.
 export type BridgeCommand =
-  | { cmd: 'apply'; items: { seg: number; text: string }[] }
+  | { cmd: 'apply'; items: { seg: number; text: string }[]; credit?: boolean }
   | { cmd: 'state'; items: { seg: number; state: WireState }[] };
 
 // Segments still to translate: source characters as the reader sees them, and the
@@ -84,6 +89,11 @@ export interface SessionDeps {
   // Keeps a job's scheduler entries apart from the reader's for the same chapter, so
   // one never cancels the other's requests.
   tagPrefix?: string;
+  // Whether translations made by this provider (a cache row's provider id, or
+  // providerId above) must be shown with a credit line (main/translation/attribution.ts).
+  // With it, apply commands carry `credit`; the credit then follows the translations on
+  // the page, not the provider active now.
+  credit?: (providerId: string) => boolean;
 }
 
 // Why a segment list would be ignored, or null when it is usable.
@@ -210,6 +220,8 @@ interface SegInfo {
   // The glossary key its translation was made with, and its prompt version.
   gkey: string | null;
   promptVersion: number;
+  // The provider id of the translation the page shows for it, or null for none.
+  by: string | null;
 }
 
 // Splits text longer than `max` characters at sentence ends outside markers, falling
@@ -335,6 +347,35 @@ export function createReaderSession(input: SessionInput, deps: SessionDeps): Rea
 
   function report() {
     if (!disposed) deps.onProgress(progress());
+  }
+
+  // deps.credit by provider id, asked once per provider.
+  const creditBy = new Map<string, boolean>();
+  function needsCredit(providerId: string): boolean {
+    let c = creditBy.get(providerId);
+    if (c === undefined) {
+      try {
+        c = deps.credit!(providerId) === true;
+      } catch {
+        c = false;
+      }
+      creditBy.set(providerId, c);
+    }
+    return c;
+  }
+
+  // An apply command for `items`, after their segments' `by` was set: with deps.credit,
+  // it says whether any translation the page then shows needs the credit line.
+  function applyCommand(items: { seg: number; text: string }[]): BridgeCommand {
+    if (!deps.credit) return { cmd: 'apply', items };
+    let credit = false;
+    for (const s of segs.values()) {
+      if (s.by != null && needsCredit(s.by)) {
+        credit = true;
+        break;
+      }
+    }
+    return { cmd: 'apply', items, credit };
   }
 
   function send(command: BridgeCommand) {
@@ -531,8 +572,11 @@ export function createReaderSession(input: SessionInput, deps: SessionDeps): Rea
           // A count, never a reason to hold back finished paragraphs.
         }
       }
-      for (const s of finished) force.delete(s.seg);
-      send({ cmd: 'apply', items: finished.map(s => ({ seg: s.seg, text: s.translation! })) });
+      for (const s of finished) {
+        force.delete(s.seg);
+        s.by = deps.providerId;
+      }
+      send(applyCommand(finished.map(s => ({ seg: s.seg, text: s.translation! }))));
       // The glossary may have changed while the batch was out.
       sendStale(finished, false);
     }
@@ -642,11 +686,12 @@ export function createReaderSession(input: SessionInput, deps: SessionDeps): Rea
         state: kinds.has(kind) ? 'pending' : 'skipped',
         gkey: null,
         promptVersion: PROMPT_VERSION,
+        by: null,
       });
       order.push(seg);
     }
     order.sort((a, b) => a - b);
-    let cached = new Map<string, { translation: string; glossaryRev: string | null; promptVersion: number }>();
+    let cached = new Map<string, CachedSegment>();
     try {
       cached = await lookupChapter(deps.db, key);
     } catch {
@@ -663,13 +708,14 @@ export function createReaderSession(input: SessionInput, deps: SessionDeps): Rea
         s.state = 'done';
         s.gkey = hit.glossaryRev ?? null;
         s.promptVersion = hit.promptVersion;
+        s.by = hit.providerId;
         hits.push({ seg, text: hit.translation });
       } else {
         enqueue(s);
       }
     }
     if (hits.length) {
-      send({ cmd: 'apply', items: hits });
+      send(applyCommand(hits));
       sendStale(hits.map(h => segs.get(h.seg)!), false);
     }
     proceed();

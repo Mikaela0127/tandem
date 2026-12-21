@@ -153,13 +153,13 @@ describe('tag cache', () => {
     const hans = await lookupTagTranslations(db, ['Fluff', 'Angst', 'Missing', 'Fluff'], 'zh-Hans');
     expect([...hans]).toEqual(
       expect.arrayContaining([
-        ['Fluff', { translation: '甜文', glossaryKey: null }],
-        ['Angst', { translation: '虐', glossaryKey: null }],
+        ['Fluff', { translation: '甜文', glossaryKey: null, providerId: 'deepseek' }],
+        ['Angst', { translation: '虐', glossaryKey: null, providerId: 'deepseek' }],
       ]),
     );
     expect(hans.size).toBe(2);
     expect(await lookupTagTranslations(db, ['Fluff'], 'zh-Hant')).toEqual(
-      new Map([['Fluff', { translation: '甜文（繁）', glossaryKey: null }]]),
+      new Map([['Fluff', { translation: '甜文（繁）', glossaryKey: null, providerId: 'deepseek' }]]),
     );
     const row = db.raw.prepare("SELECT * FROM tag_translation WHERE tag = 'Fluff' AND target_lang = 'zh-Hans'").get() as any;
     expect(row).toMatchObject({ source: 'provider', provider_id: 'deepseek', model: 'm', created_at: META.now });
@@ -187,8 +187,17 @@ describe('tag cache', () => {
       META,
     );
     const found = await lookupTagTranslations(db, ['Lan Zhan Is Whipped', 'Fluff'], 'zh-Hans');
-    expect(found.get('Lan Zhan Is Whipped')).toEqual({ translation: '蓝湛是妻管严', glossaryKey: 'k1' });
-    expect(found.get('Fluff')).toEqual({ translation: '甜文', glossaryKey: null });
+    expect(found.get('Lan Zhan Is Whipped')).toEqual({ translation: '蓝湛是妻管严', glossaryKey: 'k1', providerId: 'deepseek' });
+    expect(found.get('Fluff')).toEqual({ translation: '甜文', glossaryKey: null, providerId: 'deepseek' });
+  });
+
+  test('keeps the provider that made each row, for credit lines; none for a row no provider made', async () => {
+    const db = await freshDb();
+    await writeTagTranslations(db, [{ tag: 'Fluff', translation: '甜文' }], { ...META, providerId: 'on-device' });
+    await writeTagTranslations(db, [{ tag: 'Angst', translation: '虐' }], { target: 'zh-Hans', source: 'glossary', now: META.now });
+    const found = await lookupTagTranslations(db, ['Fluff', 'Angst'], 'zh-Hans');
+    expect(found.get('Fluff')?.providerId).toBe('on-device');
+    expect(found.get('Angst')?.providerId).toBeNull();
   });
 
   test('refuses empty rows, a bad target and a provider row without provider', async () => {

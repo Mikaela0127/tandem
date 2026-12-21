@@ -106,13 +106,13 @@ export interface TagRequest {
 export type TagTranslations = ReadonlyMap<string, string>;
 
 // Where the translations of an update came from, for credit some engines' terms ask
-// for (main/translation/attribution.ts).
+// for (main/translation/attribution.ts). The credit follows the provider that made each
+// translation, which for a stored one need not be the provider active now.
 export interface TagSources {
-  // Texts whose translation was made by a provider (this session's, or a stored one),
-  // not taken from the language files or the glossary.
-  fromProvider: ReadonlySet<string>;
-  // The adapter kind of the active provider, or null when none is set up.
-  providerKind: AdapterKind | null;
+  // Text -> the provider id (cache.providerIdFor) that made its translation, whether
+  // stored or asked for this session. Texts translated from the language files or the
+  // glossary are absent.
+  madeBy: ReadonlyMap<string, string>;
 }
 
 export interface TagTranslator {
@@ -126,6 +126,13 @@ export interface TagTranslator {
   forget(): void;
 }
 
+// A provider's translation, and the provider id that made it (null for a stored row
+// with none).
+interface Made {
+  translation: string;
+  providerId: string | null;
+}
+
 interface Pending {
   key: string;
   tag: string; // normalised
@@ -135,7 +142,7 @@ interface Pending {
   provider: TagProvider;
   attempt: number; // retry round (6.2 step 4); 0 for the first request
   generation: number; // forget() calls before it was asked for
-  settle: (translation: string | null) => void;
+  settle: (made: Made | null) => void;
 }
 
 function uniqueStrings(list: readonly unknown[] | undefined): string[] {
@@ -185,9 +192,9 @@ export function createTagTranslator(deps: TagTranslatorDeps): TagTranslator {
   const now = deps.now ?? (() => Date.now());
   const setTimer = deps.setTimer ?? ((fn: () => void, ms: number): unknown => setTimeout(fn, ms));
 
-  const memory = new Map<string, string>(); // target + glossary key + tag -> translation
+  const memory = new Map<string, Made>(); // target + glossary key + tag -> translation
   let generation = 0; // forget() calls so far
-  const inflight = new Map<string, Promise<string | null>>(); // asked for, not yet answered
+  const inflight = new Map<string, Promise<Made | null>>(); // asked for, not yet answered
   const failedAt = new Map<string, number>();
   // Tags a provider declined on their own, with the scheduler of that provider: not
   // sent to it again until it changes (6.2 step 5).
@@ -243,7 +250,7 @@ export function createTagTranslator(deps: TagTranslatorDeps): TagTranslator {
     target: TargetLang,
     entries: readonly GlossaryEntry[],
     provider: TagProvider,
-  ): Promise<string | null> {
+  ): Promise<Made | null> {
     const key = keyOf(target, tag, gkey);
     const known = memory.get(key);
     if (known) return Promise.resolve(known);
@@ -253,8 +260,8 @@ export function createTagTranslator(deps: TagTranslatorDeps): TagTranslator {
     const failed = failedAt.get(key);
     if (failed != null && now() - failed < RETRY_AFTER_MS) return Promise.resolve(null);
     if (halted(provider)) return Promise.resolve(null);
-    let resolve!: (v: string | null) => void;
-    const promise = new Promise<string | null>(r => {
+    let resolve!: (v: Made | null) => void;
+    const promise = new Promise<Made | null>(r => {
       resolve = r;
     });
     inflight.set(key, promise);
@@ -267,9 +274,9 @@ export function createTagTranslator(deps: TagTranslatorDeps): TagTranslator {
       provider,
       attempt: 0,
       generation,
-      settle: translation => {
+      settle: made => {
         if (inflight.get(key) === promise) inflight.delete(key);
-        resolve(translation);
+        resolve(made);
       },
     });
     if (!flushQueued) {
@@ -355,7 +362,7 @@ export function createTagTranslator(deps: TagTranslatorDeps): TagTranslator {
     );
   }
 
-  function settleAll(items: Pending[], value: string | null): void {
+  function settleAll(items: Pending[], value: Made | null): void {
     for (const p of items) p.settle(value);
   }
 
@@ -400,9 +407,10 @@ export function createTagTranslator(deps: TagTranslatorDeps): TagTranslator {
         missing.push(p);
         return;
       }
-      if (keep(p)) memory.set(p.key, text);
+      const made: Made = { translation: text, providerId: provider.providerId };
+      if (keep(p)) memory.set(p.key, made);
       failedAt.delete(p.key);
-      p.settle(text);
+      p.settle(made);
     });
     if (missing.length) {
       retryMissing(provider, target, items, missing, result.finish === 'refused' || result.finish === 'filtered');
@@ -465,8 +473,7 @@ export function createTagTranslator(deps: TagTranslatorDeps): TagTranslator {
     onUpdate?: (translations: TagTranslations, sources: TagSources) => void,
   ): Promise<TagTranslations> {
     const result = new Map<string, string>();
-    const fromProvider = new Set<string>();
-    let providerKind: AdapterKind | null = null;
+    const madeBy = new Map<string, string>();
     let emitQueued = false;
     const emit = () => {
       if (!onUpdate || emitQueued) return;
@@ -474,7 +481,7 @@ export function createTagTranslator(deps: TagTranslatorDeps): TagTranslator {
       Promise.resolve().then(() => {
         emitQueued = false;
         try {
-          onUpdate(new Map(result), { fromProvider: new Set(fromProvider), providerKind });
+          onUpdate(new Map(result), { madeBy: new Map(madeBy) });
         } catch {
           // A listener's failure must not stop the translations.
         }
@@ -493,7 +500,11 @@ export function createTagTranslator(deps: TagTranslatorDeps): TagTranslator {
       return result;
     }
     const target = context.target;
-    providerKind = context.provider?.adapter.kind ?? null;
+    // A provider's translation of `original`, with the provider that made it.
+    const take = (original: string, made: Made) => {
+      result.set(original, made.translation);
+      if (made.providerId) madeBy.set(original, made.providerId);
+    };
 
     // 0. AO3's fixed vocabulary.
     for (const text of vocabulary) {
@@ -543,12 +554,8 @@ export function createTagTranslator(deps: TagTranslatorDeps): TagTranslator {
     const needed: typeof unresolved = [];
     for (const r of unresolved) {
       const known = memory.get(keyOf(target, r.tag, r.gkey));
-      if (known) {
-        result.set(r.original, known);
-        fromProvider.add(r.original);
-      } else {
-        needed.push(r);
-      }
+      if (known) take(r.original, known);
+      else needed.push(r);
     }
     let db: SqlDb | null = null;
     if (needed.length) {
@@ -565,9 +572,9 @@ export function createTagTranslator(deps: TagTranslatorDeps): TagTranslator {
           const row = cached.get(r.tag);
           // Made with other glossary terms than the tag now gets: asked for again.
           if (!row || row.glossaryKey !== r.gkey) continue;
-          memory.set(keyOf(target, r.tag, r.gkey), row.translation);
-          result.set(r.original, row.translation);
-          fromProvider.add(r.original);
+          const made: Made = { translation: row.translation, providerId: row.providerId };
+          memory.set(keyOf(target, r.tag, r.gkey), made);
+          take(r.original, made);
         }
       } catch {
         // A failed lookup: the provider is asked.
@@ -582,10 +589,9 @@ export function createTagTranslator(deps: TagTranslatorDeps): TagTranslator {
     if (!toSend.length || !provider || !db) return result;
     await Promise.all(
       toSend.map(r =>
-        request(r.tag, r.gkey, target, entries, provider).then(text => {
-          if (!text) return;
-          result.set(r.original, text);
-          fromProvider.add(r.original);
+        request(r.tag, r.gkey, target, entries, provider).then(made => {
+          if (!made) return;
+          take(r.original, made);
           emit();
         }),
       ),

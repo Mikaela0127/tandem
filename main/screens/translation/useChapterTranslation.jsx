@@ -26,7 +26,7 @@ import { adviceFor } from '../../translation/setup';
 import { glossaryStore, loadGlossary, workContext } from './glossaryShared';
 import { estimateLines } from './estimateText';
 import { nameCandidates } from '../../translation/glossary/candidates';
-import { needsGoogleAttribution } from '../../translation/attribution';
+import { providerNeedsGoogleAttribution } from '../../translation/attribution';
 
 const MODES = ['bilingual', 'translation', 'original'];
 // A sheet opened by a long press appears under the finger that is still pressing; the
@@ -117,6 +117,9 @@ export function useChapterTranslation({ webViewRef, workId, chapterID, chapterKe
           limits: rt.limits,
           db,
           providerId: rt.providerId,
+          // The credit line follows the provider of each translation shown, cached ones
+          // included, not the provider active now (ML Kit on Android; attribution.ts).
+          credit: providerId => providerNeedsGoogleAttribution(providerId, Platform.OS),
           send: command => sendTo(key, command),
           onProgress: p => {
             if (key === keyRef.current) setProgress(p);
@@ -147,9 +150,10 @@ export function useChapterTranslation({ webViewRef, workId, chapterID, chapterKe
           retry: t('translation_reader_retry'),
           declined: t('translation_reader_declined'),
           stale: t('translation_reader_stale'),
-          // A line above the translated chapter when the engine's terms ask for credit
-          // (ML Kit on Android); empty removes it. The page knows nothing of providers.
-          attribution: needsGoogleAttribution(rt.adapter.kind, Platform.OS) ? t('translation_attribution_google') : '',
+          // The text of the line above the translated chapter; the session's apply
+          // commands say when it is shown (deps.credit). The page knows nothing of
+          // providers.
+          attribution: t('translation_attribution_google'),
         },
       });
     } catch (e) {
