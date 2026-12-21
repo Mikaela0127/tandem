@@ -30,6 +30,7 @@ ideas: design doc 13.5. Step 1: items 1-5 committed; item 6 next.
 ## Needs a human
 - Real API keys and free-account sign-ups: only the user tests with them (13.2).
   On-device on a real iPhone (iOS 18+). iOS ships unsigned (no Apple account).
+- No GitHub repo yet: creating it and any push need the user's OK, 13.3 cleared first.
 
 ## Last verified (2026-12-20: `npx jest` 864 pass; item 5 flows on emulator-5554 + iOS Sim)
 Metro: `npx react-native start`. Android (env `ANDROID_HOME`, `JAVA_HOME`,
