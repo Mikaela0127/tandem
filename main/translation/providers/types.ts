@@ -169,6 +169,9 @@ export interface ModelInfo {
   reasoning: 'off' | 'minimal' | 'forced';
   reasoningOverhead?: number | null;
   price?: Price;
+  // Neurons per 1M input and output tokens, for a free allowance counted in neurons
+  // (Cloudflare): how much of it a chapter uses (design 10).
+  neurons?: { input: number; output: number };
   // Request fields for this model only, merged over request.extraBody.
   extraBody?: Record<string, unknown>;
   // Anthropic only: thinking / effort for this model (5.3).

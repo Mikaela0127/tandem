@@ -16,11 +16,11 @@ import { useFocusEffect, useNavigation } from '@react-navigation/native';
 import { TRANSLATION_SCRIPT_BODY, translationCommandJs } from '../../reader/translationScript';
 import { activeRuntime } from '../../translation/runtime';
 import { translationCache } from '../../translation/cacheDb';
-import { chapterKey as cacheChapterKey } from '../../translation/cache';
+import { chapterKey as cacheChapterKey, recentOutputRatios } from '../../translation/cache';
 import { createReaderSession } from '../../translation/readerSession';
 import { DEFAULT_COST_THRESHOLD, loadReaderPrefs, updateReaderPrefs } from '../../translation/readerPrefs';
 import { pricingFor } from '../../translation/pricing';
-import { batchOverheadTokens, estimateChapter, needsApproval } from '../../translation/estimate';
+import { batchOverheadTokens, calibratedOutputRatio, estimateChapter, needsApproval } from '../../translation/estimate';
 import { loadTranslationSettings } from '../../translation/configStore';
 import { adviceFor } from '../../translation/setup';
 import { glossaryStore, loadGlossary, workContext } from './glossaryShared';
@@ -96,6 +96,8 @@ export function useChapterTranslation({ webViewRef, workId, chapterID, chapterKe
       glossaryRef.current = glossary;
       // The threshold may have changed in settings since the reader opened.
       const prefs = await loadReaderPrefs().catch(() => null);
+      // Output per source character measured on this model's recent calls (design 10).
+      const outputRatio = await recentOutputRatios(db, rt.providerId, rt.config.model).then(calibratedOutputRatio, () => null);
       if (key !== keyRef.current || !enabledRef.current) return;
       if (prefs) prefsRef.current = { ...prefsRef.current, costThreshold: prefs.costThreshold };
       stopSession();
@@ -125,7 +127,7 @@ export function useChapterTranslation({ webViewRef, workId, chapterID, chapterKe
           },
           // A chapter whose estimate is above the reader's threshold waits (design 10).
           approve: ({ chars, segments }) => {
-            const e = estimateChapter({ chars, segments, pricing, limits: rt.limits, overheadTokens });
+            const e = estimateChapter({ chars, segments, pricing, limits: rt.limits, overheadTokens, outputRatio });
             const ask = needsApproval(e, prefsRef.current.costThreshold);
             if (ask && key === keyRef.current) {
               setEstimate({ estimate: e, model: rt.config.model, providerName: rt.providerName });

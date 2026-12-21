@@ -6,16 +6,18 @@ import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { ActivityIndicator, Modal, Pressable, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
 import Icon from 'react-native-vector-icons/MaterialIcons';
 import { translationCache } from '../../translation/cacheDb';
-import { translatedChapters, usageTotals } from '../../translation/cache';
+import { recentOutputRatios, translatedChapters, usageTotals } from '../../translation/cache';
 import { activeRuntime } from '../../translation/runtime';
 import { loadTranslationSettings } from '../../translation/configStore';
 import { pricingFor } from '../../translation/pricing';
-import { batchOverheadTokens, estimateWork, formatMoney } from '../../translation/estimate';
+import { batchOverheadTokens, calibratedOutputRatio, estimateWork, formatMoney } from '../../translation/estimate';
+import { allowanceNeed } from '../../translation/allowance';
 import { loadReaderPrefs } from '../../translation/readerPrefs';
 import { budgetWarning, monthRanges, usageRows } from '../../translation/usage';
 import { adviceFor } from '../../translation/setup';
 import { TranslationError } from '../../translation/providers/types';
 import { estimateLines } from './estimateText';
+import { allowanceLines, readAllowance } from './allowanceText';
 import { wholeWorkJobs } from './wholeWorkJobs';
 
 // AO3 shows "12,345"; CO3 may keep a number or the text.
@@ -179,6 +181,7 @@ export function WholeWorkDialog({ visible, onClose, workId, chapterIds, words, s
         const have = await translatedChapters(db, workId, rt.target);
         const done = chapterIds.filter(id => have.has(String(id))).length;
         const pricing = pricingFor(rt.providerId, rt.config.model);
+        const outputRatio = await recentOutputRatios(db, rt.providerId, rt.config.model).then(calibratedOutputRatio, () => null);
         const work = estimateWork({
           words: parseWords(words),
           chapters: chapterIds.length,
@@ -186,13 +189,17 @@ export function WholeWorkDialog({ visible, onClose, workId, chapterIds, words, s
           pricing,
           limits: rt.limits,
           overheadTokens: batchOverheadTokens({ target: rt.target, instructions: rt.config.instructions }),
+          outputRatio,
         });
         const prefs = await loadReaderPrefs();
         const [month] = monthRanges(new Date(), 1);
         const spent = usageRows(await usageTotals(db, { since: month.since, until: month.until })).totals;
         const e = work.estimate;
         const warning = budgetWarning(e.kind === 'priced' ? { cost: e.cost, currency: e.currency } : null, spent, prefs.monthlyBudget);
-        if (live) setInfo({ rt, estimate: e, chapters: work.chapters, total: chapterIds.length, warning });
+        // A free plan's allowance: what the job needs of it and what was used (design 10).
+        const allowance = e.kind === 'priced' && e.freeTier ? await readAllowance(db, pricing?.preset) : null;
+        const need = allowance ? allowanceNeed(allowance.unit, e, pricing?.model) : null;
+        if (live) setInfo({ rt, estimate: e, chapters: work.chapters, total: chapterIds.length, warning, allowance, need });
       } catch (err) {
         if (live) setInfo({ error: t(adviceFor(err).key) });
       }
@@ -229,6 +236,7 @@ export function WholeWorkDialog({ visible, onClose, workId, chapterIds, words, s
     body = <Text style={[styles.body, { color: theme.textColor }]}>{t('whole_work_no_provider')}</Text>;
   } else {
     const e = info.estimate;
+    const allowance = info.allowance ? allowanceLines(t, info.allowance, info.need) : null;
     const lines = e
       ? e.kind === 'free'
         ? { text: t('whole_work_free', { provider: info.rt.providerName }), notes: [] }
@@ -249,6 +257,19 @@ export function WholeWorkDialog({ visible, onClose, workId, chapterIds, words, s
               </Text>
             ))
           : null}
+        {e?.kind === 'priced' && e.freeTier && info.chapters > 0 ? (
+          <Text style={[styles.note, { color: theme.secondaryTextColor }]}>{t('whole_work_free_tier')}</Text>
+        ) : null}
+        {allowance && info.chapters > 0 ? (
+          <>
+            <Text style={[styles.note, { color: theme.secondaryTextColor }]}>{allowance.limit}</Text>
+            {allowance.need ? <Text style={[styles.note, { color: theme.secondaryTextColor }]}>{allowance.need}</Text> : null}
+            <Text style={[styles.note, { color: theme.secondaryTextColor }]}>{allowance.used}</Text>
+            {allowance.over ? (
+              <Text style={[styles.warn, { color: theme.textColor, borderColor: theme.borderColor }]}>{t('allowance_over')}</Text>
+            ) : null}
+          </>
+        ) : null}
         {info.warning ? (
           <Text style={[styles.warn, { color: theme.textColor, borderColor: theme.borderColor }]}>
             {t('whole_work_budget', {

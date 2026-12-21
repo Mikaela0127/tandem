@@ -11,6 +11,8 @@ import { AppContext } from '../../app';
 import { usageTotals } from '../../translation/cache';
 import { translationCache } from '../../translation/cacheDb';
 import { presetName } from '../../translation/presetText';
+import { PRESETS } from '../../translation/providers/presets';
+import { allowanceLines, readAllowance } from './allowanceText';
 import { formatAmount, formatCount, monthRanges, usageRows } from '../../translation/usage';
 import { Header, Message, SectionTitle, styles } from './common';
 
@@ -27,6 +29,19 @@ function monthLabel(language, year, month) {
   } catch {
     return `${year}-${String(month).padStart(2, '0')}`;
   }
+}
+
+// A free preset's allowance in its current period, for presets with recorded use in it.
+function AllowanceCard({ theme, t, item }) {
+  const lines = allowanceLines(t, item.allowance);
+  const secondary = { color: theme.secondaryTextColor };
+  return (
+    <View style={[styles.card, { backgroundColor: theme.cardBackground, borderColor: theme.borderColor }]}>
+      <Text style={[local.name, { color: theme.textColor }]}>{presetName(item.preset, t)}</Text>
+      <Text style={[styles.small, local.line, { color: theme.textColor }]}>{lines.used}</Text>
+      <Text style={[styles.small, local.line, secondary]}>{lines.limit}</Text>
+    </View>
+  );
 }
 
 function UsageCard({ theme, t, row }) {
@@ -74,6 +89,7 @@ export default function TranslationUsageScreen() {
   const { t, i18n } = useTranslation();
   const navigation = useNavigation();
   const [months, setMonths] = useState(null); // null while loading
+  const [allowances, setAllowances] = useState([]);
   const [error, setError] = useState('');
   const loadId = useRef(0);
 
@@ -86,8 +102,15 @@ export default function TranslationUsageScreen() {
         const summary = usageRows(await usageTotals(db, { since: range.since, until: range.until }));
         if (summary.rows.length) out.push({ ...range, ...summary });
       }
+      const now = new Date();
+      const free = [];
+      for (const preset of PRESETS) {
+        const allowance = preset.free ? await readAllowance(db, preset, now) : null;
+        if (allowance && allowance.used > 0) free.push({ preset, allowance });
+      }
       if (id !== loadId.current) return;
       setMonths(out);
+      setAllowances(free);
       setError('');
     } catch {
       if (id !== loadId.current) return;
@@ -115,6 +138,16 @@ export default function TranslationUsageScreen() {
         {months == null ? <ActivityIndicator color={theme.primaryColor} style={local.spinner} /> : null}
         {months && months.length === 0 && !error ? (
           <Message theme={theme}>{t('translation_usage_empty')}</Message>
+        ) : null}
+        {allowances.length ? (
+          <View style={[styles.section, { borderBottomColor: theme.borderColor }]}>
+            <SectionTitle theme={theme} icon="redeem">
+              {t('translation_usage_allowances')}
+            </SectionTitle>
+            {allowances.map(item => (
+              <AllowanceCard key={item.preset.id} theme={theme} t={t} item={item} />
+            ))}
+          </View>
         ) : null}
         {(months ?? []).map(month => (
           <View key={`${month.year}-${month.month}`} style={[styles.section, { borderBottomColor: theme.borderColor }]}>

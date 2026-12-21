@@ -19,6 +19,34 @@ export const DEFAULT_REASONING_OVERHEAD = 2;
 export const RANGE_LOW = 0.7;
 export const RANGE_HIGH = 1.3;
 
+// Calibration (design 10): after this many recorded calls with a model, its output
+// tokens per source character come from them instead of the start values above.
+export const CALIBRATION_MIN_CALLS = 5;
+// A measured ratio outside these bounds is clamped: a provider that reports nothing
+// useful must not make the estimate free or absurd. Start value: 1.5 / 4.2 = 0.36.
+const MIN_OUTPUT_RATIO = 0.05;
+const MAX_OUTPUT_RATIO = 5;
+
+// Output tokens per source character over recent calls with one model (cache.ts,
+// recentOutputRatios), or null before CALIBRATION_MIN_CALLS usable calls. What the
+// provider reported includes the reasoning it billed, so the ratio replaces both the
+// start ratio and the reasoning multiplier.
+export function calibratedOutputRatio(rows: readonly { sourceChars: number; outputTokens: number }[]): number | null {
+  let chars = 0;
+  let output = 0;
+  let calls = 0;
+  for (const r of rows ?? []) {
+    if (!(r?.sourceChars > 0) || !Number.isFinite(r.sourceChars) || !(r.outputTokens >= 0) || !Number.isFinite(r.outputTokens)) {
+      continue;
+    }
+    chars += r.sourceChars;
+    output += r.outputTokens;
+    calls += 1;
+  }
+  if (calls < CALIBRATION_MIN_CALLS || !(chars > 0)) return null;
+  return Math.min(MAX_OUTPUT_RATIO, Math.max(MIN_OUTPUT_RATIO, output / chars));
+}
+
 // The work block when the work is not known: title, a few relationships, rating.
 const TYPICAL_WORK_CHARS = 300;
 // Previous context: up to 600 characters of source and translation (prompt.ts); the
@@ -48,6 +76,7 @@ export interface EstimateInput {
   pricing: ModelPricing | null;
   limits: Pick<Limits, 'batchChars' | 'batchSegments'>;
   overheadTokens?: number; // per batch; DEFAULT_OVERHEAD_TOKENS when omitted
+  outputRatio?: number | null; // calibratedOutputRatio for this model, when there is one
 }
 
 interface PricedBase {
@@ -57,7 +86,7 @@ interface PricedBase {
   high: number;
   currency: Currency;
   read: string; // date the price was read
-  rough: boolean; // the model always reasons: output is a guess
+  rough: boolean; // the model always reasons and the output is not calibrated yet
   mayBeLowerWithCaching: boolean; // repeated prompt parts may bill at the cached price
   freeTier: boolean; // a free plan or allowance may cover it (pricing.ts); never asks
 }
@@ -68,6 +97,7 @@ export interface TokenEstimate extends PricedBase {
   inputTokens: number;
   outputTokens: number;
   tokens: number;
+  calibrated: boolean; // output from this model's recorded calls
 }
 
 export interface CharacterEstimate extends PricedBase {
@@ -147,7 +177,9 @@ export function estimateChapter(input: EstimateInput): ChapterEstimate {
   const overhead = input.overheadTokens == null ? DEFAULT_OVERHEAD_TOKENS : nonNegative(input.overheadTokens);
   const sourceTokens = chars / CHARS_PER_TOKEN_EN;
   const inputTokens = sourceTokens + batches * overhead;
-  const outputTokens = sourceTokens * ZH_OUTPUT_RATIO * reasoningFactor(pricing.model);
+  const ratio = input.outputRatio;
+  const calibrated = typeof ratio === 'number' && Number.isFinite(ratio) && ratio > 0;
+  const outputTokens = calibrated ? chars * ratio : sourceTokens * ZH_OUTPUT_RATIO * reasoningFactor(pricing.model);
   // Every input token at the uncached price: an upper bound when the provider caches.
   const cost = (inputTokens * price.input + outputTokens * price.output) / 1e6;
   return {
@@ -160,9 +192,10 @@ export function estimateChapter(input: EstimateInput): ChapterEstimate {
     ...withRange(cost),
     currency: price.currency,
     read: price.read,
-    rough: pricing.model?.reasoning === 'forced',
+    rough: pricing.model?.reasoning === 'forced' && !calibrated,
     mayBeLowerWithCaching: isPrice(price.cachedInput) && price.cachedInput < price.input,
     freeTier: pricing.freeTier,
+    calibrated,
   };
 }
 
@@ -179,6 +212,7 @@ export interface WorkEstimateInput {
   pricing: ModelPricing | null;
   limits: Pick<Limits, 'batchChars' | 'batchSegments'>;
   overheadTokens?: number;
+  outputRatio?: number | null;
 }
 
 // `done` counts only chapters of this list that have a translation; a partly
@@ -198,6 +232,7 @@ export function estimateWork(input: WorkEstimateInput): { chars: number; chapter
       pricing: input.pricing,
       limits: input.limits,
       overheadTokens: input.overheadTokens,
+      outputRatio: input.outputRatio,
     }),
   };
 }

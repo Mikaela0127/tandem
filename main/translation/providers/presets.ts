@@ -64,6 +64,7 @@ const MODEL_KEYS = new Set([
   'context',
   'reasoning',
   'reasoningOverhead',
+  'neurons',
   'price',
   'extraBody',
   'anthropic',
@@ -389,6 +390,20 @@ export function validatePreset(p: unknown): string[] {
       }
       if (f.resets === 'daily-utc' && f.perDay === undefined) out.push('free resets daily but has no perDay');
       if (f.resets === 'monthly' && f.perMonth === undefined) out.push('free resets monthly but has no perMonth');
+    }
+  }
+  const inNeurons = isObj(p.free) && p.free.unit === 'neurons';
+  for (const m of Array.isArray(p.models) ? p.models : []) {
+    if (!isObj(m)) continue;
+    const where = `model ${String(m.id)}`;
+    if (m.neurons === undefined) {
+      if (inNeurons) out.push(`${where}: a free allowance in neurons needs the model's neurons`);
+      continue;
+    }
+    if (!inNeurons) out.push(`${where}: neurons is only for a free allowance in neurons`);
+    const n = m.neurons;
+    if (!isObj(n) || !isNum(n.input) || n.input < 0 || !isNum(n.output) || n.output < 0) {
+      out.push(`${where}: neurons needs input and output numbers >= 0`);
     }
   }
 

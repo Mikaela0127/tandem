@@ -57,6 +57,7 @@
         "context": 131072,
         "reasoning": "forced",
         "reasoningOverhead": null,
+        "neurons": { "input": 5500, "output": 36400 },
         "price": {
           "currency": "USD",
           "unit": "1M tokens",
@@ -71,6 +72,7 @@
         "context": 256000,
         "reasoning": "forced",
         "reasoningOverhead": null,
+        "neurons": { "input": 9091, "output": 27273 },
         "price": {
           "currency": "USD",
           "unit": "1M tokens",

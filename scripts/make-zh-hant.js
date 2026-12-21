@@ -25,6 +25,8 @@ const out = {};
 for (const [k, v] of Object.entries(src)) {
   let t = conv(v).replace(/“/g, '「').replace(/”/g, '」').replace(/‘/g, '『').replace(/’/g, '』');
   for (const [from, to] of TAIWAN) t = t.split(from).join(to);
+  // A space between "App" and the Chinese around it, as in the hand-written phrases.
+  t = t.replace(/([\u4e00-\u9fff])App\b/g, '$1 App').replace(/\bApp(?=[\u4e00-\u9fff])/g, 'App ');
   out[k] = t;
 }
 fs.writeFileSync(path.join(root, 'languages/zh-Hant.json'), JSON.stringify(out, null, 2) + '\n');

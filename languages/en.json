@@ -869,5 +869,19 @@
   "translation_budget_label": "Monthly budget (warns before a whole-work translation would cross it)",
   "translation_budget_none": "None",
   "translation_budget_note": "Leave empty for no budget. Spending is estimated at list prices on this phone.",
-  "translation_budget_invalid": "Enter an amount, or leave it empty for no budget. The saved amount is kept."
+  "translation_budget_invalid": "Enter an amount, or leave it empty for no budget. The saved amount is kept.",
+  "allowance_unit_neurons": "neurons",
+  "allowance_unit_requests": "requests",
+  "allowance_unit_tokens": "tokens",
+  "allowance_unit_characters": "characters",
+  "allowance_limit_day": "Free allowance: {{limit}} {{unit}} a day (resets at 00:00 UTC).",
+  "allowance_limit_month": "Free allowance: {{limit}} {{unit}} a month.",
+  "allowance_limit_once": "Free allowance: {{limit}} {{unit}} in total.",
+  "allowance_used_day": "Used today: at least {{used}} {{unit}} ({{share}}%). Calls from other apps on the same account are not counted.",
+  "allowance_used_month": "Used this month: at least {{used}} {{unit}} ({{share}}%). Calls from other apps on the same account are not counted.",
+  "allowance_used_once": "Used so far: at least {{used}} {{unit}} ({{share}}%). Calls from other apps on the same account are not counted.",
+  "allowance_need": "This needs about {{need}} {{unit}} ({{share}}% of the allowance).",
+  "allowance_over": "That is more than is left. Translation pauses when the allowance runs out and can go on after it resets.",
+  "whole_work_free_tier": "Within the provider's free plan this may cost nothing; the price is for use beyond it.",
+  "translation_usage_allowances": "Free allowances"
 }

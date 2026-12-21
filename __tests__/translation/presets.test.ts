@@ -695,6 +695,27 @@ describe('validatePreset rejects bad presets', () => {
     );
   });
 
+  it('checks neuron rates: every model of a free allowance in neurons has them, no other model does', () => {
+    const inNeurons = (p: any) => {
+      p.free = { unit: 'neurons', perDay: 10000, resets: 'daily-utc' };
+      for (const m of p.models) m.neurons = { input: 5500, output: 36400 };
+    };
+    expect(problems(inNeurons)).toEqual([]);
+    expectProblem(p => {
+      inNeurons(p);
+      delete p.models[0].neurons;
+    }, /needs the model's neurons/);
+    expectProblem(p => {
+      inNeurons(p);
+      p.models[0].neurons = { input: -1, output: 2 };
+    }, /neurons needs input and output/);
+    expectProblem(p => {
+      inNeurons(p);
+      p.models[0].neurons = { input: 1 };
+    }, /neurons needs input and output/);
+    expectProblem(p => (p.models[0].neurons = { input: 1, output: 2 }), /only for a free allowance in neurons/);
+  });
+
   it('checks free allowances', () => {
     expect(problems(p => (p.free = { unit: 'requests', perDay: 100, resets: 'daily-utc' }))).toEqual([]);
     expectProblem(p => (p.free = { unit: 'credits', perDay: 100, resets: 'daily-utc' }), /free.unit/);

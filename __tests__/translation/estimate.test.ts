@@ -4,6 +4,7 @@ import {
   CHARS_PER_TOKEN_EN,
   DEFAULT_OVERHEAD_TOKENS,
   batchOverheadTokens,
+  calibratedOutputRatio,
   estimateChapter,
   estimateWork,
   formatCount,
@@ -102,6 +103,47 @@ describe('estimateChapter: language models', () => {
   test('the currency is the price\'s', () => {
     const qwen = priced(estimateChapter({ chars: 4200, segments: 5, pricing: pricingFor('qwen', 'qwen3.7-flash'), limits: LIMITS }));
     expect(qwen.currency).toBe('CNY');
+  });
+});
+
+describe('calibration', () => {
+  const call = (sourceChars: number, outputTokens: number) => ({ sourceChars, outputTokens });
+
+  test('needs five usable calls; the ratio is total output over total source characters', () => {
+    expect(calibratedOutputRatio([])).toBeNull();
+    expect(calibratedOutputRatio(Array.from({ length: 4 }, () => call(1000, 500)))).toBeNull();
+    expect(calibratedOutputRatio([call(1000, 400), call(1000, 400), call(1000, 400), call(1000, 400), call(4000, 2400)])).toBeCloseTo(0.5, 12);
+    // Rows without source characters or with a bad count do not count as calls.
+    const bad = [call(0, 100), call(1000, NaN), call(-5, 1), call(1000, -1)];
+    expect(calibratedOutputRatio([...bad, ...Array.from({ length: 4 }, () => call(1000, 300))])).toBeNull();
+    expect(calibratedOutputRatio([...bad, ...Array.from({ length: 5 }, () => call(1000, 300))])).toBeCloseTo(0.3, 12);
+  });
+
+  test('a ratio a provider could not mean is clamped', () => {
+    expect(calibratedOutputRatio(Array.from({ length: 5 }, () => call(1000, 0)))).toBe(0.05);
+    expect(calibratedOutputRatio(Array.from({ length: 5 }, () => call(10, 1_000_000)))).toBe(5);
+  });
+
+  test('a calibrated ratio replaces the start ratio and the reasoning multiplier, and is no longer rough', () => {
+    const pricing = withPrice({ input: 1, output: 2 }, 'forced', 3);
+    const start = priced(estimateChapter({ chars: 4200, segments: 5, pricing, limits: LIMITS, overheadTokens: 0 }));
+    expect(start).toMatchObject({ outputTokens: 4500, rough: true, calibrated: false });
+    const measured = priced(
+      estimateChapter({ chars: 4200, segments: 5, pricing, limits: LIMITS, overheadTokens: 0, outputRatio: 0.5 }),
+    );
+    expect(measured).toMatchObject({ inputTokens: 1000, outputTokens: 2100, rough: false, calibrated: true });
+    expect(measured.cost).toBeCloseTo((1000 * 1 + 2100 * 2) / 1e6, 12);
+    for (const outputRatio of [null, 0, NaN, -1]) {
+      expect(priced(estimateChapter({ chars: 4200, segments: 5, pricing, limits: LIMITS, overheadTokens: 0, outputRatio }))).toMatchObject({
+        outputTokens: 4500,
+        calibrated: false,
+      });
+    }
+  });
+
+  test('the whole-work estimate passes the ratio on', () => {
+    const w = estimateWork({ words: 1000, chapters: 2, done: 0, pricing: withPrice({ input: 1, output: 2 }), limits: LIMITS, outputRatio: 1 });
+    expect(priced(w.estimate)).toMatchObject({ outputTokens: 5500, calibrated: true });
   });
 });
 

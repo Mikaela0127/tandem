@@ -902,5 +902,19 @@
   "translation_budget_label": "每月预算（整部翻译超出前提醒）",
   "translation_budget_none": "无",
   "translation_budget_note": "留空表示不设预算。支出按本机记录的用量以公开价格估算。",
-  "translation_budget_invalid": "请输入金额，或留空表示不设预算。已保存的金额不变。"
+  "translation_budget_invalid": "请输入金额，或留空表示不设预算。已保存的金额不变。",
+  "allowance_unit_neurons": "神经元",
+  "allowance_unit_requests": "次请求",
+  "allowance_unit_tokens": "token",
+  "allowance_unit_characters": "字符",
+  "allowance_limit_day": "免费额度：每天 {{limit}} {{unit}}（UTC 时间 00:00 重置）。",
+  "allowance_limit_month": "免费额度：每月 {{limit}} {{unit}}。",
+  "allowance_limit_once": "免费额度：总共 {{limit}} {{unit}}。",
+  "allowance_used_day": "今天已用：至少 {{used}} {{unit}}（{{share}}%）。同一账号在其他应用中的用量不计在内。",
+  "allowance_used_month": "本月已用：至少 {{used}} {{unit}}（{{share}}%）。同一账号在其他应用中的用量不计在内。",
+  "allowance_used_once": "目前已用：至少 {{used}} {{unit}}（{{share}}%）。同一账号在其他应用中的用量不计在内。",
+  "allowance_need": "这次大约需要 {{need}} {{unit}}（额度的 {{share}}%）。",
+  "allowance_over": "超过了剩余额度。额度用完时翻译会暂停，额度重置后可以继续。",
+  "whole_work_free_tier": "在服务商的免费方案内可能不收费；所示价格是超出部分的价格。",
+  "translation_usage_allowances": "免费额度"
 }
