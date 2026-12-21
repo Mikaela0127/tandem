@@ -8,9 +8,10 @@ import {
   from4to5,
   from5to6,
   from6to7,
+  from7to8,
 } from './dbMigration';
 
-const TARGET_VERSION = 7;
+const TARGET_VERSION = 8;
 
 function toResultSet(raw) {
   if (Array.isArray(raw)) {
@@ -279,6 +280,10 @@ class DatabaseManager {
 
     if (currentVersion < 7) {
       await from6to7(this.db);
+    }
+
+    if (currentVersion < 8) {
+      await from7to8(this.db);
     }
 
     await this.setDatabaseVersion(TARGET_VERSION);

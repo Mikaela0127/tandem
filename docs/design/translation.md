@@ -1836,9 +1836,15 @@ its own commit, as in step 1; sizes are rough (S a day or less, M a few days, L 
    chapter menu) falls back to the index. Not paced: the few AO3 calls outside
    `getUrl` (comments, kudos, bookmarks, login, search suggestions). Checked on the
    emulator against a local 429 server and on AO3 itself.
-3. **Glossary data and matching (M).** Tables of section 11, the matching rules
-   (scope order, first definition wins, longest first, word edges, plural forms), unit
-   tests on ao3-chinese style samples.
+3. **Glossary data and matching (M). Done 2026-12-21.** `main/translation/glossary/`:
+   `store.ts` (tables of section 11 in `library.db` via `from7to8`, one transaction
+   per change, each bumping `glossary_meta.rev`; entries are only written while their
+   glossary exists, since foreign keys are off) and `match.ts` (`applicableEntries`,
+   `findTerms`: the rules above, on NFC text, one claim flag per position). A
+   case-sensitive entry and a case-insensitive one that differ only in case are two
+   terms; where both match, the earlier claims the text. `loadForWork` reads the
+   revision before the entries, so a race can only mark paragraphs stale. The
+   Electron build's database shim has no `sqlBatch`; glossaries are mobile-only.
 4. **Glossary in translation (M).** The `<terms>` block for LLMs (at most 40 per batch,
    longest first, rules appended only when present), the adherence check with miss
    counts, protected tokens for machine translation (5.4), OpenCC conversion of terms

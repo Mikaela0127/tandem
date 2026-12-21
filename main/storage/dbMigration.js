@@ -1,3 +1,5 @@
+import { GLOSSARY_SCHEMA } from '../translation/glossary/store';
+
 export async function from1to2(db) {
   console.log("Migrating database from version 1 to 2...");
   try {
@@ -145,6 +147,20 @@ export async function from6to7(db) {
     console.log("Migration to version 7 complete.");
   } catch (error) {
     console.error("Migration from6to7 failed:", error);
+    throw error;
+  }
+}
+
+// Tandem: glossary tables (translation design, section 11; decision D1).
+export async function from7to8(db) {
+  console.log("Migrating database from version 7 to 8...");
+  try {
+    for (const sql of GLOSSARY_SCHEMA) {
+      await db.executeSql(sql);
+    }
+    console.log("Migration to version 8 complete.");
+  } catch (error) {
+    console.error("Migration from7to8 failed:", error);
     throw error;
   }
 }
