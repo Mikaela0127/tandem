@@ -14,16 +14,14 @@ steps 1-3; parked ideas 13.5. Steps 1 (13.1) and 2 (13.6, items 1-9) are done.
   then check name, icons, About and attribution on emulator-5554.
 
 ## Build environment (this Mac)
-- Android SDK, Gradle, AVD `tandem_api36`, iOS DerivedData in `<dev volume>/` (external drive;
-  iCloud xattrs break codesign). `npm install` replaces the `node_modules` symlink.
+- SDK, Gradle, AVD `tandem_api36`, iOS DerivedData: `<dev volume>/` (iCloud breaks codesign).
 
 ## Known broken / left alone
 - Pre-push blockers (design 13.3), fixed on the unmerged branches above: CO3 CI and
   release workflows, FUNDING.yml, dependabot, donation links, rename, `/data/data/com.co3`.
   Still open: the 21 CO3 tags must not be pushed; app id is still `com.co3`.
-- CO3: console logging in release builds (design 2); saves before the incognito setting
-  loads; `WebviewFetcher.jsx:72` null crash after the anti-bot notice; `from3to4` falls
-  through; first launch after clearing data: `Tried to start task LibraryUpdate ...`.
+- CO3 bugs left alone: release-build console logging; `WebviewFetcher.jsx:72` null crash
+  after the anti-bot notice; `from3to4` falls through; details sheet "undefined/? Chapters".
 - Testing: iOS Sim has no on-device translation and no JS console (use an `Alert`).
   `zh-Hant.json` is generated (`node scripts/make-zh-hant.js`), never edit it by hand.
 
@@ -38,4 +36,4 @@ Metro: `npx react-native start`. Android (env as above): `cd android && ./gradle
 assembleDebug`, `adb -s emulator-5554 install -r app/build/outputs/apk/debug/app-arm64-v8a-debug.apk`.
 iOS: `xcodebuild -workspace ios/CO3.xcworkspace -scheme CO3 -configuration Debug -sdk
 iphonesimulator -derivedDataPath <dev volume>/xcode-derived/ao3-reader build`.
-Native checks: temp block in `index.js` (never committed); `adb logcat` / `simctl log show`.
+Native checks: a temp block in `index.js`, never committed.
