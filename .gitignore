@@ -88,3 +88,6 @@ yarn-error.log
 /android/build
 /android/app/build
 /android/app/.cxx
+
+# Release signing (scripts/build-release-apk.sh); /dist/ is ignored above
+scripts/local.env
