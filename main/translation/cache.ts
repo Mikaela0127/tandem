@@ -387,13 +387,22 @@ export async function deleteChapter(db: SqlDb, key: ChapterKey): Promise<void> {
 }
 
 // Both target languages.
+// Counts deletions of stored translations. A write of a request sent before one
+// (readerSession's detached batches) is dropped, so deleted translations stay deleted.
+let deletions = 0;
+export function deletionCount(): number {
+  return deletions;
+}
+
 export async function deleteWork(db: SqlDb, workId: unknown): Promise<void> {
+  deletions++;
   await db.executeSql('DELETE FROM translation_segment WHERE work_id = ?', [toIntId(workId, 'work id')]);
 }
 
 // Translations only, tag and search-result translations included; usage history is
 // kept (it is the reader's spending record).
 export async function deleteAllTranslations(db: SqlDb): Promise<void> {
+  deletions++;
   await db.sqlBatch([
     ['DELETE FROM translation_segment', []],
     ['DELETE FROM tag_translation', []],

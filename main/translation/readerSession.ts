@@ -17,6 +17,7 @@ import { makeBatches, plainText } from './batch';
 import { PROMPT_VERSION } from './prompt';
 import {
   lookupChapter,
+  deletionCount,
   recordUsage,
   segmentHash,
   writeTranslations,
@@ -479,6 +480,7 @@ export function createReaderSession(input: SessionInput, deps: SessionDeps): Rea
     // What the batch's segments were when sent, for a result that comes back after this
     // session let go of it (see keepDetached).
     const sentAt = now();
+    const deletionsAtSend = deletionCount();
     const sent = [...new Set(batch.map(p => p.seg))].map(seg => {
       const s = segs.get(seg)!;
       return { seg, hash: s.hash, source: s.source, partIds: s.parts.map(q => q.id), forced: force.has(seg) };
@@ -502,7 +504,7 @@ export function createReaderSession(input: SessionInput, deps: SessionDeps): Rea
           });
         },
         onDetachedResult: result => {
-          keepDetached(sent, sentAt, sourceChars, result, used).catch(() => undefined);
+          keepDetached(sent, sentAt, deletionsAtSend, sourceChars, result, used).catch(() => undefined);
         },
       })
       .then(
@@ -611,10 +613,13 @@ export function createReaderSession(input: SessionInput, deps: SessionDeps): Rea
   // segment list still finishes (cancelChapter with finishSent). It was paid for, so its
   // usage is recorded and its whole segments are cached by hash for the next opening.
   // A translation stored since is kept; a forced retranslation replaces only one stored
-  // before the batch was sent.
+  // before the batch was sent. Rows are dated by when the batch was sent, so of two such
+  // batches the later one wins. Nothing is stored if the reader deleted translations
+  // after it was sent.
   async function keepDetached(
     sent: { seg: number; hash: string; source: string; partIds: number[]; forced: boolean }[],
     sentAt: number,
+    deletionsAtSend: number,
     sourceChars: number,
     result: BatchResult,
     used: SessionInput['glossary'],
@@ -645,9 +650,11 @@ export function createReaderSession(input: SessionInput, deps: SessionDeps): Rea
       };
       (s.forced ? rows.replace : rows.keep).push(row);
     }
-    const meta = { providerId: deps.providerId, model, promptVersion: PROMPT_VERSION, now: now() };
+    if (deletionCount() !== deletionsAtSend) return;
+    const meta = { providerId: deps.providerId, model, promptVersion: PROMPT_VERSION, now: sentAt };
     try {
       await writeTranslations(deps.db, key, rows.keep, { ...meta, keepExisting: true });
+      if (deletionCount() !== deletionsAtSend) return;
       await writeTranslations(deps.db, key, rows.replace, { ...meta, replaceOlderThan: sentAt });
     } catch {
       // Not cached: the next opening sends these again.

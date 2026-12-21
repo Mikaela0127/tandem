@@ -346,6 +346,7 @@ export default function TranslationSettingsScreen() {
               value={results?.on === true}
               disabled={results == null}
               onValueChange={value => {
+                if (value) forgetRuntime(results?.configId ?? settings?.activeId); // a stopped queue starts afresh
                 setResults(r => ({ ...r, on: value }));
                 changeResults(p => {
                   p.translateResults = value;
@@ -380,11 +381,12 @@ export default function TranslationSettingsScreen() {
                 theme={theme}
                 selected={!results.configId}
                 label={t('translation_results_provider_same')}
-                onPress={() =>
+                onPress={() => {
+                  if (settings?.activeId) forgetRuntime(settings.activeId); // chosen again: starts afresh
                   changeResults(p => {
                     p.resultsConfigId = null;
-                  })
-                }
+                  });
+                }}
               />
               {(settings?.configs ?? []).map(config => {
                 const preset = findPreset(config.presetId);

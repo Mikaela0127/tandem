@@ -3,6 +3,7 @@
 import { nodeDb } from './helpers/nodeDb';
 import {
   chapterKey,
+  deleteWork,
   lookupChapter,
   migrateCache,
   segmentHash,
@@ -599,6 +600,44 @@ describe('batches already sent when the session lets go', () => {
     g2.release();
     await settle();
     expect((await lookupChapter(u.db, KEY)).get(hashOf('Paragraph 0.'))?.translation).toBe('更新');
+  });
+
+  test('a late batch is dated when it was sent, so a batch sent after it replaces it', async () => {
+    let clock = 1000;
+    const g1 = gated();
+    const t = await setup(g1.reply, undefined, { ...realScheduler(), now: () => clock });
+    await t.session.onSegments(segsOf(1));
+    await settle();
+    t.session.dispose(); // sent at 1000, still out
+    // It comes back at 1800 and is dated 1000, when it was sent.
+    clock = 1800;
+    g1.release();
+    await settle();
+    const rows = await t.db.executeSql('SELECT created_at FROM translation_segment');
+    expect(rows[0].rows.item(0).created_at).toBe(1000);
+    // A forced batch sent at 1500 replaces it, whenever it comes back.
+    await writeTranslations(t.db, KEY, [{ segIndex: 0, hash: hashOf('Paragraph 0.'), translation: '後送' }], {
+      providerId: 'p2',
+      model: 'm2',
+      promptVersion: PROMPT_VERSION,
+      now: 2200,
+      replaceOlderThan: 1500,
+    });
+    expect((await lookupChapter(t.db, KEY)).get(hashOf('Paragraph 0.'))?.translation).toBe('後送');
+  });
+
+  test('a late batch is not stored after the reader deleted translations', async () => {
+    const g = gated();
+    const t = await setup(g.reply, undefined, realScheduler());
+    await t.session.onSegments(segsOf(2));
+    await settle();
+    t.session.dispose();
+    await deleteWork(t.db, KEY.workId);
+    g.release();
+    await settle();
+    expect((await lookupChapter(t.db, KEY)).size).toBe(0);
+    // Still paid for: its usage is recorded.
+    expect((await usageTotals(t.db, { since: 0 }))[0]).toMatchObject({ calls: 1 });
   });
 
   test('stop still aborts: nothing sent back is kept', async () => {

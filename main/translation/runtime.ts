@@ -23,26 +23,18 @@ export interface TranslationRuntime {
 // One runtime per saved configuration, so the reader, tags and search results that use
 // the same configuration share one scheduler: one rate limit, one halt.
 const runtimes = new Map<string, { signature: string; runtime: TranslationRuntime }>();
-// The configuration activeRuntime() last served.
-let lastActive: string | null = null;
-
-// A fresh runtime next time for `configId`: called after the reader saves it, since a
-// new key or a topped-up account changes nothing the signature sees, and a scheduler
-// stopped by the old key would otherwise stay stopped.
-export function forgetRuntime(configId: string): void {
-  runtimes.delete(configId);
+// A fresh runtime next time for `configId`: called when the reader saves it, chooses it
+// again or turns on a feature that uses it, since a new key or a topped-up account
+// changes nothing the signature sees, and a scheduler stopped by the old key would
+// otherwise stay stopped.
+export function forgetRuntime(configId: string | null | undefined): void {
+  if (configId != null) runtimes.delete(configId);
 }
 
 // The runtime for the active configuration, or null when none is set up. Throws a
 // TranslationError if the configuration cannot be used (unknown preset, bad URL).
 export async function activeRuntime(): Promise<TranslationRuntime | null> {
   const settings = await loadTranslationSettings();
-  // Choosing a configuration again starts it afresh, as when only one runtime was kept.
-  // Not on the first call: search results may already share it.
-  if (settings.activeId !== lastActive) {
-    if (lastActive !== null && settings.activeId != null) runtimes.delete(settings.activeId);
-    lastActive = settings.activeId;
-  }
   return runtimeIn(settings, settings.activeId);
 }
 

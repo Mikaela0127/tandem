@@ -590,7 +590,7 @@ export function createScheduler(opts: SchedulerOptions): Scheduler {
 
   function submit(job: SchedulerJob): Promise<BatchResult> {
     if (disposed) return Promise.reject(new TranslationError('aborted'));
-    const existing = entries.get(job.key);
+    const existing = entries.get(job.key) ?? reattach(job.key);
     // While the queue is blocked (quota, stopped) new work is refused, but a request
     // for this key that is already in flight is shared: it sends nothing new, and its
     // result (or the block error, if it fails) reaches every submitter.
@@ -616,6 +616,23 @@ export function createScheduler(opts: SchedulerOptions): Scheduler {
       }
       schedulePump();
     });
+  }
+
+  // The same batch asked for again (the reader came back to the chapter) while its
+  // request, let go by cancelChapter with `finishSent`, is still in flight: it is taken
+  // back instead of being sent a second time. Its result then reaches the new waiter;
+  // its own onDetachedResult is kept in case it is let go again.
+  function reattach(key: string): Entry | undefined {
+    for (const entry of detachedEntries) {
+      if (entry.key !== key || !entry.attempt) continue;
+      detachedEntries.delete(entry);
+      entry.detached = false;
+      entry.detachedFrom = undefined;
+      entry.priority = Infinity; // set by the new waiter
+      entries.set(key, entry);
+      return entry;
+    }
+    return undefined;
   }
 
   function cancelChapter(chapterId: string, options?: CancelOptions): void {

@@ -1027,6 +1027,46 @@ describe('cancellation', () => {
     expect(clock.pendingTimers()).toBe(0);
   });
 
+  test('the same batch asked for again while its detached request is in flight takes it back', async () => {
+    const { s, clock } = make({ concurrency: 2, rpm: 6000 });
+    const kept: BatchResult[] = [];
+    const a = job('a', { onDetachedResult: r => kept.push(r) });
+    track(s.submit(a.job));
+    await clock.advance(0);
+    s.cancelChapter('ch1', { finishSent: true });
+    // The reader came back: the same key from a new session.
+    const again = job('a', { chapterId: 'ch1#2' });
+    const t = track(s.submit(again.job));
+    await clock.advance(0);
+    expect(again.calls).toHaveLength(0); // nothing sent a second time
+    const r = result('once');
+    a.calls[0].resolve(r);
+    await clock.advance(0);
+    expect(t.status).toBe('fulfilled');
+    expect(t.value).toBe(r);
+    expect(kept).toEqual([]); // it had a waiter again, so it was not a detached result
+    expect(clock.pendingTimers()).toBe(0);
+  });
+
+  test('taken back and let go again, a request still finishes for its onDetachedResult', async () => {
+    const { s, clock } = make({ concurrency: 1, rpm: 6000 });
+    const kept: BatchResult[] = [];
+    const a = job('a', { onDetachedResult: r => kept.push(r) });
+    track(s.submit(a.job));
+    await clock.advance(0);
+    s.cancelChapter('ch1', { finishSent: true });
+    const again = job('a', { chapterId: 'ch1#2' });
+    const t = track(s.submit(again.job));
+    s.cancelChapter('ch1#2', { finishSent: true });
+    await clock.advance(0);
+    expect(t.error.kind).toBe('aborted');
+    const r = result('late');
+    a.calls[0].resolve(r);
+    await clock.advance(0);
+    expect(kept).toEqual([r]);
+    expect(again.calls).toHaveLength(0);
+  });
+
   test('a detached request that fails or times out is dropped and frees its slot', async () => {
     const { s, clock } = make({ concurrency: 1, rpm: 6000 });
     const kept: BatchResult[] = [];

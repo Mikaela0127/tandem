@@ -81,7 +81,7 @@ test('reading and search results on one configuration share its scheduler; anoth
   expect(await runtimeFor(null)).toBeNull();
 });
 
-test('saving a configuration, or choosing it again, starts a fresh scheduler', async () => {
+test('forgetting a configuration (saved, or chosen again) starts a fresh scheduler; switching alone does not', async () => {
   load.mockResolvedValue(two('r1'));
   const a = (await activeRuntime())!;
   forgetRuntime('r1'); // a new key was saved
@@ -89,14 +89,13 @@ test('saving a configuration, or choosing it again, starts a fresh scheduler', a
   expect(b.scheduler).not.toBe(a.scheduler);
   expect((await runtimeFor('r1'))!.scheduler).toBe(b.scheduler);
 
+  // Switching the active configuration alone keeps each one's scheduler, so search
+  // results already using it are not split off.
+  const results = (await runtimeFor('r2'))!;
   load.mockResolvedValue(two('r2'));
-  const other = (await activeRuntime())!;
+  expect((await activeRuntime())!.scheduler).toBe(results.scheduler);
   load.mockResolvedValue(two('r1'));
-  const back = (await activeRuntime())!;
-  expect(back.scheduler).not.toBe(b.scheduler);
-  expect(back.scheduler).not.toBe(other.scheduler);
-  // Asked for again without a change, it is the same one.
-  expect((await activeRuntime())!.scheduler).toBe(back.scheduler);
+  expect((await activeRuntime())!.scheduler).toBe(b.scheduler);
 });
 
 test('a deleted configuration loses its runtime', async () => {
