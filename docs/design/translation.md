@@ -1746,6 +1746,22 @@ them, so they are listed here:
   several copyright holders. With unsigned iOS builds only (the user's decision), this
   does not block anything now; it would block an App Store or TestFlight release.
 
+Status 2026-12-21:
+
+- Done: CO3's build, release, funding and Dependabot files removed; `ci.yml` (type-check,
+  tests, advisory lint, no secrets) and a least-privilege `codeql.yml` that builds no
+  app. Release APKs are built and signed locally with `scripts/build-release-apk.sh`
+  (release key from the Keychain, pinned certificate check). Display name Tandem, new
+  icons (`scripts/make-icons.swift`), strings, links, `fastlane/` text, "unofficial"
+  wording and CO3 credit on the About screen; database paths derived at run time.
+  "Translated by Google" follows the provider that made the text shown (reader, tags,
+  setup test); `PRIVACY.md` covers ML Kit's metrics. Provider redirect guard (section 12).
+- Left for the user: the final app id and iOS bundle id (they depend on the GitHub
+  account; changing them later makes a new app), the version name (still CO3's
+  `V0.1.0-RC1`), the first push without CO3's tags (`git push origin main`, never
+  `--tags` or `--follow-tags`), and a Play Data safety form if the app is ever listed
+  on Play.
+
 ### 13.4 Decisions (2026-12-19)
 
 The user answered the open questions on 2026-12-19. Where they left the choice to the
