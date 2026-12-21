@@ -2,8 +2,8 @@
 
 ## Working on
 Public name **Tandem** (not renamed yet). Design: `docs/design/translation.md`
-(decisions 13.4, free-first 4.4). 0.1.0 = full plan steps 1-3 (decision 7). Parked
-ideas: design doc 13.5. Step 1 (13.1): items 1-6 committed (item 6: cache).
+(decisions 13.4, 4.4). 0.1.0 = full plan steps 1-3 (decision 7); parked ideas 13.5.
+Step 1 (13.1): items 1-6 committed locally (item 6: cache).
 
 ## Next step
 - Next: item 7 "Reader bridge and bilingual view" (design sections 6.1, 8): new
@@ -23,8 +23,8 @@ ideas: design doc 13.5. Step 1 (13.1): items 1-6 committed (item 6: cache).
   incognito setting loads (state starts `false`). `WebviewFetcher.jsx:72` null crash
   after the anti-bot notice. `from3to4` switch falls through. First launch after
   clearing app data can crash: `Tried to start task LibraryUpdate while in foreground`.
-- Testing: a `.then` made by a debugger eval that runs after its session closes crashes
-  Hermes. Drive long native calls from app code (see `research/on-device.md`).
+- Testing: a `.then` from a debugger eval that outlives its session crashes Hermes;
+  drive native calls from app code (`research/on-device.md`).
 
 ## Needs a human
 - Real API keys and free-account sign-ups: only the user tests with them (13.2).
@@ -37,3 +37,5 @@ Metro: `npx react-native start`. Android (env `ANDROID_HOME`, `JAVA_HOME`,
 `adb -s emulator-5554 install -r app/build/outputs/apk/debug/app-arm64-v8a-debug.apk`.
 iOS: `xcodebuild -workspace ios/CO3.xcworkspace -scheme CO3 -configuration Debug -sdk
 iphonesimulator -derivedDataPath <dev volume>/xcode-derived/ao3-reader build`.
+Native checks: temporary block appended to `index.js` (never committed); read output via
+`adb logcat` / `xcrun simctl spawn booted log show --predicate 'process == "CO3"'`.
