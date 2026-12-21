@@ -78,16 +78,18 @@ yarn-error.log
 .stakpak/session*
 /dist/
 
-# iCloud skips *.nosync; dependency and build folders live there (see CLAUDE.md)
-*.nosync
-# The plain names are symlinks into the *.nosync folders; a trailing-slash rule does
-# not match a symlink, so list them explicitly.
+# Dependency and build folders
 /node_modules
 /ios/Pods
 /android/.gradle
 /android/build
 /android/app/build
 /android/app/.cxx
+# An older iCloud workaround kept them in *.nosync folders
+*.nosync
+
+# Machine-specific notes for coding agents (local paths)
+CLAUDE.local.md
 
 # Release signing (scripts/build-release-apk.sh); /dist/ is ignored above
 scripts/local.env

@@ -1,22 +1,17 @@
 # State
 
 ## Working on
-Public name **Tandem**, app id `io.github.mikaela0127.tandem`, V0.1.0. First push to the new
-public repo `Mikaela0127/tandem` (no app release yet). All push reviews have converged,
-including the critical storage review (Gemini T3, 3 rounds): `DatabaseManager.hold()` keeps
-library.db closed during backups and restores and runs the interrupted-restore recovery;
-backups and restores run one at a time; a restore keeps the database held until the
-restarted app mounts (`endRestoreHold()` in app.jsx; react-native-restart keeps the JS
-runtime on Android); backup entry names are allowlisted (Android react-native-fs decodes
-`%2e%2e%2f`).
+Public name **Tandem**, app id `io.github.mikaela0127.tandem`, V0.1.0. Pushed to the public
+repo https://github.com/Mikaela0127/tandem (`main` only, no tags; no app release yet) after
+all push reviews converged (storage: Gemini T3, 3 rounds). CO3's history ends at the
+fork point `86c10d2`. The working copy is outside iCloud (where: the gitignored
+`CLAUDE.local.md`); dependencies and builds use their plain folder names.
 
 ## Next step
-- Mirror backup, then `git filter-repo --refs 86c10d2..main --force --prune-empty never
-  --prune-degenerate never` with the mailmap (old address to noreply) and `--replace-text`
-  (old address, local dev paths, one old wording in this file's history). CO3's commits
-  must keep their hashes. Verify with `git log --format='%ae %ce' | sort | uniq -c`.
-- Rescan, `gh repo create Mikaela0127/tandem --public`, add `origin`, `git push origin main`
-  (never `--tags` or `--follow-tags`; CO3's 21 tags stay local).
+- Check the first GitHub Actions runs: `gh run list --repo Mikaela0127/tandem --limit 10`,
+  then `gh run view <id> --log-failed`; fix what fails.
+- Every push gets the disclosure check and the Gemini push review (`~/.claude/CLAUDE.md`);
+  push with `git push origin main`, never `--tags`.
 
 ## Known broken / left alone
 - Deferred follow-ups: native on-device hardening and the native redirect guard (design
@@ -31,8 +26,10 @@ runtime on Android); backup entry names are allowlisted (Android react-native-fs
 ## Needs a human
 - Real API keys, free-account sign-ups, real-iPhone on-device test: the user only.
 - Release builds: the user runs `scripts/build-release-apk.sh`.
+- Deleting the old iCloud working copy needs the user's yes (see `CLAUDE.local.md`).
 
 ## Last verified (2026-12-21)
-`npx jest` 69 suites / 1408 pass; `npx tsc -p tsconfig.translation.json` exit 0.
+`npx jest` 69 suites / 1408 pass; `npx tsc -p tsconfig.translation.json` exit 0 (from the
+new location after `npm ci` and `LANG=en_US.UTF-8 pod install`).
 Android debug build on `emulator-5554`: backup, restore and restart, glossaries, on-device
 translation, forced library update in the foreground. iOS simulator Debug build succeeded.

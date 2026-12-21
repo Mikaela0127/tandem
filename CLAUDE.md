@@ -28,9 +28,9 @@ docs, and the repository has no remote of its own.
 - **Translations stay on the device.** Never publish, share or upload translated text;
   nothing trains on works. AO3's fan community is widely hostile to AI, and this is the
   stated position.
-- **iCloud.** `~/Documents` is synced to iCloud. Keep `node_modules`, `ios/Pods` and
-  build output in `*.nosync` folders with plain-name symlinks, as
-  `~/Documents/Claude/offline-flight-companion` does.
+- **Storage.** The working copy lives outside iCloud, so `node_modules`, `ios/Pods` and
+  build output use their plain names. Where it lives on this machine is in the
+  gitignored `CLAUDE.local.md` (paths stay out of the public repository).
 - **Signing and publishing.** Android release APKs follow "Android APK Signing" in
   `~/.claude/CLAUDE.md`. Every push to a public remote gets the disclosure check and
   the Gemini review from `~/.claude/CLAUDE.md`; changes to key storage are high-risk.
