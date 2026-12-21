@@ -1858,7 +1858,19 @@ its own commit, as in step 1; sizes are rough (S a day or less, M a few days, L 
    longest first, rules appended only when present), the adherence check with miss
    counts, protected tokens for machine translation (5.4), OpenCC conversion of terms
    for zh-Hant machine translation, `glossary_rev` in cache writes.
-5. **Glossary screens and import (M).** List and edit per work, fandom and global;
+5. **Glossary screens and import (M). Done 2026-12-21.** As built: Settings >
+   Translation > Glossaries (list, enable, names-used share once 10 names were checked)
+   and a glossary screen (name, scope, entries with search, share as text, update an
+   imported glossary when its version changes, delete). Import from a GitHub raw or
+   jsDelivr link, a text file or the community index. The parser
+   (`glossary/textFormat.ts`) was written from the documented format, not ported, so no
+   ao3-chinese code is copied; a quote protects only a quoted source (an apostrophe in
+   "Girls' School" is not a quote). Checked against their BanG Dream file: 217 entries.
+   The paragraph sheet offers the paragraph's capitalised names (`candidates.ts`) for
+   the work's own glossary, which the session takes for the next batches
+   (`setGlossary`). The reader menu links to the glossaries with the work's tags. CO3
+   stores tags without their kind, so all of a work's tags are offered as fandoms.
+   Planned text: List and edit per work, fandom and global;
    import of ao3-chinese text files (port `parseCustomGlossaryFormat` with GPL
    attribution; regex section skipped and counted); "Add a name to the glossary" in the
    paragraph sheet (8.3).
