@@ -8,11 +8,13 @@ import {
   from4to5,
   from5to6,
   from6to7,
+  from7to8,
 } from './dbMigration';
 
 SQLite.enablePromise(true);
 
-const TARGET_VERSION = 7;
+// Keep in step with DatabaseManager.js, which runs the same migrations.
+const TARGET_VERSION = 8;
 
 let instance = null;
 
@@ -223,6 +225,10 @@ class Database {
 
     if (currentVersion < 7) {
       await from6to7(this.db);
+    }
+
+    if (currentVersion < 8) {
+      await from7to8(this.db);
     }
 
     await this.setDatabaseVersion(TARGET_VERSION);

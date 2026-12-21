@@ -11,6 +11,7 @@ import {
   from7to8,
 } from './dbMigration';
 
+// Keep in step with Database.js, which runs the same migrations.
 const TARGET_VERSION = 8;
 
 function toResultSet(raw) {
