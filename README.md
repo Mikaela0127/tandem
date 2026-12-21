@@ -44,6 +44,9 @@ tbvns, licensed under GPL-3.0. It is free: no paid tiers and no ads.
   paragraph you are reading.
 - **Whole-work translation** while the app is open, with pause and resume.
 - **AO3 tag translation** on a work's details, off until you turn it on.
+- **Search result translation**: titles, and summaries if you choose, of works in
+  search results and other lists, with a provider you pick (free or paid). Off until
+  you turn it on.
 - **Cost estimates** before a long chapter or a whole work, usage and estimated cost by
   month, the share of a free allowance a job needs, and an optional monthly budget.
 - Translations are kept on the device, so a paragraph is paid for once; paragraphs

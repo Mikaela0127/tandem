@@ -1555,8 +1555,31 @@ names found in it; a character list drafted by the model (IDEA.md, "Later").
   settings (decision D4). It uses the active provider; usage is recorded like chapter
   calls (work and chapter ids empty). It never asks for approval (a screen of tags costs
   a fraction of a cent) but stops on halting errors like the reader.
-- **Not in 0.1.0.** Card summaries and titles (the parked idea in 13.5 would route
-  them to a free service).
+- **Not in 0.1.0.** Card summaries and titles: added after 0.1.1, see 11.2.
+
+### 11.2 Search results (added after 0.1.1)
+
+- **What.** Titles of works in search results, Browse, the library and other work
+  lists, and their summaries when the reader chooses "titles and summaries" and the
+  summary is on screen. The translation shows first, the original after it; a summary
+  has a "Show original" toggle.
+- **Switch and provider.** Off until the reader turns on "Translate search results".
+  The provider is the one used for reading, or any saved configuration, labelled
+  free, free allowance or paid from the pricing table. If the chosen configuration is
+  removed, nothing is sent (stored translations still show) until another is chosen.
+- **What is sent.** Works AO3 lists as Chinese are never sent (a work with no language
+  counts as Chinese when most of its title is Han script without kana or hangul).
+  Machine translation and on-device engines read only English, so they get only works
+  AO3 lists as English. A paid provider sends nothing once this month's spending has
+  reached the monthly budget (checked at most once a minute).
+- **How.** The tag translator with another text kind (`resultKind`): the same 50 ms
+  batching, de-duplication, aborts when a card leaves the screen, and halting rules, a
+  prompt for listed works, priority behind tags. One runtime per saved configuration,
+  so reading and search results on the same one share a scheduler.
+- **Cache.** `result_translation(field /* title|summary */, text, target_lang,
+  translation, source, provider_id, model, glossary_key, created_at, PRIMARY KEY
+  (field, text, target_lang))`, cache schema 4. Shown and deleted with the other
+  translations in Storage.
 
 ## 12. Keys, provider setup and onboarding
 
