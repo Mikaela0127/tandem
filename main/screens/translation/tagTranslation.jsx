@@ -1,20 +1,23 @@
 // AO3 tags on screen (translation design 11.1): a hook that asks for the tags a screen
-// shows in one go, and a label that shows a tag's translation followed by the original
-// in small muted text. Taps, links and filters keep using the original tag, so AO3
+// shows in one go, a label that shows a tag's translation followed by the original
+// in small muted text, and the credit line some engines' terms ask for under a tag list
+// (TagAttribution). Taps, links and filters keep using the original tag, so AO3
 // search is unchanged. Off until the reader turns on "Translate tags" (decision D4);
 // then the logic in main/translation/tags/translator.ts decides what is sent.
 //
 // Nothing here logs: tags and their translations stay on the device.
 
 import React, { useEffect, useState } from 'react';
-import { StyleSheet, Text } from 'react-native';
+import { Platform, StyleSheet, Text } from 'react-native';
 import i18n from 'i18next';
+import { useTranslation } from 'react-i18next';
 import { activeRuntime } from '../../translation/runtime';
 import { translationCache } from '../../translation/cacheDb';
 import { loadTranslationSettings } from '../../translation/configStore';
 import { loadReaderPrefs } from '../../translation/readerPrefs';
 import { createTagTranslator } from '../../translation/tags/translator';
 import { normalizeTag } from '../../translation/tags/resolve';
+import { needsGoogleAttribution } from '../../translation/attribution';
 import { loadGlossary } from './glossaryShared';
 
 let translator = null;
@@ -65,6 +68,9 @@ export function forgetTagTranslations() {
 }
 
 const EMPTY = new Map();
+// Where the entries of each map the hook returned came from (translator TagSources),
+// kept beside the map so that the hook still returns a plain Map. Read by TagAttribution.
+const SOURCES = new WeakMap();
 
 function stringList(list) {
   return Array.isArray(list) ? list.filter(x => typeof x === 'string') : [];
@@ -89,8 +95,11 @@ export function useTagTranslations(tags, { enabled = true, workId, vocabulary } 
       return undefined;
     }
     let live = true;
+    let sources = null;
     const update = map => {
-      if (live) setTranslations(map);
+      if (!live) return;
+      if (sources) SOURCES.set(map, sources);
+      setTranslations(map);
     };
     tagTranslator()
       .translate(
@@ -99,7 +108,10 @@ export function useTagTranslations(tags, { enabled = true, workId, vocabulary } 
           vocabulary: vocab,
           glossary: async () => (await loadGlossary(work, list))?.entries,
         },
-        update,
+        (map, next) => {
+          sources = next;
+          update(map);
+        },
       )
       .then(update, () => {});
     return () => {
@@ -110,12 +122,15 @@ export function useTagTranslations(tags, { enabled = true, workId, vocabulary } 
   return translations;
 }
 
+// Whether TagText shows `translation` for `tag` (it shows the original alone otherwise).
+function showsTranslation(tag, translation) {
+  return typeof translation === 'string' && translation.trim() !== '' && normalizeTag(translation) !== normalizeTag(tag);
+}
+
 // A tag's text: its translation with the original after it in smaller, fainter text of
 // the same colour (readable on every chip background), or just the original.
 export function TagText({ tag, translation, style, numberOfLines }) {
-  const shown =
-    typeof translation === 'string' && translation.trim() !== '' && normalizeTag(translation) !== normalizeTag(tag);
-  if (!shown) {
+  if (!showsTranslation(tag, translation)) {
     return (
       <Text style={style} numberOfLines={numberOfLines}>
         {tag}
@@ -131,6 +146,20 @@ export function TagText({ tag, translation, style, numberOfLines }) {
   );
 }
 
+// One line for under a tag list: "Translated by Google" when one of `tags` shows a
+// translation a provider made and the active provider is ML Kit (on-device translation
+// on Android, whose terms ask for the credit; main/translation/attribution.ts).
+// Nothing otherwise. `translations` is what useTagTranslations returned.
+export function TagAttribution({ tags, translations, style }) {
+  const { t } = useTranslation();
+  const sources = SOURCES.get(translations);
+  if (!sources || !needsGoogleAttribution(sources.providerKind, Platform.OS)) return null;
+  const list = Array.isArray(tags) ? tags : [];
+  if (!list.some(tag => sources.fromProvider.has(tag) && showsTranslation(tag, translations.get(tag)))) return null;
+  return <Text style={[local.attribution, style]}>{t('translation_attribution_google')}</Text>;
+}
+
 const local = StyleSheet.create({
+  attribution: { fontSize: 12, marginTop: 6 },
   original: { opacity: 0.7, fontWeight: 'normal' },
 });

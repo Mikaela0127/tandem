@@ -105,10 +105,23 @@ export interface TagRequest {
 // Translation by the text the caller passed in. A text with no translation is absent.
 export type TagTranslations = ReadonlyMap<string, string>;
 
+// Where the translations of an update came from, for credit some engines' terms ask
+// for (main/translation/attribution.ts).
+export interface TagSources {
+  // Texts whose translation was made by a provider (this session's, or a stored one),
+  // not taken from the language files or the glossary.
+  fromProvider: ReadonlySet<string>;
+  // The adapter kind of the active provider, or null when none is set up.
+  providerKind: AdapterKind | null;
+}
+
 export interface TagTranslator {
   // Resolves with every translation it found; onUpdate gets the same map as it grows
-  // (local sources first, then each provider batch).
-  translate(req: TagRequest, onUpdate?: (translations: TagTranslations) => void): Promise<TagTranslations>;
+  // (local sources first, then each provider batch), and where its entries came from.
+  translate(
+    req: TagRequest,
+    onUpdate?: (translations: TagTranslations, sources: TagSources) => void,
+  ): Promise<TagTranslations>;
   // Drops translations held in memory, after the reader deleted the stored ones.
   forget(): void;
 }
@@ -449,9 +462,11 @@ export function createTagTranslator(deps: TagTranslatorDeps): TagTranslator {
 
   async function translate(
     req: TagRequest,
-    onUpdate?: (translations: TagTranslations) => void,
+    onUpdate?: (translations: TagTranslations, sources: TagSources) => void,
   ): Promise<TagTranslations> {
     const result = new Map<string, string>();
+    const fromProvider = new Set<string>();
+    let providerKind: AdapterKind | null = null;
     let emitQueued = false;
     const emit = () => {
       if (!onUpdate || emitQueued) return;
@@ -459,7 +474,7 @@ export function createTagTranslator(deps: TagTranslatorDeps): TagTranslator {
       Promise.resolve().then(() => {
         emitQueued = false;
         try {
-          onUpdate(new Map(result));
+          onUpdate(new Map(result), { fromProvider: new Set(fromProvider), providerKind });
         } catch {
           // A listener's failure must not stop the translations.
         }
@@ -478,6 +493,7 @@ export function createTagTranslator(deps: TagTranslatorDeps): TagTranslator {
       return result;
     }
     const target = context.target;
+    providerKind = context.provider?.adapter.kind ?? null;
 
     // 0. AO3's fixed vocabulary.
     for (const text of vocabulary) {
@@ -527,8 +543,12 @@ export function createTagTranslator(deps: TagTranslatorDeps): TagTranslator {
     const needed: typeof unresolved = [];
     for (const r of unresolved) {
       const known = memory.get(keyOf(target, r.tag, r.gkey));
-      if (known) result.set(r.original, known);
-      else needed.push(r);
+      if (known) {
+        result.set(r.original, known);
+        fromProvider.add(r.original);
+      } else {
+        needed.push(r);
+      }
     }
     let db: SqlDb | null = null;
     if (needed.length) {
@@ -547,6 +567,7 @@ export function createTagTranslator(deps: TagTranslatorDeps): TagTranslator {
           if (!row || row.glossaryKey !== r.gkey) continue;
           memory.set(keyOf(target, r.tag, r.gkey), row.translation);
           result.set(r.original, row.translation);
+          fromProvider.add(r.original);
         }
       } catch {
         // A failed lookup: the provider is asked.
@@ -564,6 +585,7 @@ export function createTagTranslator(deps: TagTranslatorDeps): TagTranslator {
         request(r.tag, r.gkey, target, entries, provider).then(text => {
           if (!text) return;
           result.set(r.original, text);
+          fromProvider.add(r.original);
           emit();
         }),
       ),

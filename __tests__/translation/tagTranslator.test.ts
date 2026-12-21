@@ -281,6 +281,55 @@ describe('sources, in order', () => {
       { 'Draco Malfoy': '德拉科', Fluff: '甜文' },
     ]);
   });
+
+  test('updates say which translations a provider made, and the provider kind (for credit lines)', async () => {
+    const t = await harness();
+    await writeTagTranslations(t.db, [{ tag: 'Angst', translation: '虐心' }], {
+      target: 'zh-Hans',
+      source: 'provider',
+      providerId: 'deepseek',
+      model: 'm1',
+      now: NOW,
+    });
+    const seen: { map: Record<string, string>; fromProvider: string[]; providerKind: string | null }[] = [];
+    const p = t.translator.translate(
+      { tags: ['Draco Malfoy', 'Angst', 'Fluff', 'Explicit'], glossary: async () => [entry('Draco Malfoy', '德拉科')] },
+      (map, sources) =>
+        seen.push({ map: Object.fromEntries(map), fromProvider: [...sources.fromProvider].sort(), providerKind: sources.providerKind }),
+    );
+    await t.run();
+    await p;
+    await settle();
+    // The language files and the glossary are not a provider's; the cache and requests are.
+    expect(seen).toEqual([
+      {
+        map: { 'Draco Malfoy': '德拉科', Angst: '虐心', Explicit: '限制级' },
+        fromProvider: ['Angst'],
+        providerKind: 'openai-compatible',
+      },
+      {
+        map: { 'Draco Malfoy': '德拉科', Angst: '虐心', Fluff: '甜文', Explicit: '限制级' },
+        fromProvider: ['Angst', 'Fluff'],
+        providerKind: 'openai-compatible',
+      },
+    ]);
+    // Read again this session: from memory, still a provider's.
+    const again: string[][] = [];
+    await t.translator.translate({ tags: ['Fluff'] }, (_map, sources) => again.push([...sources.fromProvider]));
+    await settle();
+    expect(again).toEqual([['Fluff']]);
+  });
+
+  test('without a provider, updates report no provider kind', async () => {
+    const t = await harness();
+    t.state.hasProvider = false;
+    const kinds: (string | null)[] = [];
+    await t.translator.translate({ tags: ['Draco Malfoy'], glossary: async () => [entry('Draco Malfoy', '德拉科')] }, (_m, s) =>
+      kinds.push(s.providerKind),
+    );
+    await settle();
+    expect(kinds).toEqual([null]);
+  });
 });
 
 describe('provider requests', () => {

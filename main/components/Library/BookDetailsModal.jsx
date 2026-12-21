@@ -14,7 +14,7 @@ import Icon from 'react-native-vector-icons/MaterialIcons';
 import { useTranslation } from 'react-i18next';
 import { getTempPreset, setTempPreset } from '../../storage/jsonSearches';
 import { AppContext } from '../../app';
-import { TagText, useTagTranslations } from '../../screens/translation/tagTranslation';
+import { TagAttribution, TagText, useTagTranslations } from '../../screens/translation/tagTranslation';
 
 const windowHeight = Dimensions.get('window').height;
 
@@ -294,6 +294,11 @@ const BookDetailsModal = ({
                             {t('component_book_details_modal_no_tags')}
                           </Text>
                         )}
+                        <TagAttribution
+                          tags={shownTags}
+                          translations={tagTranslations}
+                          style={{ color: theme.secondaryTextColor }}
+                        />
                       </View>
                     )}
 

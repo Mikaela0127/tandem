@@ -938,5 +938,6 @@
   "ao3_category_multi": "多元",
   "ao3_category_other": "其他",
   "translation_storage_tags": "AO3 标签",
-  "translation_storage_tag_count": "标签：{{tags}}"
+  "translation_storage_tag_count": "标签：{{tags}}",
+  "translation_attribution_google": "由 Google 翻译"
 }
