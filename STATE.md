@@ -36,5 +36,4 @@ as above): `cd android && ./gradlew assembleDebug`, then
 `adb -s emulator-5554 install -r app/build/outputs/apk/debug/app-arm64-v8a-debug.apk`.
 iOS: `xcodebuild -workspace ios/CO3.xcworkspace -scheme CO3 -configuration Debug -sdk
 iphonesimulator -derivedDataPath <dev volume>/xcode-derived/ao3-reader build`.
-Native checks: temporary block appended to `index.js` (never committed); read output via
-`adb logcat` / `xcrun simctl spawn booted log show --predicate 'process == "CO3"'`.
+Native checks: temp block in `index.js` (never committed); `adb logcat` / `simctl log show`.
