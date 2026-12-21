@@ -29,7 +29,7 @@ Step 1 (13.1) done. Step 2 (13.6): items 1-6 done (design, AO3 pacing, glossary 
 - Real API keys, free-account sign-ups, real-iPhone on-device test: the user only (13.2).
 - No GitHub repo yet: creating it, any push or release upload need the user's OK.
 
-## Last verified (2026-12-21: `npx jest` 1060 pass; step 2 items 2-6 on emulator-5554)
+## Last verified (2026-12-21: `npx jest` 1058 pass; step 2 items 2-6 on emulator-5554)
 Metro: `npx react-native start`. Android (`ANDROID_HOME`, `JAVA_HOME`, `GRADLE_USER_HOME`
 as above): `cd android && ./gradlew assembleDebug`, then
 `adb -s emulator-5554 install -r app/build/outputs/apk/debug/app-arm64-v8a-debug.apk`.
