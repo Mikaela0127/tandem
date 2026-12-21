@@ -721,8 +721,8 @@
   "translation_reader_copy_original": "Copy original",
   "translation_reader_show_original": "Show or hide the original",
   "translation_reader_copied": "Copied",
-  "translation_estimate_tokens": "About {{count}} tokens, {{cost}} with {{model}} (prices read {{date}})",
-  "translation_estimate_characters": "About {{count}} characters, {{cost}} with {{model}} (prices read {{date}})",
+  "translation_estimate_tokens": "About {{amount}} tokens, {{cost}} with {{model}} (prices read {{date}})",
+  "translation_estimate_characters": "About {{amount}} characters, {{cost}} with {{model}} (prices read {{date}})",
   "translation_estimate_caching": "May be lower with caching.",
   "translation_estimate_rough": "Rough: this model always reasons.",
   "translation_estimate_ask": "Translate the rest of this chapter?",
@@ -765,5 +765,6 @@
   "translation_storage_delete_all_title": "Delete all translations?",
   "translation_storage_delete_all_message": "Every stored translation is removed from this phone. Translating again calls the provider again, which may cost money. Usage records are kept.",
   "translation_storage_delete_failed": "Could not delete. Try again.",
-  "translation_usage_section": "Usage and storage"
+  "translation_usage_section": "Usage and storage",
+  "translation_estimate_unpriced": "The app has no price for {{model}}, so the cost cannot be estimated."
 }

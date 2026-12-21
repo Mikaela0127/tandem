@@ -59,6 +59,7 @@ interface PricedBase {
   read: string; // date the price was read
   rough: boolean; // the model always reasons: output is a guess
   mayBeLowerWithCaching: boolean; // repeated prompt parts may bill at the cached price
+  freeTier: boolean; // a free plan or allowance may cover it (pricing.ts); never asks
 }
 
 export interface TokenEstimate extends PricedBase {
@@ -74,10 +75,21 @@ export interface CharacterEstimate extends PricedBase {
   characters: number;
 }
 
-export type ChapterEstimate = { kind: 'free' } | { kind: 'unknown' } | TokenEstimate | CharacterEstimate;
+// 'unpriced': a paid preset with no usable price for this model (a model id typed in
+// advanced settings, DeepL's unpublished rate). It always asks. 'unknown': a custom
+// provider, or a free-group preset without a price; it never asks.
+export type ChapterEstimate =
+  | { kind: 'free' }
+  | { kind: 'unknown' }
+  | { kind: 'unpriced' }
+  | TokenEstimate
+  | CharacterEstimate;
+
+const PAID_GROUPS: ReadonlySet<string> = new Set(['china', 'international', 'mt']);
 
 const FREE: ChapterEstimate = { kind: 'free' };
 const UNKNOWN: ChapterEstimate = { kind: 'unknown' };
+const UNPRICED: ChapterEstimate = { kind: 'unpriced' };
 
 function nonNegative(n: unknown): number {
   return typeof n === 'number' && Number.isFinite(n) && n > 0 ? n : 0;
@@ -105,13 +117,14 @@ export function estimateChapter(input: EstimateInput): ChapterEstimate {
   const { pricing } = input;
   if (!pricing) return UNKNOWN;
   if (pricing.free) return FREE;
+  const noPrice = PAID_GROUPS.has(pricing.preset.group) ? UNPRICED : UNKNOWN;
   const price = pricing.price;
-  if (!price) return UNKNOWN;
+  if (!price) return noPrice;
   const chars = nonNegative(input.chars);
   const segments = nonNegative(input.segments);
 
   if (price.unit === '1M characters') {
-    if (!isPrice(price.perChar)) return UNKNOWN;
+    if (!isPrice(price.perChar)) return noPrice;
     return {
       kind: 'priced',
       unit: 'characters',
@@ -121,9 +134,10 @@ export function estimateChapter(input: EstimateInput): ChapterEstimate {
       read: price.read,
       rough: false,
       mayBeLowerWithCaching: false,
+      freeTier: pricing.freeTier,
     };
   }
-  if (price.unit !== '1M tokens' || !isPrice(price.input) || !isPrice(price.output)) return UNKNOWN;
+  if (price.unit !== '1M tokens' || !isPrice(price.input) || !isPrice(price.output)) return noPrice;
 
   // Batches close at batchChars or batchSegments, whichever comes first (batch.ts).
   const byChars = input.limits.batchChars > 0 ? Math.ceil(chars / input.limits.batchChars) : Math.min(1, Math.ceil(chars));
@@ -148,16 +162,20 @@ export function estimateChapter(input: EstimateInput): ChapterEstimate {
     read: price.read,
     rough: pricing.model?.reasoning === 'forced',
     mayBeLowerWithCaching: isPrice(price.cachedInput) && price.cachedInput < price.input,
+    freeTier: pricing.freeTier,
   };
 }
 
 // True when a chapter must wait for the reader: a priced estimate whose central cost
-// is above the threshold of its currency. A missing threshold counts as 0. Free and
+// is above the threshold of its currency, and for a paid preset that cannot be priced.
+// A missing threshold counts as 0. Free, free-tier (a free plan may cover it) and
 // unknown never ask.
 export function needsApproval(estimate: ChapterEstimate, threshold: Partial<Record<Currency, number>>): boolean {
-  if (estimate.kind !== 'priced') return false;
+  if (estimate.kind === 'unpriced') return true;
+  if (estimate.kind !== 'priced' || estimate.freeTier) return false;
   const limit = threshold?.[estimate.currency];
-  return estimate.cost > (isPrice(limit) ? limit : 0);
+  // Written so that a NaN cost asks.
+  return !(estimate.cost <= (isPrice(limit) ? limit : 0));
 }
 
 const SYMBOLS: Record<Currency, string> = { USD: 'US$', CNY: '¥' };

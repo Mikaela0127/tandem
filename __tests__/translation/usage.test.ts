@@ -281,9 +281,9 @@ describe('formatting', () => {
 
   test('counts', () => {
     expect(formatCount(0)).toBe('0');
-    expect(formatCount(9999)).toBe('9999');
-    expect(formatCount(12_345)).toBe('12.3K');
-    expect(formatCount(1_234_567)).toBe('1.23M');
+    expect(formatCount(9999)).toBe('10k');
+    expect(formatCount(12_345)).toBe('12k');
+    expect(formatCount(1_234_567)).toBe('1.2M');
   });
 
   test('bytes', () => {

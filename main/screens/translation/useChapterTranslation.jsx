@@ -39,12 +39,15 @@ const STYLES = ['plain', 'muted', 'bar'];
 // The waiting line's text: the estimate, then its notes.
 function estimateLines(info, t) {
   const e = info?.estimate;
+  if (e?.kind === 'unpriced') {
+    return { text: t('translation_estimate_ask'), notes: [t('translation_estimate_unpriced', { model: info.model })] };
+  }
   if (e?.kind !== 'priced') return { text: t('translation_estimate_ask'), notes: [] };
   const cost = formatMoneyRange(e.low, e.high, e.currency);
   const text =
     e.unit === 'tokens'
-      ? t('translation_estimate_tokens', { count: formatCount(e.tokens), cost, model: info.model, date: e.read })
-      : t('translation_estimate_characters', { count: formatCount(e.characters), cost, model: info.providerName, date: e.read });
+      ? t('translation_estimate_tokens', { amount: formatCount(e.tokens), cost, model: info.model, date: e.read })
+      : t('translation_estimate_characters', { amount: formatCount(e.characters), cost, model: info.providerName, date: e.read });
   const notes = [];
   if (e.mayBeLowerWithCaching) notes.push(t('translation_estimate_caching'));
   if (e.rough) notes.push(t('translation_estimate_rough'));

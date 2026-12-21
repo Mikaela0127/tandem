@@ -10,6 +10,10 @@ export interface ModelPricing {
   model?: ModelInfo;
   price?: Price;
   free: boolean; // nothing to pay: on this phone, or a free model
+  // A free-group preset whose price is its paid plan or usage beyond the allowance
+  // (Groq, Cloudflare, Microsoft F0): a free plan may cover it. Not when the free part
+  // is one named model (Zhipu), which `free` already covers.
+  freeTier: boolean;
 }
 
 // `providerId` is a usage row's provider: the preset id, or `custom:<config id>`
@@ -20,7 +24,8 @@ export function pricingFor(providerId: string, modelId: string): ModelPricing | 
   if (!preset) return null;
   const model = preset.models.find(m => m.id === modelId);
   const free = preset.group === 'on-device' || preset.freeModelsOnly === true || model?.free === true;
-  return { preset, model, price: model?.price, free };
+  const freeTier = !free && preset.group === 'free' && !preset.models.some(m => m.free);
+  return { preset, model, price: model?.price, free, freeTier };
 }
 
 export interface UsageCounts {

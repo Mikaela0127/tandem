@@ -6,7 +6,10 @@
 import type { UsageTotals } from './cache';
 import { pricingFor, usageCost } from './pricing';
 import type { AdapterKind } from './providers/types';
-import type { Currency } from './readerPrefs';
+import { MAX_COST_THRESHOLD, type Currency } from './readerPrefs';
+
+// Counts read the same in the reader's estimate and on the usage screen.
+export { formatCount } from './estimate';
 
 // --- Months --------------------------------------------------------------------------
 
@@ -116,10 +119,7 @@ export function usageRows(totals: UsageTotals[]): UsageSummary {
       currency,
       free,
       priceRead: free ? null : (pricing?.price?.read ?? null),
-      // As in setup: a free-group preset's price is its paid plan or usage beyond the
-      // allowance. Not when the free part is one named model (Zhipu).
-      freeTier:
-        !free && pricing != null && pricing.preset.group === 'free' && !pricing.preset.models.some(m => m.free),
+      freeTier: pricing?.freeTier === true,
     };
     return row;
   });
@@ -138,14 +138,6 @@ export function formatAmount(cost: number): string {
   return rounded < 0.1 ? String(rounded) : cost.toFixed(2);
 }
 
-// Token and character counts: 9,999 and below in full, then K and M.
-export function formatCount(n: number): string {
-  if (!Number.isFinite(n) || n <= 0) return '0';
-  if (n < 10_000) return String(Math.round(n));
-  if (n < 1_000_000) return `${(n / 1000).toFixed(1)}K`;
-  return `${(n / 1_000_000).toFixed(2)}M`;
-}
-
 // Storage sizes, 1 KB = 1024 bytes.
 export function formatBytes(bytes: number): string {
   if (!Number.isFinite(bytes) || bytes <= 0) return '0 KB';
@@ -154,8 +146,6 @@ export function formatBytes(bytes: number): string {
 }
 
 // --- Cost threshold ------------------------------------------------------------------
-
-export const MAX_COST_THRESHOLD = 1000; // as readerPrefs.parseReaderPrefs accepts
 
 // The reader's threshold text: a decimal from 0 to 1000, with '.' or ','. Null when
 // it is not one, so the screen restores the saved value.

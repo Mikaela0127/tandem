@@ -19,7 +19,7 @@ export interface ReaderPrefs {
 }
 
 export const DEFAULT_COST_THRESHOLD: Readonly<Record<Currency, number>> = { USD: 0.1, CNY: 0.7 };
-const MAX_COST_THRESHOLD = 1000;
+export const MAX_COST_THRESHOLD = 1000;
 
 export const READER_PREFS_KEY = 'TranslationReaderPrefs';
 const MAX_WORKS = 5000;

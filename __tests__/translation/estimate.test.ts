@@ -116,15 +116,22 @@ describe('estimateChapter: machine translation, free, unknown', () => {
     expect(estimateChapter({ chars: 9000, segments: 9, pricing: pricingFor('zhipu', 'glm-4.7-flash'), limits: LIMITS })).toEqual({ kind: 'free' });
   });
 
-  test('unknown: custom provider, unknown model, no price, a price that cannot price it', () => {
+  test('unknown, never asks: custom providers and free-group presets without a price', () => {
     const est = (pricing: ModelPricing | null) => estimateChapter({ chars: 9000, segments: 9, pricing, limits: LIMITS }).kind;
     expect(est(pricingFor('custom:abc', 'my-model'))).toBe('unknown');
     expect(est(pricingFor('groq', 'not-listed'))).toBe('unknown');
     expect(est(pricingFor('niutrans', 'default'))).toBe('unknown');
+  });
+
+  test('unpriced, always asks: a paid preset with a typed model id or no usable price', () => {
+    const est = (pricing: ModelPricing | null) => estimateChapter({ chars: 9000, segments: 9, pricing, limits: LIMITS });
+    expect(est(pricingFor('claude', 'claude-opus-5-5')).kind).toBe('unpriced');
+    expect(est(pricingFor('openai', 'not-listed')).kind).toBe('unpriced');
     // DeepL: a per-character price that is not published.
-    expect(est(pricingFor('deepl', 'default'))).toBe('unknown');
-    expect(est(withPrice({ input: 1, output: undefined }))).toBe('unknown');
-    expect(est(withPrice({ unit: '1M characters', input: 1, output: 1 }))).toBe('unknown');
+    expect(est(pricingFor('deepl', 'default')).kind).toBe('unpriced');
+    expect(est(withPrice({ input: 1, output: undefined })).kind).toBe('unpriced');
+    expect(est(withPrice({ unit: '1M characters', input: 1, output: 1 })).kind).toBe('unpriced');
+    expect(needsApproval(est(pricingFor('claude', 'claude-opus-5-5')), { USD: 1000, CNY: 1000 })).toBe(true);
   });
 });
 
@@ -140,6 +147,7 @@ describe('needsApproval', () => {
     read: '2026-12-20',
     rough: false,
     mayBeLowerWithCaching: false,
+    freeTier: false,
   });
 
   test('compares the central cost with the threshold of its currency', () => {
@@ -157,6 +165,7 @@ describe('needsApproval', () => {
   test('free and unknown never ask; a missing threshold counts as zero', () => {
     expect(needsApproval({ kind: 'free' }, { USD: 0, CNY: 0 })).toBe(false);
     expect(needsApproval({ kind: 'unknown' }, { USD: 0, CNY: 0 })).toBe(false);
+    expect(needsApproval(at(NaN, 'USD'), { USD: 1000, CNY: 1000 })).toBe(true);
     expect(needsApproval(at(0.01, 'CNY'), { USD: 1 })).toBe(true);
   });
 
@@ -166,6 +175,22 @@ describe('needsApproval', () => {
     const dear = estimateChapter({ ...chapter, pricing: pricingFor('claude', 'claude-sonnet-5-5') });
     expect(needsApproval(cheap, DEFAULT_COST_THRESHOLD)).toBe(false);
     expect(needsApproval(dear, DEFAULT_COST_THRESHOLD)).toBe(true);
+  });
+
+  test('free-plan presets are priced at their paid rate but never ask', () => {
+    const chapter = { chars: 28_000, segments: 60, limits: LIMITS };
+    for (const [preset, model] of [
+      ['microsoft', 'default'],
+      ['groq', 'openai/gpt-oss-120b'],
+      ['cloudflare', '@cf/zai-org/glm-4.7-flash'],
+    ]) {
+      const e = estimateChapter({ ...chapter, pricing: pricingFor(preset, model) });
+      expect(e).toMatchObject({ kind: 'priced', freeTier: true });
+      expect(needsApproval(e, { USD: 0, CNY: 0 })).toBe(false);
+    }
+    // A paid preset keeps asking; Zhipu's free model is plain free.
+    expect(pricingFor('deepseek', 'deepseek-flash')?.freeTier).toBe(false);
+    expect(estimateChapter({ ...chapter, pricing: pricingFor('zhipu', 'glm-4.7-flash') }).kind).toBe('free');
   });
 });
 

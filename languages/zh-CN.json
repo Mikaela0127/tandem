@@ -710,8 +710,8 @@
   "translation_reader_copy_original": "复制原文",
   "translation_reader_show_original": "显示或隐藏原文",
   "translation_reader_copied": "已复制",
-  "translation_estimate_tokens": "约 {{count}} token，{{cost}}，使用 {{model}}（价格读取于 {{date}}）",
-  "translation_estimate_characters": "约 {{count}} 字符，{{cost}}，使用 {{model}}（价格读取于 {{date}}）",
+  "translation_estimate_tokens": "约 {{amount}} token，{{cost}}，使用 {{model}}（价格读取于 {{date}}）",
+  "translation_estimate_characters": "约 {{amount}} 字符，{{cost}}，使用 {{model}}（价格读取于 {{date}}）",
   "translation_estimate_caching": "使用缓存时可能更便宜。",
   "translation_estimate_rough": "粗略估计：这个模型总会进行推理。",
   "translation_estimate_ask": "翻译本章剩下的部分？",
@@ -754,5 +754,6 @@
   "translation_storage_delete_all_title": "删除全部译文？",
   "translation_storage_delete_all_message": "本机保存的所有译文都会被删除。再次翻译需要重新调用服务商，可能再次产生费用。用量记录会保留。",
   "translation_storage_delete_failed": "删除失败，请重试。",
-  "translation_usage_section": "用量和存储"
+  "translation_usage_section": "用量和存储",
+  "translation_estimate_unpriced": "应用里没有 {{model}} 的价格，无法估算费用。"
 }
