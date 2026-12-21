@@ -79,6 +79,10 @@ jobs:
       - name: Setup Android SDK
         if: matrix.language == 'java-kotlin'
         uses: android-actions/setup-android@9fc6c4e9069bf8d3d10b2204b1fb8f6ef7065407 # v3.2.2
+        with:
+          # v3's default also asks for the retired 'tools' package, which current
+          # sdkmanager no longer has, so the step failed.
+          packages: 'platform-tools'
 
       - name: Generate codegen artifacts (Android)
         if: matrix.language == 'java-kotlin'
