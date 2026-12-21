@@ -91,7 +91,7 @@ export function createDeepLAdapter(
     const url = deeplEndpoint(base, key);
 
     const body: Record<string, unknown> = {
-      text: req.segments.map(s => segmentToMtHtml(s.text)),
+      text: req.segments.map(s => segmentToMtHtml(s.text, req.terms, req.target)),
       source_lang: 'EN',
       target_lang: targetCode,
       tag_handling: 'html',

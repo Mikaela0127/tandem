@@ -163,7 +163,7 @@ describe('findTerms', () => {
   it('reports keep entries with a null target', () => {
     const entries = [entry(g, 'EDGE', 'EDGE', { kind: 'keep' })];
     expect(findTerms('Welcome to EDGE.', entries)).toEqual([
-      { source: 'EDGE', target: null, kind: 'keep', glossaryId: g.id, entryId: entries[0].id },
+      { source: 'EDGE', target: null, kind: 'keep', caseSensitive: true, glossaryId: g.id, entryId: entries[0].id },
     ]);
   });
 

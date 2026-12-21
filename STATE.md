@@ -3,11 +3,11 @@
 ## Working on
 Public name **Tandem** (not renamed yet). Design: `docs/design/translation.md`
 (decisions 13.4, 4.4). 0.1.0 = full plan steps 1-3 (decision 7); parked ideas 13.5.
-Step 1 (13.1) done. Step 2 (13.6): items 1-3 done (design, AO3 pacing, glossary store).
+Step 1 (13.1) done. Step 2 (13.6): items 1-4 done (design, AO3 pacing, glossary store, glossary in prompts).
 
 ## Next step
 - Autonomous run to a launch-ready MVP (user, 2026-12-21 02:31 UTC): step 2 items 3-9
-  (13.6), then 13.3 release work. Next: item 4, glossary in prompts (13.6, section 11).
+  (13.6), then 13.3 release work. Next: item 5, glossary screens and import (13.6); works need fandom tags.
 - Before release: native redirect guard for provider requests (design section 12).
 
 ## Build environment (this Mac)

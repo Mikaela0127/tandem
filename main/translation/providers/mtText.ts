@@ -8,6 +8,8 @@
 // inserts text (5.4, "Machine translation output is HTML").
 
 import { validateTranslation } from '../batch';
+import { locateTerms, type GlossaryEntry } from '../glossary/match';
+import { toTraditional } from '../opencc';
 import {
   errorFromResponse,
   errorFromThrown,
@@ -21,6 +23,7 @@ import {
 import {
   AdapterDeps,
   ErrorSignal,
+  GlossaryHit,
   Preset,
   Segment,
   TargetLang,
@@ -90,14 +93,64 @@ const MARKER = /<\/?[a-z]+\d+>/g;
 // already-escaped text kept escaped, '\n' as <br>. Anything that would not be valid
 // escaped text (a stray '<' or '>', a bare '&') is escaped here too, so the request is
 // always well-formed HTML (Microsoft rejects HTML that is not).
-export function segmentToMtHtml(text: string): string {
-  return String(text ?? '')
+//
+// With `terms` (the batch's glossary hits), names and keep entries are written as
+// protected spans the engine leaves alone (section 5.4): a name as its glossary
+// translation (in Traditional characters for zh-Hant), a keep entry as written.
+export function segmentToMtHtml(text: string, terms?: GlossaryHit[], target?: TargetLang): string {
+  const html = String(text ?? '')
     .replace(/\r\n?/g, '\n')
     .replace(MARKER, '')
     .replace(/&(?!(?:lt|gt|amp);)/g, '&amp;')
     .replace(/</g, '&lt;')
     .replace(/>/g, '&gt;')
     .replace(/\n/g, '<br>');
+  return terms?.length ? protectTerms(html, terms, target) : html;
+}
+
+const escapeHtml = (s: string) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+
+// Both forms: DeepL documents translate="no", Microsoft class="notranslate".
+const protectedSpan = (text: string) => `<span translate="no" class="notranslate">${escapeHtml(text)}</span>`;
+
+function protectTerms(html: string, terms: GlossaryHit[], target?: TargetLang): string {
+  const entries: GlossaryEntry[] = [];
+  terms.forEach((t, i) => {
+    const kind = t.kind ?? (t.target === null ? 'keep' : 'term');
+    if (kind === 'term') return;
+    entries.push({
+      id: i + 1,
+      glossaryId: 0,
+      source: t.source,
+      target: t.target ?? t.source,
+      kind,
+      caseSensitive: t.caseSensitive ?? true,
+      note: null,
+    });
+  });
+  if (!entries.length) return html;
+  // Text runs only: a term never spans a line break or an entity, and never
+  // matches inside one.
+  return html
+    .split(/(<br>|&(?:lt|gt|amp);)/)
+    .map((part, i) => {
+      if (i % 2 === 1 || !part) return part;
+      const text = part.normalize('NFC');
+      let out = '';
+      let at = 0;
+      for (const span of locateTerms(text, entries)) {
+        const shown =
+          span.entry.kind === 'keep'
+            ? text.slice(span.start, span.end)
+            : target === 'zh-Hant'
+              ? toTraditional(span.entry.target)
+              : span.entry.target;
+        out += text.slice(at, span.start) + protectedSpan(shown);
+        at = span.end;
+      }
+      return out + text.slice(at);
+    })
+    .join('');
 }
 
 // HTML from a machine translation API -> the segment format: <br> variants become

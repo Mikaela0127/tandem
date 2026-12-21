@@ -42,7 +42,18 @@ export const GLOSSARY_SCHEMA: string[] = [
      rev INTEGER NOT NULL
    )`,
   'INSERT OR IGNORE INTO glossary_meta (id, rev) VALUES (1, 0)',
+  // Names checked in translations and how many the translation did not use.
+  `CREATE TABLE IF NOT EXISTS glossary_stats (
+     glossary_id INTEGER PRIMARY KEY,
+     checked     INTEGER NOT NULL DEFAULT 0,
+     missed      INTEGER NOT NULL DEFAULT 0
+   )`,
 ];
+
+export interface GlossaryStats {
+  checked: number;
+  missed: number;
+}
 
 const KINDS: EntryKind[] = ['name', 'term', 'keep'];
 const SCOPES: GlossaryScope[] = ['global', 'fandom', 'work'];
@@ -201,6 +212,7 @@ export class GlossaryStore {
   // Entries go explicitly: ON DELETE CASCADE needs foreign keys turned on.
   async deleteGlossary(id: number): Promise<void> {
     await this.db.sqlBatch([
+      ['DELETE FROM glossary_stats WHERE glossary_id = ?', [id]],
       ['DELETE FROM glossary_entry WHERE glossary_id = ?', [id]],
       ['DELETE FROM glossary WHERE id = ?', [id]],
       BUMP,
@@ -244,6 +256,7 @@ export class GlossaryStore {
     if (!current) throw new GlossaryError(`No glossary ${glossaryId}`);
     const c = cleanGlossary({ ...current, ...defined(meta) });
     await this.db.sqlBatch([
+      ['DELETE FROM glossary_stats WHERE glossary_id = ?', [glossaryId]],
       ['DELETE FROM glossary_entry WHERE glossary_id = ?', [glossaryId]],
       ...entries.map(e => entryInsert(glossaryId, cleanEntry(e))),
       [
@@ -252,6 +265,33 @@ export class GlossaryStore {
       ],
       BUMP,
     ]);
+  }
+
+  // Adds name-check counts (readerSession's onTermCheck). Not a glossary change:
+  // no revision bump. Counts for a deleted glossary are dropped.
+  async recordChecks(counts: Map<number, GlossaryStats>): Promise<void> {
+    const ops: [string, unknown[]][] = [];
+    for (const [id, c] of counts) {
+      ops.push(
+        [
+          `INSERT OR IGNORE INTO glossary_stats (glossary_id, checked, missed)
+           SELECT ?, 0, 0 WHERE EXISTS (SELECT 1 FROM glossary WHERE id = ?)`,
+          [id, id],
+        ],
+        [
+          'UPDATE glossary_stats SET checked = checked + ?, missed = missed + ? WHERE glossary_id = ?',
+          [c.checked, c.missed, id],
+        ],
+      );
+    }
+    if (ops.length) await this.db.sqlBatch(ops);
+  }
+
+  async stats(): Promise<Map<number, GlossaryStats>> {
+    const [r] = await this.db.executeSql('SELECT * FROM glossary_stats');
+    return new Map(
+      rows(r, x => [Number(x.glossary_id), { checked: Number(x.checked), missed: Number(x.missed) }] as const),
+    );
   }
 
   // The entries that apply to a work, in priority order, and the revision they

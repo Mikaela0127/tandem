@@ -15,8 +15,11 @@ import {
   type BridgeCommand,
   type PendingWork,
   type SessionDeps,
+  type SessionInput,
   type SessionProgress,
+  type TermCheck,
 } from '../../main/translation/readerSession';
+import type { GlossaryEntry } from '../../main/translation/glossary/match';
 import type { Scheduler, SchedulerJob } from '../../main/translation/scheduler';
 import { TranslationError, type BatchRequest, type BatchResult } from '../../main/translation/providers/types';
 
@@ -83,6 +86,7 @@ async function setup(
   reply: Reply = translateAll,
   limits = { concurrency: 1, batchSegments: 3, batchChars: 2500 },
   extra: Partial<SessionDeps> = {},
+  inputExtra: Partial<SessionInput> = {},
 ) {
   const db = nodeDb();
   await migrateCache(db);
@@ -100,7 +104,7 @@ async function setup(
     testConnection: async () => ({ sample: '', ms: 0 }),
   };
   const session = createReaderSession(
-    { key: KEY, work: WORK },
+    { key: KEY, work: WORK, ...inputExtra },
     {
       adapter: adapter as any,
       scheduler,
@@ -352,6 +356,50 @@ describe('reader session', () => {
     await settle();
     expect(t.session.texts(0)).toEqual({ source: 'She ran & hid.', translation: '她跑了。' });
     expect(t.session.texts(9)).toBeNull();
+  });
+});
+
+describe('glossary (section 11)', () => {
+  const entries: GlossaryEntry[] = [
+    { id: 1, glossaryId: 5, source: 'Harry', target: '哈利', kind: 'name', caseSensitive: true, note: null },
+    { id: 2, glossaryId: 5, source: 'Hogwarts', target: '霍格沃茨', kind: 'name', caseSensitive: true, note: null },
+    { id: 3, glossaryId: 6, source: 'portkey', target: '门钥匙', kind: 'term', caseSensitive: false, note: null },
+  ];
+  const texts = ['Harry smiled.', 'They reached Hogwarts by portkey.', 'Nothing here.'];
+  const done: Record<string, string> = {
+    'Harry smiled.': '哈利笑了。',
+    'They reached Hogwarts by portkey.': '他們用門鑰匙到了學校。',
+    'Nothing here.': '這裡沒有。',
+  };
+  const reply: Reply = req => ({
+    translations: new Map(req.segments.map(s => [s.index, done[s.text]])),
+    finish: 'complete',
+    model: 'm1',
+    usage: { inputTokens: 10, outputTokens: 20 },
+  });
+
+  test('sends the batch terms, records the revision and counts names the translation missed', async () => {
+    const checks: Map<number, TermCheck>[] = [];
+    const t = await setup(
+      reply,
+      undefined,
+      { onTermCheck: c => checks.push(c) },
+      { glossary: { entries, rev: 3 } },
+    );
+    await t.session.onSegments(texts.map((text, seg) => ({ seg, text, kind: 'body' })));
+    await settle();
+    expect(t.requests[0].terms.map(h => h.source)).toEqual(['Hogwarts', 'portkey', 'Harry']);
+    expect(checks).toEqual([new Map([[5, { checked: 2, missed: 1 }]])]);
+    const cached = await lookupChapter(t.db, KEY);
+    expect(cached.get(segmentHash('Harry smiled.'))).toMatchObject({ glossaryRev: '3' });
+  });
+
+  test('without a glossary nothing is listed and no revision is stored', async () => {
+    const t = await setup(reply);
+    await t.session.onSegments(texts.map((text, seg) => ({ seg, text, kind: 'body' })));
+    await settle();
+    expect(t.requests[0].terms).toEqual([]);
+    expect((await lookupChapter(t.db, KEY)).get(segmentHash('Harry smiled.'))).toMatchObject({ glossaryRev: null });
   });
 });
 

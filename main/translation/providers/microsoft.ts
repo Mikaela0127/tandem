@@ -81,7 +81,7 @@ export function createMicrosoftAdapter(
     const url = microsoftEndpoint(preset, config, targetCode);
     const key = await readMtKey(deps, req.signal);
 
-    const texts = req.segments.map(s => segmentToMtHtml(s.text));
+    const texts = req.segments.map(s => segmentToMtHtml(s.text, req.terms, req.target));
     const own: Record<string, string> = {
       'Content-Type': 'application/json; charset=UTF-8',
       'Ocp-Apim-Subscription-Key': key,

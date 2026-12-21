@@ -23,7 +23,7 @@ describe('from7to8', () => {
     );
     const names = [];
     for (let i = 0; i < r.rows.length; i++) names.push(r.rows.item(i).name);
-    expect(names).toEqual(['glossary', 'glossary_entry', 'glossary_meta']);
+    expect(names).toEqual(['glossary', 'glossary_entry', 'glossary_meta', 'glossary_stats']);
     const store = new GlossaryStore(db);
     expect(await store.rev()).toBe(0);
   });
@@ -112,6 +112,20 @@ describe('GlossaryStore', () => {
     });
     const own = await store.createGlossary({ name: 'own', scope: 'global', sourceUrl: '  ' });
     expect((await store.getGlossary(own))!.sourceUrl).toBeNull();
+  });
+
+  it('adds up name checks per glossary without changing the revision', async () => {
+    const { store } = await freshStore();
+    const a = await store.createGlossary({ name: 'a', scope: 'global' });
+    const b = await store.createGlossary({ name: 'b', scope: 'global' });
+    await store.deleteGlossary(b);
+    const rev = await store.rev();
+    await store.recordChecks(new Map([[a, { checked: 3, missed: 1 }], [b, { checked: 5, missed: 5 }]]));
+    await store.recordChecks(new Map([[a, { checked: 2, missed: 0 }]]));
+    expect(await store.stats()).toEqual(new Map([[a, { checked: 5, missed: 1 }]]));
+    expect(await store.rev()).toBe(rev);
+    await store.replaceEntries(a, []);
+    expect(await store.stats()).toEqual(new Map());
   });
 
   it('loads the entries that apply to a work, in priority order', async () => {

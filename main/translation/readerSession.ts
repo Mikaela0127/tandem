@@ -22,6 +22,8 @@ import {
   type SqlDb,
 } from './cache';
 import type { Scheduler } from './scheduler';
+import { findTerms, type GlossaryEntry } from './glossary/match';
+import { toTraditional } from './opencc';
 import {
   TranslationError,
   type BatchResult,
@@ -71,6 +73,37 @@ export interface SessionDeps {
   // Asked before a segment list (after the cache) or a whole-chapter retranslation is
   // sent; false keeps it queued until approve(). Single paragraphs never ask.
   approve?: (pending: PendingWork) => boolean;
+  // Per glossary: names checked in finished paragraphs, and how many of them the
+  // translation did not use (section 11; counted, never fixed automatically).
+  onTermCheck?: (counts: Map<number, TermCheck>) => void;
+}
+
+export interface TermCheck {
+  checked: number;
+  missed: number;
+}
+
+// Did the translation use each glossary name of its source? Machine translation
+// gets names protected (5.4); an LLM only gets them listed, so it may not.
+export function checkTerms(
+  pairs: { source: string; translation: string }[],
+  entries: GlossaryEntry[],
+  target: ChapterKey['target'],
+): Map<number, TermCheck> {
+  const counts = new Map<number, TermCheck>();
+  for (const { source, translation } of pairs) {
+    const done = plainText(translation);
+    for (const hit of findTerms(plainText(source), entries, Infinity)) {
+      if (hit.kind !== 'name' || !hit.target) continue;
+      const c = counts.get(hit.glossaryId) ?? { checked: 0, missed: 0 };
+      c.checked += 1;
+      const used =
+        done.includes(hit.target) || (target === 'zh-Hant' && done.includes(toTraditional(hit.target)));
+      if (!used) c.missed += 1;
+      counts.set(hit.glossaryId, c);
+    }
+  }
+  return counts;
 }
 
 export interface SessionInput {
@@ -78,6 +111,9 @@ export interface SessionInput {
   work: WorkContext;
   instructions?: string;
   kinds?: ReadonlySet<SegmentKind>; // which parts to translate; all by default
+  // The work's glossary entries in priority order and their revision
+  // (GlossaryStore.loadForWork); none in step 1.
+  glossary?: { entries: GlossaryEntry[]; rev: number };
 }
 
 export interface ReaderSession {
@@ -320,7 +356,9 @@ export function createReaderSession(input: SessionInput, deps: SessionDeps): Rea
             segments,
             target: key.target,
             work: input.work,
-            terms: [],
+            terms: input.glossary
+              ? findTerms(segments.map(s => plainText(s.text)).join('\n'), input.glossary.entries)
+              : [],
             previous: previousContext(batch[0].seg),
             instructions: input.instructions,
             signal,
@@ -378,10 +416,28 @@ export function createReaderSession(input: SessionInput, deps: SessionDeps): Rea
           deps.db,
           key,
           finished.map(s => ({ segIndex: s.seg, hash: s.hash, translation: s.translation! })),
-          { providerId: deps.providerId, model: result.model || deps.adapter.model, promptVersion: PROMPT_VERSION, now: now() },
+          {
+            providerId: deps.providerId,
+            model: result.model || deps.adapter.model,
+            promptVersion: PROMPT_VERSION,
+            glossaryRev: input.glossary ? String(input.glossary.rev) : null,
+            now: now(),
+          },
         );
       } catch {
         // Shown anyway; it is simply not cached.
+      }
+      if (input.glossary?.entries.length && deps.onTermCheck) {
+        try {
+          const counts = checkTerms(
+            finished.map(s => ({ source: s.source, translation: s.translation! })),
+            input.glossary.entries,
+            key.target,
+          );
+          if (counts.size) deps.onTermCheck(counts);
+        } catch {
+          // A count, never a reason to hold back finished paragraphs.
+        }
       }
       for (const s of finished) force.delete(s.seg);
       send({ cmd: 'apply', items: finished.map(s => ({ seg: s.seg, text: s.translation! })) });

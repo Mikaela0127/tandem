@@ -26,6 +26,9 @@ export interface WorkContext {
 export interface GlossaryHit {
   source: string;
   target: string | null; // null = KEEP ORIGINAL
+  // Set by the glossary matcher; machine translation protects names and keeps.
+  kind?: 'name' | 'term' | 'keep';
+  caseSensitive?: boolean;
 }
 
 export interface BatchRequest {

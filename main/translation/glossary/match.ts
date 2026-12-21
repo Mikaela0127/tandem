@@ -41,11 +41,19 @@ export interface WorkKey {
   fandoms: string[];
 }
 
-// What the prompt and the adherence check need about a match.
+// What the prompt, machine translation and the adherence check need about a match.
 export interface TermHit extends GlossaryHit {
   kind: EntryKind;
+  caseSensitive: boolean;
   glossaryId: number;
   entryId: number;
+}
+
+// One place in a text claimed by an entry.
+export interface TermSpan {
+  start: number;
+  end: number;
+  entry: GlossaryEntry;
 }
 
 export const MAX_TERMS_PER_BATCH = 40;
@@ -123,15 +131,10 @@ interface Form {
   order: number;
 }
 
-// The glossary entries that occur in `text`, longest first, at most `limit`.
-// `entries` must already be in priority order (applicableEntries).
-export function findTerms(
-  text: string,
-  entries: GlossaryEntry[],
-  limit = MAX_TERMS_PER_BATCH,
-): TermHit[] {
-  // NFC, as the cache does: a decomposed accent would otherwise hide a word edge.
-  text = text.normalize('NFC');
+// Every place in `text` an entry claims, in order of position. Longer forms claim
+// first; `entries` must already be in priority order (applicableEntries). `text`
+// should be NFC, as findTerms makes it.
+export function locateTerms(text: string, entries: GlossaryEntry[]): TermSpan[] {
   const forms: Form[] = [];
   entries.forEach((entry, order) => {
     for (const raw of wordForms(entry.source)) {
@@ -142,6 +145,7 @@ export function findTerms(
   forms.sort((a, b) => b.text.length - a.text.length || a.order - b.order);
 
   const lowered = lowerSameLength(text);
+  const spans: TermSpan[] = [];
   // One flag per text position: checking a match costs its length, not the
   // number of matches so far.
   const claimed = new Uint8Array(text.length);
@@ -149,9 +153,6 @@ export function findTerms(
     for (let i = start; i < end; i++) if (claimed[i]) return true;
     return false;
   };
-  const hits: TermHit[] = [];
-  const found = new Set<number>();
-
   for (const form of forms) {
     const haystack = form.entry.caseSensitive ? text : lowered;
     const len = form.text.length;
@@ -163,19 +164,39 @@ export function findTerms(
       if (needsEnd && isWordChar(text[end])) continue;
       if (overlaps(at, end)) continue;
       claimed.fill(1, at, end);
-      if (!found.has(form.entry.id)) {
-        found.add(form.entry.id);
-        hits.push({
-          source: form.entry.source,
-          target: form.entry.kind === 'keep' ? null : form.entry.target,
-          kind: form.entry.kind,
-          glossaryId: form.entry.glossaryId,
-          entryId: form.entry.id,
-        });
-      }
+      spans.push({ start: at, end, entry: form.entry });
     }
   }
-  // Hits were found longest form first; list them by their entry's length.
+  return spans.sort((a, b) => a.start - b.start);
+}
+
+export function toHit(entry: GlossaryEntry): TermHit {
+  return {
+    source: entry.source,
+    target: entry.kind === 'keep' ? null : entry.target,
+    kind: entry.kind,
+    caseSensitive: entry.caseSensitive,
+    glossaryId: entry.glossaryId,
+    entryId: entry.id,
+  };
+}
+
+// The glossary entries that occur in `text`, longest first, at most `limit`.
+// `entries` must already be in priority order (applicableEntries).
+export function findTerms(
+  text: string,
+  entries: GlossaryEntry[],
+  limit = MAX_TERMS_PER_BATCH,
+): TermHit[] {
+  // NFC, as the cache does: a decomposed accent would otherwise hide a word edge.
+  const spans = locateTerms(text.normalize('NFC'), entries);
+  const seen = new Set<number>();
+  const hits: TermHit[] = [];
+  for (const span of spans) {
+    if (seen.has(span.entry.id)) continue;
+    seen.add(span.entry.id);
+    hits.push(toHit(span.entry));
+  }
   hits.sort((a, b) => b.source.length - a.source.length);
   return hits.slice(0, limit);
 }

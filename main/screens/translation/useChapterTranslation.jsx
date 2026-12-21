@@ -29,6 +29,8 @@ import {
 } from '../../translation/estimate';
 import { loadTranslationSettings } from '../../translation/configStore';
 import { adviceFor } from '../../translation/setup';
+import { database } from '../../storage/Database';
+import { GlossaryStore } from '../../translation/glossary/store';
 
 const MODES = ['bilingual', 'translation', 'original'];
 // A sheet opened by a long press appears under the finger that is still pressing; the
@@ -56,6 +58,30 @@ function estimateLines(info, t) {
 
 // Work context for the prompt from CO3's stored work. Tags are stored without their
 // type, so only relationship tags (with '/' or ' & ') are recognised.
+// The glossary lives in library.db (design 11, D1). A backup, export or import
+// reopens the database, so the store follows the current connection. ensureSchema
+// is idempotent and covers a database restored from an older backup.
+let cachedStore = null;
+export async function glossaryStore() {
+  const db = await database.open();
+  if (!cachedStore || cachedStore.db !== db) {
+    const store = new GlossaryStore(db);
+    await store.ensureSchema();
+    cachedStore = { db, store };
+  }
+  return cachedStore.store;
+}
+
+// A glossary that cannot be read is no reason not to translate.
+async function loadGlossary(workId, work) {
+  try {
+    const store = await glossaryStore();
+    return await store.loadForWork({ workId: String(workId), fandoms: work.fandoms ?? [] });
+  } catch {
+    return undefined;
+  }
+}
+
 async function workContext(workDAO, workId, fallbackTitle) {
   let work = null;
   try {
@@ -125,6 +151,7 @@ export function useChapterTranslation({ webViewRef, workId, chapterID, chapterKe
       if (!rt || key !== keyRef.current || !enabledRef.current) return;
       const db = await translationCache();
       const work = await workContext(workDAO, workId, workTitle);
+      const glossary = await loadGlossary(workId, work);
       // The threshold may have changed in settings since the reader opened.
       const prefs = await loadReaderPrefs().catch(() => null);
       if (key !== keyRef.current || !enabledRef.current) return;
@@ -137,6 +164,7 @@ export function useChapterTranslation({ webViewRef, workId, chapterID, chapterKe
           key: cacheChapterKey(workId, chapterID, rt.target),
           work,
           instructions: rt.config.instructions,
+          glossary,
         },
         {
           adapter: rt.adapter,
@@ -147,6 +175,11 @@ export function useChapterTranslation({ webViewRef, workId, chapterID, chapterKe
           send: command => sendTo(key, command),
           onProgress: p => {
             if (key === keyRef.current) setProgress(p);
+          },
+          onTermCheck: counts => {
+            glossaryStore()
+              .then(store => store.recordChecks(counts))
+              .catch(() => {});
           },
           // A chapter whose estimate is above the reader's threshold waits (design 10).
           approve: ({ chars, segments }) => {

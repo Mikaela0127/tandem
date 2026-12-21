@@ -1845,7 +1845,16 @@ its own commit, as in step 1; sizes are rough (S a day or less, M a few days, L 
    terms; where both match, the earlier claims the text. `loadForWork` reads the
    revision before the entries, so a race can only mark paragraphs stale. The
    Electron build's database shim has no `sqlBatch`; glossaries are mobile-only.
-4. **Glossary in translation (M).** The `<terms>` block for LLMs (at most 40 per batch,
+4. **Glossary in translation (M). Done 2026-12-21.** As built: `readerSession` lists
+   each batch's hits (`findTerms`, at most 40) for the prompt, stores the glossary
+   revision with each cached paragraph and counts glossary names the translation did
+   not use (`glossary_stats`, shown by item 5). DeepL and Microsoft get names and keep
+   entries as `<span translate="no" class="notranslate">` (a name as its translation,
+   in Traditional characters for zh-Hant). NiuTrans and on-device translation take
+   plain text and get no protection. Known limits: the reader's saved works carry no
+   fandom tags yet (`workContext` passes none), so fandom glossaries apply only once
+   item 9 or 5 supplies them; a Traditional glossary target is not converted back for
+   a zh-Hans check. Planned text: The `<terms>` block for LLMs (at most 40 per batch,
    longest first, rules appended only when present), the adherence check with miss
    counts, protected tokens for machine translation (5.4), OpenCC conversion of terms
    for zh-Hant machine translation, `glossary_rev` in cache writes.
