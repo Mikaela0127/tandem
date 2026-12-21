@@ -2,24 +2,21 @@
 
 ## Working on
 Public name **Tandem**. Design: `docs/design/translation.md` (13.4, 4.4). 0.1.0 = plan
-steps 1-3; parked ideas 13.5. Steps 1 (13.1) and 2 (13.6, items 1-9) are done.
+steps 1-3; parked ideas 13.5. Steps 1, 2 (13.6) and the 13.3 release work are done
+(status at the end of 13.3); 0.1.0 waits only on the user's decisions below.
 
 ## Next step
-- Autonomous run to a launch-ready MVP (user, 2026-12-21 02:31 UTC). 13.3 in progress:
-  redirect guard done (`203f4ab`). Workflow `wf_1814f9bb-6ca` built branches
-  `worktree-wf_1814f9bb-6ca-1` (CI), `-2` (rename, icons), `-3` (ML Kit credit, README,
-  PRIVACY.md) in `.claude/worktrees/`. Next: cold-review the CI branch and
-  `scripts/build-release-apk.sh` (uncommitted), `git merge` the three branches into main
-  (language files: take one side, append the other's keys, `node scripts/make-zh-hant.js`),
-  then check name, icons, About and attribution on emulator-5554.
+- The user picks the app id and version name; then change `applicationId`/`namespace`
+  in `android/app/build.gradle` (and `package com.co3` in `android/app/src/main/java`),
+  `PRODUCT_BUNDLE_IDENTIFIER` in `ios/CO3.xcodeproj/project.pbxproj`, `versionName` and
+  `co3Version` in `main/constant.js`. Then create the repo, set `projectUrl` in
+  `main/constant.js`, Gemini T2 + disclosure check, `git push origin main` (no tags).
 
 ## Build environment (this Mac)
 - SDK, Gradle, AVD `tandem_api36`, iOS DerivedData: `<dev volume>/` (iCloud breaks codesign).
 
 ## Known broken / left alone
-- Pre-push blockers (design 13.3), fixed on the unmerged branches above: CO3 CI and
-  release workflows, FUNDING.yml, dependabot, donation links, rename, `/data/data/com.co3`.
-  Still open: the 21 CO3 tags must not be pushed; app id is still `com.co3`.
+- Never push CO3's 21 tags. Lint has 56 old CO3 errors (CI lint is advisory).
 - CO3 bugs left alone: release-build console logging; `WebviewFetcher.jsx:72` null crash
   after the anti-bot notice; `from3to4` falls through; details sheet "undefined/? Chapters".
 - Testing: iOS Sim has no on-device translation and no JS console (use an `Alert`).
@@ -28,10 +25,10 @@ steps 1-3; parked ideas 13.5. Steps 1 (13.1) and 2 (13.6, items 1-9) are done.
 ## Needs a human
 - Real API keys, free-account sign-ups, real-iPhone on-device test: the user only (13.2).
 - No GitHub repo yet: creating it, any push or release upload need the user's OK.
-- Final app id (depends on the user's GitHub account). Release signing: the user runs
-  `scripts/build-release-apk.sh` (needs `scripts/local.env`, Keychain password).
+- App id, version name (CO3's `V0.1.0-RC1`), repo. Release: the user runs
+  `scripts/build-release-apk.sh` (copy `scripts/local.env.example` to `scripts/local.env`).
 
-## Last verified (2026-12-21: `npx jest` 1159 pass; redirect guard on emulator + iOS sim)
+## Last verified (2026-12-21: `npx jest` 1182 pass; Tandem name, icon, About, credit on emulator)
 Metro: `npx react-native start`. Android (env as above): `cd android && ./gradlew
 assembleDebug`, `adb -s emulator-5554 install -r app/build/outputs/apk/debug/app-arm64-v8a-debug.apk`.
 iOS: `xcodebuild -workspace ios/CO3.xcworkspace -scheme CO3 -configuration Debug -sdk
