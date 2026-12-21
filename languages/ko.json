@@ -51,7 +51,7 @@
   "screen_library_subtitle_match_filter": " ({{query}} 일치)",
   "screen_library_end": "더 이상 불러올 작품이 없습니다",
   "screen_library_empty": "라이브러리가 비어 있습니다",
-  "screen_library_empty_sub": "라이브러리가 비어 있습니다",
+  "screen_library_empty_sub": "둘러보기나 검색에서 작품을 찾아 라이브러리에 추가해 보세요.",
   "screen_library_no_result": "일치하는 결과 없음",
   "screen_library_no_result_sub": "'{{search_term}}'과(와) 일치하는 작품을 찾지 못했습니다",
   "screen_library_browse_works_button": "작품 탐색",

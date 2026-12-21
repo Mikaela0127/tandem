@@ -1032,12 +1032,9 @@ const App = () => {
         { backgroundColor: currentTheme.backgroundColor },
       ]}
     >
-      <SafeAreaView
-        style={[
-          styles.container,
-          { backgroundColor: currentTheme.backgroundColor },
-        ]}
-      >
+      {/* A plain View: TopBar and BottomNavigation pad themselves by the safe
+          area, so a SafeAreaView here doubled both gaps on iOS. */}
+      <View style={styles.container}>
         <StatusBar
           barStyle={theme === 'light' ? 'dark-content' : 'light-content'}
           backgroundColor={currentTheme.headerBackground}
@@ -1075,7 +1072,7 @@ const App = () => {
           workDAO={workDAO}
           settingsDAO={settingsDAO}
         />
-      </SafeAreaView>
+      </View>
 
       <CustomToast currentTheme={currentTheme} />
     </View>

@@ -57,7 +57,7 @@
   "screen_library_subtitle_match_filter": " matching {{query}}",
   "screen_library_end": "No more works to load",
   "screen_library_empty": "Your library is empty",
-  "screen_library_empty_sub": "Your library is empty",
+  "screen_library_empty_sub": "Find a work in Browse or search, then add it to your library.",
   "screen_library_no_result": "No matches found",
   "screen_library_no_result_sub": "No works found matching {{search_term}}",
   "screen_library_browse_works_button": "Browse Works",

@@ -454,7 +454,10 @@ export const ReaderWrapper = ({ route }) => {
   }
 
   return (
+    // No bottom edge: the text runs under the home indicator instead of leaving
+    // a blank band; ChapterReader keeps its own controls above it.
     <SafeAreaView
+      edges={['top', 'left', 'right']}
       style={[
         styles.container,
         { backgroundColor: currentTheme.backgroundColor },

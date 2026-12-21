@@ -57,7 +57,7 @@
   "screen_library_subtitle_match_filter": " correspondant à {{query}}",
   "screen_library_end": "Pas d'œuvre supplémentaire à charger",
   "screen_library_empty": "Votre bibliothèque est vide",
-  "screen_library_empty_sub": "Votre bibliothèque est vide",
+  "screen_library_empty_sub": "Trouvez une œuvre dans Parcourir ou la recherche, puis ajoutez-la à votre bibliothèque.",
   "screen_library_no_result": "Aucune correspondance",
   "screen_library_no_result_sub": "Aucune œuvre en correspondance avec {{search_term}}",
   "screen_library_browse_works_button": "Parcourir les œuvres",

@@ -51,7 +51,7 @@
   "screen_library_subtitle_match_filter": "（{{query}}に一致）",
   "screen_library_end": "これ以上読み込む作品はありません",
   "screen_library_empty": "ライブラリは空です",
-  "screen_library_empty_sub": "ライブラリに作品がありません。",
+  "screen_library_empty_sub": "「探す」や検索で作品を見つけて、ライブラリに追加しましょう。",
   "screen_library_no_result": "一致する作品が見つかりません",
   "screen_library_no_result_sub": "「{{search_term}}」に一致する作品は見つかりませんでした。",
   "screen_library_browse_works_button": "作品を探す",

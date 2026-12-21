@@ -57,7 +57,7 @@
   "screen_library_subtitle_match_filter": "匹配 {{query}}",
   "screen_library_end": "没有更多作品可加载",
   "screen_library_empty": "你的文库为空",
-  "screen_library_empty_sub": "你的文库为空",
+  "screen_library_empty_sub": "在浏览或搜索中找到作品，加入文库后就会显示在这里。",
   "screen_library_no_result": "未找到匹配结果",
   "screen_library_no_result_sub": "未找到匹配 {{search_term}} 的作品",
   "screen_library_browse_works_button": "浏览作品",

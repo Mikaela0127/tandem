@@ -11,6 +11,7 @@ import {
   View,
 } from 'react-native';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { WebView } from 'react-native-webview';
 import Icon from 'react-native-vector-icons/MaterialIcons';
 import Svg, { Circle } from 'react-native-svg';
@@ -124,6 +125,8 @@ const ChapterReader = ({
   const chapterKey = `${workId}:${chapterID}`;
   const chapterKeyRef = useRef(chapterKey);
   chapterKeyRef.current = chapterKey;
+  // The reader runs under the home indicator; its controls sit above it.
+  const insets = useSafeAreaInsets();
   // Tandem: translation button, progress line, menus and the bridge's messages.
   const translation = useChapterTranslation({
     webViewRef,
@@ -134,6 +137,8 @@ const ChapterReader = ({
     workDAO,
     theme: currentTheme,
     t,
+    barsVisible,
+    bottomInset: insets.bottom,
   });
 
   // Apply the word replacer rule
@@ -679,7 +684,10 @@ const ChapterReader = ({
 
   const renderBottomBar = () => (
     <Animated.View
-      style={[styles.bottomBar, { opacity: fadeAnim }]}
+      style={[
+        styles.bottomBar,
+        { opacity: fadeAnim, paddingBottom: Math.max(20, insets.bottom + 10) },
+      ]}
       pointerEvents={barsVisible ? 'auto' : 'none'}
     >
       {hasPreviousChapter && (
@@ -749,7 +757,7 @@ const ChapterReader = ({
       <TouchableOpacity
         style={[
           styles.floatingButton,
-          { backgroundColor: currentTheme.cardBackground },
+          { backgroundColor: currentTheme.cardBackground, bottom: 90 + insets.bottom },
         ]}
         onPress={() => setCommentsVisible(true)}
       >
@@ -850,7 +858,8 @@ const styles = StyleSheet.create({
     top: 0,
     left: 0,
     right: 0,
-    paddingTop: Platform.OS === 'ios' ? 50 : 20,
+    // The screen's SafeAreaView already clears the status bar.
+    paddingTop: Platform.OS === 'ios' ? 12 : 20,
     paddingBottom: 10,
     paddingHorizontal: 20,
     borderBottomWidth: 1,
@@ -883,7 +892,7 @@ const styles = StyleSheet.create({
     bottom: 0,
     left: 0,
     right: 0,
-    paddingBottom: Platform.OS === 'ios' ? 30 : 20,
+    paddingBottom: 20,
     paddingTop: 15,
     paddingHorizontal: 20,
     flexDirection: 'row',

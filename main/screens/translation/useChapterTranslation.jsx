@@ -40,7 +40,7 @@ function settingsSignature(config, target) {
   return JSON.stringify([config ?? null, target]);
 }
 
-export function useChapterTranslation({ webViewRef, workId, chapterID, chapterKey, workTitle, workDAO, theme, t }) {
+export function useChapterTranslation({ webViewRef, workId, chapterID, chapterKey, workTitle, workDAO, theme, t, barsVisible = false, bottomInset = 0 }) {
   const navigation = useNavigation();
   const [enabled, setEnabled] = useState(false);
   const [mode, setMode] = useState('bilingual');
@@ -462,10 +462,14 @@ export function useChapterTranslation({ webViewRef, workId, chapterID, chapterKe
     </TouchableOpacity>
   );
 
+  // Near the bottom edge while reading; above CO3's comments button (bottom 90,
+  // 50 high) and the bottom bar while those are shown. Both clear the home indicator.
+  const lineBottom = (barsVisible ? 152 : 16) + bottomInset;
+
   const overlay = (
     <>
       {line && line.action === 'approve' ? (
-        <View style={[styles.line, styles.lineColumn, { backgroundColor: theme.cardBackground, borderColor: theme.borderColor }]}>
+        <View style={[styles.line, { bottom: lineBottom }, styles.lineColumn, { backgroundColor: theme.cardBackground, borderColor: theme.borderColor }]}>
           <Text style={[styles.estimateText, { color: theme.textColor }]}>{line.text}</Text>
           {line.notes.map(note => (
             <Text key={note} style={[styles.estimateNote, { color: theme.secondaryTextColor }]}>
@@ -482,7 +486,7 @@ export function useChapterTranslation({ webViewRef, workId, chapterID, chapterKe
           </View>
         </View>
       ) : line ? (
-        <View style={[styles.line, { backgroundColor: theme.cardBackground, borderColor: theme.borderColor }]}>
+        <View style={[styles.line, { bottom: lineBottom }, { backgroundColor: theme.cardBackground, borderColor: theme.borderColor }]}>
           <Text style={[styles.lineText, { color: theme.textColor }]} numberOfLines={2}>
             {line.text}
           </Text>
@@ -630,8 +634,6 @@ const styles = StyleSheet.create({
     position: 'absolute',
     left: 16,
     right: 16,
-    // Above CO3's comments button (bottom 90, 50 high) and the bottom bar.
-    bottom: 152,
     flexDirection: 'row',
     alignItems: 'center',
     paddingHorizontal: 14,
