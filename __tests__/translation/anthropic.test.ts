@@ -253,6 +253,16 @@ describe('request', () => {
     expect(JSON.stringify(c.system)).toBe(JSON.stringify(JSON.parse(a).system));
   });
 
+  test('a tag batch gets the tag prompt in place of the work (design 11.1)', () => {
+    const body = buildAnthropicBody('claude-haiku-5-5', preset().models[0], request({ purpose: 'tags' }));
+    const parts = buildSystemParts('zh-Hant', WORK, { hasTerms: false, purpose: 'tags' });
+    expect(body.system).toEqual([
+      { type: 'text', text: parts.rules },
+      { type: 'text', text: parts.work, cache_control: { type: 'ephemeral' } },
+    ]);
+    expect(parts.rules).toContain('You translate tags');
+  });
+
   test('terms, context and reader preferences reach the prompt', () => {
     const body = buildAnthropicBody(
       'claude-haiku-5-5',
@@ -603,6 +613,22 @@ describe('reply', () => {
     const result = await createAnthropicAdapter(preset(), config(), deps(fetch)).translateBatch(request());
     expect(result.finish).toBe('truncated');
     expect(result.translations.size).toBe(0);
+  });
+
+  test('a tag batch keeps short translations and tags kept in English (design 11.1)', async () => {
+    const reply = message({}, '<seg id="1">原神</seg>\n<seg id="2">Fate/Grand Order</seg>\n<end/>');
+    const { fetch } = mockFetch(() => json(reply));
+    const segments = [
+      { index: 0, text: '原神 | Genshin Impact (Video Game)', hash: '' },
+      { index: 1, text: 'Fate/Grand Order', hash: '' },
+    ];
+    const adapter = createAnthropicAdapter(preset(), config(), deps(fetch));
+    const tags = await adapter.translateBatch(request({ segments, purpose: 'tags' }));
+    expect([...tags.translations.entries()]).toEqual([
+      [0, '原神'],
+      [1, 'Fate/Grand Order'],
+    ]);
+    expect((await adapter.translateBatch(request({ segments }))).translations.size).toBe(0);
   });
 
   test('an echoed or empty segment is left out (validated by batch.ts)', async () => {

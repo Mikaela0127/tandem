@@ -123,7 +123,7 @@ export function createDeepLAdapter(
     }
     const texts = list.map(t => (t && typeof t === 'object' ? (t as { text?: unknown }).text : undefined));
     return {
-      translations: collectMtTranslations(req.segments, texts, req.target),
+      translations: collectMtTranslations(req.segments, texts, req.target, req.purpose),
       finish: 'complete',
       model,
       usage: { billedChars: billedSourceChars(req.segments.map(s => s.text)) },

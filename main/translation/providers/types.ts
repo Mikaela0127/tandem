@@ -31,6 +31,10 @@ export interface GlossaryHit {
   caseSensitive?: boolean;
 }
 
+// What a batch holds: chapter text (the default) or AO3 tags, one tag per segment
+// (design 11.1). LLM adapters pick the system prompt by it; the others ignore it.
+export type BatchPurpose = 'chapter' | 'tags';
+
 export interface BatchRequest {
   segments: Segment[];
   target: TargetLang;
@@ -39,6 +43,7 @@ export interface BatchRequest {
   previous: { source: string; translation: string }[]; // 0-2 segments before the batch
   instructions?: string; // the reader's extra instructions (section 12)
   signal: AbortSignal;
+  purpose?: BatchPurpose; // 'chapter' when absent
 }
 
 export interface Usage {

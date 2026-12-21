@@ -1,0 +1,136 @@
+// AO3 tags on screen (translation design 11.1): a hook that asks for the tags a screen
+// shows in one go, and a label that shows a tag's translation followed by the original
+// in small muted text. Taps, links and filters keep using the original tag, so AO3
+// search is unchanged. Off until the reader turns on "Translate tags" (decision D4);
+// then the logic in main/translation/tags/translator.ts decides what is sent.
+//
+// Nothing here logs: tags and their translations stay on the device.
+
+import React, { useEffect, useState } from 'react';
+import { StyleSheet, Text } from 'react-native';
+import i18n from 'i18next';
+import { activeRuntime } from '../../translation/runtime';
+import { translationCache } from '../../translation/cacheDb';
+import { loadTranslationSettings } from '../../translation/configStore';
+import { loadReaderPrefs } from '../../translation/readerPrefs';
+import { createTagTranslator } from '../../translation/tags/translator';
+import { normalizeTag } from '../../translation/tags/resolve';
+import { loadGlossary } from './glossaryShared';
+
+let translator = null;
+
+// The app's one tag translator, shared by every screen so that a tag asked for by two
+// screens at once is sent once.
+export function tagTranslator() {
+  if (!translator) {
+    translator = createTagTranslator({
+      enabled: async () => (await loadReaderPrefs()).translateTags === true,
+      context: async () => {
+        let rt = null;
+        try {
+          rt = await activeRuntime();
+        } catch {
+          rt = null; // a configuration that cannot be used: no provider
+        }
+        if (rt) {
+          return {
+            target: rt.target,
+            provider: {
+              adapter: rt.adapter,
+              scheduler: rt.scheduler,
+              limits: rt.limits,
+              providerId: rt.providerId,
+              instructions: rt.config.instructions,
+            },
+          };
+        }
+        const settings = await loadTranslationSettings();
+        return { target: settings.target, provider: null };
+      },
+      db: () => translationCache(),
+      // Ratings, warnings and categories in the translation language, from the
+      // language files (not the app's own language).
+      fixed: (key, target) => {
+        const text = i18n.getFixedT(target)(key);
+        return typeof text === 'string' && text !== key ? text : null;
+      },
+    });
+  }
+  return translator;
+}
+
+// After the reader deletes stored translations, tags read earlier are not shown again.
+export function forgetTagTranslations() {
+  translator?.forget();
+}
+
+const EMPTY = new Map();
+
+function stringList(list) {
+  return Array.isArray(list) ? list.filter(x => typeof x === 'string') : [];
+}
+
+// Translations of `tags` (fandom, relationship, character and additional tags) and of
+// `vocabulary` (ratings, warnings, categories: language files only), as a Map from the
+// text passed in to its translation. Empty while `enabled` is false or the setting is
+// off; a tag shows its original until its translation arrives. `workId` brings in the
+// work's own glossary as well as global and fandom ones.
+export function useTagTranslations(tags, { enabled = true, workId, vocabulary } = {}) {
+  const [translations, setTranslations] = useState(EMPTY);
+  const tagsKey = JSON.stringify(stringList(tags));
+  const vocabularyKey = JSON.stringify(stringList(vocabulary));
+  const work = workId == null ? '' : String(workId);
+
+  useEffect(() => {
+    const list = JSON.parse(tagsKey);
+    const vocab = JSON.parse(vocabularyKey);
+    if (!enabled || (!list.length && !vocab.length)) {
+      setTranslations(EMPTY);
+      return undefined;
+    }
+    let live = true;
+    const update = map => {
+      if (live) setTranslations(map);
+    };
+    tagTranslator()
+      .translate(
+        {
+          tags: list,
+          vocabulary: vocab,
+          glossary: async () => (await loadGlossary(work, list))?.entries,
+        },
+        update,
+      )
+      .then(update, () => {});
+    return () => {
+      live = false;
+    };
+  }, [enabled, tagsKey, vocabularyKey, work]);
+
+  return translations;
+}
+
+// A tag's text: its translation with the original after it in smaller, fainter text of
+// the same colour (readable on every chip background), or just the original.
+export function TagText({ tag, translation, style, numberOfLines }) {
+  const shown =
+    typeof translation === 'string' && translation.trim() !== '' && normalizeTag(translation) !== normalizeTag(tag);
+  if (!shown) {
+    return (
+      <Text style={style} numberOfLines={numberOfLines}>
+        {tag}
+      </Text>
+    );
+  }
+  const size = StyleSheet.flatten(style)?.fontSize ?? 14;
+  return (
+    <Text style={style} numberOfLines={numberOfLines} accessibilityLabel={`${translation}, ${tag}`}>
+      {translation}
+      <Text style={[local.original, { fontSize: Math.max(9, Math.round(size * 0.8)) }]}>{` ${tag}`}</Text>
+    </Text>
+  );
+}
+
+const local = StyleSheet.create({
+  original: { opacity: 0.7, fontWeight: 'normal' },
+});

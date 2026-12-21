@@ -1,9 +1,9 @@
 // Settings > Translation: saved providers, the one in use, the target script (design
-// section 12), the cost threshold (section 10) and the usage and storage screens. Keys
-// are never read here, only whether one is saved.
+// section 12), "Translate tags" (11.1), the cost threshold (section 10) and the usage
+// and storage screens. Keys are never read here, only whether one is saved.
 
 import React, { useCallback, useContext, useState } from 'react';
-import { Alert, ScrollView, StyleSheet, Text, TextInput, TouchableOpacity, View } from 'react-native';
+import { Alert, ScrollView, StyleSheet, Switch, Text, TextInput, TouchableOpacity, View } from 'react-native';
 import { useFocusEffect, useNavigation } from '@react-navigation/native';
 import { useTranslation } from 'react-i18next';
 import { SafeAreaView } from 'react-native-safe-area-context';
@@ -48,10 +48,12 @@ export default function TranslationSettingsScreen() {
   const [costError, setCostError] = useState('');
   const [budget, setBudget] = useState(null); // saved monthlyBudget; 0 is none
   const [budgetText, setBudgetText] = useState({ USD: '', CNY: '' });
+  const [translateTags, setTranslateTags] = useState(null); // saved translateTags
 
   const loadThreshold = useCallback(async () => {
     try {
       const prefs = await loadReaderPrefs();
+      setTranslateTags(prefs.translateTags);
       setThreshold(prefs.costThreshold);
       setThresholdText({ USD: String(prefs.costThreshold.USD), CNY: String(prefs.costThreshold.CNY) });
       setBudget(prefs.monthlyBudget);
@@ -114,6 +116,20 @@ export default function TranslationSettingsScreen() {
     } catch {
       showSaved(budget);
       setCostError(t('translation_save_failed'));
+    }
+  };
+
+  // Off by default (decision D4); on, tags are translated with the provider in use.
+  const toggleTags = async value => {
+    setTranslateTags(value);
+    try {
+      const prefs = await updateReaderPrefs(p => {
+        p.translateTags = value;
+      });
+      setTranslateTags(prefs.translateTags);
+    } catch {
+      setTranslateTags(!value);
+      setError(t('translation_save_failed'));
     }
   };
 
@@ -246,6 +262,25 @@ export default function TranslationSettingsScreen() {
         </View>
 
         <View style={[styles.section, { borderBottomColor: theme.borderColor }]}>
+          <SectionTitle theme={theme} icon="local-offer">
+            {t('translation_tags_section')}
+          </SectionTitle>
+          <View style={styles.row}>
+            <View style={local.switchText}>
+              <Text style={[styles.radioLabel, { color: theme.textColor }]}>{t('translation_tags_switch')}</Text>
+              <Text style={[styles.small, { color: theme.secondaryTextColor }]}>{t('translation_tags_note')}</Text>
+            </View>
+            <Switch
+              value={translateTags === true}
+              disabled={translateTags == null}
+              onValueChange={toggleTags}
+              accessibilityLabel={t('translation_tags_switch')}
+              trackColor={{ true: theme.primaryColor }}
+            />
+          </View>
+        </View>
+
+        <View style={[styles.section, { borderBottomColor: theme.borderColor }]}>
           <SectionTitle theme={theme} icon="payments">
             {t('translation_cost_title')}
           </SectionTitle>
@@ -358,4 +393,5 @@ const local = StyleSheet.create({
   currency: { fontSize: 15, marginRight: 8 },
   amountInput: { flex: 1 },
   note: { marginTop: 8 },
+  switchText: { flex: 1, marginRight: 12 },
 });

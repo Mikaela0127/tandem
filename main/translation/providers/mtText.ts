@@ -22,6 +22,7 @@ import {
 } from './http';
 import {
   AdapterDeps,
+  BatchPurpose,
   ErrorSignal,
   GlossaryHit,
   Preset,
@@ -287,6 +288,7 @@ export function collectMtTranslations(
   segments: Segment[],
   texts: unknown[],
   target: TargetLang,
+  purpose?: BatchPurpose,
 ): Map<number, string> {
   if (texts.length !== segments.length) {
     throw new TranslationError('bad_output', {
@@ -298,7 +300,7 @@ export function collectMtTranslations(
     const raw = texts[i];
     if (typeof raw !== 'string') return;
     const text = mtHtmlToSegment(raw);
-    if (validateTranslation(segment.text, text, target)) out.set(segment.index, text);
+    if (validateTranslation(segment.text, text, target, purpose)) out.set(segment.index, text);
   });
   return out;
 }

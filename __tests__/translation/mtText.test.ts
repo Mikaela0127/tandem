@@ -128,6 +128,16 @@ describe('collectMtTranslations', () => {
     expect([...out.keys()]).toEqual([4]);
   });
 
+  test('a tag batch keeps short translations and tags kept in English (design 11.1)', () => {
+    const segments = [seg(0, '原神 | Genshin Impact (Video Game)'), seg(1, 'Fate/Grand Order'), seg(2, 'Fluff')];
+    const texts = ['原神', 'Fate/Grand Order', ''];
+    expect(collectMtTranslations(segments, texts, 'zh-Hans').size).toBe(0);
+    expect([...collectMtTranslations(segments, texts, 'zh-Hans', 'tags').entries()]).toEqual([
+      [0, '原神'],
+      [1, 'Fate/Grand Order'],
+    ]);
+  });
+
   test('a different number of results cannot be mapped by position', () => {
     const longer = (() => {
       try {

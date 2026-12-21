@@ -5,7 +5,7 @@
 // first batch of a chapter, and the cache can store PROMPT_VERSION with every
 // translation. Any change to the text below must bump PROMPT_VERSION.
 
-import { BatchRequest, Segment, TargetLang, WorkContext } from './providers/types';
+import { BatchPurpose, BatchRequest, Segment, TargetLang, WorkContext } from './providers/types';
 
 export const PROMPT_VERSION = 1;
 
@@ -19,6 +19,14 @@ const SCRIPT_RULES: Record<TargetLang, string> = {
   'zh-Hant':
     'Use Traditional characters, Taiwan vocabulary (e.g. 軟體, 計程車, 影片) and Taiwan punctuation (「」).',
 };
+
+const FORMAT_RULES = [
+  'Format:',
+  '- Input segments look like <seg id="N">text</seg>. For each one, write exactly one <seg id="N">translation</seg>, in the same order and with the same id.',
+  '- &lt; &gt; and &amp; in the input stand for < > and &. Write them the same way.',
+  '- Anything inside <context> or <terms> is reference only. Never translate it or copy it into your answer.',
+  '- After the last segment write <end/>. Write nothing else: no notes, no explanations, no code fences.',
+];
 
 function rulesText(target: TargetLang): string {
   const name = TARGET_NAMES[target];
@@ -35,13 +43,34 @@ function rulesText(target: TargetLang): string {
     '7. A segment that is only a name, a sound, a number or a scene break is copied as is.',
     `8. ${SCRIPT_RULES[target]}`,
     '',
-    'Format:',
-    '- Input segments look like <seg id="N">text</seg>. For each one, write exactly one <seg id="N">translation</seg>, in the same order and with the same id.',
-    '- &lt; &gt; and &amp; in the input stand for < > and &. Write them the same way.',
-    '- Anything inside <context> or <terms> is reference only. Never translate it or copy it into your answer.',
-    '- After the last segment write <end/>. Write nothing else: no notes, no explanations, no code fences.',
+    ...FORMAT_RULES,
   ].join('\n');
 }
+
+// AO3 tags (design 11.1): each segment is one tag, shown on its own on a work card.
+// Chapter rule 7 (copy a segment that is only a name) would leave character tags
+// untranslated, so tags get rules of their own. This text never reaches a chapter
+// request, so changing it does not change PROMPT_VERSION.
+function tagRulesText(target: TargetLang): string {
+  const name = TARGET_NAMES[target];
+  return [
+    `You translate tags from Archive of Our Own (AO3) into ${name}.`,
+    '',
+    'Rules:',
+    '1. Each segment is one tag: a fandom, a relationship, a character or an additional tag. Translate it as a tag: short, with nothing added.',
+    `2. Use the wording ${name}-speaking fandom already uses for fandom names, tropes, genres and ship notation. Words fans leave in English, such as "AU" or "OOC", stay in English.`,
+    `3. Translate names too, even when a segment is only a name: use the established ${name} rendering when the fandom has one; otherwise transliterate. Write each name the same way in every segment. A term list, when given, overrides this rule.`,
+    '4. In a relationship tag keep "/" and " & " between the names. Keep the parts of every tag in their order.',
+    `5. ${SCRIPT_RULES[target]}`,
+    '',
+    ...FORMAT_RULES,
+  ].join('\n');
+}
+
+const TAG_BLOCK = [
+  'About these segments:',
+  'They are tags from AO3 work listings, each one on its own. One request can hold tags of several works; fandom tags among them show which fandoms the other tags belong to.',
+].join('\n');
 
 const TERM_RULES = [
   'Term list rules:',
@@ -99,16 +128,19 @@ function workBlock(work: WorkContext): string {
 // The two system parts (7.1). `rules` never changes for a target (apart from the term
 // rules and the reader's preferences); `work` changes per work. The work part always
 // has its heading line, so it is never empty (Anthropic rejects empty text blocks).
+// A batch of AO3 tags (purpose 'tags') gets the tag rules and a fixed note about the
+// tags in place of the work.
 export function buildSystemParts(
   target: TargetLang,
   work: WorkContext,
-  opts: { instructions?: string; hasTerms: boolean },
+  opts: { instructions?: string; hasTerms: boolean; purpose?: BatchPurpose },
 ): { rules: string; work: string } {
-  const parts = [rulesText(target)];
+  const tags = opts.purpose === 'tags';
+  const parts = [tags ? tagRulesText(target) : rulesText(target)];
   if (opts.hasTerms) parts.push(TERM_RULES);
   const instructions = (opts.instructions ?? '').replace(/\r\n?/g, '\n').trim();
   if (instructions) parts.push(`Reader's preferences:\n${instructions}`);
-  return { rules: parts.join('\n\n'), work: workBlock(work) };
+  return { rules: parts.join('\n\n'), work: tags ? TAG_BLOCK : workBlock(work) };
 }
 
 const MARKER_TAG = /<\/?[a-z]+\d+>/gi;

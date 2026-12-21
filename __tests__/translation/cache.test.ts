@@ -19,6 +19,7 @@ import {
   recordUsage,
   segmentHash,
   storageByWork,
+  tagStorage,
   toIntId,
   translatedChapters,
   usageTotals,
@@ -48,22 +49,57 @@ describe('schema', () => {
       .prepare("SELECT name FROM sqlite_master WHERE type = 'table' ORDER BY name")
       .all()
       .map((r: any) => r.name);
-    expect(tables).toEqual(['translation_job', 'translation_segment', 'translation_usage']);
+    expect(tables).toEqual(['tag_translation', 'translation_job', 'translation_segment', 'translation_usage']);
     expect((db.raw.prepare('PRAGMA user_version').get() as any).user_version).toBe(CACHE_SCHEMA_VERSION);
     await writeTranslations(db, KEY, [{ segIndex: 0, hash: h('Hello.'), translation: '你好。' }], META);
     await migrateCache(db);
     expect(count(db, 'translation_segment')).toBe(1);
   });
 
-  test('a version 1 file gains the job table and keeps its rows', async () => {
+  test('a version 1 file gains the job and tag tables and keeps its rows', async () => {
     const db = nodeDb();
     await migrateCache(db);
     await writeTranslations(db, KEY, [{ segIndex: 0, hash: h('Hello.'), translation: '你好。' }], META);
-    db.raw.exec('DROP TABLE translation_job; PRAGMA user_version = 1');
+    db.raw.exec('DROP TABLE translation_job; DROP TABLE tag_translation; PRAGMA user_version = 1');
     await migrateCache(db);
     expect(count(db, 'translation_segment')).toBe(1);
     expect(count(db, 'translation_job')).toBe(0);
-    expect((db.raw.prepare('PRAGMA user_version').get() as any).user_version).toBe(2);
+    expect(count(db, 'tag_translation')).toBe(0);
+    expect((db.raw.prepare('PRAGMA user_version').get() as any).user_version).toBe(3);
+  });
+
+  test('a version 2 file gains the tag table and keeps its rows', async () => {
+    const db = nodeDb();
+    await migrateCache(db);
+    await writeTranslations(db, KEY, [{ segIndex: 0, hash: h('Hello.'), translation: '你好。' }], META);
+    await recordUsage(db, { providerId: 'deepseek', model: 'deepseek-flash', sourceChars: 6, now: META.now });
+    db.raw
+      .prepare(
+        `INSERT INTO translation_job (work_id, target_lang, provider_id, model, chapters, state, created_at, updated_at)
+         VALUES (1, 'zh-Hant', 'deepseek', 'deepseek-flash', '[]', 'paused', 1, 1)`,
+      )
+      .run();
+    db.raw.exec('DROP TABLE tag_translation; PRAGMA user_version = 2');
+    await migrateCache(db);
+    expect(count(db, 'translation_segment')).toBe(1);
+    expect(count(db, 'translation_usage')).toBe(1);
+    expect(count(db, 'translation_job')).toBe(1);
+    expect(count(db, 'tag_translation')).toBe(0);
+    expect((db.raw.prepare('PRAGMA user_version').get() as any).user_version).toBe(3);
+    const columns = db.raw
+      .prepare("PRAGMA table_info('tag_translation')")
+      .all()
+      .map((c: any) => [c.name, c.type, c.notnull, c.pk]);
+    expect(columns).toEqual([
+      ['tag', 'TEXT', 1, 1],
+      ['target_lang', 'TEXT', 1, 2],
+      ['translation', 'TEXT', 1, 0],
+      ['source', 'TEXT', 1, 0],
+      ['provider_id', 'TEXT', 0, 0],
+      ['model', 'TEXT', 0, 0],
+      ['glossary_key', 'TEXT', 0, 0],
+      ['created_at', 'INTEGER', 1, 0],
+    ]);
   });
 
   test('a file from a newer app version is left alone', async () => {
@@ -78,6 +114,7 @@ describe('schema', () => {
     const db = await freshDb();
     expect(db.raw.prepare("PRAGMA foreign_key_list('translation_segment')").all()).toEqual([]);
     expect(db.raw.prepare("PRAGMA foreign_key_list('translation_usage')").all()).toEqual([]);
+    expect(db.raw.prepare("PRAGMA foreign_key_list('tag_translation')").all()).toEqual([]);
   });
 
   test('openCache opens and migrates once, and retries after a failed open', async () => {
@@ -266,8 +303,15 @@ describe('segments', () => {
     await deleteWork(db, '123456');
     expect(count(db, 'translation_segment')).toBe(1);
 
+    db.raw
+      .prepare(
+        `INSERT INTO tag_translation (tag, target_lang, translation, source, provider_id, model, created_at)
+         VALUES ('Fluff', 'zh-Hant', '甜文', 'provider', 'deepseek', 'deepseek-flash', 1)`,
+      )
+      .run();
     await deleteAllTranslations(db);
     expect(count(db, 'translation_segment')).toBe(0);
+    expect(count(db, 'tag_translation')).toBe(0);
     expect(count(db, 'translation_usage')).toBe(1);
   });
 
@@ -287,6 +331,22 @@ describe('segments', () => {
       { workId: 2, segments: 2, bytes: 11 },
       { workId: 1, segments: 1, bytes: 6 },
     ]);
+  });
+
+  test('tag storage counts rows and UTF-8 bytes of both targets', async () => {
+    const db = await freshDb();
+    expect(await tagStorage(db)).toEqual({ tags: 0, bytes: 0 });
+    const insert = db.raw.prepare(
+      `INSERT INTO tag_translation (tag, target_lang, translation, source, provider_id, model, created_at)
+       VALUES (?, ?, ?, 'provider', 'deepseek', 'deepseek-flash', 1)`,
+    );
+    insert.run('Fluff', 'zh-Hans', '甜文');
+    insert.run('Fluff', 'zh-Hant', '甜文');
+    insert.run('AU', 'zh-Hans', 'AU');
+    expect(await tagStorage(db)).toEqual({ tags: 3, bytes: 14 });
+    // Translations of works are counted apart.
+    await writeTranslations(db, chapterKey(1, 1, 'zh-Hant'), [{ segIndex: 0, hash: h('a'), translation: '甲乙' }], META);
+    expect(await tagStorage(db)).toEqual({ tags: 3, bytes: 14 });
   });
 });
 

@@ -320,6 +320,7 @@ export function createNiuTransAdapter(
         keep.map(i => parts[i].segment),
         htmlTexts,
         req.target,
+        req.purpose,
       ),
       finish: 'complete',
       model,

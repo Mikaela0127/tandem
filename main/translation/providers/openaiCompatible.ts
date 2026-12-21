@@ -228,6 +228,7 @@ export function createOpenAICompatibleAdapter(
       instructions: req.instructions,
       // The term rules appear exactly when the user message has a <terms> block.
       hasTerms: hasTermBlock(req.terms),
+      purpose: req.purpose,
     });
     const body: Json = {
       model: modelId,
@@ -342,7 +343,7 @@ export function createOpenAICompatibleAdapter(
 
     const usage = readUsage(body, preset);
     const finishReason = typeof choice.finish_reason === 'string' ? choice.finish_reason.toLowerCase() : '';
-    const parsedReply = parseBatchReply(content, req.segments, req.target);
+    const parsedReply = parseBatchReply(content, req.segments, req.target, req.purpose);
     const translations = parsedReply.translations;
 
     // 6.2 step 5: provider signals first, then refusal-shaped text.

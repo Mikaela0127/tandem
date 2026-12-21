@@ -63,11 +63,12 @@ type HeaderReader = { get(name: string): string | null };
 export function buildAnthropicBody(
   model: string,
   modelInfo: ModelInfo | undefined,
-  req: Pick<BatchRequest, 'segments' | 'target' | 'work' | 'terms' | 'previous' | 'instructions'>,
+  req: Pick<BatchRequest, 'segments' | 'target' | 'work' | 'terms' | 'previous' | 'instructions' | 'purpose'>,
 ): Anthropic.MessageCreateParamsNonStreaming {
   const parts = buildSystemParts(req.target, req.work, {
     instructions: req.instructions,
     hasTerms: hasTermBlock(req.terms),
+    purpose: req.purpose,
   });
   // The API rejects an empty text block. The work part always has its heading line,
   // but if it were ever empty the cache breakpoint moves to the rules block.
@@ -341,7 +342,7 @@ export function createAnthropicAdapter(
       }
 
       const text = joinText(m.content);
-      const parsed = parseBatchReply(text, req.segments, req.target);
+      const parsed = parseBatchReply(text, req.segments, req.target, req.purpose);
       if (!parsed.sawSeg && looksLikeRefusal(text)) {
         return {
           ...base,

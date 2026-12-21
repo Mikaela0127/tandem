@@ -26,7 +26,7 @@ export interface SqlDb {
   sqlBatch(statements: [string, unknown[]][]): Promise<unknown>;
 }
 
-export const CACHE_SCHEMA_VERSION = 2;
+export const CACHE_SCHEMA_VERSION = 3;
 
 const SCHEMA_V1: string[] = [
   `CREATE TABLE IF NOT EXISTS translation_segment (
@@ -78,6 +78,25 @@ const SCHEMA_V2: string[] = [
      created_at  INTEGER NOT NULL,
      updated_at  INTEGER NOT NULL,
      PRIMARY KEY (work_id, target_lang)
+   )`,
+];
+
+// AO3 tag translations (design 11.1), one per tag and target. Tags repeat across
+// works, so each is paid for once. `source` is 'provider' for now; glossary results
+// are computed when shown and not stored. `glossary_key` is what the glossary gave the
+// tag when it was sent (readerSession paragraphGlossaryKey, NULL for nothing): a row
+// is used only while the glossary still gives the tag the same.
+const SCHEMA_V3: string[] = [
+  `CREATE TABLE IF NOT EXISTS tag_translation (
+     tag          TEXT    NOT NULL,
+     target_lang  TEXT    NOT NULL,
+     translation  TEXT    NOT NULL,
+     source       TEXT    NOT NULL,
+     provider_id  TEXT,
+     model        TEXT,
+     glossary_key TEXT,
+     created_at   INTEGER NOT NULL,
+     PRIMARY KEY (tag, target_lang)
    )`,
 ];
 
@@ -175,7 +194,7 @@ export async function migrateCache(db: SqlDb): Promise<void> {
   const version = await userVersion(db);
   if (version >= CACHE_SCHEMA_VERSION) return;
   await db.sqlBatch([
-    ...[...SCHEMA_V1, ...SCHEMA_V2].map(sql => [sql, []] as [string, unknown[]]),
+    ...[...SCHEMA_V1, ...SCHEMA_V2, ...SCHEMA_V3].map(sql => [sql, []] as [string, unknown[]]),
     [`PRAGMA user_version = ${CACHE_SCHEMA_VERSION}`, []],
   ]);
 }
@@ -330,9 +349,13 @@ export async function deleteWork(db: SqlDb, workId: unknown): Promise<void> {
   await db.executeSql('DELETE FROM translation_segment WHERE work_id = ?', [toIntId(workId, 'work id')]);
 }
 
-// Translations only; usage history is kept (it is the reader's spending record).
+// Translations only, tag translations included; usage history is kept (it is the
+// reader's spending record).
 export async function deleteAllTranslations(db: SqlDb): Promise<void> {
-  await db.executeSql('DELETE FROM translation_segment');
+  await db.sqlBatch([
+    ['DELETE FROM translation_segment', []],
+    ['DELETE FROM tag_translation', []],
+  ]);
 }
 
 export interface WorkStorage {
@@ -354,6 +377,20 @@ export async function storageByWork(db: SqlDb): Promise<WorkStorage[]> {
     segments: Number(r.segments),
     bytes: Number(r.bytes ?? 0),
   }));
+}
+
+export interface TagStorage {
+  tags: number; // rows, one per tag and target
+  bytes: number; // UTF-8 bytes of the translated text
+}
+
+// The stored AO3 tag translations, for the storage screen.
+export async function tagStorage(db: SqlDb): Promise<TagStorage> {
+  const [res] = await db.executeSql(
+    'SELECT COUNT(*) AS tags, SUM(LENGTH(CAST(translation AS BLOB))) AS bytes FROM tag_translation',
+  );
+  const row = res.rows.length ? res.rows.item(0) : null;
+  return { tags: Number(row?.tags ?? 0), bytes: Number(row?.bytes ?? 0) };
 }
 
 // --- Usage ---------------------------------------------------------------------------
