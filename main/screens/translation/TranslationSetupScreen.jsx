@@ -32,6 +32,7 @@ import {
   presetSections,
   runConnectionTest,
 } from '../../translation/setup';
+import { needsGoogleAttribution } from '../../translation/attribution';
 import { Button, Header, Message, RadioRow, SectionTitle, styles } from './common';
 
 const TEST_TIMEOUT_MS = 90_000;
@@ -637,6 +638,8 @@ export default function TranslationSetupScreen({ route }) {
           {t('translation_test_ok', { ms: test.result.ms })}
           {'\n\n'}
           {test.result.sample}
+          {/* ML Kit's output is shown here too (attribution.ts). */}
+          {needsGoogleAttribution(preset?.kind, Platform.OS) ? `\n${t('translation_attribution_google')}` : ''}
           {u && (u.inputTokens != null || u.outputTokens != null)
             ? `\n\n${t('translation_test_tokens', { input: u.inputTokens ?? 0, output: u.outputTokens ?? 0 })}`
             : ''}

@@ -666,3 +666,82 @@ describe('approval gate (design 10)', () => {
     expect(t.requests.length).toBe(2);
   });
 });
+
+describe('credit line (deps.credit)', () => {
+  // Stands in for providerNeedsGoogleAttribution on Android.
+  const credit = (providerId: string) => providerId === 'on-device';
+  const applies = (sent: BridgeCommand[]) => sent.filter(c => c.cmd === 'apply');
+  async function store(t: { db: any }, seg: number, translation: string, providerId: string) {
+    await writeTranslations(t.db, KEY, [{ segIndex: seg, hash: segmentHash(`Paragraph ${seg}.`), translation }], {
+      providerId,
+      model: 'm0',
+      promptVersion: PROMPT_VERSION,
+      now: 1,
+    });
+  }
+
+  test('without it, apply commands say nothing about credit', async () => {
+    const t = await setup();
+    await store(t, 0, '機譯', 'on-device');
+    await t.session.onSegments(segsOf(2));
+    await settle();
+    expect(applies(t.sent)).toHaveLength(2);
+    for (const c of applies(t.sent)) expect(c).not.toHaveProperty('credit');
+  });
+
+  test('a cached translation keeps the credit of the provider that made it, whatever provider is active', async () => {
+    // Made on the device earlier; 'p1' is active now.
+    const t = await setup(translateAll, undefined, { credit });
+    await store(t, 0, '機譯', 'on-device');
+    await t.session.onSegments(segsOf(2));
+    await settle();
+    expect(applies(t.sent)).toEqual([
+      { cmd: 'apply', items: [{ seg: 0, text: '機譯' }], credit: true },
+      { cmd: 'apply', items: [{ seg: 1, text: '譯Paragraph 1.' }], credit: true },
+    ]);
+  });
+
+  test("another provider's cached translations get no credit; the credited provider's new ones do", async () => {
+    const t = await setup(translateAll, undefined, { credit, providerId: 'on-device' });
+    await store(t, 0, '舊譯', 'deepseek');
+    await t.session.onSegments(segsOf(2));
+    await settle();
+    expect(applies(t.sent)).toEqual([
+      { cmd: 'apply', items: [{ seg: 0, text: '舊譯' }], credit: false },
+      { cmd: 'apply', items: [{ seg: 1, text: '譯Paragraph 1.' }], credit: true },
+    ]);
+    expect([...(await lookupChapter(t.db, KEY)).values()].map(r => r.providerId).sort()).toEqual(['deepseek', 'on-device']);
+  });
+
+  test('replacing the last credited translation with another provider drops the credit', async () => {
+    const t = await setup(translateAll, undefined, { credit });
+    await store(t, 0, '機譯', 'on-device');
+    await t.session.onSegments(segsOf(1));
+    await settle();
+    expect(applies(t.sent)).toEqual([{ cmd: 'apply', items: [{ seg: 0, text: '機譯' }], credit: true }]);
+    t.session.retranslate(0);
+    await settle();
+    expect(applies(t.sent)[1]).toEqual({ cmd: 'apply', items: [{ seg: 0, text: '譯Paragraph 0.' }], credit: false });
+  });
+
+  test('every part of a long apply carries the flag; a failing callback means no credit', async () => {
+    const t = await setup(translateAll, undefined, { credit });
+    for (let i = 0; i < 60; i++) await store(t, i, `機譯${i}`, 'on-device');
+    await t.session.onSegments(segsOf(60));
+    await settle();
+    expect(applies(t.sent).map(c => [c.items.length, (c as any).credit])).toEqual([
+      [50, true],
+      [10, true],
+    ]);
+
+    const failing = await setup(translateAll, undefined, {
+      credit: () => {
+        throw new Error('no');
+      },
+    });
+    await store(failing, 0, '機譯', 'on-device');
+    await failing.session.onSegments(segsOf(1));
+    await settle();
+    expect(applies(failing.sent)).toEqual([{ cmd: 'apply', items: [{ seg: 0, text: '機譯' }], credit: false }]);
+  });
+});

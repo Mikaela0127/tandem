@@ -1,77 +1,144 @@
-<p align="center">
-  <img src="https://github.com/user-attachments/assets/c168f8ee-cd36-4896-b591-87be5d3ad0fe" alt="Logo for the CO3 project">
-</p>
-<p align="center">
-  <a href="https://github.com/tbvns/CO3/actions/workflows/android-build.yml">
-    <img src="https://github.com/tbvns/CO3/actions/workflows/android-build.yml/badge.svg" alt="Build Android APK">
-  </a>
-  <a href="https://github.com/tbvns/CO3/actions/workflows/ios-build.yml">
-    <img src="https://github.com/tbvns/CO3/actions/workflows/ios-build.yml/badge.svg" alt="Build iOS IPA (Unsigned)" border="0">
-  </a>
-</p>
-<p align="center">
-  <a href="https://tbvns.xyz/discord">
-    <img src="https://img.shields.io/badge/-CO3%20Discord%20Server-%237289DA?style=flat&logo=discord&logoColor=white" alt="Build Android APK">
-  </a>
-</p>
+English | [简体中文](README.zh-Hans.md)
 
-# Client of our own
-CO3 is a free reader app for **Archive of Our Own** (AO3). We built it because other AO3 apps charge money for features that should be free. </br>
-The goal is to give you a better reading experience on your phone with features like native AMOLED support, local reading history, and custom categories to organize your stories.
+# Tandem
 
-> [!TIP]
-> Looking for download links? Go [here](#download).
+Tandem is a free, open-source reader for [Archive of Our Own](https://archiveofourown.org)
+(AO3) on Android and iOS, with bilingual translation into Simplified or Traditional
+Chinese. You translate with your own key for a provider you choose, or on the device
+itself with no account at all.
 
-## Features:
-- **Custom library** - Save your favorite works in one place
-- **Category management** - Organize your stories however you want (without paying for it)
-- **History with filters** - Find works you've read by date
-- **Completely free** - No subscriptions, no ads, ever
-- **Auto Updates** - Automatically fetch and notify you of update on your saved works
-- **Statistics** - See what are you favorite tags and authors, how many works you started and how many chapter you've read
-- **Enhanced downloads** - Enable full work-style download support, with multiple auto-download features
+> **Unofficial.** Tandem is not affiliated with or endorsed by AO3 or the Organization
+> for Transformative Works.
 
-> [!NOTE]
-> Need help or want to chat? Join our [Discord](https://discord.gg/3wMGWu2xMF).
+Tandem is a hard fork of [CO3](https://github.com/tbvns/CO3) ("Client of our own") by
+tbvns, licensed under GPL-3.0. It is free: no paid tiers and no ads.
 
-# Download
-We recommend you use F-Droid to install the client, this will allow for auto-updates and alert you if any vulnerabilities are found.
+## Features
 
-<p align="center">
-  <a href="https://f-droid.org/packages/com.co3/">
-    <img src="https://f-droid.org/badge/get-it-on.png" alt="Get CO3 from F-Droid" width="220">
-  </a>
-  <a href="https://github.com/tbvns/CO3/releases">
-    <img src="https://user-images.githubusercontent.com/663460/26973090-f8fdc986-4d14-11e7-995a-e7c5e79ed925.png" alt="Get CO3 APK from GitHub" width="220" />
-  </a>
-</p>
+**Reading AO3**, as in CO3:
 
-> [!CAUTION]
-> Since the dev team doesn't own any Apple device, we are not able to provide proper testing to the platform. Hence, we would really appreciate any feedback for this platform. Some unexpected bug and crashes can appear on this platform, but multiple users reported it working properly.
+- Browse and search AO3, with advanced search and saved search presets.
+- A library with your own categories, reading history with date filters, and
+  statistics on the tags and authors you read.
+- Update checks for saved works, with notifications.
+- Downloads for offline reading, and backups of your library.
+- AO3 login for kudos, bookmarks and Marked for Later.
+- Themes, including true black for AMOLED screens, custom fonts and a word replacer.
 
-You can get releases [here](https://github.com/tbvns/CO3/releases). </br>
-You can get android dev builds [here](https://github.com/tbvns/CO3/actions/workflows/android-build.yml). </br>
-You can get IOS dev builds [here](https://github.com/tbvns/CO3/actions/workflows/ios-build.yml).
+**Bilingual translation:**
 
-# Star History
+- Read with the translation under each paragraph, the translation alone, or the
+  original; the reader keeps your place when you switch.
+- Providers, free ones first:
+  - **On this phone**, free and with no account: Apple's translation on iOS 18 or
+    later, Google ML Kit on Android.
+  - **Free with an account**: Cloudflare Workers AI, Groq, the free tier of Microsoft
+    Translator; then Zhipu GLM and NiuTrans, which filter explicit content.
+  - **Paid**: OpenAI, Claude, Gemini, DeepL, DeepSeek, Qwen, or any OpenAI-compatible
+    service at an address you enter.
+  - Setup marks the providers that filter explicit content, and notes what the
+    project found about their data use.
+- **Glossaries** for a work, a fandom or everything, so names and terms come out the
+  same every time. Import community glossaries in the
+  [ao3-chinese](https://github.com/V-Lipset/ao3-chinese) format, or add a name from the
+  paragraph you are reading.
+- **Whole-work translation** while the app is open, with pause and resume.
+- **AO3 tag translation** on a work's details, off until you turn it on.
+- **Cost estimates** before a long chapter or a whole work, usage and estimated cost by
+  month, the share of a free allowance a job needs, and an optional monthly budget.
+- Translations are kept on the device, so a paragraph is paid for once; paragraphs
+  translated before a glossary change can be updated.
 
-<a href="https://www.star-history.com/?repos=tbvns%2FCO3&type=date&legend=top-left">
- <picture>
-   <source media="(prefers-color-scheme: dark)" srcset="https://api.star-history.com/chart?repos=tbvns/CO3&type=date&theme=dark&legend=top-left&sealed_token=uov0KCSeJbVMdQAV_xEis2Ip366E5YPJtuNIbQCweDBdyndKnxwk2sk46gbJSOk72B0SDjce7b-KYAFt7EGmYOW9FgLifF5qNqOF_Wje_PPdDIbFiJeXow" />
-   <source media="(prefers-color-scheme: light)" srcset="https://api.star-history.com/chart?repos=tbvns/CO3&type=date&legend=top-left&sealed_token=uov0KCSeJbVMdQAV_xEis2Ip366E5YPJtuNIbQCweDBdyndKnxwk2sk46gbJSOk72B0SDjce7b-KYAFt7EGmYOW9FgLifF5qNqOF_Wje_PPdDIbFiJeXow" />
-   <img alt="Star History Chart" src="https://api.star-history.com/chart?repos=tbvns/CO3&type=date&legend=top-left&sealed_token=uov0KCSeJbVMdQAV_xEis2Ip366E5YPJtuNIbQCweDBdyndKnxwk2sk46gbJSOk72B0SDjce7b-KYAFt7EGmYOW9FgLifF5qNqOF_Wje_PPdDIbFiJeXow" />
- </picture>
-</a>
+The interface is in English, Simplified Chinese and Traditional Chinese. CO3's French
+translation is included but does not cover the translation features.
 
-# Logo and name usage
-The name "CO3" or "Client Of Our Own" and the project logo are copyright © Tbvns and are not covered by the GPL license. You may not publish this application or any derivative under the same name or logo on the Google Play Store, Apple App Store, or any other proprietary app store. Redistribution via F-Droid or direct APK sideloading is permitted.
+## Privacy
 
-# License
-Copyright (C) 2026 Tbvns
+Tandem runs no server and collects nothing: no analytics, no crash reports, no
+tracking. Provider keys stay in the iOS Keychain or Android Keystore and are sent only
+to the provider they belong to. The text you translate goes from your device straight
+to the provider you chose, under that provider's terms. One gap is still open: if a
+provider redirects a request to another address, the system can pass the request on
+before the app refuses it (see PRIVACY.md, "Redirects"). On-device translation sends no
+text, though Google's ML Kit on Android reports usage information (not the text) to
+Google. See [PRIVACY.md](PRIVACY.md) for what is stored, what is sent and how to delete
+it.
 
-This program is free software: you can redistribute it and/or modify it under the terms of the GNU General Public License as published by the Free Software Foundation, either version 3 of the License, or (at your option) any later version.
+## Translation and AI
 
-This program is distributed in the hope that it will be useful, but WITHOUT ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the GNU General Public License for more details.
+Many AO3 writers do not want their work put through AI, and some do not want it
+translated at all. Tandem is a personal reading aid:
 
-You should have received a copy of the GNU General Public License along with this program. If not, see <https://www.gnu.org/licenses/>. 
+- Translations stay on your device. Tandem never publishes, uploads, syncs or shares
+  translated text, and it does not export translated chapters.
+- Setup recommends free options that do not train on the text, and its notes say
+  where a provider or plan does.
+- Respect what authors ask. If an author asks readers not to translate their work, or
+  not to use AI with it, do not translate it. Do not repost translations.
 
+## Building from source
+
+You need Node.js 22 (22.13 or later) or 24 (24.3 or later), as React Native 0.85 and
+the tests require (the tests use Node's built-in SQLite), and the React Native
+toolchain: the Android SDK and a JDK for Android, and a Mac with Xcode and CocoaPods for
+iOS. The app supports Android 7.0 and iOS 15.1 or later.
+
+```sh
+npm install
+
+# Android: start an emulator or connect a device, then
+npx react-native run-android
+
+# iOS: install the pods, then build the CO3 workspace (scheme CO3) in Xcode, or
+cd ios && bundle install && bundle exec pod install && cd ..
+xcodebuild -workspace ios/CO3.xcworkspace -scheme CO3 -configuration Debug \
+  -sdk iphonesimulator build
+
+# Unit tests
+npx jest
+```
+
+Until the rename, the app built from this repository is still called CO3 on both
+platforms and uses CO3's icon: the Android package is `com.co3`, the Xcode workspace and
+scheme are `CO3`, and backups are named `CO3-backup-….zip`. On-device translation on
+iOS needs a real device with iOS 18 or later; the Simulator cannot run it.
+
+## Licence
+
+Tandem is free software under the GNU General Public License, version 3 or (at your
+option) any later version. See [LICENSE](LICENSE).
+
+Copyright (C) 2026 Tbvns (CO3)<br>
+Copyright (C) 2026 the Tandem contributors (changes since the fork from CO3 V0.1.0-RC1,
+December 2026)
+
+This program is distributed in the hope that it will be useful, but WITHOUT ANY
+WARRANTY; without even the implied warranty of MERCHANTABILITY or FITNESS FOR A
+PARTICULAR PURPOSE. See the GNU General Public License for more details.
+
+The name "CO3" ("Client Of Our Own") and the CO3 logo are copyright © Tbvns and are not
+covered by the GPL. Tandem will not be released under that name or logo: the source
+still carries both (see "Building from source"), and they are replaced before the first
+release.
+
+## Credits
+
+- [CO3](https://github.com/tbvns/CO3) by tbvns and its contributors: the AO3 reader
+  Tandem is built on.
+- [ao3-chinese](https://github.com/V-Lipset/ao3-chinese) (GPL-3.0): the glossary text
+  format, the community glossary index Tandem can import from, and the order in which
+  glossaries apply. Tandem's parser was written from the documented format. Each
+  imported glossary keeps its maintainer's credit.
+- [kiss-translator](https://github.com/fishjar/kiss-translator) and
+  [Read Frog](https://github.com/mengxi-ream/read-frog) (both GPL-3.0): the bilingual
+  page layout follows these browser translators, and the prompt's terminology rules
+  draw on Read Frog's. Immersive Translate's AO3 prompt was a source of ideas only;
+  nothing was copied from it.
+- [OpenCC](https://github.com/BYVoid/OpenCC), through
+  [opencc-js](https://github.com/nk2028/opencc-js) (MIT and Apache-2.0): Traditional
+  Chinese conversion.
+- Google ML Kit (Android) and Apple's Translation framework (iOS): on-device
+  translation.
+- [Twemoji](https://github.com/twitter/twemoji) by Twitter, Inc. and other contributors
+  (CC-BY 4.0): the flag images.
+- The npm packages in `package.json`, each under its own licence.

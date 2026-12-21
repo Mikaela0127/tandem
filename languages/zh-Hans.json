@@ -944,5 +944,6 @@
   "screen_about_credit": "Tandem 是 tbvns 开发的 CO3 的分支，CO3 采用 GNU GPL-3.0 许可证。Tandem 同样采用 GNU GPL-3.0 许可证，不提供任何担保。",
   "screen_about_credit_link": "GitHub 上的 CO3",
   "screen_about_licence_link": "GNU GPL-3.0 许可证",
-  "component_side_menu_donate_ao3": "向 AO3 捐款"
+  "component_side_menu_donate_ao3": "向 AO3 捐款",
+  "translation_attribution_google": "由 Google 翻译"
 }

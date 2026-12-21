@@ -281,6 +281,54 @@ describe('sources, in order', () => {
       { 'Draco Malfoy': '德拉科', Fluff: '甜文' },
     ]);
   });
+
+  test('updates say which provider made each translation, stored ones included (for credit lines)', async () => {
+    const t = await harness();
+    // Stored earlier by on-device translation; DeepSeek is the provider now.
+    await writeTagTranslations(t.db, [{ tag: 'Angst', translation: '虐心' }], {
+      target: 'zh-Hans',
+      source: 'provider',
+      providerId: 'on-device',
+      model: 'default',
+      now: NOW,
+    });
+    const seen: { map: Record<string, string>; madeBy: Record<string, string> }[] = [];
+    const p = t.translator.translate(
+      { tags: ['Draco Malfoy', 'Angst', 'Fluff', 'Explicit'], glossary: async () => [entry('Draco Malfoy', '德拉科')] },
+      (map, sources) => seen.push({ map: Object.fromEntries(map), madeBy: Object.fromEntries(sources.madeBy) }),
+    );
+    await t.run();
+    await p;
+    await settle();
+    // The language files and the glossary are no provider's; a stored row keeps the
+    // provider that made it, a request is the active provider's.
+    expect(seen).toEqual([
+      {
+        map: { 'Draco Malfoy': '德拉科', Angst: '虐心', Explicit: '限制级' },
+        madeBy: { Angst: 'on-device' },
+      },
+      {
+        map: { 'Draco Malfoy': '德拉科', Angst: '虐心', Fluff: '甜文', Explicit: '限制级' },
+        madeBy: { Angst: 'on-device', Fluff: 'deepseek' },
+      },
+    ]);
+    // Read again this session: from memory, with the same providers.
+    const again: Record<string, string>[] = [];
+    await t.translator.translate({ tags: ['Fluff', 'Angst'] }, (_map, sources) => again.push(Object.fromEntries(sources.madeBy)));
+    await settle();
+    expect(again).toEqual([{ Fluff: 'deepseek', Angst: 'on-device' }]);
+  });
+
+  test('a stored row with no provider id names no provider', async () => {
+    const t = await harness();
+    t.state.hasProvider = false;
+    await writeTagTranslations(t.db, [{ tag: 'Angst', translation: '虐心' }], { target: 'zh-Hans', source: 'glossary', now: NOW });
+    const seen: Record<string, string>[] = [];
+    const map = await t.translator.translate({ tags: ['Angst'] }, (_m, s) => seen.push(Object.fromEntries(s.madeBy)));
+    await settle();
+    expect(map.get('Angst')).toBe('虐心');
+    expect(seen).toEqual([{}]);
+  });
 });
 
 describe('provider requests', () => {

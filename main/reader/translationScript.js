@@ -10,6 +10,10 @@
 //   innerHTML; model output is untrusted input to a page that runs JavaScript.
 // - Commands come through window.tdmTrCommand, not CO3's onMessageFromReactNative,
 //   which logs every payload (chapter text and translations must not reach a log).
+// - A credit line some engines' terms ask for (see main/translation/attribution.ts) sits
+//   above #workskin, outside the block list. Its text is init's optional
+//   labels.attribution; each apply's `credit` says whether the translations shown need
+//   it (React Native decides, by the provider that made each one).
 //
 // Kept as source text: Hermes does not keep function source.
 
@@ -24,7 +28,7 @@ export const TRANSLATION_SCRIPT_BODY = `
     const TDM_TR_LONG_PRESS_MS = 550;
     const tdmTr = {
       inited: false, target: 'zh-Hant', mode: 'bilingual', style: 'plain',
-      labels: { retry: 'Retry', declined: 'Declined', stale: 'Update' }, segs: {}, suppressClick: false,
+      labels: { retry: 'Retry', declined: 'Declined', stale: 'Update', attribution: '' }, segs: {}, suppressClick: false,
     };
 
     function tdmTrPost(message) {
@@ -192,11 +196,38 @@ export const TRANSLATION_SCRIPT_BODY = `
       s.st = st;
     }
 
-    function tdmTrApply(items) {
+    // The credit an engine's terms ask for (text from init's labels.attribution, shown
+    // while React Native says the translations on the page need it): one muted line
+    // above the chapter, before #workskin, so the block list and saved anchors do not
+    // change. Made or removed with each apply (create), its text kept up to date by
+    // init, removed when the text is empty or translation is turned off. Callers keep
+    // the reader's place.
+    function tdmTrAttribution(doc, text, create) {
+      let line = doc.getElementById('tdm-tr-attr');
+      if (!text) {
+        if (line) line.remove();
+        return;
+      }
+      if (!line) {
+        if (!create) return;
+        line = doc.createElement('div');
+        line.id = 'tdm-tr-attr';
+        line.className = 'tdm-attr';
+        const root = doc.getElementById('workskin');
+        if (root && root.parentNode) root.parentNode.insertBefore(line, root);
+        else doc.body.insertBefore(line, doc.body.firstChild);
+      }
+      if (line.textContent !== text) line.textContent = text;
+    }
+
+    // credit: whether the translations shown after this apply need the credit line.
+    function tdmTrApply(items, credit) {
       tdmTrKeepPlace(function () {
+        let applied = 0;
         for (let i = 0; i < items.length; i++) {
           const s = tdmTr.segs[items[i].seg];
           if (!s || typeof items[i].text !== 'string') continue;
+          applied += 1;
           const span = tdmTrBuild(document, items[i].text, s.markers);
           span.setAttribute('lang', tdmTr.target);
           tdmTrShowOriginal(s);
@@ -206,6 +237,7 @@ export const TRANSLATION_SCRIPT_BODY = `
           s.el.classList.add('tdm-has-tr');
           if (tdmTr.mode === 'translation') tdmTrHideOriginal(s);
         }
+        if (applied) tdmTrAttribution(document, credit ? tdmTr.labels.attribution : '', true);
       });
     }
 
@@ -242,6 +274,7 @@ export const TRANSLATION_SCRIPT_BODY = `
           tdmTrSetState(s, null);
           s.el.classList.remove('tdm-has-tr');
         });
+        tdmTrAttribution(document, '', false);
       });
       tdmTr.mode = 'original';
       tdmTrSetMode('original', null);
@@ -258,7 +291,8 @@ export const TRANSLATION_SCRIPT_BODY = `
         '#workskin .tdm-tr:lang(zh-Hans) { font-family: "PingFang SC", "Noto Sans CJK SC", "Source Han Sans SC", sans-serif; }',
         'body.tdm-style-muted #workskin .tdm-tr { color: var(--secondary-text-color, #6b7280); font-size: 95%; }',
         'body.tdm-style-bar #workskin .tdm-tr { border-left: 2px solid var(--primary-color, #3b82f6); padding-left: 0.6em; }',
-        'body.tdm-mode-original #workskin .tdm-tr, body.tdm-mode-original #workskin .tdm-st { display: none; }',
+        'body.tdm-mode-original #workskin .tdm-tr, body.tdm-mode-original #workskin .tdm-st, body.tdm-mode-original .tdm-attr { display: none; }',
+        '.tdm-attr { display: block; margin: 0 0 1em; font-size: 75%; line-height: 1.4; color: var(--secondary-text-color, #6b7280); }',
         'body.tdm-mode-translation #workskin [data-seg]:not(.tdm-has-tr) { opacity: 0.6; }',
         '#workskin .tdm-st { display: block; margin-top: 0.35em; font-size: 80%; color: var(--secondary-text-color, #6b7280); }',
         '#workskin .tdm-st-waiting { height: 0.5em; border-radius: 3px; background: linear-gradient(90deg, transparent, var(--border-color, #e5e7eb), transparent); background-size: 200% 100%; animation: tdm-shimmer 1.2s linear infinite; }',
@@ -342,7 +376,12 @@ export const TRANSLATION_SCRIPT_BODY = `
               retry: String(cmd.labels.retry),
               declined: String(cmd.labels.declined),
               stale: String(cmd.labels.stale || tdmTr.labels.stale),
+              // Optional: a sender without it shows no credit line.
+              attribution: typeof cmd.labels.attribution === 'string' ? cmd.labels.attribution : '',
             };
+            if (document.getElementById('tdm-tr-attr')) {
+              tdmTrKeepPlace(function () { tdmTrAttribution(document, tdmTr.labels.attribution, false); });
+            }
           }
           if (!tdmTr.inited) {
             tdmTr.inited = true;
@@ -360,7 +399,8 @@ export const TRANSLATION_SCRIPT_BODY = `
           }
           tdmTrReportVisible();
           break;
-        case 'apply': if (Array.isArray(cmd.items)) tdmTrApply(cmd.items); break;
+        // A sender that never sets credit (the whole-work host) shows no credit line.
+        case 'apply': if (Array.isArray(cmd.items)) tdmTrApply(cmd.items, cmd.credit === true); break;
         case 'state': if (Array.isArray(cmd.items)) tdmTrStates(cmd.items); break;
         case 'mode': tdmTrSetMode(cmd.mode, cmd.style); break;
         case 'clear': tdmTrClear(); break;

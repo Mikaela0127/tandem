@@ -8,7 +8,7 @@
 // Nothing here logs: chapter text and translations must not reach a device log.
 
 import React, { useCallback, useEffect, useRef, useState } from 'react';
-import { Modal, Pressable, StyleSheet, Text, TextInput, TouchableOpacity, View } from 'react-native';
+import { Modal, Platform, Pressable, StyleSheet, Text, TextInput, TouchableOpacity, View } from 'react-native';
 import Icon from 'react-native-vector-icons/MaterialIcons';
 import Clipboard from '@react-native-clipboard/clipboard';
 import Toast from 'react-native-toast-message';
@@ -26,6 +26,7 @@ import { adviceFor } from '../../translation/setup';
 import { glossaryStore, loadGlossary, workContext } from './glossaryShared';
 import { estimateLines } from './estimateText';
 import { nameCandidates } from '../../translation/glossary/candidates';
+import { providerNeedsGoogleAttribution } from '../../translation/attribution';
 
 const MODES = ['bilingual', 'translation', 'original'];
 // A sheet opened by a long press appears under the finger that is still pressing; the
@@ -116,6 +117,9 @@ export function useChapterTranslation({ webViewRef, workId, chapterID, chapterKe
           limits: rt.limits,
           db,
           providerId: rt.providerId,
+          // The credit line follows the provider of each translation shown, cached ones
+          // included, not the provider active now (ML Kit on Android; attribution.ts).
+          credit: providerId => providerNeedsGoogleAttribution(providerId, Platform.OS),
           send: command => sendTo(key, command),
           onProgress: p => {
             if (key === keyRef.current) setProgress(p);
@@ -146,6 +150,10 @@ export function useChapterTranslation({ webViewRef, workId, chapterID, chapterKe
           retry: t('translation_reader_retry'),
           declined: t('translation_reader_declined'),
           stale: t('translation_reader_stale'),
+          // The text of the line above the translated chapter; the session's apply
+          // commands say when it is shown (deps.credit). The page knows nothing of
+          // providers.
+          attribution: t('translation_attribution_google'),
         },
       });
     } catch (e) {

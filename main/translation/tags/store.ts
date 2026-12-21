@@ -18,6 +18,9 @@ export interface TagRow {
 export interface CachedTag {
   translation: string;
   glossaryKey: string | null;
+  // Who made it (cache.providerIdFor), for credit lines; null for a row not made by a
+  // provider.
+  providerId: string | null;
 }
 
 export interface TagWriteMeta {
@@ -36,7 +39,8 @@ function checkTarget(target: TargetLang): void {
 }
 
 // The cached translations of `tags` into `target`, by tag, each with the glossary key
-// it was made with: the caller uses a row only when the glossary still gives that key.
+// it was made with (the caller uses a row only when the glossary still gives that key)
+// and the provider that made it.
 export async function lookupTagTranslations(
   db: SqlDb,
   tags: readonly string[],
@@ -48,7 +52,7 @@ export async function lookupTagTranslations(
   for (let i = 0; i < unique.length; i += LOOKUP_CHUNK) {
     const chunk = unique.slice(i, i + LOOKUP_CHUNK);
     const [res] = await db.executeSql(
-      `SELECT tag, translation, glossary_key FROM tag_translation
+      `SELECT tag, translation, glossary_key, provider_id FROM tag_translation
         WHERE target_lang = ? AND tag IN (${chunk.map(() => '?').join(', ')})`,
       [target, ...chunk],
     );
@@ -57,6 +61,7 @@ export async function lookupTagTranslations(
       out.set(String(row.tag), {
         translation: String(row.translation),
         glossaryKey: row.glossary_key == null ? null : String(row.glossary_key),
+        providerId: row.provider_id == null || row.provider_id === '' ? null : String(row.provider_id),
       });
     }
   }
