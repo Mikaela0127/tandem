@@ -843,6 +843,35 @@ Step 1: all of 6.1 to 6.4 except the whole-work priority level.
 
 ---
 
+### 6.5 Whole-work translation (step 2, designed 2026-12-21)
+
+- **Start.** The work page gets "Translate whole work". A dialog shows the estimate
+  for the chapters not yet in the cache (from AO3's word count and chapter count, 10),
+  the provider and model, and Start. A paid estimate above the monthly budget says so
+  before Start; free options show the share of their allowance.
+- **Job.** One job per work and target in `translations.db`:
+  `translation_job(work_id, target, provider_id, model, chapters TEXT /* JSON ids at
+  start */, next_index, state /* queued|running|paused|done */, error, chars_done,
+  created_at, updated_at, PRIMARY KEY (work_id, target))`. Chapters run in order; a
+  chapter is done when every paragraph is in the cache. Cancel keeps what is done.
+- **Fetching.** Each chapter comes through CO3's `downloadChapter` (saved as HTML and
+  CSS under `CO3/downloads/`), so a translated work is also readable offline. AO3
+  requests are paced by step 2 item 2: one at a time, a pause between chapters.
+- **Segments.** Paragraphs must hash exactly as the reader's script makes them, or the
+  reader misses the cache and pays twice. The job therefore loads each saved chapter
+  into a hidden WebView with the same injected scripts and takes its `tr:segments`
+  (decision D3), and sends them through `readerSession`'s queue and cache code.
+- **Scheduling.** Lowest priority (6.4): the open chapter always goes first. The job
+  runs while the app is open, on any screen; when the app goes to the background it
+  pauses and resumes on return (decision D2). After the app is killed, a running job
+  shows as paused on the work page.
+- **Failures.** Halting errors (auth, payment, quota) pause the job with the same advice
+  as the reader. A chapter that cannot be fetched is retried twice with backoff, then
+  the job pauses. Declined paragraphs stay declined; the job goes on.
+- **Progress.** The work page shows "Translated 12 of 40 chapters", the cost so far
+  (from `translation_usage`), Pause / Resume / Cancel, and a mark on each translated
+  chapter in the list.
+
 ## 7. Prompts
 
 Written for this project. Ideas are taken from Immersive Translate's AO3 expert
@@ -1356,7 +1385,13 @@ plus import of the glossaries the ao3-chinese community already shares. The feat
 ships in step 2; step 1 leaves the slot in the prompt (section 7) and the
 `glossary_rev` column in the cache.
 
-**Data model** (same database as the cache):
+**Storage (decided 2026-12-21, decision D1).** The glossary is the reader's own work and
+worth backing up, unlike the cache, so it lives in `library.db` (CO3's backup copies
+that file) through migration `from7to8` (`from6to7` is anchor progress). The cache
+keeps only `glossary_rev`: a counter in a one-row `glossary_meta` table, bumped by
+every glossary change, written into each translated paragraph.
+
+**Data model** (in `library.db`):
 
 ```sql
 CREATE TABLE IF NOT EXISTS glossary (
@@ -1451,6 +1486,34 @@ Later: "Add to glossary" from a paragraph's long-press menu, offering the capita
 names found in it; a character list drafted by the model (IDEA.md, "Later").
 
 ---
+
+### 11.1 AO3 tags (step 2, designed 2026-12-21)
+
+- **Which.** Fandom, relationship, character and additional (freeform) tags. Ratings,
+  archive warnings and categories are a fixed AO3 vocabulary: they go into the language
+  files as UI strings and never reach a provider.
+- **Where.** Work cards in Browse, search results and the library, the tag list in the
+  work details sheet, and the tag block on the work page. A translated tag shows the
+  translation with the original in small muted text after it; links and filters keep
+  using the original tag, so AO3 search is unchanged. Untranslated tags show the
+  original until their translation arrives.
+- **Sources, in order.** (1) The reader's glossaries: `name` and `term` entries that
+  match a whole tag. (2) Relationship tags (`A/B`, `A & B`) are split and each name
+  looked up the same way, then joined with the same separator. (3) Imported tag
+  dictionaries in the ao3-chinese format, if the community publishes them (to check).
+  (4) The provider, for what is left: all untranslated tags of the screen in one batch
+  (tags are short; one request per screen), using the batch format of section 6 with
+  each tag as a segment and a system note that these are fandom tags.
+- **Cache.** In `translations.db`: `tag_translation(tag TEXT, target TEXT, translation
+  TEXT, source /* glossary|dictionary|provider */, provider_id, model, created_at,
+  PRIMARY KEY (tag, target))`. Tags repeat across works, so each is paid for once.
+  Glossary-derived rows are recomputed when `glossary_rev` changes.
+- **Switch and cost.** Off until the reader turns on "Translate tags" in translation
+  settings (decision D4). It uses the active provider; usage is recorded like chapter
+  calls (work and chapter ids empty). It never asks for approval (a screen of tags costs
+  a fraction of a cent) but stops on halting errors like the reader.
+- **Not in 0.1.0.** Card summaries and titles (the parked idea in 13.5 would route
+  them to a free service).
 
 ## 12. Keys, provider setup and onboarding
 
@@ -1737,7 +1800,8 @@ Collected from the "step 2" notes in sections 3, 6, 7, 8, 9, 10 and 11. Each ite
 its own commit, as in step 1; sizes are rough (S a day or less, M a few days, L a week).
 0.1.0 needs all of it (decision 7), then the release work of 13.3 (plan step 3).
 
-1. **Design the gaps (doc only, S).** Write down for review before any code:
+1. **Design the gaps (doc only, S). Done 2026-12-21:** 6.5 (whole-work), section 11
+   storage (D1), 11.1 (tags); decisions D1-D4 below wait for the user. As planned:
    - *AO3 tag translation*: there is no section for it yet. Decide which tags (fandom,
      relationship, character, additional; warnings and ratings are fixed strings), where
      they show (work cards in browse, search and library, the work page), whether the
@@ -1776,6 +1840,21 @@ its own commit, as in step 1; sizes are rough (S a day or less, M a few days, L 
    the output ratio comes from `translation_usage` (`recentOutputRatios`); free presets
    show the share of their allowance used today or this month ("at least", 10).
 9. **AO3 tag translation (M-L).** As designed in item 1.
+
+**Decisions for step 2** (recommendation first; the user decides before the item that
+needs it):
+
+- **D1 Glossary storage**: `library.db` via `from7to8`, backed up with the library
+  (recommended); or `translations.db`, not backed up.
+- **D2 When whole-work jobs run**: only while the app is open (recommended: works on
+  iOS and Android alike, no background-network rules); or also in the background on
+  Android through CO3's background task.
+- **D3 Segmenting chapters for whole-work jobs**: a hidden WebView running the reader's
+  own scripts (recommended: identical hashes by construction); or a port of the
+  segmenter to the JS DOM parser, which must then be kept identical by tests.
+- **D4 Tag translation default**: off until turned on, using the active provider
+  (recommended: readers pay for nothing they did not ask for); or on by default with
+  on-device translation, which is free but rougher.
 
 Optional, decided when step 2 is otherwise done: the blur style (8.2), automatic term
 extraction (7.4, about 30% more tokens), Google's Translation LLM through v2 (5.4),
