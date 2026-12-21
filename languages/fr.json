@@ -1,5 +1,5 @@
 {
-  "general_app_name": "Client Of Our Own",
+  "general_app_name": "Tandem",
   "general_global_search_placeholder": "Rechercher des œuvres...",
   "general_loading": "Chargement...",
   "general_retry": "Réessayer",
@@ -27,12 +27,12 @@
   "onboard_step2_button": "Continuer",
 
   "onboard_step3_title": "Choisissez votre thème",
-  "onboard_step3_sub": "Choisissez l'apparence de CO3. Vous pouvez toujours la changer plus tard.",
+  "onboard_step3_sub": "Choisissez l'apparence de Tandem. Vous pouvez toujours la changer plus tard.",
   "onboard_step3_info_text": "Plus d'options d'affichage, taille de police, densité d'affichage, etc. sont disponibles dans le menu Préférences.",
   "onboard_step3_button": "Continuer",
 
   "onboard_step4_title": "Soutenir l'écosystème",
-  "onboard_step4_sub": "CO3 sera toujours 100 % gratuit. Mais si vous souhaitez contribuer, voici comment :",
+  "onboard_step4_sub": "Tandem sera toujours 100 % gratuit. Mais si vous souhaitez contribuer, voici comment :",
   "onboard_step4_ao3_label": "Archive of Our Own",
   "onboard_step4_ao3_desc": "AO3 est une organisation à but non lucratif gérée par des fans, pour des fans. Les dons permettent de maintenir les serveurs en fonctionnement pour tous.",
   "onboard_step4_ao3_cta": "Faire un don à AO3",
@@ -276,9 +276,9 @@
   "screen_word_replacer_duplicate_message": "Une règle nommée \"{{trimmedName}}\" existe déjà.",
   "screen_word_replacer_empty_message": "Aucune règle pour le moment. Appuyez sur le bouton ci-dessous pour en ajouter une.",
 
-  "screen_about_title": "À propos de CO3",
+  "screen_about_title": "À propos de Tandem",
   "screen_about_sub": "Le lecteur mobile open source pour AO3",
-  "screen_about_text_1": "CO3 est un projet open source qui a pour but de rendre la lecture d'AO3 sur mobile bien plus simple.",
+  "screen_about_text_1": "Tandem est un projet open source qui a pour but de rendre la lecture d'AO3 sur mobile bien plus simple.",
   "screen_about_text_2": "L'application suit la liscence GPL V3, est sans pubs, sans abonnement et sans la moindre fonctionnalité de paiement, et ce pour toujours.",
   "screen_about_news": "Qu'est-ce qui est nouveau ?",
   "screen_about_source": "Code source",
@@ -582,7 +582,7 @@
   "component_rule_edit_regex_label": "Regex",
 
   "screen_js_error_h1": "Oups !",
-  "screen_js_error_h2": "CO3 a planté ! Mais pas de panique ! On pourrait peut-être s'en sortir.",
+  "screen_js_error_h2": "Tandem a planté ! Mais pas de panique ! On pourrait peut-être s'en sortir.",
   "screen_js_error_unknown": "Erreur inconnue",
   "screen_js_error_github": "GitHub",
   "screen_js_error_discord": "Discord",
@@ -590,5 +590,11 @@
   "screen_js_error_close": "Fermer l'application",
   "screen_js_error_recover": "Essayer de récupérer",
   "ao3_rate_limited_title": "AO3 demande une pause",
-  "ao3_rate_limited_body": "Trop de requêtes depuis ce réseau. Réessayez dans environ {{minutes}} min."
+  "ao3_rate_limited_body": "Trop de requêtes depuis ce réseau. Réessayez dans environ {{minutes}} min.",
+  "general_unofficial_notice": "Tandem est une application non officielle. Elle n'est ni affiliée à AO3 ni à l'Organization for Transformative Works, ni approuvée par elles.",
+  "screen_about_credit_title": "Basé sur CO3",
+  "screen_about_credit": "Tandem est un fork de CO3 par tbvns, sous licence GNU GPL-3.0. Tandem est aussi sous licence GNU GPL-3.0 et est fourni sans aucune garantie.",
+  "screen_about_credit_link": "CO3 sur GitHub",
+  "screen_about_licence_link": "La licence GNU GPL-3.0",
+  "component_side_menu_donate_ao3": "Faire un don à AO3"
 }
