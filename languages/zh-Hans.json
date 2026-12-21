@@ -979,5 +979,8 @@
   "bookmark_visibility_title": "在 AO3 上添加书签",
   "bookmark_visibility_body": "公开书签会显示在你的 AO3 个人页面和作品的书签列表里，任何人都能看到。私人书签只有你自己能看到。",
   "bookmark_visibility_public": "公开",
-  "bookmark_visibility_private": "私人"
+  "bookmark_visibility_private": "私人",
+  "screen_work_chapter_order_newest": "最新在前",
+  "screen_work_chapter_order_oldest": "第一章在前",
+  "screen_work_chapter_order_change": "更改章节顺序"
 }

@@ -16,23 +16,7 @@ export async function fetchChapter(workId, chapterId, noWebview = false, signal)
   const response = await getUrl(url, noWebview, { bulk: noWebview, signal });
   const doc = new DomParser().parseFromString(response, 'text/html');
 
-  let chapterDiv = doc.getElementById('workskin');
-
-  if (!chapterDiv) {
-    const userstuffDivs = doc.getElementsByClassName('userstuff');
-    if (userstuffDivs.length > 0) {
-      let longest = userstuffDivs[0];
-      let maxLen = 0;
-      for (let i = 0; i < userstuffDivs.length; i++) {
-        const txt = getElementText(userstuffDivs[i]) || '';
-        if (txt.length > maxLen) {
-          maxLen = txt.length;
-          longest = userstuffDivs[i];
-        }
-      }
-      chapterDiv = longest;
-    }
-  }
+  const chapterDiv = pickChapterBody(doc);
 
   if (!chapterDiv) {
     console.log('No chapter content found');
@@ -93,6 +77,40 @@ export async function fetchChapterWithTheme(workId, chapterId, currentTheme = nu
   console.log(`Successfully fetched content for work ${workId}`);
 
   return completeHtml;
+}
+
+// AO3 uses .userstuff for more than chapters: site-wide notices (the admin banner,
+// announcements), comments and summaries. The fallback must never take one of those
+// for the chapter.
+const NOT_CHAPTER_IDS = ['admin-banner', 'header', 'footer', 'feedback'];
+const NOT_CHAPTER_CLASSES = ['announcement', 'comment', 'summary'];
+
+function isOutsideChapter(element) {
+  for (let node = element; node && node.nodeType === 1; node = node.parentNode) {
+    const id = node.getAttribute && node.getAttribute('id');
+    const classes = ((node.getAttribute && node.getAttribute('class')) || '').split(/\s+/);
+    if (NOT_CHAPTER_IDS.includes(id) || classes.some(c => NOT_CHAPTER_CLASSES.includes(c))) return true;
+  }
+  return false;
+}
+
+// #workskin holds the work; without it, the longest .userstuff that can be a
+// chapter. Nothing at all rather than a notice shown as the chapter.
+export function pickChapterBody(doc) {
+  const workskin = doc.getElementById('workskin');
+  if (workskin) return workskin;
+  const userstuffDivs = doc.getElementsByClassName('userstuff');
+  let longest = null;
+  let maxLen = 0;
+  for (let i = 0; i < userstuffDivs.length; i++) {
+    if (isOutsideChapter(userstuffDivs[i])) continue;
+    const txt = getElementText(userstuffDivs[i]) || '';
+    if (txt.length > maxLen) {
+      maxLen = txt.length;
+      longest = userstuffDivs[i];
+    }
+  }
+  return longest;
 }
 
 function getElementText(element) {

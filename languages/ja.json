@@ -921,5 +921,8 @@
   "bookmark_visibility_title": "AO3 にブックマーク",
   "bookmark_visibility_body": "公開ブックマークはあなたの AO3 プロフィールと作品のブックマーク一覧に表示され、誰でも見られます。非公開ブックマークはあなただけが見られます。",
   "bookmark_visibility_public": "公開",
-  "bookmark_visibility_private": "非公開"
+  "bookmark_visibility_private": "非公開",
+  "screen_work_chapter_order_newest": "新しい順",
+  "screen_work_chapter_order_oldest": "第1章から",
+  "screen_work_chapter_order_change": "章の並び順を変更"
 }

@@ -610,5 +610,8 @@
   "bookmark_visibility_title": "Marque-page sur AO3",
   "bookmark_visibility_body": "Un marque-page public apparaît sur votre profil AO3 et sur la page des marque-pages de l'œuvre, visible par tous. Un marque-page privé n'est visible que par vous.",
   "bookmark_visibility_public": "Public",
-  "bookmark_visibility_private": "Privé"
+  "bookmark_visibility_private": "Privé",
+  "screen_work_chapter_order_newest": "Plus récent d’abord",
+  "screen_work_chapter_order_oldest": "Premier chapitre d’abord",
+  "screen_work_chapter_order_change": "Changer l’ordre des chapitres"
 }

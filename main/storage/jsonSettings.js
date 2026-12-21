@@ -27,6 +27,9 @@ const DEFAULT_SETTINGS = {
   bookmarksCategory: "default",
 
   showStatusBadge: false,
+
+  // Work screen chapter list: 'newest' (last chapter on top) or 'oldest'.
+  chapterOrder: 'newest',
 };
 
 export async function getJsonSettings() {
@@ -50,6 +53,16 @@ export async function saveJsonSettings(jsonSettings) {
     return await AsyncStorage.setItem('Settings', JSON.stringify(jsonSettings));
   } catch (error) {
     console.error('Error saving JSON settings:', error);
+  }
+}
+
+// Saves a few settings over the stored ones. AsyncStorage merges them itself, so a
+// change made elsewhere meanwhile is kept, and a failed read cannot reset the rest.
+export async function updateJsonSettings(patch) {
+  try {
+    await AsyncStorage.mergeItem('Settings', JSON.stringify(patch));
+  } catch (error) {
+    console.error('Error updating JSON settings:', error);
   }
 }
 

@@ -36,7 +36,8 @@ import Toast from 'react-native-toast-message';
 import { bookmark } from '../web/other/bookmarks';
 import { askBookmarkVisibility } from '../web/other/bookmarkVisibility';
 import { normalizeWorkData } from '../storage/dao/WorkDAO';
-import { getJsonSettings } from '../storage/jsonSettings';
+import { getJsonSettings, updateJsonSettings } from '../storage/jsonSettings';
+import { normalizeChapterOrder, orderChapters } from '../utils/chapterOrder';
 import { processQueue } from '../downloads/DownloadManager';
 import {
   addToDownloadQueue,
@@ -550,6 +551,16 @@ const ChapterInfoScreen = ({ route }) => {
   // Set before the re-render that disables the buttons, so a double tap exports once.
   const exportingRef = useRef(false);
   const [showDate, setShowDate] = useState(false);
+  const [chapterOrder, setChapterOrder] = useState('newest');
+  const orderedChapters = useMemo(() => orderChapters(chapters, chapterOrder), [chapters, chapterOrder]);
+  // Set once the reader taps, so settings still loading do not undo the choice.
+  const orderChosenRef = useRef(false);
+  const toggleChapterOrder = useCallback(() => {
+    const next = chapterOrder === 'newest' ? 'oldest' : 'newest';
+    orderChosenRef.current = true;
+    setChapterOrder(next);
+    updateJsonSettings({ chapterOrder: next });
+  }, [chapterOrder]);
   const [loadChapterRef, setLoadChapterRef] = useState(loadChapter);
 
   const [jsonSettings, setJsonSettings] = useState();
@@ -569,6 +580,7 @@ const ChapterInfoScreen = ({ route }) => {
       if (settings?.showChapterDate !== undefined) {
         setShowDate(settings.showChapterDate);
       }
+      if (!orderChosenRef.current) setChapterOrder(normalizeChapterOrder(settings?.chapterOrder));
       setJsonSettings(settings);
     });
   }, []);
@@ -1414,14 +1426,30 @@ const ChapterInfoScreen = ({ route }) => {
           >
             {t('screen_work_chapters_header')}
           </Text>
-          <Text
-            style={[
-              styles.chapterCount,
-              { color: currentTheme.secondaryTextColor },
-            ]}
-          >
-            {t('screen_work_chapters_count', { count: chapters.length })}
-          </Text>
+          <View style={styles.chapterHeaderRight}>
+            <Text
+              style={[
+                styles.chapterCount,
+                { color: currentTheme.secondaryTextColor },
+              ]}
+            >
+              {t('screen_work_chapters_count', { count: chapters.length })}
+            </Text>
+            {chapters.length > 1 ? (
+              <TouchableOpacity
+                style={styles.orderButton}
+                onPress={toggleChapterOrder}
+                accessibilityRole="button"
+                accessibilityHint={t('screen_work_chapter_order_change')}
+                hitSlop={{ top: 12, bottom: 12, left: 8, right: 8 }}
+              >
+                <Icon name="swap-vert" size={18} color={currentTheme.primaryColor} />
+                <Text style={[styles.orderText, { color: currentTheme.primaryColor }]}>
+                  {t(`screen_work_chapter_order_${chapterOrder}`)}
+                </Text>
+              </TouchableOpacity>
+            ) : null}
+          </View>
         </View>
       </View>
     ),
@@ -1429,6 +1457,8 @@ const ChapterInfoScreen = ({ route }) => {
       work,
       currentTheme,
       chapters,
+      chapterOrder,
+      toggleChapterOrder,
       jsonSettings,
       inLibrary,
       liked,
@@ -1742,9 +1772,7 @@ const ChapterInfoScreen = ({ route }) => {
       <WholeWorkStrip workId={workId} state={wholeWork} theme={currentTheme} t={t} />
 
       <FlatList
-        data={[...chapters]
-          .map((chapter, originalIndex) => ({ ...chapter, originalIndex }))
-          .reverse()}
+        data={orderedChapters}
         renderItem={renderChapterItem}
         keyExtractor={item =>
           item.id ? String(item.id) : String(item.originalIndex)
@@ -1930,6 +1958,9 @@ const styles = StyleSheet.create({
   chapterCount: {
     fontSize: 14,
   },
+  chapterHeaderRight: { flexDirection: 'row', alignItems: 'center' },
+  orderButton: { flexDirection: 'row', alignItems: 'center', marginLeft: 12, paddingVertical: 4 },
+  orderText: { fontSize: 14, marginLeft: 2 },
   chapterItem: {
     flexDirection: 'row',
     alignItems: 'center',

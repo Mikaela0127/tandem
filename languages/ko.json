@@ -921,5 +921,8 @@
   "bookmark_visibility_title": "AO3에 북마크",
   "bookmark_visibility_body": "공개 북마크는 내 AO3 프로필과 작품의 북마크 목록에 표시되어 누구나 볼 수 있습니다. 비공개 북마크는 나만 볼 수 있습니다.",
   "bookmark_visibility_public": "공개",
-  "bookmark_visibility_private": "비공개"
+  "bookmark_visibility_private": "비공개",
+  "screen_work_chapter_order_newest": "최신순",
+  "screen_work_chapter_order_oldest": "1장부터",
+  "screen_work_chapter_order_change": "챕터 순서 변경"
 }

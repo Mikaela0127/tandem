@@ -86,3 +86,35 @@ describe('reader page (createCompleteHtml)', () => {
     expect(styleOf(html)).not.toContain('@font-face');
   });
 });
+
+describe('chapter body (pickChapterBody)', () => {
+  const { pickChapterBody } = require('../../main/web/worksScreen/fetchChapter');
+  const DomParser = require('react-native-html-parser').DOMParser;
+  const parse = html => new DomParser().parseFromString(`<html><body>${html}</body></html>`, 'text/html');
+  const BANNER =
+    '<div id="admin-banner" class="announcement group"><blockquote class="userstuff"><p>AO3 is now up! A long site-wide notice that is longer than the story text itself, by quite a lot of words.</p></blockquote></div>';
+
+  test('#workskin wins when the page has it', () => {
+    const doc = parse(`${BANNER}<div id="workskin"><div class="userstuff"><p>Story</p></div></div>`);
+    expect(pickChapterBody(doc).getAttribute('id')).toBe('workskin');
+  });
+
+  test('without #workskin, the admin banner is never taken for the chapter', () => {
+    const doc = parse(`${BANNER}<div id="chapters"><div class="userstuff"><p>The story.</p></div></div>`);
+    expect(pickChapterBody(doc).textContent || pickChapterBody(doc).toString()).toContain('The story.');
+  });
+
+  test('a page with only site notices gives no chapter instead of the notice', () => {
+    const doc = parse(`${BANNER}<div class="announcement"><div class="userstuff"><p>Another notice</p></div></div>`);
+    expect(pickChapterBody(doc)).toBeNull();
+  });
+
+  test('comments and summaries are not chapters either', () => {
+    const doc = parse(
+      '<div id="chapters"><div class="userstuff"><p>Short.</p></div></div>' +
+        '<blockquote class="userstuff summary"><p>A summary longer than the chapter.</p></blockquote>' +
+        '<li class="comment group"><blockquote class="userstuff"><p>A comment longer than the chapter.</p></blockquote></li>',
+    );
+    expect(pickChapterBody(doc).toString()).toContain('Short.');
+  });
+});

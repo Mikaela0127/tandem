@@ -946,5 +946,8 @@
   "bookmark_visibility_title": "Bookmark on AO3",
   "bookmark_visibility_body": "A public bookmark appears on your AO3 profile and on the work's bookmarks page, where anyone can see it. A private bookmark is seen only by you.",
   "bookmark_visibility_public": "Public",
-  "bookmark_visibility_private": "Private"
+  "bookmark_visibility_private": "Private",
+  "screen_work_chapter_order_newest": "Newest first",
+  "screen_work_chapter_order_oldest": "First chapter first",
+  "screen_work_chapter_order_change": "Change chapter order"
 }
