@@ -140,7 +140,8 @@ main/translation/
   batch.ts                   segments -> batches; batch reply -> translations
   scheduler.ts               per-provider queue: concurrency, token bucket, retries
   prompt.ts                  system and user messages, PROMPT_VERSION
-  cache.ts                   SQLite translation cache (section 9)
+  cache.ts                   SQLite translation cache and usage rows (section 9)
+  cacheDb.ts                 opens translations.db (the only cache file importing native code)
   estimate.ts                token and cost estimates (section 10)
   glossary/                  store, matcher, ao3-chinese importer (section 11)
   keys.ts                    react-native-keychain wrapper (section 12)
@@ -1180,6 +1181,30 @@ Decisions:
 Step 1: both tables, lookup and write, retranslate paragraph and chapter, the storage
 screen with delete. The stale badge can wait for step 2 (prompt and glossary changes
 only start mattering then).
+
+As built (step 1 item 6, 2026-12-21):
+
+- `cache.ts` takes the database as a parameter (the promise interface of
+  react-native-sqlite-storage: `executeSql`, `sqlBatch`); `cacheDb.ts` opens
+  `translations.db` once and migrates it (`user_version` 1; a newer version is left
+  alone). Tests run the real SQL on Node's built-in `node:sqlite`.
+- `translation_usage` has one more column than above, `cache_write_tokens`, because
+  Anthropic bills cache writes. `provider_id` is the preset id, or
+  `custom:<config id>`.
+- `segmentHash` is cyrb53 of the normalised text plus its length, both base 36
+  (`dcv0zo73c3-6` for "Hello."), pinned in the tests. Normalising: NFC, CR/CRLF to LF,
+  other whitespace runs (NBSP included) to one space, lines trimmed; line breaks count.
+- `writeTranslations` writes a chapter's rows in one transaction and refuses the whole
+  write if any row is invalid (empty translation, bad index or hash). A retranslation
+  is the same write: `INSERT OR REPLACE` on the key. Deleting: a chapter (one
+  language), a work (both), all translations; usage rows are kept.
+- `usageTotals(since, until, provider)` and `recentOutputRatios` serve item 8 (free
+  allowances "today" / "this month", usage screen, estimate calibration). The storage
+  screen and retranslate actions are UI, so they come with items 7 and 8.
+- Checked on the Android emulator and the iOS Simulator with the native module:
+  schema, write, lookup, rollback of a failed batch, usage, delete. The file is
+  `databases/translations.db` on Android and `Library/LocalDatabase/translations.db` on
+  iOS, whose folder carries the backup-exclusion flag.
 
 ---
 
