@@ -3,11 +3,11 @@
 ## Working on
 Public name **Tandem** (not renamed yet). Design: `docs/design/translation.md`
 (decisions 13.4, 4.4). 0.1.0 = full plan steps 1-3 (decision 7); parked ideas 13.5.
-Step 1 (13.1): items 1-7 committed locally (item 7: reader bridge, design 8.6).
+Step 1 (13.1): items 1-8 committed locally (item 8: cost gate, usage, storage; 10.1).
 
 ## Next step
-- Item 8: `main/translation/pricing.ts` on main; workflow `wf_08e8d37f-a77` builds two
-  worktree branches. Next: merge both, fix the `languages/*.json` conflict, check.
+- Next: item 9 "Strings" (13.1): a zh-Hant `languages/*.json`, locale detection in the
+  i18next setup in `main/app.jsx`; check item 8 screens on the iOS Simulator.
 - Before release: native redirect guard for provider requests (design section 12).
 
 ## Build environment (this Mac)
@@ -30,7 +30,7 @@ Step 1 (13.1): items 1-7 committed locally (item 7: reader bridge, design 8.6).
 - Real API keys, free-account sign-ups, real-iPhone on-device test: the user only (13.2).
 - No GitHub repo yet: creating it and any push need the user's OK, 13.3 cleared first.
 
-## Last verified (2026-12-21: `npx jest` 912 pass; reader translation on emulator-5554 + iOS Sim)
+## Last verified (2026-12-21: `npx jest` 964 pass; item 8 on emulator-5554; item 7 on iOS Sim)
 Metro: `npx react-native start`. Android (`ANDROID_HOME`, `JAVA_HOME`, `GRADLE_USER_HOME`
 as above): `cd android && ./gradlew assembleDebug`, then
 `adb -s emulator-5554 install -r app/build/outputs/apk/debug/app-arm64-v8a-debug.apk`.
