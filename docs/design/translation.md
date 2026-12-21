@@ -1914,7 +1914,23 @@ its own commit, as in step 1; sizes are rough (S a day or less, M a few days, L 
    allowance, what the job needs of it and a warning when that is more than is left;
    the usage screen lists each free preset used in its current period. The reader
    asks no question for a free plan, so it shows no share.
-9. **AO3 tag translation (M-L).** As designed in item 1.
+9. **AO3 tag translation (M-L). Done 2026-12-21.** As designed in item 1. As built:
+   `main/translation/tags/` (vocabulary, resolve, store, translator) and
+   `screens/translation/tagTranslation.jsx` (`useTagTranslations`, `TagText`), wired
+   into `BookDetailsModal`, the details sheet that cards and the work page open (CO3
+   shows no tags elsewhere, so only the tags of an open sheet are paid for). Ratings,
+   warnings and categories come from `ao3_*` language keys in the target language;
+   a whole-tag glossary match (a `keep` entry keeps the tag) or a relationship whose
+   every side is in the glossary is computed when shown and never stored; the rest
+   goes to `tag_translation` (schema version 3, keyed by tag and target, with the
+   glossary terms the tag got as `glossary_key`) and then to the provider: tags asked
+   for within 50 ms in one batch with `purpose: 'tags'` (its own prompt rules; the
+   prose checks of 6.2 do not apply), priority 1 in the shared scheduler, usage
+   recorded without work or chapter. A declined tag is not sent to that provider
+   again this session; other failures wait 10 minutes; a halting error stops tag
+   requests until the provider changes or the scheduler runs again. The storage
+   screen counts and deletes tag translations. Checked on emulator-5554 with on-device
+   translation; its quality on fandom names is poor ("Related Fandoms").
 
 **Decisions for step 2** (decided by the user on 2026-12-21: the first option of
 each, as recommended; the rejected option follows "rejected"):

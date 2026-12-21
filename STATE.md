@@ -3,12 +3,12 @@
 ## Working on
 Public name **Tandem** (not renamed yet). Design: `docs/design/translation.md`
 (decisions 13.4, 4.4). 0.1.0 = full plan steps 1-3 (decision 7); parked ideas 13.5.
-Step 1 (13.1) done. Step 2 (13.6): items 1-8 done (design, AO3 pacing, glossary store, prompts, screens, stale badge, whole-work, calibration).
-Item 9 (tag translation) is being built by a workflow on its own branch, to merge here.
+Step 1 (13.1) done. Step 2 (13.6) done: items 1-9 (design, AO3 pacing, glossary store, prompts,
+screens, stale badge, whole-work, calibration, tag translation).
 
 ## Next step
 - Autonomous run to a launch-ready MVP (user, 2026-12-21 02:31 UTC): step 2 items 3-9
-  (13.6), then 13.3 release work. Next: merge item 9, then 13.3.
+  (13.6), then 13.3 release work. Next: 13.3 (CI, rename, ML Kit attribution, redirect guard).
 - Before release: native redirect guard for provider requests (design section 12).
 
 ## Build environment (this Mac)
@@ -30,7 +30,7 @@ Item 9 (tag translation) is being built by a workflow on its own branch, to merg
 - Real API keys, free-account sign-ups, real-iPhone on-device test: the user only (13.2).
 - No GitHub repo yet: creating it, any push or release upload need the user's OK.
 
-## Last verified (2026-12-21: `npx jest` 1098 pass; step 2 items 2-8 on emulator-5554)
+## Last verified (2026-12-21: `npx jest` 1157 pass; step 2 items 2-9 on emulator-5554)
 Metro: `npx react-native start`. Android (`ANDROID_HOME`, `JAVA_HOME`, `GRADLE_USER_HOME`
 as above): `cd android && ./gradlew assembleDebug`, then
 `adb -s emulator-5554 install -r app/build/outputs/apk/debug/app-arm64-v8a-debug.apk`.
