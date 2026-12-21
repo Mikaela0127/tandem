@@ -12,12 +12,12 @@ import {
 } from 'react-native';
 import Icon from 'react-native-vector-icons/MaterialIcons';
 import login, { validateCookie } from '../../web/account/login';
+import { logout } from '../../web/account/logout';
 import {
   deleteCredsPasswd,
-  deleteCredsToken,
-  getCredsPasswd,
   getCredsToken,
   getUsername,
+  hasSavedPassword,
   setCredsPasswd,
   setCredsToken,
   setLastLogin,
@@ -47,8 +47,7 @@ const LoginScreen = ({ route }) => {
   const [sessionInfo, setSessionInfo] = useState({
     visible: false,
     username: '',
-    password: '',
-    hasStoredPassword: false,
+    hasSavedPassword: false,
   });
 
   const { t } = useTranslation();
@@ -84,37 +83,14 @@ const LoginScreen = ({ route }) => {
     setAlert({ ...alert, visible: false });
   };
 
-  const formatStoredPassword = password => {
-    if (!password || password.length === 0) return '';
-    if (password.length === 1) return password + '*';
-    if (password.length === 2) return password;
-
-    const first = password.substring(0, 1);
-    const last = password.charAt(password.length - 1);
-    const middle = '*'.repeat(password.length - 2);
-
-    return first + middle + last;
-  };
-
+  // Shows the username and whether a password is saved. The password itself is
+  // never read for this (reading it asks for biometrics) and never shown.
   const showSessionInfo = async () => {
     try {
-      const storedCreds = await getCredsPasswd();
-      if (storedCreds) {
-        setSessionInfo({
-          visible: true,
-          username: storedCreds.username,
-          password: formatStoredPassword(storedCreds.password),
-          hasStoredPassword: true,
-        });
-        return;
-      }
-
-      const usernameValue = await getUsername();
       setSessionInfo({
         visible: true,
-        username: usernameValue,
-        password: '',
-        hasStoredPassword: false,
+        username: await getUsername(),
+        hasSavedPassword: await hasSavedPassword(),
       });
     } catch (error) {
       console.error('Error retrieving session info:', error);
@@ -126,8 +102,7 @@ const LoginScreen = ({ route }) => {
     setSessionInfo({
       visible: false,
       username: '',
-      password: '',
-      hasStoredPassword: false,
+      hasSavedPassword: false,
     });
   };
 
@@ -171,18 +146,24 @@ const LoginScreen = ({ route }) => {
     }
   };
 
+  // Tells AO3 first, then clears this phone whatever AO3 answered.
   const handleLogout = async () => {
+    setIsLoading(true);
     try {
-      await deleteCredsToken();
-      await deleteCredsPasswd();
+      const remote = await logout();
 
       setIsLoggedIn(false);
       setUsername('');
       setPassword('');
       setRememberPassword(false);
+      if (remote === 'failed') {
+        showAlert(t('general_error'), t('screen_account_logout_remote_failed'));
+      }
     } catch (error) {
       console.error('Logout error:', error);
       showAlert(t('general_error'), t('screen_account_logout_failed'));
+    } finally {
+      setIsLoading(false);
     }
   };
 
@@ -284,8 +265,13 @@ const LoginScreen = ({ route }) => {
                 { backgroundColor: currentTheme.primaryColor },
               ]}
               onPress={handleLogout}
+              disabled={isLoading}
             >
-              <Text style={styles.logoutButtonText}>Logout</Text>
+              {isLoading ? (
+                <ActivityIndicator color="white" />
+              ) : (
+                <Text style={styles.logoutButtonText}>Logout</Text>
+              )}
             </TouchableOpacity>
           </View>
         </ScrollView>
@@ -327,7 +313,7 @@ const LoginScreen = ({ route }) => {
                 </Text>
               </View>
 
-              {sessionInfo.hasStoredPassword && (
+              {sessionInfo.hasSavedPassword && (
                 <View style={styles.sessionInfoContainer}>
                   <Text
                     style={[
@@ -343,7 +329,7 @@ const LoginScreen = ({ route }) => {
                       { color: currentTheme.textColor },
                     ]}
                   >
-                    {sessionInfo.password}
+                    {t('screen_account_password_saved')}
                   </Text>
                 </View>
               )}

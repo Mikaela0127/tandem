@@ -1,5 +1,6 @@
 import * as Keychain from 'react-native-keychain';
 import CookieManager from '@react-native-cookies/cookies';
+import { Platform } from 'react-native';
 
 const TIMESTAMP_SERVICE = 'creds_timestamp';
 
@@ -47,8 +48,7 @@ export async function getCredsPasswd() {
 
     if (creds) {
       console.log('Credentials successfully loaded for user ' + creds.username);
-      await setLastLogin();
-      return creds; // Return credentials
+      return creds; // { username, password, ... }: callers take .password
     } else {
       console.log('No credentials stored for password service');
       return null;
@@ -88,7 +88,6 @@ export async function getCredsToken() {
 
     if (creds) {
       console.log('Token successfully loaded for user ' + creds.username);
-      await setLastLogin();
       return creds.password; // Return the token value (which is stored as password)
     } else {
       console.log('No token stored');
@@ -133,11 +132,37 @@ export async function deleteCredsPasswd() {
   }
 }
 
+// Runs every step, even after one fails; throws the first failure at the end.
+async function runAll(steps) {
+  let firstError = null;
+  for (const step of steps) {
+    try {
+      await step();
+    } catch (error) {
+      firstError = firstError || error;
+    }
+  }
+  if (firstError) throw firstError;
+}
+
+// Empties every cookie store that can hold the AO3 session. fetch and ky use the
+// native store; on iOS the WebView keeps its own (WebKit) store, which
+// sharedCookiesEnabled fills from the native one, so both are cleared. On Android
+// the two are one store, and flush() writes the removal to disk at once (the
+// library's flush() does nothing on iOS).
+export async function clearAllCookies({ cookies = CookieManager, os = Platform.OS } = {}) {
+  await runAll([
+    () => cookies.clearAll(),
+    ...(os === 'ios' ? [() => cookies.clearAll(true)] : []),
+    () => cookies.flush(),
+  ]);
+}
+
+// The stored session token and every cookie; the cookies are cleared even if the
+// keychain fails.
 export async function deleteCredsToken() {
   try {
-    await Keychain.resetGenericPassword({ service: 'creds_token' });
-    await CookieManager.clearAll(); //Why the hell do I need that and why the hell does it remember cookie on its own ???
-    //Is it sentient ? I'm scarred. I never told it to remember cookies so why does it do ?
+    await runAll([() => Keychain.resetGenericPassword({ service: 'creds_token' }), () => clearAllCookies()]);
     console.log('Token credentials deleted.');
   } catch (error) {
     console.error('Failed to delete token credentials:', error);
@@ -182,6 +207,17 @@ export async function hasStoredPassword() {
     return creds !== false && creds !== null;
   } catch (error) {
     console.error('Failed to check for stored password:', error);
+    return false;
+  }
+}
+
+// Whether a password is kept for re-login, checked without reading it (so with no
+// biometric prompt). hasStoredPassword() above only checks for a username.
+export async function hasSavedPassword() {
+  try {
+    return await Keychain.hasGenericPassword({ service: 'creds_passwd' });
+  } catch (error) {
+    console.error('Failed to check for a saved password:', error);
     return false;
   }
 }

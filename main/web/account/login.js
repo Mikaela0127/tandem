@@ -12,6 +12,7 @@ import { AO3_USER_AGENT } from '../userAgent';
 import { pacedFetch } from '../pacedFetch';
 import { RateLimitedError } from '../ao3Pace';
 import { noticeUnlessShown } from '../pauseNotice';
+import { cancelCookieSweep } from './logout';
 
 export const handleLogin = async (username, password) => {
   const t = i18n.t;
@@ -51,6 +52,8 @@ export const handleLogin = async (username, password) => {
 
 
 export default async function login(username, password) {
+  // A cookie sweep left from a recent logout must not clear this login's cookies.
+  cancelCookieSweep();
   try {
     // Prepare the form data
     const formData = new FormData();

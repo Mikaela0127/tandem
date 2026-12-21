@@ -600,5 +600,15 @@
   "screen_storage_msg_backup_3": "Les services de traduction et leurs clés ne sont pas inclus. L'importation d'une sauvegarde conserve les réglages de traduction de cet appareil.",
   "screen_account_privacy_note": "Tandem n'est pas une application d'AO3, et AO3 conseille la prudence avant de se connecter via d'autres applications. Votre nom d'utilisateur et votre mot de passe ne sont envoyés qu'à AO3. Cet appareil garde votre session ; il ne garde votre mot de passe, dans son stockage sécurisé, que si vous activez « Se souvenir de mon mot de passe ». La lecture, la recherche et les téléchargements fonctionnent sans compte.",
   "screen_work_toast_download_unavailable": "AO3 ne propose pas le format {{format}} pour cette œuvre en ce moment.",
-  "screen_work_toast_download_not_file": "AO3 a renvoyé une page web au lieu du fichier. L'œuvre n'est peut-être visible que pour les lecteurs connectés."
+  "screen_work_toast_download_not_file": "AO3 a renvoyé une page web au lieu du fichier. L'œuvre n'est peut-être visible que pour les lecteurs connectés.",
+  "screen_account_password_saved": "Enregistré sur ce téléphone (masqué)",
+  "screen_account_logout_remote_failed": "Vous êtes déconnecté sur ce téléphone. AO3 n'a pas pu être joint pour fermer la session de son côté ; elle expire d'elle-même sous deux semaines, ou déconnectez-vous d'AO3 dans un navigateur.",
+  "login_stale_title": "Votre session AO3 a probablement expiré",
+  "login_stale_body_relogin": "Votre dernière connexion date de plus de deux semaines. Touchez pour vous reconnecter avec le mot de passe enregistré.",
+  "login_stale_body": "Votre dernière connexion date de plus de deux semaines. Touchez pour vous reconnecter depuis Compte.",
+  "login_stale_relogin_failed": "Impossible de se reconnecter",
+  "bookmark_visibility_title": "Marque-page sur AO3",
+  "bookmark_visibility_body": "Un marque-page public apparaît sur votre profil AO3 et sur la page des marque-pages de l'œuvre, visible par tous. Un marque-page privé n'est visible que par vous.",
+  "bookmark_visibility_public": "Public",
+  "bookmark_visibility_private": "Privé"
 }

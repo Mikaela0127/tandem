@@ -911,5 +911,15 @@
   "translation_results_provider_missing": "ここで選んだプロバイダーは削除されました。別のものを選ぶまで、この端末に保存済みの翻訳だけを表示します。",
   "screen_account_privacy_note": "Tandem は AO3 の公式アプリではなく、AO3 は他のアプリからログインする際は注意するよう呼びかけています。ユーザー名とパスワードは AO3 にのみ送信されます。この端末はセッションを保存し、「パスワードを記憶」をオンにした場合に限り、パスワードを端末の安全な保管領域に保存します。アカウントがなくても閲覧・検索・ダウンロードができます。",
   "screen_work_toast_download_unavailable": "AO3 は現在、この作品の {{format}} を提供していません。",
-  "screen_work_toast_download_not_file": "AO3 からファイルではなくウェブページが返されました。この作品はログインした読者にのみ公開されている可能性があります。"
+  "screen_work_toast_download_not_file": "AO3 からファイルではなくウェブページが返されました。この作品はログインした読者にのみ公開されている可能性があります。",
+  "screen_account_password_saved": "この端末に保存済み（非表示）",
+  "screen_account_logout_remote_failed": "この端末からはログアウトしました。AO3 に接続できなかったため、AO3 側のセッションは終了していません。2 週間以内に自動で切れます。すぐに終了するには、ブラウザで AO3 からログアウトしてください。",
+  "login_stale_title": "AO3 のセッションが切れた可能性があります",
+  "login_stale_body_relogin": "前回のログインから 2 週間が経ちました。タップすると保存済みのパスワードで再ログインします。",
+  "login_stale_body": "前回のログインから 2 週間が経ちました。タップしてアカウント画面から再ログインしてください。",
+  "login_stale_relogin_failed": "再ログインできませんでした",
+  "bookmark_visibility_title": "AO3 にブックマーク",
+  "bookmark_visibility_body": "公開ブックマークはあなたの AO3 プロフィールと作品のブックマーク一覧に表示され、誰でも見られます。非公開ブックマークはあなただけが見られます。",
+  "bookmark_visibility_public": "公開",
+  "bookmark_visibility_private": "非公開"
 }

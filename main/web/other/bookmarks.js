@@ -50,7 +50,22 @@ export async function fetchBookmarks(page, username, pseud, noWebview = false) {
   }
 }
 
-export async function bookmark(work) {
+// The form AO3's "Create" button sends. `isPrivate`: a private bookmark is seen
+// only by its owner; a public one is listed on the reader's profile and the work's
+// bookmarks page.
+export function bookmarkFormFields(token, pseudId, { isPrivate = true } = {}) {
+  return [
+    ['authenticity_token', token],
+    ['bookmark[pseud_id]', pseudId],
+    ['bookmark[private]', isPrivate ? '1' : '0'],
+    ['bookmark[rec]', '0'],
+    ['commit', 'Create'],
+  ];
+}
+
+// The reader chooses public or private before this is called
+// (askBookmarkVisibility); a caller that does not say gets a private bookmark.
+export async function bookmark(work, { isPrivate = true } = {}) {
   try {
     const workId = work.id;
     const url = `https://archiveofourown.org/works/${workId}/bookmarks/new`;
@@ -88,11 +103,9 @@ export async function bookmark(work) {
     }
 
     const formData = new FormData();
-    formData.append('authenticity_token', token);
-    formData.append('bookmark[pseud_id]', pseudId);
-    formData.append('bookmark[private]', '0');
-    formData.append('bookmark[rec]', '0');
-    formData.append('commit', 'Create');
+    for (const [name, value] of bookmarkFormFields(token, pseudId, { isPrivate })) {
+      formData.append(name, value);
+    }
 
     const postResponse = await pacedFetch(`https://archiveofourown.org/works/${workId}/bookmarks`, {
       method: 'POST',

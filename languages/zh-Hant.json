@@ -911,5 +911,15 @@
   "translation_results_provider_missing": "這裡選擇的服務商已被刪除。在你另選之前，只顯示本機已有的譯文。",
   "screen_account_privacy_note": "Tandem 不是 AO3 官方應用，AO3 也提醒使用者謹慎在其他 App 中登入。你的使用者名稱和密碼只會傳送給 AO3。本機會儲存登入會話；只有在你開啟「記住密碼」時，才會把密碼儲存在系統的安全儲存中。不登入也可以閱讀、搜尋和下載。",
   "screen_work_toast_download_unavailable": "AO3 目前不提供這部作品的 {{format}} 格式。",
-  "screen_work_toast_download_not_file": "AO3 返回的是網頁而不是檔案。這部作品可能僅對已登入的讀者可見。"
+  "screen_work_toast_download_not_file": "AO3 返回的是網頁而不是檔案。這部作品可能僅對已登入的讀者可見。",
+  "screen_account_password_saved": "已儲存在本機（不顯示）",
+  "screen_account_logout_remote_failed": "已在本機退出登入。無法連線 AO3，AO3 那邊的會話尚未結束；它會在兩週內自動失效，也可以在瀏覽器裡從 AO3 退出登入。",
+  "login_stale_title": "AO3 會話可能已過期",
+  "login_stale_body_relogin": "距離上次登入已超過兩週。點按即可用已儲存的密碼重新登入。",
+  "login_stale_body": "距離上次登入已超過兩週。點按前往帳戶頁面重新登入。",
+  "login_stale_relogin_failed": "無法重新登入",
+  "bookmark_visibility_title": "在 AO3 上新增書籤",
+  "bookmark_visibility_body": "公開書籤會顯示在你的 AO3 個人頁面和作品的書籤列表裡，任何人都能看到。私人書籤只有你自己能看到。",
+  "bookmark_visibility_public": "公開",
+  "bookmark_visibility_private": "私人"
 }

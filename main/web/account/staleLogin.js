@@ -1,0 +1,89 @@
+// The "signed in more than two weeks ago" check. AO3's session cookie expires two
+// weeks after AO3 last renewed it (otwarchive session_store.rb, expire_after
+// DEFAULT_SESSION_LENGTH_IN_WEEKS), and AO3 renews it on every signed-in page. So
+// the stored time is the last login or the last signed-in AO3 page seen since
+// (createSessionSeen), whichever is later; two weeks after it the session has
+// most likely run out. Credentials.js stores the time as an ISO string; older
+// builds may have stored milliseconds since 1970.
+
+export const LOGIN_LIFETIME_MS = 14 * 24 * 60 * 60 * 1000;
+// Background requests come in runs (a library update sends one per work): the
+// check reads the keychain at most this often, so the reader is told once.
+export const CHECK_INTERVAL_MS = 60 * 60 * 1000;
+
+// Milliseconds since 1970 from a stored last-login value, or null when there is
+// none or it cannot be read.
+export function loginTimeMs(stored) {
+  if (stored === null || stored === undefined) return null;
+  const text = String(stored).trim();
+  if (text === '') return null;
+  const ms = /^\d+$/.test(text) ? Number(text) : Date.parse(text);
+  return Number.isFinite(ms) ? ms : null;
+}
+
+// Only a reader who logged in can be logged out: no stored time means never.
+export function isLoginStale(stored, now) {
+  const at = loginTimeMs(stored);
+  return at !== null && now - at > LOGIN_LIFETIME_MS;
+}
+
+// Returns check(): reads the last login (getLastLogin) at most once per
+// intervalMs and calls onStale() when it is too old. Calls that come together
+// share one read.
+export function createStaleLoginCheck({
+  getLastLogin,
+  onStale,
+  now = Date.now,
+  intervalMs = CHECK_INTERVAL_MS,
+}) {
+  let lastCheck = -Infinity;
+  return async function check() {
+    const t = now();
+    // A clock set back (t < lastCheck) does not silence the check.
+    if (t >= lastCheck && t - lastCheck < intervalMs) return false;
+    lastCheck = t;
+    if (!isLoginStale(await getLastLogin(), now())) return false;
+    await onStale();
+    return true;
+  };
+}
+
+// A page AO3 served to a signed-in reader links to the logout path from its
+// header; a signed-out page links to (or posts to) the login page instead.
+export const looksSignedIn = html =>
+  typeof html === 'string' && /href="\/users\/logout\b/.test(html);
+export const looksSignedOut = html =>
+  typeof html === 'string' &&
+  !looksSignedIn(html) &&
+  /(href|action)="\/users\/login\b/.test(html);
+
+// Returns note(html): when AO3 served a signed-in page, the stored time moves up
+// to now (AO3 has just renewed the session). At most once per intervalMs, and
+// only while a login is stored: a page seen after logging out renews nothing.
+// Bumped when the session is cleared on this phone, so a renewal that read the
+// stored time just before does not write it back afterwards.
+let sessionGeneration = 0;
+export function endSessionGeneration() {
+  sessionGeneration += 1;
+}
+
+export function createSessionSeen({
+  getLastLogin,
+  setLastLogin,
+  now = Date.now,
+  intervalMs = CHECK_INTERVAL_MS,
+}) {
+  let lastNote = -Infinity;
+  return function note(html) {
+    if (!looksSignedIn(html)) return false;
+    const t = now();
+    if (t >= lastNote && t - lastNote < intervalMs) return false;
+    lastNote = t;
+    (async () => {
+      const generation = sessionGeneration;
+      const stored = await getLastLogin();
+      if (stored && generation === sessionGeneration) await setLastLogin();
+    })().catch(error => console.error(error));
+    return true;
+  };
+}

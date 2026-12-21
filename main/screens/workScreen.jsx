@@ -34,6 +34,7 @@ import CategorySelectionModal from '../components/WorkScreen/CategorySelectionMo
 import { markForLater } from '../web/other/markedLater';
 import Toast from 'react-native-toast-message';
 import { bookmark } from '../web/other/bookmarks';
+import { askBookmarkVisibility } from '../web/other/bookmarkVisibility';
 import { normalizeWorkData } from '../storage/dao/WorkDAO';
 import { getJsonSettings } from '../storage/jsonSettings';
 import { processQueue } from '../downloads/DownloadManager';
@@ -839,7 +840,9 @@ const ChapterInfoScreen = ({ route }) => {
 
   const handleBookmark = async () => {
     setMenuVisible(false);
-    bookmark(work)
+    const choice = await askBookmarkVisibility();
+    if (!choice) return;
+    bookmark(work, choice)
       .then(() => {
         showToast(t('screen_work_toast_added_to_bookmarks'), 'success');
       })

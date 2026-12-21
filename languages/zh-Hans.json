@@ -969,5 +969,15 @@
   "translation_results_provider_missing": "这里选择的服务商已被删除。在你另选之前，只显示本机已有的译文。",
   "screen_account_privacy_note": "Tandem 不是 AO3 官方应用，AO3 也提醒用户谨慎在其他应用中登录。你的用户名和密码只会发送给 AO3。本机会保存登录会话；只有在你打开“记住密码”时，才会把密码保存在系统的安全存储中。不登录也可以阅读、搜索和下载。",
   "screen_work_toast_download_unavailable": "AO3 目前不提供这部作品的 {{format}} 格式。",
-  "screen_work_toast_download_not_file": "AO3 返回的是网页而不是文件。这部作品可能仅对已登录的读者可见。"
+  "screen_work_toast_download_not_file": "AO3 返回的是网页而不是文件。这部作品可能仅对已登录的读者可见。",
+  "screen_account_password_saved": "已保存在本机（不显示）",
+  "screen_account_logout_remote_failed": "已在本机退出登录。无法连接 AO3，AO3 那边的会话尚未结束；它会在两周内自动失效，也可以在浏览器里从 AO3 退出登录。",
+  "login_stale_title": "AO3 会话可能已过期",
+  "login_stale_body_relogin": "距离上次登录已超过两周。点按即可用已保存的密码重新登录。",
+  "login_stale_body": "距离上次登录已超过两周。点按前往账户页面重新登录。",
+  "login_stale_relogin_failed": "无法重新登录",
+  "bookmark_visibility_title": "在 AO3 上添加书签",
+  "bookmark_visibility_body": "公开书签会显示在你的 AO3 个人页面和作品的书签列表里，任何人都能看到。私人书签只有你自己能看到。",
+  "bookmark_visibility_public": "公开",
+  "bookmark_visibility_private": "私人"
 }

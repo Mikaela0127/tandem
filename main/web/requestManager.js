@@ -1,4 +1,4 @@
-import ky, { TimeoutError } from 'ky';
+import ky from 'ky';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { fetchViaWebView } from './WebviewFetcher';
 import { ao3Pacer } from './ao3Pace';
@@ -6,17 +6,18 @@ import { showPauseNotice } from './pauseNotice';
 import { AO3_USER_AGENT } from './userAgent';
 import { Platform } from 'react-native';
 import {
-  deleteCredsPasswd,
-  deleteCredsToken,
-  deleteLastLogin,
   getCredsPasswd,
   getLastLogin,
   getUsername,
-  hasStoredPassword,
+  hasSavedPassword,
+  setLastLogin,
 } from '../storage/Credentials';
 import Toast from 'react-native-toast-message';
+import i18n from 'i18next';
 import { navigationRef } from '../app';
 import { handleLogin } from './account/login';
+import { clearLocalSession } from './account/logout';
+import { createSessionSeen, createStaleLoginCheck, isLoginStale } from './account/staleLogin';
 
 const CF_STORAGE_KEY = 'cf_domains';
 const CF_MODE_DURATION = 24 * 60 * 60 * 1000; // 24 hours
@@ -43,6 +44,17 @@ async function enableCFMode(domain) {
   await AsyncStorage.setItem(CF_STORAGE_KEY, JSON.stringify(map));
 }
 
+// A background request (noWebview) that Cloudflare stopped. It cannot show the
+// WebView that would get past the challenge, so it fails; CF mode is on, so the
+// next request the reader makes goes through the WebView.
+export class CloudflareBlockedError extends Error {
+  constructor(url) {
+    super('Cloudflare is checking requests to AO3; open a page to continue');
+    this.name = 'CloudflareBlockedError';
+    this.url = url;
+  }
+}
+
 function isCFChallenge(html) {
   return html.includes('_cf_chl_opt');
 }
@@ -67,6 +79,59 @@ const KY_RETRY = {
 };
 const NO_RETRY = { limit: 0 };
 
+const goToAccount = () => navigationRef.navigate('Account', {});
+
+// Two weeks after AO3 last renewed the session it has most likely ended. A reader
+// with a saved password can sign in again from the notice; anyone else is logged
+// out on this phone (session, cookies, username) and signs in from Account.
+let reloginInFlight = false;
+
+async function onLoginStale() {
+  const t = i18n.t;
+  const canSignInAgain = await hasSavedPassword();
+  if (!canSignInAgain) {
+    // The check runs beside other requests: a login made meanwhile is kept.
+    if (!isLoginStale(await getLastLogin(), Date.now())) return;
+    await clearLocalSession();
+  }
+  Toast.show({
+    type: 'error',
+    text1: t('login_stale_title'),
+    text2: t(canSignInAgain ? 'login_stale_body_relogin' : 'login_stale_body'),
+    onPress: async () => {
+      Toast.hide();
+      if (!canSignInAgain) {
+        goToAccount();
+        return;
+      }
+      if (reloginInFlight) return;
+      reloginInFlight = true;
+      try {
+        const creds = await getCredsPasswd();
+        if (!creds?.password) {
+          goToAccount();
+          return;
+        }
+        // getCredsPasswd returns { username, password }: pass the password alone.
+        await handleLogin(creds.username || (await getUsername()), creds.password);
+      } catch (e) {
+        // The saved password is kept: the network fails as often as a password
+        // changes, and logging in from Account replaces it.
+        Toast.show({
+          type: 'error',
+          text1: t('login_stale_relogin_failed'),
+          text2: typeof e === 'string' ? e : e?.message,
+          onPress: goToAccount,
+        });
+      } finally {
+        reloginInFlight = false;
+      }
+    },
+  });
+}
+
+export const checkStaleLogin = createStaleLoginCheck({ getLastLogin, onStale: onLoginStale });
+const noteSessionSeen = createSessionSeen({ getLastLogin, setLastLogin });
 
 // `bulk`: a background request (downloads, library updates, whole-work jobs),
 // paced by ao3Pace. Requests that cannot show a WebView are background ones.
@@ -76,62 +141,22 @@ export default async function getUrl(url, noWebview = false, { bulk = noWebview,
   const { hostname } = new URL(url);
 
   if (noWebview) {
-    getLastLogin().then(async (time) => {
-      try {
-        // Only a reader who logged in can be logged out; null means never.
-        if (time && Date.now() - Number(time) > 14 * 24 * 60 * 60 * 1000) {
-          Toast.show(
-            {
-              type: 'error',
-              text1: "You have been logged out !",
-              text2: "It's been two week since you last logged in.",
-              onPress: async () => {
-                if (await hasStoredPassword()) {
-                  try {
-                    await handleLogin(await getUsername(), await getCredsPasswd());
-                  } catch (e) {
-                    Toast.show({
-                      type: 'error',
-                      text1: "Login failed.",
-                      text2: e,
-                      onPress: () => {
-                        navigationRef.navigate("Account", {});
-                      }
-                    })
-
-                    deleteLastLogin();
-                    deleteCredsPasswd();
-                    deleteCredsToken();
-                  }
-                } else {
-                  navigationRef.navigate("Account", {});
-                }
-              }
-            }
-          )
-
-          if (!await hasStoredPassword()) {
-            deleteLastLogin();
-            deleteCredsPasswd();
-            deleteCredsToken();
-          }
-        }
-      } catch (error) {
-        console.error(error);
-      }
-    })
+    checkStaleLogin().catch(error => console.error(error));
   }
 
-  return ao3Pacer.run(() => fetchPage(url, hostname, noWebview, bulk), {
+  const html = await ao3Pacer.run(() => fetchPage(url, hostname, noWebview, bulk), {
     bulk,
     url,
     onBlocked: showPauseNotice,
     signal,
   });
+  noteSessionSeen(html);
+  return html;
 }
 
 async function fetchPage(url, hostname, noWebview, bulk = false) {
-  if (!(Platform.OS === 'ios' || Platform.OS === 'android')) {
+  // A bulk request runs in the background queue: it never waits on a WebView.
+  if (bulk || !(Platform.OS === 'ios' || Platform.OS === 'android')) {
     noWebview = true;
   }
 
@@ -140,31 +165,29 @@ async function fetchPage(url, hostname, noWebview, bulk = false) {
     return fetchViaWebView(url);
   }
 
+  // Cloudflare's signs: a challenge page, or a status it uses to block. A
+  // timeout is not one (AO3 or the network was slow) and fails like any error.
+  let html;
   try {
     // A bulk request gets no ky retries: each would go out inside the same pacer
     // slot, and a library update over a struggling AO3 would send three requests
     // per work. The pacer's own attempts are spaced like any other bulk request.
-    const html = await ky
+    html = await ky
       .get(url, { retry: bulk ? NO_RETRY : KY_RETRY, headers: { 'User-Agent': AO3_USER_AGENT } })
       .text();
+  } catch (err) {
+    if (!cloudflareErrorCodes.includes(err?.response?.status)) throw err;
+    html = null;
+  }
 
-    if (isCFChallenge(html)) {
-      console.log(`isCfChalenged fiered with ${html}`);
-      await enableCFMode(hostname);
-      return fetchViaWebView(url, { cfWarning: true });
-    }
-
+  if (html !== null && !isCFChallenge(html)) {
     console.log(`fetched ${url} via ky.`);
     return html;
-  } catch (err) {
-    if (cloudflareErrorCodes.includes(err?.response?.status)) {
-      await enableCFMode(hostname);
-      return fetchViaWebView(url, { cfWarning: true });
-    }
-    if (err instanceof TimeoutError) {
-      await enableCFMode(hostname);
-      return fetchViaWebView(url, { cfWarning: true });
-    }
-    throw err;
   }
+
+  await enableCFMode(hostname);
+  // The WebView load runs in this same pacer slot. A background request never
+  // opens it: a hidden WebView would hold the queue, and a challenge needs the reader.
+  if (noWebview) throw new CloudflareBlockedError(url);
+  return fetchViaWebView(url, { cfWarning: true });
 }

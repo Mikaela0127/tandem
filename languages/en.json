@@ -936,5 +936,15 @@
   "translation_results_provider_missing": "The provider chosen here was removed. Until you choose another, only translations already on this phone are shown.",
   "screen_account_privacy_note": "Tandem is not run by AO3, and AO3 advises care before signing in through other apps. Your username and password go only to AO3. This phone keeps your session; it keeps your password, in its secure storage, only if you turn on \"Remember my password\". Reading, searching and downloading work without an account.",
   "screen_work_toast_download_unavailable": "AO3 does not offer {{format}} for this work right now.",
-  "screen_work_toast_download_not_file": "AO3 sent a web page instead of the file. The work may be visible only to logged-in readers."
+  "screen_work_toast_download_not_file": "AO3 sent a web page instead of the file. The work may be visible only to logged-in readers.",
+  "screen_account_password_saved": "Saved on this phone (not shown)",
+  "screen_account_logout_remote_failed": "You are logged out on this phone. AO3 could not be reached to end the session there; it ends on its own within two weeks, or log out from AO3 in a browser.",
+  "login_stale_title": "Your AO3 session has likely ended",
+  "login_stale_body_relogin": "It has been two weeks since you logged in. Tap to log in again with your saved password.",
+  "login_stale_body": "It has been two weeks since you logged in. Tap to log in again from Account.",
+  "login_stale_relogin_failed": "Could not log in again",
+  "bookmark_visibility_title": "Bookmark on AO3",
+  "bookmark_visibility_body": "A public bookmark appears on your AO3 profile and on the work's bookmarks page, where anyone can see it. A private bookmark is seen only by you.",
+  "bookmark_visibility_public": "Public",
+  "bookmark_visibility_private": "Private"
 }

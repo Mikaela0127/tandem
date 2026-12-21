@@ -14,6 +14,7 @@ import Toast from 'react-native-toast-message';
 import CategorySelectionModal from '../WorkScreen/CategorySelectionModal';
 import { markForLater } from '../../web/other/markedLater';
 import { bookmark } from '../../web/other/bookmarks';
+import { askBookmarkVisibility } from '../../web/other/bookmarkVisibility';
 import { normalizeWorkData } from '../../storage/dao/WorkDAO';
 import { useTranslation } from 'react-i18next';
 
@@ -186,10 +187,12 @@ const QuickActionsModal = ({
     }
   };
 
-  const handleBookmark = () => {
+  const handleBookmark = async () => {
     onClose();
 
-    bookmark(work)
+    const choice = await askBookmarkVisibility();
+    if (!choice) return;
+    bookmark(work, choice)
       .then(() => {
         Toast.show({
           type: 'success',
