@@ -135,7 +135,8 @@ export const TAG_KIND: TextKind = {
 
 // Search results go behind tags and ahead of whole-work jobs.
 export const RESULTS_PRIORITY = 2;
-// AO3 caps a summary at 1,250 characters; a title at 255.
+// AO3 caps a summary at 1,250 characters; a title at 255. Comments come in parts
+// (commentText.ts).
 const MAX_RESULT_CHARS = 1500;
 const MAX_RESULT_TITLE_CHARS = 300;
 
@@ -157,7 +158,7 @@ function plainLines(text: string): string {
 
 export function resultKind(field: ResultField): TextKind {
   return {
-    purpose: 'results',
+    purpose: field === 'comment' ? 'comments' : 'results',
     priority: RESULTS_PRIORITY,
     chapterId: `ao3-results-${field}`,
     keyPrefix: `results-${field}`,

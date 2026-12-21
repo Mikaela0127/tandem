@@ -953,5 +953,6 @@
   "screen_work_translate_screen": "Translate this screen",
   "translation_ask_failed": "Could not translate. Check the provider in More > Translation, then try again.",
   "translation_ask_budget": "This month's spending has reached your monthly budget, so nothing was sent.",
-  "translation_ask_language": "The provider chosen for this reads only English, and this work is not listed as English."
+  "translation_ask_language": "The provider chosen for this reads only English, and this work is not listed as English.",
+  "component_comments_translate": "Translate this comment"
 }

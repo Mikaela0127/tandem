@@ -8,10 +8,11 @@ import {
   TouchableOpacity,
   View,
 } from 'react-native';
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { fetchComments } from '../../web/worksScreen/fetchComments';
 import HtmlTextRenderer from '../common/HtmlTextRenderer';
 import { getJsonSettings } from '../../storage/jsonSettings';
+import { CommentTranslation } from './CommentTranslation';
 import Icon from 'react-native-vector-icons/MaterialIcons';
 import { useTranslation } from 'react-i18next';
 import { useNavigation } from '@react-navigation/native';
@@ -39,6 +40,7 @@ export const CommentsScreen = ({
   const [preferHTML, setPreferHTML] = useState(false);
   const [minusList, setMinusList] = useState([]);
   const [page, setPage] = useState(1);
+  const translatedIds = useRef(new Set()).current;
 
   const { t } = useTranslation();
 
@@ -194,34 +196,38 @@ export const CommentsScreen = ({
               >
                 {t('component_comments_reduced')}
               </Text>
-            ) : preferHTML ? (
-              <HtmlTextRenderer
-                extraTagsStyles={{
-                  p: {
-                    fontSize: 14,
-                    paddingBottom: 12,
-                  },
-                  span: {
-                    fontSize: 14,
-                    paddingBottom: 12,
-                  },
-                  a: {
-                    fontSize: 14,
-                    paddingBottom: 12,
-                  },
-                }}
-                html={comment.html}
-                currentTheme={currentTheme}
-              />
             ) : (
-              <Text
-                style={[
-                  styles.commentContent,
-                  { color: currentTheme.textColor },
-                ]}
-              >
-                {comment.content}
-              </Text>
+              <CommentTranslation comment={comment} theme={currentTheme} translatedIds={translatedIds}>
+                {preferHTML ? (
+                  <HtmlTextRenderer
+                    extraTagsStyles={{
+                      p: {
+                        fontSize: 14,
+                        paddingBottom: 12,
+                      },
+                      span: {
+                        fontSize: 14,
+                        paddingBottom: 12,
+                      },
+                      a: {
+                        fontSize: 14,
+                        paddingBottom: 12,
+                      },
+                    }}
+                    html={comment.html}
+                    currentTheme={currentTheme}
+                  />
+                ) : (
+                  <Text
+                    style={[
+                      styles.commentContent,
+                      { color: currentTheme.textColor },
+                    ]}
+                  >
+                    {comment.content}
+                  </Text>
+                )}
+              </CommentTranslation>
             )}
           </View>
         </View>

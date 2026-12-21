@@ -1588,6 +1588,17 @@ names found in it; a character list drafted by the model (IDEA.md, "Later").
   the switch off, for this visit; it says why when nothing can be sent, and turns into
   "Show original" once the page is translated.
 
+### 11.3 Comments (added after 0.1.1)
+
+- **What.** "Translate this comment" under each comment; nothing is sent until it is
+  tapped. The translation takes the comment's place, with "Show original". Comments in
+  Chinese or without words have no button.
+- **How.** The translator of 11.2 with field `comment`, a prompt of its own, and the
+  same provider and budget. A long comment is cut between paragraphs into parts of at
+  most 1,400 characters and shown once every part has arrived. AO3 does not give a
+  comment's language: Latin script is taken for English where an engine reads only
+  English. Kept in `result_translation`.
+
 ## 12. Keys, provider setup and onboarding
 
 This section changes key storage, so it is high-risk under `~/.claude/CLAUDE.md`:

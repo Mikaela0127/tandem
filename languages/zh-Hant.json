@@ -928,5 +928,6 @@
   "screen_work_translate_screen": "翻譯此頁面",
   "translation_ask_failed": "翻譯失敗。請在「更多 > 翻譯」中檢查服務商，然後重試。",
   "translation_ask_budget": "本月花費已達到每月預算，因此沒有傳送。",
-  "translation_ask_language": "這裡選擇的服務商只能讀英文，而這部作品沒有標為英文。"
+  "translation_ask_language": "這裡選擇的服務商只能讀英文，而這部作品沒有標為英文。",
+  "component_comments_translate": "翻譯此評論"
 }

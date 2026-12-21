@@ -986,5 +986,6 @@
   "screen_work_translate_screen": "翻译此页面",
   "translation_ask_failed": "翻译失败。请在“更多 > 翻译”中检查服务商，然后重试。",
   "translation_ask_budget": "本月花费已达到每月预算，因此没有发送。",
-  "translation_ask_language": "这里选择的服务商只能读英文，而这部作品没有标为英文。"
+  "translation_ask_language": "这里选择的服务商只能读英文，而这部作品没有标为英文。",
+  "component_comments_translate": "翻译此评论"
 }

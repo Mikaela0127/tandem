@@ -2,13 +2,14 @@ import ky from 'ky';
 import { ao3Pacer, RateLimitedError } from '../ao3Pace';
 import { noticeUnlessShown, showPauseNotice } from '../pauseNotice';
 import { AO3_USER_AGENT } from '../userAgent';
+import { commentText } from '../../translation/commentText';
 
 const COMMENT_RETRY = { limit: 1, statusCodes: [408, 500, 502, 503, 504], maxRetryAfter: 30 * 1000 };
 
 let DomParser = require('react-native-html-parser').DOMParser;
 
 class Comment {
-  constructor({ id, isBanner = false, isDeleted = false, author = "", authorIsDeleted = false, authorIsGuest = false, authorImg = "", username = null, date = "", content = "", html = "", children = [] }) {
+  constructor({ id, isBanner = false, isDeleted = false, author = "", authorIsDeleted = false, authorIsGuest = false, authorImg = "", username = null, date = "", content = "", html = "", text = "", children = [] }) {
     this.id = id;
     this.isBanner = isBanner;
     this.isDeleted = isDeleted;
@@ -20,6 +21,7 @@ class Comment {
     this.date = date;
     this.content = content;
     this.html = html;
+    this.text = text; // for translation: paragraphs and line breaks kept
     this.children = children;
   }
 }
@@ -143,7 +145,8 @@ export async function fetchComments(setCannotNext, setStep, preferHTML, singleCh
         date: timestamp,
         authorImg,
         content,
-        html
+        html,
+        text: commentText(blockquote)
       });
 
       addComment(comment, parentId);

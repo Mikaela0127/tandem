@@ -30,6 +30,7 @@ import { budgetWarning, monthRanges, usageRows } from '../../translation/usage';
 import { createTagTranslator, readsOnlyEnglish, resultKind } from '../../translation/tags/translator';
 import { providerNeedsGoogleAttribution } from '../../translation/attribution';
 import { showsResult, workLanguage } from '../../translation/resultLanguage';
+import { joinComment, splitComment } from '../../translation/commentText';
 
 export { showsResult, workLanguage };
 
@@ -206,6 +207,30 @@ export function useResultTranslation(
   const t = pick('title', title);
   const d = pick('summary', description);
   return { title: t?.text ?? null, summary: d?.text ?? null, madeBy: [t?.by, d?.by].filter(Boolean), failed };
+}
+
+// Translates one comment, asked for by hand. Resolves with { text, madeBy }, or
+// { problem }: a language key that says why there is no translation.
+export async function translateComment(text, lang, signal) {
+  const failed = { problem: 'translation_ask_failed' };
+  try {
+    const { parts, joins } = splitComment(text);
+    const translator = resultTranslator('comment', true);
+    const why = await prepareAsked(lang);
+    let sources = new Map();
+    // Asked even when nothing can be sent: it may be stored from before.
+    const map = await translator.translate({ tags: parts, signal, sourceLanguage: lang }, (_map, s) => {
+      sources = s.madeBy;
+    });
+    if (!parts.every(p => map.has(p))) return why ? { problem: ASKED_PROBLEM_KEYS[why] } : failed;
+    await Promise.resolve(); // the last update, with its sources, comes first
+    return {
+      text: joinComment(parts.map(p => map.get(p)), joins),
+      madeBy: [...new Set(parts.map(p => sources.get(p)).filter(Boolean))],
+    };
+  } catch {
+    return failed;
+  }
 }
 
 // A title: its translation with the original after it in smaller, fainter text, or

@@ -104,11 +104,12 @@ export async function writeTagTranslations(db: SqlDb, rows: readonly TagRow[], m
 }
 
 // Titles and summaries of listed works (search results): the same rows as tags, in
-// table result_translation (schema version 4), one set per field.
-export type ResultField = 'title' | 'summary';
+// table result_translation (schema version 4), one set per field. Comments the reader
+// had translated are kept there too.
+export type ResultField = 'title' | 'summary' | 'comment';
 
 function checkField(field: ResultField): void {
-  if (field !== 'title' && field !== 'summary') throw new CacheError('Invalid field');
+  if (field !== 'title' && field !== 'summary' && field !== 'comment') throw new CacheError('Invalid field');
 }
 
 export async function lookupResultTranslations(

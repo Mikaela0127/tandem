@@ -227,7 +227,8 @@ export function validateTranslation(
 ): boolean {
   const tr = plainText(translated);
   if (!tr) return false;
-  if (purpose === 'tags') return true;
+  // A comment may stay as it is too ("lol", a name).
+  if (purpose === 'tags' || purpose === 'comments') return true;
   const src = plainText(sourceText);
   const words = wordCount(src);
   if (tr === src) return words < 3 || mayComeBackUnchanged(src, kept);
