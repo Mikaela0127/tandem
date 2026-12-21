@@ -335,14 +335,6 @@ const SideMenu = ({
               ]}
             >
               <View style={styles.supportSection}>
-                <Text
-                  style={[
-                    styles.sectionTitle,
-                    { color: currentTheme.textColor },
-                  ]}
-                >
-                  {t('component_side_menu_support')}
-                </Text>
                 <View style={styles.supportContainer}>
                   <TouchableOpacity
                     style={[
@@ -353,16 +345,9 @@ const SideMenu = ({
                       Linking.openURL('https://archiveofourown.org/donate')
                     }
                   >
-                    <Text style={styles.supportButtonText}>AO3</Text>
-                  </TouchableOpacity>
-                  <TouchableOpacity
-                    style={[
-                      styles.supportButton,
-                      { backgroundColor: '#6366f1' },
-                    ]}
-                    onPress={() => Linking.openURL('https://ko-fi.com/tbvns')}
-                  >
-                    <Text style={styles.supportButtonText}>CO3</Text>
+                    <Text style={styles.supportButtonText}>
+                      {t('component_side_menu_donate_ao3')}
+                    </Text>
                   </TouchableOpacity>
                 </View>
               </View>
@@ -494,7 +479,6 @@ const styles = StyleSheet.create({
   },
   supportContainer: {
     flexDirection: 'row',
-    marginTop: 12,
     gap: 12,
   },
   supportButton: {

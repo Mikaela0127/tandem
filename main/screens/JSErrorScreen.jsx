@@ -13,7 +13,7 @@ import Clipboard from '@react-native-clipboard/clipboard';
 import { AppContext, navigationRef } from '../app';
 import { useTranslation } from 'react-i18next';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { links } from '../constant';
+import { projectLink } from '../constant';
 
 function ErrButton({ currentTheme, onClick, title }) {
   return (
@@ -100,20 +100,15 @@ class JSErrorScreenInner extends React.Component {
               </Text>
             </ScrollView>
             <View style={styles.errBtnRow}>
-              <ErrButton
-                currentTheme={currentTheme}
-                title={t('screen_js_error_github')}
-                onClick={() => {
-                  Linking.openURL(links.githubUrl);
-                }}
-              />
-              <ErrButton
-                currentTheme={currentTheme}
-                title={t('screen_js_error_discord')}
-                onClick={() => {
-                  Linking.openURL(links.discordUrl);
-                }}
-              />
+              {projectLink() ? (
+                <ErrButton
+                  currentTheme={currentTheme}
+                  title={t('screen_js_error_github')}
+                  onClick={() => {
+                    Linking.openURL(projectLink('/issues'));
+                  }}
+                />
+              ) : null}
               <ErrButton
                 currentTheme={currentTheme}
                 title={t('screen_js_error_copy')}

@@ -1,5 +1,5 @@
 {
-  "general_app_name": "Client Of Our Own",
+  "general_app_name": "Tandem",
   "general_global_search_placeholder": "Search works, authors...",
   "general_loading": "Loading...",
   "general_retry": "Retry",
@@ -27,12 +27,12 @@
   "onboard_step2_button": "Continue",
 
   "onboard_step3_title": "Pick your theme",
-  "onboard_step3_sub": "Choose how CO3 looks. You can always change this later.",
+  "onboard_step3_sub": "Choose how Tandem looks. You can always change this later.",
   "onboard_step3_info_text": "More display options, font size, view density, and more, are available in the Preferences menu.",
   "onboard_step3_button": "Continue",
 
   "onboard_step4_title": "Support the ecosystem",
-  "onboard_step4_sub": "CO3 will always be 100% free. But if you'd like to give back, here's how:",
+  "onboard_step4_sub": "Tandem will always be 100% free. But if you'd like to give back, here's how:",
   "onboard_step4_ao3_label": "Archive of Our Own",
   "onboard_step4_ao3_desc": "AO3 is a non-profit run by fans, for fans. Donations keep the servers running for everyone.",
   "onboard_step4_ao3_cta": "Donate to AO3",
@@ -278,9 +278,9 @@
   "screen_word_replacer_duplicate_message": "A rule named \"{{trimmedName}}\" already exists.",
   "screen_word_replacer_empty_message": "No rules yet. Tap the button below to add one.",
 
-  "screen_about_title": "About CO3",
+  "screen_about_title": "About Tandem",
   "screen_about_sub": "The Open Source AO3 Mobile Reader",
-  "screen_about_text_1": "CO3 is an open source project which aims at making reading on AO3 with a mobile device a lot easier.",
+  "screen_about_text_1": "Tandem is an open source project which aims at making reading on AO3 with a mobile device a lot easier.",
   "screen_about_text_2": "It follows the GPL V3 licence, and will be free of ads, of subscription and of any paid features, forever.",
   "screen_about_news": "What's new ?",
   "screen_about_source": "Source code",
@@ -584,7 +584,7 @@
   "component_rule_edit_regex_label": "Regex",
 
   "screen_js_error_h1": "Hold UP!",
-  "screen_js_error_h2": "CO3 crashed ! But don't worry ! We might be able to recover.",
+  "screen_js_error_h2": "Tandem crashed ! But don't worry ! We might be able to recover.",
   "screen_js_error_unknown": "Unknown Error",
   "screen_js_error_github": "GitHub",
   "screen_js_error_discord": "Discord",
@@ -905,5 +905,11 @@
   "ao3_category_multi": "Multi",
   "ao3_category_other": "Other",
   "translation_storage_tags": "AO3 tags",
-  "translation_storage_tag_count": "Tags: {{tags}}"
+  "translation_storage_tag_count": "Tags: {{tags}}",
+  "general_unofficial_notice": "Tandem is an unofficial app. It is not affiliated with or endorsed by AO3 or the Organization for Transformative Works.",
+  "screen_about_credit_title": "Based on CO3",
+  "screen_about_credit": "Tandem is a fork of CO3 by tbvns, which is licensed under the GNU GPL-3.0. Tandem is licensed under the GNU GPL-3.0 too, and comes with no warranty.",
+  "screen_about_credit_link": "CO3 on GitHub",
+  "screen_about_licence_link": "The GNU GPL-3.0 licence",
+  "component_side_menu_donate_ao3": "Donate to AO3"
 }
