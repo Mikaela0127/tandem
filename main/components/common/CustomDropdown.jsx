@@ -1,6 +1,7 @@
 import React, { useRef, useState } from 'react';
 import {
   Dimensions,
+  Image,
   Modal,
   Platform,
   ScrollView,
@@ -31,6 +32,7 @@ const CustomDropdown = ({
       return {
         label: child.props.label,
         value: child.props.value,
+        image: child.props.image ?? null,
       };
     }
     return null;
@@ -102,6 +104,7 @@ const CustomDropdown = ({
         onPress={handlePress}
         activeOpacity={0.7}
       >
+        {selectedOption?.image ? <Image source={selectedOption.image} style={styles.optionImage} /> : null}
         <Text
           style={[
             styles.dropdownText,
@@ -159,6 +162,7 @@ const CustomDropdown = ({
                   ]}
                   onPress={() => handleOptionPress(option.value)}
                 >
+                  {option.image ? <Image source={option.image} style={styles.optionImage} /> : null}
                   <Text
                     style={[
                       styles.optionText,
@@ -250,6 +254,13 @@ const styles = StyleSheet.create({
     fontSize: 16,
     flex: 1,
   },
+  // A small picture before a label, such as a language's flag.
+  optionImage: {
+    width: 24,
+    height: 18,
+    borderRadius: 2,
+    marginRight: 10,
+  },
   selectedOptionText: {
     fontWeight: '500',
   },
@@ -259,5 +270,8 @@ const styles = StyleSheet.create({
     marginLeft: 8,
   },
 });
+
+// Options are read from the props of these children; the element itself renders nothing.
+CustomDropdown.Item = () => null;
 
 export default CustomDropdown;

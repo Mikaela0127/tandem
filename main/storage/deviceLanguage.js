@@ -16,6 +16,10 @@ export function languageForLocale(locale) {
       return 'fr';
     case 'en':
       return 'en';
+    case 'ja':
+      return 'ja';
+    case 'ko':
+      return 'ko';
     default:
       return null;
   }

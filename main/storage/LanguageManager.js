@@ -6,6 +6,8 @@ import en from '../../languages/en.json';
 import fr from '../../languages/fr.json';
 import zhHans from '../../languages/zh-Hans.json';
 import zhHant from '../../languages/zh-Hant.json';
+import ja from '../../languages/ja.json';
+import ko from '../../languages/ko.json';
 import { setDefaultTargetLang } from '../translation/configStore';
 import { defaultTargetFor, pickLanguage } from './deviceLanguage';
 
@@ -22,18 +24,31 @@ export const availableLanguages = [
     flag: 'FR',
     translation: fr,
   },
-  // Chinese is shown by script, not by a country's flag.
+  // Simplified Chinese shows China's flag and Traditional Chinese Taiwan's, as images:
+  // some systems leave out the Taiwan flag emoji.
   {
     code: 'zh-Hans',
     label: '简体中文',
-    badge: '简',
+    flag: 'CN',
     translation: zhHans,
   },
   {
     code: 'zh-Hant',
     label: '繁體中文',
-    badge: '繁',
+    flag: 'TW',
     translation: zhHant,
+  },
+  {
+    code: 'ja',
+    label: '日本語',
+    flag: 'JP',
+    translation: ja,
+  },
+  {
+    code: 'ko',
+    label: '한국어',
+    flag: 'KR',
+    translation: ko,
   },
 ];
 

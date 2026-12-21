@@ -80,7 +80,7 @@ without adding packages.
 | Settings | `main/storage/jsonSettings.js` (`DEFAULT_SETTINGS` merged over the AsyncStorage key `Settings`) | Do not add columns to the SQLite `settings` row: `SettingsDAO` writes it with `INSERT OR REPLACE` and a fixed column list. |
 | Cache | a new SQLite file `translations.db` (section 9) | `library.db` is copied whole into backup zips in the public Download folder (`main/storage/Backups.js`), which would publish translations. |
 | Glossaries (step 2) | `library.db`, migration `from6to7` in `main/storage/DatabaseManager.js` | User data worth backing up. Every migration step must be idempotent: migrations are not transactional. |
-| UI strings | `languages/*.json` via i18next | `zh-Hans.json` (was CO3's `zh-CN.json`, missing keys filled) and `zh-Hant.json`, built from it by `scripts/make-zh-hant.js` (OpenCC Taiwan phrases, 「」 quotes, a list of Taiwan terms). Item 9, see 13.1. |
+| UI strings | `languages/*.json` via i18next | `zh-Hans.json` (was CO3's `zh-CN.json`, missing keys filled) and `zh-Hant.json`, built from it by `scripts/make-zh-hant.js` (OpenCC Taiwan phrases, 「」 quotes, a list of Taiwan terms). Item 9, see 13.1. `ja.json` and `ko.json` carry every key of `zh-Hans.json` (tests check keys and placeholders). |
 
 **Existing problems that translation depends on.** These are fixed first, in their own
 commits, because translation builds on them:

@@ -20,6 +20,7 @@ import {
 } from '../../storage/jsonSettings';
 import { themes } from '../../utils/themes';
 import CustomDropdown from '../../components/common/CustomDropdown';
+import { getFlagImage } from '../../utils/FlagUtils';
 import { keepLocalCopy, pick } from '@react-native-documents/picker';
 import { useTranslation } from 'react-i18next';
 import {
@@ -469,6 +470,7 @@ const PreferencesScreen = ({ route }) => {
                   key={lang.code}
                   label={lang.label}
                   value={lang.code}
+                  image={lang.flag ? getFlagImage(lang.flag) : null}
                 />
               ))}
             </CustomDropdown>

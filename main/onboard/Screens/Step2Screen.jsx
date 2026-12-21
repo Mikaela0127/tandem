@@ -74,7 +74,7 @@ export default function Step2({ currentTheme, setScreen }) {
                     resizeMode="contain"
                   />
                 ) : (
-                  // Tandem: Chinese is shown by script, not by a flag.
+                  // A language without a flag image shows its badge text.
                   <View
                     style={[
                       styles.flag,

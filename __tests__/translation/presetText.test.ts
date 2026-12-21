@@ -4,6 +4,8 @@ import { PRESETS } from '../../main/translation/providers/presets';
 
 const hans = require('../../languages/zh-Hans.json');
 const hant = require('../../languages/zh-Hant.json');
+const ja = require('../../languages/ja.json');
+const ko = require('../../languages/ko.json');
 
 test('keys are stable, short and distinct', () => {
   expect(noticeKey('abc')).toBe(noticeKey('abc'));
@@ -17,6 +19,8 @@ test('keys are stable, short and distinct', () => {
 test.each([
   ['zh-Hans', hans],
   ['zh-Hant', hant],
+  ['ja', ja],
+  ['ko', ko],
 ])('every preset notice has a %s translation', (_code, strings) => {
   for (const p of PRESETS) {
     for (const n of p.notices) expect([n, typeof strings[noticeKey(n)]]).toEqual([n, 'string']);

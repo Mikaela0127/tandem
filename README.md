@@ -49,8 +49,10 @@ tbvns, licensed under GPL-3.0. It is free: no paid tiers and no ads.
 - Translations are kept on the device, so a paragraph is paid for once; paragraphs
   translated before a glossary change can be updated.
 
-The interface is in English, Simplified Chinese and Traditional Chinese. CO3's French
-translation is included but does not cover the translation features.
+The interface is in English, Simplified Chinese, Traditional Chinese, Japanese and
+Korean. CO3's French translation is included but does not cover the translation
+features. Works are translated into Simplified or Traditional Chinese whatever the
+interface language.
 
 ## Privacy
 

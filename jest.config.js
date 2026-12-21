@@ -7,4 +7,5 @@ module.exports = {
   roots: ['<rootDir>/__tests__'],
   testMatch: ['**/*.test.[jt]s'],
   transformIgnorePatterns: ['/node_modules(\\.nosync)?/'],
+  moduleNameMapper: { '\\.(png|jpe?g|gif)$': '<rootDir>/__tests__/helpers/imageStub.js' },
 };

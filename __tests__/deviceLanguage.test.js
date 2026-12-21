@@ -13,10 +13,14 @@ describe('languageForLocale', () => {
     expect(languageForLocale('zh')).toBe('zh-Hans');
   });
 
-  test('French and English; other languages and junk have no match', () => {
+  test('French, English, Japanese and Korean; other languages and junk have no match', () => {
     expect(languageForLocale('fr-CA')).toBe('fr');
     expect(languageForLocale('en_GB')).toBe('en');
-    expect(languageForLocale('ja-JP')).toBeNull();
+    expect(languageForLocale('ja-JP')).toBe('ja');
+    expect(languageForLocale('ja_JP')).toBe('ja');
+    expect(languageForLocale('ko-KR')).toBe('ko');
+    expect(languageForLocale('ko-Kore-KR')).toBe('ko');
+    expect(languageForLocale('de-DE')).toBeNull();
     expect(languageForLocale('')).toBeNull();
     expect(languageForLocale(undefined)).toBeNull();
     expect(languageForLocale(42)).toBeNull();
@@ -25,8 +29,10 @@ describe('languageForLocale', () => {
 
 describe('pickLanguage', () => {
   test('the first preferred locale with strings', () => {
-    expect(pickLanguage(['ja-JP', 'zh-Hant-TW', 'en-US'])).toBe('zh-Hant');
-    expect(pickLanguage(['de-DE', 'ko-KR'])).toBe('en');
+    expect(pickLanguage(['ja-JP', 'zh-Hant-TW', 'en-US'])).toBe('ja');
+    expect(pickLanguage(['de-DE', 'ko-KR'])).toBe('ko');
+    expect(pickLanguage(['de-DE', 'zh-Hant-TW', 'ja-JP'])).toBe('zh-Hant');
+    expect(pickLanguage(['de-DE', 'it-IT'])).toBe('en');
     expect(pickLanguage([])).toBe('en');
     expect(pickLanguage(null)).toBe('en');
   });
@@ -38,18 +44,37 @@ describe('defaultTargetFor', () => {
     expect(defaultTargetFor('zh-Hans', ['zh-TW'])).toBe('zh-Hans');
     expect(defaultTargetFor('en', ['en-US', 'zh-HK'])).toBe('zh-Hant');
     expect(defaultTargetFor('fr', ['fr-FR'])).toBe('zh-Hans');
+    expect(defaultTargetFor('ja', ['ja-JP'])).toBe('zh-Hans');
+    expect(defaultTargetFor('ko', ['ko-KR', 'zh-TW'])).toBe('zh-Hant');
   });
 });
 
 describe('language files', () => {
   const en = require('../languages/en.json');
   const placeholders = s => (s.match(/{{[^}]+}}/g) || []).filter((v, i, a) => a.indexOf(v) === i).sort();
-  test.each(['zh-Hans', 'zh-Hant'])('%s has every English key with the same placeholders', code => {
+  test.each(['zh-Hans', 'zh-Hant', 'ja', 'ko'])('%s has every English key with the same placeholders', code => {
     const strings = require(`../languages/${code}.json`);
     for (const key of Object.keys(en)) {
       expect([key, typeof strings[key]]).toEqual([key, 'string']);
       expect([key, placeholders(strings[key])]).toEqual([key, placeholders(en[key])]);
     }
+  });
+
+  test.each(['ja', 'ko'])('%s has the same keys as zh-Hans, the provider notices included', code => {
+    const strings = require(`../languages/${code}.json`);
+    const hans = require('../languages/zh-Hans.json');
+    expect(Object.keys(strings).sort()).toEqual(Object.keys(hans).sort());
+    for (const key of Object.keys(hans)) {
+      expect([key, placeholders(strings[key])]).toEqual([key, placeholders(hans[key])]);
+    }
+  });
+
+  test('every language with a flag has its image', () => {
+    jest.isolateModules(() => {
+      const { getFlagImage } = require('../main/utils/FlagUtils');
+      for (const code of ['GB', 'FR', 'CN', 'TW', 'JP', 'KR']) expect([code, getFlagImage(code)]).not.toEqual([code, null]);
+      expect(getFlagImage('XX')).toBeNull();
+    });
   });
 
   test('zh-Hant uses Traditional characters and corner quotes', () => {
