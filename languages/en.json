@@ -766,5 +766,7 @@
   "translation_storage_delete_all_message": "Every stored translation is removed from this phone. Translating again calls the provider again, which may cost money. Usage records are kept.",
   "translation_storage_delete_failed": "Could not delete. Try again.",
   "translation_usage_section": "Usage and storage",
-  "translation_estimate_unpriced": "The app has no price for {{model}}, so the cost cannot be estimated."
+  "translation_estimate_unpriced": "The app has no price for {{model}}, so the cost cannot be estimated.",
+  "ao3_rate_limited_title": "AO3 asked for a pause",
+  "ao3_rate_limited_body": "Too many requests from this network. Try again in about {{minutes}} min."
 }

@@ -588,5 +588,7 @@
   "screen_js_error_discord": "Discord",
   "screen_js_error_copy": "Copier",
   "screen_js_error_close": "Fermer l'application",
-  "screen_js_error_recover": "Essayer de récupérer"
+  "screen_js_error_recover": "Essayer de récupérer",
+  "ao3_rate_limited_title": "AO3 demande une pause",
+  "ao3_rate_limited_body": "Trop de requêtes depuis ce réseau. Réessayez dans environ {{minutes}} min."
 }

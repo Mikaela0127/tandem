@@ -799,5 +799,7 @@
   "translation_notice_c070b329": "密钥只能在创建它的区域使用：北京的密钥用在新加坡地址上（或反过来）会被当作密钥错误。",
   "translation_notice_0a681c69": "会过滤露骨内容（DataInspectionFailed）。",
   "translation_preset_name_custom": "自定义（兼容 OpenAI）",
-  "translation_notice_e88db251": "你的密钥和文字会发送到你输入的地址。"
+  "translation_notice_e88db251": "你的密钥和文字会发送到你输入的地址。",
+  "ao3_rate_limited_title": "AO3 要求暂停一下",
+  "ao3_rate_limited_body": "这个网络发出的请求太多。请约 {{minutes}} 分钟后再试。"
 }

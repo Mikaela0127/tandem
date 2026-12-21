@@ -741,5 +741,7 @@
   "translation_notice_c070b329": "金鑰只能在建立它的區域使用：北京的金鑰用在新加坡地址上（或反過來）會被當作金鑰錯誤。",
   "translation_notice_0a681c69": "會過濾露骨內容（DataInspectionFailed）。",
   "translation_preset_name_custom": "自訂（相容 OpenAI）",
-  "translation_notice_e88db251": "你的金鑰和文字會發送到你輸入的地址。"
+  "translation_notice_e88db251": "你的金鑰和文字會發送到你輸入的地址。",
+  "ao3_rate_limited_title": "AO3 要求暫停一下",
+  "ao3_rate_limited_body": "這個網路發出的請求太多。請約 {{minutes}} 分鐘後再試。"
 }

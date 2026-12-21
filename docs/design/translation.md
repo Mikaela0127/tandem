@@ -1815,10 +1815,27 @@ its own commit, as in step 1; sizes are rough (S a day or less, M a few days, L 
    - *Glossary storage*: section 3 says `library.db` (backed up with the library),
      section 11 says the cache's database. Pick one. `from6to7` is taken by anchor
      progress (item 2 of 13.1), so a `library.db` table needs `from7to8`.
-2. **AO3 request pacing (S-M).** CO3 has no handling for AO3's 429 or "Retry later"
-   page (section 3). Whole-work fetching must not hammer AO3: one request at a time,
-   back off on 429 with `Retry-After`, stop and tell the reader on "Retry later".
-   Covers the existing download code too.
+2. **AO3 request pacing (S-M). Done 2026-12-21.** AO3 throttles by IP at 300 requests
+   per 300 s (otwarchive `config/initializers/rack_attack.rb`); a throttled request
+   gets 429, body "Retry later", and `Retry-After` = seconds left in the window. (The
+   "Retry later page" is that 429, not a separate case.) As built, `main/web/ao3Pace.js`
+   behind `getUrl`:
+   - interactive requests are never delayed; during a pause they fail at once with
+     `RateLimitedError` and do not reach AO3; one toast per pause tells the reader;
+   - bulk requests (`noWebview` callers: downloads, library update; whole-work jobs
+     will pass `{ bulk: true }`) run one at a time, 2 s apart at least (half of AO3's
+     budget), wait out a pause up to 10 min, retry once after a 429, and give up on a
+     request that has not answered in 3 min;
+   - ky no longer retries 429 itself (it waited out `Retry-After` without limit) and
+     waits at most 30 s on other `Retry-After` statuses.
+   Review found that a failed or error-page fetch made `fetchWorkFromWorkID` take its
+   "one-shot" branch and delete the work's stored chapters. Now `fetchChapters`
+   throws on a failed request or a page with no chapter index (AO3 lists even a
+   one-shot there), `workPageCheck.js` refuses to save a page that is not the work or
+   that lists no chapters while several are posted, and the whole-work view (no
+   chapter menu) falls back to the index. Not paced: the few AO3 calls outside
+   `getUrl` (comments, kudos, bookmarks, login, search suggestions). Checked on the
+   emulator against a local 429 server and on AO3 itself.
 3. **Glossary data and matching (M).** Tables of section 11, the matching rules
    (scope order, first definition wins, longest first, word edges, plural forms), unit
    tests on ao3-chinese style samples.

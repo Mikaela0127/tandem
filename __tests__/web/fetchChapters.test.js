@@ -1,0 +1,64 @@
+jest.mock('../../main/web/requestManager', () => ({
+  __esModule: true,
+  default: jest.fn(),
+}));
+
+import getUrl from '../../main/web/requestManager';
+import { fetchChapters } from '../../main/web/worksScreen/fetchChapters';
+
+const PAGE = `<html><body><ol class="chapter index group">
+<li><a href="/works/7/chapters/11">1. One</a> <span class="datetime">(2026-01-02)</span></li>
+<li><a href="/works/7/chapters/12">2. Two</a> <span class="datetime">(2026-01-09)</span></li>
+</ol></body></html>`;
+
+describe('fetchChapters', () => {
+  let errorSpy;
+  let logSpy;
+  beforeEach(() => {
+    getUrl.mockReset();
+    errorSpy = jest.spyOn(console, 'error').mockImplementation(() => {});
+    logSpy = jest.spyOn(console, 'log').mockImplementation(() => {});
+  });
+  afterEach(() => {
+    errorSpy.mockRestore();
+    logSpy.mockRestore();
+  });
+
+  it('lists the chapters of the index page', async () => {
+    getUrl.mockResolvedValue(PAGE);
+    const chapters = await fetchChapters('7');
+    expect(chapters.map(ch => String(ch.id))).toEqual(['11', '12']);
+  });
+
+  // A failed request is not "no chapters": the caller would take the work for a
+  // one-shot and delete its real chapters.
+  it('throws when the page cannot be fetched', async () => {
+    const refused = Object.assign(new Error('AO3 asked for a pause'), { status: 429 });
+    getUrl.mockRejectedValue(refused);
+    await expect(fetchChapters('7')).rejects.toBe(refused);
+  });
+
+  // An error or login page that arrived as a normal reply.
+  it('throws when the page has no chapter index', async () => {
+    getUrl.mockResolvedValue('<html><body><p>Retry later</p></body></html>');
+    await expect(fetchChapters('7')).rejects.toThrow('No chapter index');
+  });
+
+  it('lists the single chapter of a one-shot', async () => {
+    getUrl.mockResolvedValue(`<html><body><ol class="chapter index group">
+<li><a href="/works/7/chapters/11">1. Chapter 1</a> <span class="datetime">(2026-01-02)</span></li>
+</ol></body></html>`);
+    const chapters = await fetchChapters('7');
+    expect(chapters.map(ch => String(ch.id))).toEqual(['11']);
+  });
+
+  it('asks as an interactive request by default and as a background one when told', async () => {
+    getUrl.mockResolvedValue(PAGE);
+    await fetchChapters('7');
+    expect(getUrl).toHaveBeenLastCalledWith(
+      'https://archiveofourown.org/works/7/navigate?view_adult=true', false);
+    await fetchChapters('7', true);
+    expect(getUrl).toHaveBeenLastCalledWith(
+      'https://archiveofourown.org/works/7/navigate?view_adult=true', true);
+  });
+});

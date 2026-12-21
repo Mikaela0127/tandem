@@ -53,28 +53,26 @@ function parseChapterElements(chapterElements, workId) {
   }).filter(chapter => chapter !== null);
 }
 
-export async function fetchChapters(workId) {
-  try {
-    const url = `https://archiveofourown.org/works/${workId}/navigate?view_adult=true`;
+export async function fetchChapters(workId, noWebview = false) {
+  const url = `https://archiveofourown.org/works/${workId}/navigate?view_adult=true`;
 
-    console.log(`Fetching chapters from: ${url}`);
-    const response = await getUrl(url);
-    const doc = new DomParser().parseFromString(response, "text/html");
+  console.log(`Fetching chapters from: ${url}`);
+  // Tandem: a failed request, or a page that is not the index (an error or login
+  // page), throws. Both used to return [], which the caller reads as "one-shot"
+  // and then deletes the work's real chapters. Every work has an index with at
+  // least one chapter, a one-shot included.
+  const response = await getUrl(url, noWebview);
+  const doc = new DomParser().parseFromString(response, "text/html");
 
-    const chapterList = doc.getElementsByClassName("chapter index group")[0];
-    if (!chapterList) {
-      console.log("No chapter list found");
-      return [];
-    }
-
-    const chapterElements = Array.from(chapterList.getElementsByTagName("li"));
-
-    const chapters = parseChapterElements(chapterElements, workId);
-
-    console.log(`Found ${chapters.length} chapters for work ${workId}`);
-    return chapters;
-  } catch (error) {
-    console.error("Error fetching chapters:", error);
-    return [];
+  const chapterList = doc?.getElementsByClassName("chapter index group")[0];
+  if (!chapterList) {
+    throw new Error(`No chapter index on the page for work ${workId}`);
   }
+
+  const chapterElements = Array.from(chapterList.getElementsByTagName("li"));
+
+  const chapters = parseChapterElements(chapterElements, workId);
+
+  console.log(`Found ${chapters.length} chapters for work ${workId}`);
+  return chapters;
 }

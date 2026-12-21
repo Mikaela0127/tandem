@@ -1,6 +1,7 @@
 import { Work } from '../../storage/models/work';
 import { getJsonSettings } from '../../storage/jsonSettings';
 import { fetchChapters } from './fetchChapters';
+import { workPageProblem } from './workPageCheck';
 import { processQueue } from '../../downloads/DownloadManager';
 import getUrl from '../requestManager';
 
@@ -272,9 +273,30 @@ export async function fetchWorkFromWorkID(workId, workDAO, chapterDAO, force = f
     const metadata = extractWorkMetadata(doc);
     const content = extractWorkContent(doc);
 
-    let rawChapters = (await getJsonSettings()).showChapterDate
-      ? await fetchChapters(workId)
+    // Tandem: a page that is not this work (workPageCheck.js) is a failed fetch.
+    const page = { title: content.title, chapterStat: metadata.chapters };
+    let problem = workPageProblem(page);
+    if (problem) {
+      console.error(`[Web] Work ${workId} not saved: ${problem}`);
+      return null;
+    }
+
+    const useIndex = (await getJsonSettings()).showChapterDate;
+    let rawChapters = useIndex
+      ? await fetchChapters(workId, noWebview)
       : extractChapters(doc);
+
+    // Tandem: AO3's whole-work view (an account preference) has no chapter menu;
+    // the index still lists the chapters.
+    if (!useIndex && workPageProblem({ ...page, chaptersFound: rawChapters.length })) {
+      rawChapters = await fetchChapters(workId, noWebview);
+    }
+
+    problem = workPageProblem({ ...page, chaptersFound: rawChapters ? rawChapters.length : 0 });
+    if (problem) {
+      console.error(`[Web] Work ${workId} not saved: ${problem}`);
+      return null;
+    }
 
     if (!rawChapters || rawChapters.length === 0) {
       console.log('No chapters found in dropdown. Assuming One-Shot.');
