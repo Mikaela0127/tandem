@@ -6,8 +6,8 @@ Public name **Tandem** (not renamed yet). Design: `docs/design/translation.md`
 Step 1 (13.1): items 1-7 committed locally (item 7: reader bridge, design 8.6).
 
 ## Next step
-- Next: item 8 "Estimate and usage" (design 10, 9): new `main/translation/estimate.ts`,
-  cost in `main/screens/translation/useChapterTranslation.jsx`, usage + storage screens.
+- Item 8: `main/translation/pricing.ts` on main; workflow `wf_08e8d37f-a77` builds two
+  worktree branches. Next: merge both, fix the `languages/*.json` conflict, check.
 - Before release: native redirect guard for provider requests (design section 12).
 
 ## Build environment (this Mac)
