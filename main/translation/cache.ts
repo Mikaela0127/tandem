@@ -235,6 +235,7 @@ export interface TranslationRow {
   segIndex: number;
   hash: string;
   translation: string;
+  glossaryRev?: string | null; // overrides meta.glossaryRev for this row
 }
 
 export interface WriteMeta {
@@ -281,7 +282,7 @@ export async function writeTranslations(
         meta.providerId,
         meta.model,
         meta.promptVersion,
-        meta.glossaryRev ?? null,
+        (row.glossaryRev !== undefined ? row.glossaryRev : meta.glossaryRev) ?? null,
         meta.now,
       ],
     ];

@@ -1874,7 +1874,15 @@ its own commit, as in step 1; sizes are rough (S a day or less, M a few days, L 
    import of ao3-chinese text files (port `parseCustomGlossaryFormat` with GPL
    attribution; regex section skipped and counted); "Add a name to the glossary" in the
    paragraph sheet (8.3).
-6. **Stale translations (S).** A cached paragraph whose prompt version or glossary
+6. **Stale translations (S). Done 2026-12-21.** As built: `glossary_rev` now holds a
+   per-paragraph key, a hash of the glossary hits for that paragraph (NULL when none,
+   and always NULL for NiuTrans and on-device translation, which take no terms). So a
+   change to a glossary marks only the paragraphs whose terms it changes, and
+   switching between engines that take terms marks nothing. A glossary-stale paragraph
+   gets a small "Update with glossary" chip that retranslates it; an older prompt
+   version only counts. The translation menu offers "Update N paragraphs translated
+   with older settings" (`retranslateStale`). Adding a name in the reader marks the
+   paragraphs that contain it at once. Planned text: A cached paragraph whose prompt version or glossary
    revision is older than the current one gets a small badge and retranslates on tap
    or with the chapter (section 9).
 7. **Whole-work translation (L).** As designed in item 1: background job, progress,

@@ -813,5 +813,7 @@
   "glossary_reader_add": "把人名加入術語表",
   "glossary_reader_save": "加入這部作品的術語表",
   "glossary_reader_note": "從現在起翻譯的段落會用到。已翻譯的段落重新翻譯後才會用上。",
-  "glossary_reader_added": "已把「{{source}}」加入術語表"
+  "glossary_reader_added": "已把「{{source}}」加入術語表",
+  "translation_reader_stale": "按術語表更新",
+  "translation_reader_update_stale": "更新 {{n}} 個用舊設定翻譯的段落"
 }

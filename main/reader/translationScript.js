@@ -24,7 +24,7 @@ export const TRANSLATION_SCRIPT_BODY = `
     const TDM_TR_LONG_PRESS_MS = 550;
     const tdmTr = {
       inited: false, target: 'zh-Hant', mode: 'bilingual', style: 'plain',
-      labels: { retry: 'Retry', declined: 'Declined' }, segs: {}, suppressClick: false,
+      labels: { retry: 'Retry', declined: 'Declined', stale: 'Update' }, segs: {}, suppressClick: false,
     };
 
     function tdmTrPost(message) {
@@ -181,11 +181,11 @@ export const TRANSLATION_SCRIPT_BODY = `
       if (!state || state === 'done' || state === 'none') return;
       const st = document.createElement('span');
       st.className = 'tdm-st tdm-st-' + state;
-      if (state === 'failed' || state === 'declined') {
+      if (state === 'failed' || state === 'declined' || state === 'stale') {
         const chip = document.createElement('span');
         chip.className = 'tdm-chip';
-        chip.setAttribute('data-tdm-action', state === 'failed' ? 'retry' : 'declined');
-        chip.appendChild(document.createTextNode(state === 'failed' ? tdmTr.labels.retry : tdmTr.labels.declined));
+        chip.setAttribute('data-tdm-action', state === 'failed' ? 'retry' : state);
+        chip.appendChild(document.createTextNode(tdmTr.labels[state === 'failed' ? 'retry' : state]));
         st.appendChild(chip);
       }
       s.el.appendChild(st);
@@ -264,6 +264,7 @@ export const TRANSLATION_SCRIPT_BODY = `
         '#workskin .tdm-st-waiting { height: 0.5em; border-radius: 3px; background: linear-gradient(90deg, transparent, var(--border-color, #e5e7eb), transparent); background-size: 200% 100%; animation: tdm-shimmer 1.2s linear infinite; }',
         '@keyframes tdm-shimmer { from { background-position: 200% 0; } to { background-position: -200% 0; } }',
         '#workskin .tdm-chip { display: inline-block; padding: 0.1em 0.7em; border: 1px solid var(--border-color, #e5e7eb); border-radius: 1em; }',
+        '#workskin .tdm-st-stale .tdm-chip { font-size: 90%; padding: 0 0.6em; opacity: 0.8; }',
       ].join('\\n');
       document.head.appendChild(style);
     }
@@ -336,7 +337,13 @@ export const TRANSLATION_SCRIPT_BODY = `
         case 'init':
           tdmTrInstallStyle();
           if (cmd.target === 'zh-Hans' || cmd.target === 'zh-Hant') tdmTr.target = cmd.target;
-          if (cmd.labels) tdmTr.labels = { retry: String(cmd.labels.retry), declined: String(cmd.labels.declined) };
+          if (cmd.labels) {
+            tdmTr.labels = {
+              retry: String(cmd.labels.retry),
+              declined: String(cmd.labels.declined),
+              stale: String(cmd.labels.stale || tdmTr.labels.stale),
+            };
+          }
           if (!tdmTr.inited) {
             tdmTr.inited = true;
             tdmTrSetMode(cmd.mode, cmd.style);

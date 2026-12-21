@@ -11,6 +11,7 @@ import {
 } from '../../main/translation/cache';
 import {
   createReaderSession,
+  paragraphGlossaryKey,
   splitLongText,
   type BridgeCommand,
   type PendingWork,
@@ -20,6 +21,7 @@ import {
   type TermCheck,
 } from '../../main/translation/readerSession';
 import type { GlossaryEntry } from '../../main/translation/glossary/match';
+import { PROMPT_VERSION } from '../../main/translation/prompt';
 import type { Scheduler, SchedulerJob } from '../../main/translation/scheduler';
 import { TranslationError, type BatchRequest, type BatchResult } from '../../main/translation/providers/types';
 
@@ -391,7 +393,10 @@ describe('glossary (section 11)', () => {
     expect(t.requests[0].terms.map(h => h.source)).toEqual(['Hogwarts', 'portkey', 'Harry']);
     expect(checks).toEqual([new Map([[5, { checked: 2, missed: 1 }]])]);
     const cached = await lookupChapter(t.db, KEY);
-    expect(cached.get(segmentHash('Harry smiled.'))).toMatchObject({ glossaryRev: '3' });
+    expect(cached.get(segmentHash('Harry smiled.'))).toMatchObject({
+      glossaryRev: paragraphGlossaryKey('Harry smiled.', entries, 'openai-compatible'),
+    });
+    expect(cached.get(segmentHash('Nothing here.'))).toMatchObject({ glossaryRev: null });
   });
 
   test('a new glossary applies to the batches sent after it', async () => {
@@ -404,8 +409,64 @@ describe('glossary (section 11)', () => {
     expect(t.requests[0].terms).toEqual([]);
     expect(t.requests.slice(1).flatMap(r => r.terms.map(h => h.source))).toEqual(['Hogwarts', 'portkey']);
     const cached = await lookupChapter(t.db, KEY);
-    expect(cached.get(segmentHash(texts[0]))).toMatchObject({ glossaryRev: '1' });
-    expect(cached.get(segmentHash(texts[1]))).toMatchObject({ glossaryRev: '2' });
+    expect(cached.get(segmentHash(texts[0]))).toMatchObject({ glossaryRev: null });
+    expect(cached.get(segmentHash(texts[1]))).toMatchObject({
+      glossaryRev: paragraphGlossaryKey(texts[1], entries, 'openai-compatible'),
+    });
+  });
+
+  test('paragraphs translated with other glossary terms are marked stale and retranslated', async () => {
+    const meta = { providerId: 'p0', model: 'm0', promptVersion: PROMPT_VERSION, now: 1 };
+    const t0 = await setup(reply, undefined, {}, { glossary: { entries, rev: 1 } });
+    // Paragraph 0 was translated before "Harry" was in the glossary; 1 with it; 2 has no terms.
+    await writeTranslations(t0.db, KEY, [
+      { segIndex: 0, hash: segmentHash(texts[0]), translation: '舊0', glossaryRev: null },
+      { segIndex: 1, hash: segmentHash(texts[1]), translation: '舊1', glossaryRev: paragraphGlossaryKey(texts[1], entries, 'openai-compatible') },
+      { segIndex: 2, hash: segmentHash(texts[2]), translation: '舊2', glossaryRev: null },
+    ], meta);
+    await t0.session.onSegments(texts.map((text, seg) => ({ seg, text, kind: 'body' })));
+    await settle();
+    expect(t0.states('stale')).toEqual([0]);
+    expect(t0.last()).toMatchObject({ done: 3, stale: 1 });
+    expect(t0.requests).toEqual([]);
+
+    // Dropping "Harry" from the glossary makes paragraph 0 current again.
+    t0.session.setGlossary({ entries: entries.slice(1), rev: 2 });
+    expect(t0.states('none')).toContain(0);
+    expect(t0.last()).toMatchObject({ stale: 0 });
+    t0.session.setGlossary({ entries, rev: 3 });
+    expect(t0.last()).toMatchObject({ stale: 1 });
+
+    t0.session.retranslateStale();
+    await settle();
+    expect(t0.requests.flatMap(r => r.segments.map(s => s.text))).toEqual([texts[0]]);
+    expect(t0.applied().get(0)).toBe('哈利笑了。');
+    expect(t0.last()).toMatchObject({ done: 3, stale: 0 });
+  });
+
+  test('an older prompt counts as stale without a chip; engines without a glossary never are', async () => {
+    const t = await setup(reply, undefined, {}, { glossary: { entries, rev: 1 } });
+    await writeTranslations(t.db, KEY, [{ segIndex: 0, hash: segmentHash(texts[2]), translation: '舊', glossaryRev: null }], {
+      providerId: 'p0', model: 'm0', promptVersion: PROMPT_VERSION - 1, now: 1,
+    });
+    await t.session.onSegments([{ seg: 0, text: texts[2], kind: 'body' }]);
+    await settle();
+    expect(t.states('stale')).toEqual([]);
+    expect(t.last()).toMatchObject({ stale: 1 });
+    expect(paragraphGlossaryKey(texts[0], entries, 'on-device')).toBeNull();
+    expect(paragraphGlossaryKey(texts[1], entries, 'deepl')).toBe(paragraphGlossaryKey(texts[1], entries, 'anthropic'));
+  });
+
+  test('with an engine that takes no terms nothing is glossary-stale', async () => {
+    const onDevice = { kind: 'on-device', model: 'mlkit', translateBatch: async (r: BatchRequest) => reply(r), testConnection: async () => ({ sample: '', ms: 0 }) };
+    const t = await setup(reply, undefined, { adapter: onDevice as any }, { glossary: { entries, rev: 1 } });
+    await writeTranslations(t.db, KEY, [
+      { segIndex: 0, hash: segmentHash(texts[0]), translation: '舊', glossaryRev: 'other' },
+    ], { providerId: 'p0', model: 'm0', promptVersion: PROMPT_VERSION, now: 1 });
+    await t.session.onSegments([{ seg: 0, text: texts[0], kind: 'body' }]);
+    await settle();
+    expect(t.states('stale')).toEqual([]);
+    expect(t.last()).toMatchObject({ stale: 0 });
   });
 
   test('without a glossary nothing is listed and no revision is stored', async () => {

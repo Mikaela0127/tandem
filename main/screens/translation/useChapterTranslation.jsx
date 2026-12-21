@@ -194,7 +194,11 @@ export function useChapterTranslation({ webViewRef, workId, chapterID, chapterKe
         target: rt.target,
         mode: prefsRef.current.mode,
         style: prefsRef.current.style,
-        labels: { retry: t('translation_reader_retry'), declined: t('translation_reader_declined') },
+        labels: {
+          retry: t('translation_reader_retry'),
+          declined: t('translation_reader_declined'),
+          stale: t('translation_reader_stale'),
+        },
       });
     } catch (e) {
       const advice = adviceFor(e);
@@ -244,6 +248,9 @@ export function useChapterTranslation({ webViewRef, workId, chapterID, chapterKe
           break;
         case 'tr:retry':
           session?.retry(data.seg);
+          break;
+        case 'tr:stale':
+          session?.retranslate(data.seg);
           break;
         case 'tr:declined':
           sheetOpenedAtRef.current = Date.now();
@@ -463,6 +470,12 @@ export function useChapterTranslation({ webViewRef, workId, chapterID, chapterKe
           <Text style={[styles.sheetSub, { color: theme.secondaryTextColor }]}>{t('translation_reader_style_title')}</Text>
           {STYLES.map(s => item(t(`translation_reader_style_${s}`), () => choose(mode, s), style === s))}
           <View style={[styles.rule, { backgroundColor: theme.borderColor }]} />
+          {enabled && progress?.stale
+            ? item(t('translation_reader_update_stale', { n: progress.stale }), () => {
+                setMenuOpen(false);
+                sessionRef.current?.retranslateStale();
+              })
+            : null}
           {enabled
             ? item(t('translation_reader_retranslate_chapter'), () => {
                 setMenuOpen(false);

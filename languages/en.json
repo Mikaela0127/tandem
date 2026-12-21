@@ -838,5 +838,7 @@
   "glossary_reader_add": "Add a name to the glossary",
   "glossary_reader_save": "Add to this work's glossary",
   "glossary_reader_note": "Applies to paragraphs translated from now on. Retranslate a paragraph to use it there.",
-  "glossary_reader_added": "Added “{{source}}” to the glossary"
+  "glossary_reader_added": "Added “{{source}}” to the glossary",
+  "translation_reader_stale": "Update with glossary",
+  "translation_reader_update_stale": "Update {{n}} paragraphs translated with older settings"
 }

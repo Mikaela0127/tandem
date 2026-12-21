@@ -29,6 +29,7 @@ import {
   type BatchResult,
   type Limits,
   type Segment,
+  type AdapterKind,
   type TranslationAdapter,
   type WorkContext,
 } from './providers/types';
@@ -36,7 +37,8 @@ import {
 export type SegmentKind = 'body' | 'title' | 'summary' | 'notes';
 export type SegState = 'waiting' | 'failed' | 'declined' | 'done';
 // On the wire 'none' removes a paragraph's status line without changing its state.
-export type WireState = 'waiting' | 'failed' | 'declined' | 'none';
+// 'stale': translated with a glossary that would now give the paragraph other terms.
+export type WireState = 'waiting' | 'failed' | 'declined' | 'stale' | 'none';
 
 // Commands to the WebView (translationScript.js); the screen adds the chapter key.
 export type BridgeCommand =
@@ -59,6 +61,7 @@ export interface SessionProgress {
   error: TranslationError | null; // a stop: wrong key, no balance, quota used up
   stopped: boolean; // the reader pressed stop
   approval: PendingWork | null; // waiting for approve() before anything is sent
+  stale: number; // done paragraphs translated with an older prompt or glossary (section 9)
 }
 
 export interface SessionDeps {
@@ -81,6 +84,29 @@ export interface SessionDeps {
 export interface TermCheck {
   checked: number;
   missed: number;
+}
+
+// Engines that take no glossary terms.
+const NO_GLOSSARY: ReadonlySet<AdapterKind> = new Set(['niutrans', 'on-device']);
+
+// What the glossary gives one paragraph, as a short key stored with its translation
+// (cache glossary_rev): the paragraph is stale when the glossary would now give it
+// something else. The key does not depend on the engine, so switching between
+// engines that take terms marks nothing stale; engines that take none store none.
+export function paragraphGlossaryKey(
+  source: string,
+  entries: GlossaryEntry[],
+  adapterKind: AdapterKind,
+): string | null {
+  if (NO_GLOSSARY.has(adapterKind)) return null;
+  const hits = findTerms(plainText(source), entries, Infinity);
+  if (!hits.length) return null;
+  return segmentHash(
+    hits
+      .map(h => `${h.kind}\u0001${h.source}\u0001${h.target ?? ''}`)
+      .sort()
+      .join('\u0002'),
+  );
 }
 
 // Did the translation use each glossary name of its source? Machine translation
@@ -122,6 +148,7 @@ export interface ReaderSession {
   retry(seg: unknown): void;
   retranslate(seg: unknown): void;
   retranslateChapter(): void;
+  retranslateStale(): void; // the paragraphs progress().stale counts
   stop(): void;
   resume(): void;
   approve(): void;
@@ -163,6 +190,9 @@ interface SegInfo {
   partTexts: (string | null)[];
   translation: string | null;
   state: SegState | 'pending' | 'skipped';
+  // The glossary key its translation was made with, and its prompt version.
+  gkey: string | null;
+  promptVersion: number;
 }
 
 // Splits text longer than `max` characters at sentence ends outside markers, falling
@@ -236,10 +266,14 @@ export function createReaderSession(input: SessionInput, deps: SessionDeps): Rea
     let done = 0;
     let failed = 0;
     let declined = 0;
+    let stale = 0;
     for (const s of segs.values()) {
       if (s.state === 'skipped') continue;
       total += 1;
-      if (s.state === 'done') done += 1;
+      if (s.state === 'done') {
+        done += 1;
+        if (staleness(s)) stale += 1;
+      }
       else if (s.state === 'failed') failed += 1;
       else if (s.state === 'declined') declined += 1;
     }
@@ -252,7 +286,34 @@ export function createReaderSession(input: SessionInput, deps: SessionDeps): Rea
       error: halt,
       stopped,
       approval: awaiting ? { ...awaiting } : null,
+      stale,
     };
+  }
+
+  // The glossary key for a paragraph under the current glossary. Without a glossary
+  // (none loaded, or it failed to load), or with an engine that takes no terms,
+  // nothing is glossary-stale: retranslating would not bring the terms in.
+  function currentKey(source: string): string | null | undefined {
+    if (!glossary || NO_GLOSSARY.has(deps.adapter.kind)) return undefined;
+    return paragraphGlossaryKey(source, glossary.entries, deps.adapter.kind);
+  }
+
+  function staleness(s: SegInfo): 'prompt' | 'glossary' | null {
+    if (s.promptVersion !== PROMPT_VERSION) return 'prompt';
+    const now = currentKey(s.source);
+    return now !== undefined && now !== s.gkey ? 'glossary' : null;
+  }
+
+  // Glossary-stale paragraphs get a chip; a prompt change only counts (it touches every
+  // paragraph, so the menu offers it for the chapter).
+  function sendStale(list: SegInfo[], clearOthers: boolean) {
+    const items: { seg: number; state: WireState }[] = [];
+    for (const s of list) {
+      if (s.state !== 'done') continue;
+      if (staleness(s) === 'glossary') items.push({ seg: s.seg, state: 'stale' });
+      else if (clearOthers) items.push({ seg: s.seg, state: 'none' });
+    }
+    if (items.length) send({ cmd: 'state', items });
   }
 
   function report() {
@@ -426,12 +487,15 @@ export function createReaderSession(input: SessionInput, deps: SessionDeps): Rea
         await writeTranslations(
           deps.db,
           key,
-          finished.map(s => ({ segIndex: s.seg, hash: s.hash, translation: s.translation! })),
+          finished.map(s => {
+            s.gkey = used ? paragraphGlossaryKey(s.source, used.entries, deps.adapter.kind) : null;
+            s.promptVersion = PROMPT_VERSION;
+            return { segIndex: s.seg, hash: s.hash, translation: s.translation!, glossaryRev: s.gkey };
+          }),
           {
             providerId: deps.providerId,
             model: result.model || deps.adapter.model,
             promptVersion: PROMPT_VERSION,
-            glossaryRev: used ? String(used.rev) : null,
             now: now(),
           },
         );
@@ -452,6 +516,8 @@ export function createReaderSession(input: SessionInput, deps: SessionDeps): Rea
       }
       for (const s of finished) force.delete(s.seg);
       send({ cmd: 'apply', items: finished.map(s => ({ seg: s.seg, text: s.translation! })) });
+      // The glossary may have changed while the batch was out.
+      sendStale(finished, false);
     }
     if (missing.length) {
       if (gen === generation) {
@@ -563,11 +629,13 @@ export function createReaderSession(input: SessionInput, deps: SessionDeps): Rea
         partTexts: parts.map(() => null),
         translation: null,
         state: kinds.has(kind) ? 'pending' : 'skipped',
+        gkey: null,
+        promptVersion: PROMPT_VERSION,
       });
       order.push(seg);
     }
     order.sort((a, b) => a - b);
-    let cached = new Map<string, { translation: string }>();
+    let cached = new Map<string, { translation: string; glossaryRev: string | null; promptVersion: number }>();
     try {
       cached = await lookupChapter(deps.db, key);
     } catch {
@@ -582,12 +650,17 @@ export function createReaderSession(input: SessionInput, deps: SessionDeps): Rea
       if (hit && !force.has(seg)) {
         s.translation = hit.translation;
         s.state = 'done';
+        s.gkey = hit.glossaryRev ?? null;
+        s.promptVersion = hit.promptVersion;
         hits.push({ seg, text: hit.translation });
       } else {
         enqueue(s);
       }
     }
-    if (hits.length) send({ cmd: 'apply', items: hits });
+    if (hits.length) {
+      send({ cmd: 'apply', items: hits });
+      sendStale(hits.map(h => segs.get(h.seg)!), false);
+    }
     proceed();
   }
 
@@ -660,6 +733,22 @@ export function createReaderSession(input: SessionInput, deps: SessionDeps): Rea
     },
     setGlossary(next) {
       glossary = next;
+      sendStale([...segs.values()], true);
+      report();
+    },
+    retranslateStale() {
+      let any = false;
+      for (const seg of order) {
+        const s = segs.get(seg)!;
+        if (s.state !== 'done' || !staleness(s)) continue;
+        force.add(seg);
+        enqueue(s);
+        any = true;
+      }
+      if (!any) return;
+      stopped = false;
+      approved = false;
+      proceed();
     },
     texts(seg) {
       const n = asSeg(seg);
