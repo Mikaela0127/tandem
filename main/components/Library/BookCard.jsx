@@ -7,6 +7,7 @@ import HtmlTextRenderer from '../common/HtmlTextRenderer';
 import { useTranslation } from 'react-i18next';
 import { useNavigation } from '@react-navigation/native';
 import { getJsonSettings } from '../../storage/jsonSettings';
+import { hairline, mono, radius } from '../../utils/tokens';
 import {
   ResultAttribution,
   ResultTitle,
@@ -187,7 +188,7 @@ const BookCard = ({ book, viewMode, theme, onUpdate, setScreens, libraryDAO, wor
               width: gridSize,
               height: gridSize,
               marginRight: 16,
-              borderRadius: 4,
+              borderRadius: radius.icon,
               overflow: 'hidden',
             },
           ]}
@@ -387,7 +388,7 @@ const BookCard = ({ book, viewMode, theme, onUpdate, setScreens, libraryDAO, wor
               ) : null}
 
               <View style={styles.metadataRow}>
-                <Icon name="favorite" size={14} color="#ef4444" />
+                <Icon name="favorite" size={14} color={theme.iconColor} />
                 <Text
                   style={[
                     styles.metadataText,
@@ -400,7 +401,7 @@ const BookCard = ({ book, viewMode, theme, onUpdate, setScreens, libraryDAO, wor
                 </Text>
               </View>
               <View style={styles.metadataRow}>
-                <Icon name="book" size={14} color="#f97316" />
+                <Icon name="book" size={14} color={theme.iconColor} />
                 <Text
                   style={[
                     styles.metadataText,
@@ -414,7 +415,7 @@ const BookCard = ({ book, viewMode, theme, onUpdate, setScreens, libraryDAO, wor
                 </Text>
               </View>
               <View style={styles.metadataRow}>
-                <Icon name="bookmark" size={14} color="#eab308" />
+                <Icon name="bookmark" size={14} color={theme.iconColor} />
                 <Text
                   style={[
                     styles.metadataText,
@@ -427,7 +428,7 @@ const BookCard = ({ book, viewMode, theme, onUpdate, setScreens, libraryDAO, wor
                 </Text>
               </View>
               <View style={styles.metadataRow}>
-                <Icon name="visibility" size={14} color="#8b5cf6" />
+                <Icon name="visibility" size={14} color={theme.iconColor} />
                 <Text
                   style={[
                     styles.metadataText,
@@ -440,7 +441,7 @@ const BookCard = ({ book, viewMode, theme, onUpdate, setScreens, libraryDAO, wor
                 </Text>
               </View>
               <View style={styles.metadataRow}>
-                <Icon name="text-snippet" size={14} color="#6e6e6e" />
+                <Icon name="text-snippet" size={14} color={theme.iconColor} />
                 <Text
                   style={[
                     styles.metadataText,
@@ -453,7 +454,7 @@ const BookCard = ({ book, viewMode, theme, onUpdate, setScreens, libraryDAO, wor
                 </Text>
               </View>
               <View style={styles.metadataRow}>
-                <Icon name="language" size={14} color="#22c55e" />
+                <Icon name="language" size={14} color={theme.iconColor} />
                 <Text
                   style={[
                     styles.metadataText,
@@ -517,8 +518,8 @@ const styles = StyleSheet.create({
   card: {
     padding: 16,
     marginBottom: 16,
-    borderRadius: 14,
-    borderWidth: 1,
+    borderRadius: radius.surface,
+    borderWidth: hairline,
     flexDirection: 'column',
   },
   smallCard: {
@@ -537,7 +538,7 @@ const styles = StyleSheet.create({
   },
   imageGrid: {
     marginRight: 16,
-    borderRadius: 4,
+    borderRadius: radius.icon,
     overflow: 'hidden',
   },
   imageRow: {
@@ -599,7 +600,8 @@ const styles = StyleSheet.create({
     marginBottom: 4,
   },
   metadataText: {
-    fontSize: 12,
+    ...mono,
+    fontSize: 11.5,
     marginLeft: 4,
   },
   infoButton: {

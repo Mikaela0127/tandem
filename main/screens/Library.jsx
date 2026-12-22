@@ -17,6 +17,7 @@ import CategorySelectionModal from '../components/WorkScreen/CategorySelectionMo
 import { getJsonSettings } from '../storage/jsonSettings';
 import { useTranslation } from 'react-i18next';
 import { useNavigation } from '@react-navigation/native';
+import { hairline, radius } from '../utils/tokens';
 
 const SortIcon = ({ color, size }) => (
   <View
@@ -738,22 +739,22 @@ const styles = StyleSheet.create({
     marginBottom: 16,
   },
   title: {
-    fontSize: 24,
-    fontWeight: 'bold',
+    fontSize: 26,
+    fontWeight: '600',
   },
   subtitleContainer: {
     marginTop: 4,
   },
   subtitle: {
-    fontSize: 16,
+    fontSize: 14,
   },
   sortButton: {
     flexDirection: 'row',
     alignItems: 'center',
     paddingHorizontal: 12,
     paddingVertical: 8,
-    borderRadius: 8,
-    borderWidth: 1,
+    borderRadius: radius.controlInner,
+    borderWidth: hairline,
     gap: 6,
   },
   sortButtonText: {
@@ -769,7 +770,7 @@ const styles = StyleSheet.create({
   collectionChip: {
     paddingHorizontal: 16,
     paddingVertical: 8,
-    borderRadius: 20,
+    borderRadius: radius.pill,
     marginRight: 8,
     borderWidth: 1,
   },
@@ -831,7 +832,7 @@ const styles = StyleSheet.create({
   addFirstButton: {
     paddingHorizontal: 24,
     paddingVertical: 12,
-    borderRadius: 8,
+    borderRadius: radius.controlInner,
   },
   addFirstButtonText: {
     color: 'white',
@@ -858,7 +859,7 @@ const styles = StyleSheet.create({
   sortModal: {
     width: '80%',
     maxWidth: 300,
-    borderRadius: 12,
+    borderRadius: radius.surface,
     padding: 20,
     borderWidth: 1,
   },
@@ -874,7 +875,7 @@ const styles = StyleSheet.create({
     justifyContent: 'space-between',
     paddingVertical: 12,
     paddingHorizontal: 16,
-    borderRadius: 8,
+    borderRadius: radius.inset,
     marginBottom: 8,
   },
   sortOptionText: {

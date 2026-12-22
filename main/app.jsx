@@ -34,6 +34,7 @@ import { SettingsDAO } from './storage/dao/SettingsDAO';
 
 import { themes } from './utils/themes';
 import { STORAGE_KEYS } from './utils/constants';
+import { hairline, radius } from './utils/tokens';
 
 import LibraryScreen from './screens/Library';
 import UpdateScreen from './screens/Update';
@@ -431,7 +432,7 @@ const TopBar = ({
         ]}
         onPress={() => setIsSideMenuOpen(true)}
       >
-        <Icon name="menu" size={24} color={currentTheme.iconColor} />
+        <Icon name="menu" size={22} color={currentTheme.iconColor} />
       </TouchableOpacity>
     </View>
   );
@@ -1095,7 +1096,7 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     padding: 16,
-    borderBottomWidth: 1,
+    borderBottomWidth: hairline,
   },
   searchContainer: {
     flex: 1,
@@ -1109,19 +1110,22 @@ const styles = StyleSheet.create({
   },
   headerTitle: {
     fontSize: 20,
-    fontWeight: 'bold',
+    fontWeight: '600',
   },
   searchInput: {
     flex: 1,
     marginLeft: 12,
-    padding: 8,
-    borderRadius: 8,
-    borderWidth: 1,
+    paddingVertical: 9,
+    paddingHorizontal: 12,
+    borderRadius: radius.controlInner,
     fontSize: 16,
   },
   menuButton: {
-    padding: 8,
-    borderRadius: 8,
+    width: 38,
+    height: 38,
+    alignItems: 'center',
+    justifyContent: 'center',
+    borderRadius: 19,
   },
   mainContent: {
     flex: 1,
@@ -1165,7 +1169,7 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     justifyContent: 'space-around',
     paddingVertical: 12,
-    borderTopWidth: 1,
+    borderTopWidth: hairline,
   },
   navItemContainer: {
     flex: 1,

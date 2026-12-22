@@ -19,6 +19,7 @@ import Slider from '@react-native-community/slider';
 import { CommentsScreen } from '../components/Reader/commentsScreen';
 import { getJsonSettings } from '../storage/jsonSettings';
 import Toast from 'react-native-toast-message';
+import { hairline, mono } from '../utils/tokens';
 import { useTranslation } from 'react-i18next';
 import InAppBrowser from 'react-native-inappbrowser-reborn';
 import { positionScript } from '../reader/positionScript';
@@ -645,7 +646,8 @@ const ChapterReader = ({
       style={[
         styles.topBar,
         {
-          backgroundColor: `${currentTheme.backgroundColor}E6`,
+          backgroundColor: `${currentTheme.backgroundColor}F7`,
+          borderBottomColor: currentTheme.borderColor,
           opacity: fadeAnim,
         },
       ]}
@@ -694,7 +696,7 @@ const ChapterReader = ({
         <TouchableOpacity
           style={[
             styles.navButton,
-            { backgroundColor: currentTheme.cardBackground },
+            { backgroundColor: currentTheme.cardBackground, borderColor: currentTheme.borderColor },
           ]}
           onPress={handleBackButton}
         >
@@ -707,6 +709,7 @@ const ChapterReader = ({
           styles.progressContainer,
           {
             backgroundColor: currentTheme.cardBackground,
+            borderColor: currentTheme.borderColor,
             marginLeft: hasPreviousChapter ? 15 : 0,
             marginRight: hasNextChapter ? 15 : 0,
           },
@@ -732,9 +735,9 @@ const ChapterReader = ({
           value={scrollProgress}
           onValueChange={onSliderValueChange}
           onSlidingComplete={onSliderSlidingComplete}
-          minimumTrackTintColor={currentTheme.primaryColor}
+          minimumTrackTintColor={currentTheme.accentFill}
           maximumTrackTintColor={currentTheme.inputBackground}
-          thumbTintColor={currentTheme.primaryColor}
+          thumbTintColor={currentTheme.accentFill}
         />
       </View>
 
@@ -742,7 +745,7 @@ const ChapterReader = ({
         <TouchableOpacity
           style={[
             styles.navButton,
-            { backgroundColor: currentTheme.cardBackground },
+            { backgroundColor: currentTheme.cardBackground, borderColor: currentTheme.borderColor },
           ]}
           onPress={handleForwardButton}
         >
@@ -757,7 +760,7 @@ const ChapterReader = ({
       <TouchableOpacity
         style={[
           styles.floatingButton,
-          { backgroundColor: currentTheme.cardBackground, bottom: 90 + insets.bottom },
+          { backgroundColor: currentTheme.cardBackground, borderColor: currentTheme.borderColor, bottom: 90 + insets.bottom },
         ]}
         onPress={() => setCommentsVisible(true)}
       >
@@ -862,8 +865,7 @@ const styles = StyleSheet.create({
     paddingTop: Platform.OS === 'ios' ? 12 : 20,
     paddingBottom: 10,
     paddingHorizontal: 20,
-    borderBottomWidth: 1,
-    borderBottomColor: 'rgba(0,0,0,0.1)',
+    borderBottomWidth: hairline,
   },
   titleContainer: {
     alignItems: 'center',
@@ -875,11 +877,11 @@ const styles = StyleSheet.create({
     bottom: 10,
   },
   workTitle: {
-    fontSize: 18,
-    fontWeight: 'bold',
+    fontSize: 16,
+    fontWeight: '600',
   },
   chapterTitle: {
-    fontSize: 14,
+    fontSize: 13,
     marginTop: 2,
   },
   incognitoIndicator: {
@@ -905,11 +907,7 @@ const styles = StyleSheet.create({
     borderRadius: 22,
     justifyContent: 'center',
     alignItems: 'center',
-    shadowColor: '#000',
-    shadowOffset: { width: 0, height: 1 },
-    shadowOpacity: 0.2,
-    shadowRadius: 2,
-    elevation: 3,
+    borderWidth: hairline,
   },
   floatingButton: {
     position: 'absolute',
@@ -920,11 +918,7 @@ const styles = StyleSheet.create({
     borderRadius: 15,
     justifyContent: 'center',
     alignItems: 'center',
-    shadowColor: '#000',
-    shadowOffset: { width: 0, height: 1 },
-    shadowOpacity: 0.2,
-    shadowRadius: 2,
-    elevation: 3,
+    borderWidth: hairline,
   },
   progressContainer: {
     flex: 1,
@@ -932,11 +926,7 @@ const styles = StyleSheet.create({
     borderRadius: 30,
     paddingHorizontal: 20,
     justifyContent: 'center',
-    shadowColor: '#000',
-    shadowOffset: { width: 0, height: 1 },
-    shadowOpacity: 0.2,
-    shadowRadius: 2,
-    elevation: 3,
+    borderWidth: hairline,
   },
   progressInfo: {
     flexDirection: 'row',
@@ -945,10 +935,12 @@ const styles = StyleSheet.create({
     marginBottom: 6,
   },
   progressText: {
-    fontSize: 14,
+    ...mono,
+    fontSize: 13,
     fontWeight: '600',
   },
   chapterInfo: {
+    ...mono,
     fontSize: 12,
   },
   slider: {

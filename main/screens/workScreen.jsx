@@ -49,6 +49,7 @@ import { WorkDescription } from '../components/WorkScreen/DescriptionComponent';
 import { exportWork } from '../web/download/exportWork';
 import { RateLimitedError } from '../web/ao3Pace';
 import { noticeUnlessShown, showPauseNotice } from '../web/pauseNotice';
+import { controlShadow, hairline, mono, radius } from '../utils/tokens';
 import { useTranslation } from 'react-i18next';
 import { StackActions, useFocusEffect, useNavigation } from '@react-navigation/native';
 import { WholeWorkDialog, WholeWorkStrip, useWholeWork } from './translation/WholeWorkPanel';
@@ -301,8 +302,8 @@ const ChapterItem = React.memo(
         style={[
           styles.chapterItem,
           {
-            borderBottomColor: currentTheme.inputBackground,
-            borderBottomWidth: 1,
+            borderBottomColor: currentTheme.borderColor,
+            borderBottomWidth: hairline,
             height: showDate ? ITEM_HEIGHT_EXPANDED : ITEM_HEIGHT_COMPACT,
           },
         ]}
@@ -2020,14 +2021,14 @@ const ChapterInfoScreen = ({ route }) => {
       <TouchableOpacity
         style={[
           styles.readButtonFab,
-          { backgroundColor: currentTheme.primaryColor },
+          { backgroundColor: currentTheme.accentFill },
         ]}
         onPress={() => continueReading()}
       >
         {isLoadingContinue ? (
-          <ActivityIndicator size="large" color="white" />
+          <ActivityIndicator size="large" color={currentTheme.onAccent} />
         ) : (
-          <Icon name="play-arrow" size={24} color="white" />
+          <Icon name="play-arrow" size={24} color={currentTheme.onAccent} />
         )}
       </TouchableOpacity>
     </SafeAreaView>
@@ -2043,7 +2044,7 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     paddingHorizontal: 16,
     paddingVertical: 12,
-    borderBottomWidth: 1,
+    borderBottomWidth: hairline,
   },
   backButton: {
     padding: 8,
@@ -2059,8 +2060,8 @@ const styles = StyleSheet.create({
     paddingBottom: 0,
   },
   workTitle: {
-    fontSize: 24,
-    fontWeight: 'bold',
+    fontSize: 26,
+    fontWeight: '600',
     marginBottom: 4,
   },
   workAuthor: {
@@ -2164,7 +2165,8 @@ const styles = StyleSheet.create({
   chapterOriginal: { fontSize: 12, fontWeight: 'normal', opacity: 0.7 },
   pageAttribution: { paddingHorizontal: 16 },
   chapterCount: {
-    fontSize: 14,
+    ...mono,
+    fontSize: 13,
   },
   chapterHeaderRight: { flexDirection: 'row', alignItems: 'center' },
   orderButton: { flexDirection: 'row', alignItems: 'center', marginLeft: 12, paddingVertical: 4 },
@@ -2186,6 +2188,7 @@ const styles = StyleSheet.create({
     marginRight: 4,
   },
   progressRight: {
+    ...mono,
     fontSize: 12,
     fontWeight: '500',
     marginRight: 8,
@@ -2262,14 +2265,7 @@ const styles = StyleSheet.create({
     borderRadius: 28,
     justifyContent: 'center',
     alignItems: 'center',
-    elevation: 8,
-    shadowColor: '#000',
-    shadowOffset: {
-      width: 0,
-      height: 4,
-    },
-    shadowOpacity: 0.3,
-    shadowRadius: 4.65,
+    ...controlShadow,
   },
   floatingButton: {
     flexDirection: 'row',
@@ -2286,8 +2282,8 @@ const styles = StyleSheet.create({
     position: 'absolute',
     top: 50,
     right: 16,
-    borderRadius: 8,
-    borderWidth: 1,
+    borderRadius: radius.panel,
+    borderWidth: hairline,
     width: 180,
     elevation: 5,
     shadowColor: '#000',
@@ -2338,8 +2334,8 @@ const styles = StyleSheet.create({
   },
   nativeModalCard: {
     width: '100%',
-    borderRadius: 12,
-    borderWidth: 1,
+    borderRadius: radius.surface,
+    borderWidth: hairline,
     padding: 20,
     elevation: 8,
     shadowColor: '#000',
