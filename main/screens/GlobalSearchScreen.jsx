@@ -18,6 +18,7 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import { useTranslation } from 'react-i18next';
 import { useNavigation } from '@react-navigation/native';
 import { TagText, useTagTranslations } from './translation/tagTranslation';
+import { hairline, radius } from '../utils/tokens';
 
 const SECTION_META = {
   categories: { icon: 'bookmark-box-multiple-outline' },
@@ -536,8 +537,8 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     gap: 10,
     padding: 12,
-    borderRadius: 12,
-    borderWidth: 1,
+    borderRadius: radius.surface,
+    borderWidth: hairline,
     marginBottom: 20,
   },
   libraryText: {
@@ -562,7 +563,7 @@ const styles = StyleSheet.create({
   sectionIconWrap: {
     width: 26,
     height: 26,
-    borderRadius: 6,
+    borderRadius: radius.icon,
     alignItems: 'center',
     justifyContent: 'center',
   },
@@ -575,7 +576,7 @@ const styles = StyleSheet.create({
   countBadge: {
     paddingHorizontal: 7,
     paddingVertical: 2,
-    borderRadius: 10,
+    borderRadius: radius.pill,
   },
   countText: {
     fontSize: 12,
@@ -583,8 +584,8 @@ const styles = StyleSheet.create({
   },
 
   itemsCard: {
-    borderRadius: 12,
-    borderWidth: 1,
+    borderRadius: radius.surface,
+    borderWidth: hairline,
     overflow: 'hidden',
   },
 
@@ -604,7 +605,7 @@ const styles = StyleSheet.create({
     fontWeight: '400',
   },
   divider: {
-    height: 1,
+    height: hairline,
   },
 
   emptyState: {

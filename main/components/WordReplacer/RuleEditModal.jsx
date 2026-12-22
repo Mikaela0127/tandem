@@ -13,6 +13,12 @@ import {
 import Icon from 'react-native-vector-icons/MaterialIcons';
 import MCIcon from 'react-native-vector-icons/MaterialCommunityIcons';
 import { useTranslation } from 'react-i18next';
+import {
+  backdropColor,
+  dialogShadow,
+  hairline,
+  radius,
+} from '../../utils/tokens';
 
 const { width: screenWidth, height: screenHeight } = Dimensions.get('window');
 
@@ -50,7 +56,7 @@ const RuleEditModal = ({ visible, currentTheme, rule, onClose, onSave }) => {
     });
   }
 
-  const activeIconColor = 'white';
+  const activeIconColor = currentTheme?.onAccent;
   const inactiveIconColor = currentTheme?.placeholderColor;
 
   return (
@@ -58,11 +64,19 @@ const RuleEditModal = ({ visible, currentTheme, rule, onClose, onSave }) => {
       <TouchableWithoutFeedback onPress={handleModalOverlayPress}>
         <View style={styles.modalOverlay}>
           <TouchableWithoutFeedback onPress={() => {}}>
-            <View style={styles.basContainer}>
+            <View
+              style={[
+                styles.basContainer,
+                { backgroundColor: currentTheme?.cardBackground },
+              ]}
+            >
               <ScrollView
                 style={[
                   styles.modalContainer,
-                  { backgroundColor: currentTheme?.backgroundColor },
+                  {
+                    backgroundColor: currentTheme?.cardBackground,
+                    borderColor: currentTheme?.borderColor,
+                  },
                 ]}
               >
                 <View style={styles.modalHeader}>
@@ -93,7 +107,7 @@ const RuleEditModal = ({ visible, currentTheme, rule, onClose, onSave }) => {
                       {
                         borderColor: currentTheme?.borderColor,
                         backgroundColor: caseSensitive
-                          ? currentTheme?.primaryColor
+                          ? currentTheme?.accentFill
                           : 'transparent',
                       },
                     ]}
@@ -126,7 +140,7 @@ const RuleEditModal = ({ visible, currentTheme, rule, onClose, onSave }) => {
                       {
                         borderColor: currentTheme?.borderColor,
                         backgroundColor: useRegex
-                          ? currentTheme?.primaryColor
+                          ? currentTheme?.accentFill
                           : 'transparent',
                       },
                     ]}
@@ -250,13 +264,13 @@ const RuleEditModal = ({ visible, currentTheme, rule, onClose, onSave }) => {
                       styles.modalButton,
                       styles.applyButton,
                       {
-                        backgroundColor: currentTheme?.primaryColor,
-                        borderColor: currentTheme?.primaryColor,
+                        backgroundColor: currentTheme?.accentFill,
+                        borderColor: currentTheme?.accentFill,
                       },
                     ]}
                     onPress={handleSave}
                   >
-                    <Text style={[styles.modalButtonText, { color: 'white' }]}>
+                    <Text style={[styles.modalButtonText, { color: currentTheme?.onAccent }]}>
                       {t('general_save')}
                     </Text>
                   </TouchableOpacity>
@@ -273,22 +287,21 @@ const RuleEditModal = ({ visible, currentTheme, rule, onClose, onSave }) => {
 const styles = StyleSheet.create({
   modalOverlay: {
     flex: 1,
+    backgroundColor: backdropColor,
     justifyContent: 'center',
     alignItems: 'center',
   },
   basContainer: {
     width: screenWidth - 32,
+    borderRadius: radius.surface,
+    ...dialogShadow,
   },
   modalContainer: {
     width: screenWidth - 32,
     maxHeight: screenHeight * 0.9,
-    borderRadius: 16,
+    borderRadius: radius.surface,
+    borderWidth: hairline,
     padding: 16,
-    elevation: 10,
-    shadowColor: '#000',
-    shadowOffset: { width: 0, height: 5 },
-    shadowOpacity: 0.3,
-    shadowRadius: 5,
   },
   modalHeader: {
     flexDirection: 'row',
@@ -298,7 +311,7 @@ const styles = StyleSheet.create({
   },
   modalTitle: {
     fontSize: 18,
-    fontWeight: 'bold',
+    fontWeight: '600',
   },
   closeButton: {
     padding: 8,
@@ -314,7 +327,7 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     gap: 6,
     height: 40,
-    borderRadius: 8,
+    borderRadius: radius.controlInner,
     borderWidth: 1,
   },
   toggleButtonText: {
@@ -329,8 +342,8 @@ const styles = StyleSheet.create({
   input: {
     fontSize: 16,
     padding: 10,
-    borderRadius: 8,
-    borderWidth: 1,
+    borderRadius: radius.controlInner,
+    borderWidth: hairline,
   },
   modalButtons: {
     flexDirection: 'row',
@@ -342,7 +355,7 @@ const styles = StyleSheet.create({
   modalButton: {
     flex: 1,
     borderWidth: 1,
-    borderRadius: 8,
+    borderRadius: radius.controlInner,
     paddingVertical: 12,
     paddingHorizontal: 16,
     alignItems: 'center',

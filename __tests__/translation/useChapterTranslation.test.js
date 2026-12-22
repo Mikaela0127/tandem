@@ -7,7 +7,7 @@ import { act, create } from 'react-test-renderer';
 
 jest.mock('react-native', () => ({
   Modal: 'Modal',
-  Platform: { OS: 'android' },
+  Platform: { OS: 'android', select: o => o.default },
   Pressable: 'Pressable',
   StyleSheet: { create: s => s, hairlineWidth: 1 },
   Text: 'Text',

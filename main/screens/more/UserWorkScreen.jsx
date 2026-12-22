@@ -182,7 +182,7 @@ export default function UserWorkScreen({ route }) {
               // iOS
               dismissButtonStyle: 'close',
               preferredBarTintColor: currentTheme.backgroundColor,
-              preferredControlTintColor: 'white',
+              preferredControlTintColor: currentTheme.textColor,
             })
             : getUsername().then(usrname => {
               InAppBrowser.open(
@@ -197,7 +197,7 @@ export default function UserWorkScreen({ route }) {
                   // iOS
                   dismissButtonStyle: 'close',
                   preferredBarTintColor: currentTheme.backgroundColor,
-                  preferredControlTintColor: 'white',
+                  preferredControlTintColor: currentTheme.textColor,
                 },
               );
             });
@@ -291,7 +291,7 @@ const styles = StyleSheet.create({
   },
   title: {
     fontSize: 24,
-    fontWeight: 'bold',
+    fontWeight: '600',
     marginLeft: 16,
     width: "80%",
   },

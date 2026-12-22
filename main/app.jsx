@@ -206,19 +206,7 @@ const AppWrapper = () => {
   const currentTheme = useMemo(() => {
     return themes && themes[theme] //TODO: Make the app not load till it get that theme to avoid flash bangs
       ? themes[theme]
-      : themes?.light || {
-          backgroundColor: 'white',
-          textColor: 'black',
-          headerBackground: '#f8f8f8',
-          iconColor: '#333',
-          inputBackground: '#eee',
-          borderColor: '#e0e0e0',
-          primaryColor: '#8b5cf6',
-          buttonBackground: '#eee',
-          placeholderColor: '#999',
-          cardBackground: '#fff',
-          secondaryTextColor: '#666',
-        };
+      : themes.light;
   }, [theme]);
 
   return (
@@ -360,7 +348,7 @@ const AppWrapper = () => {
               </JSErrorScreen>
             </SafeAreaProvider>
           </GestureHandlerRootView>
-          <WebviewFetcher />
+          <WebviewFetcher theme={currentTheme} />
           <WholeWorkHost workDAO={workDAO} settingsDAO={settingsDAO} theme={currentTheme} />
         </Host>
         <CustomToast currentTheme={currentTheme} />
@@ -948,7 +936,7 @@ const App = () => {
         <SafeAreaView
           style={[
             styles.container,
-            { backgroundColor: currentTheme?.backgroundColor || 'white' },
+            { backgroundColor: currentTheme.backgroundColor },
           ]}
         >
           <View style={styles.loadingContainer}>
@@ -1125,7 +1113,7 @@ const styles = StyleSheet.create({
     height: 38,
     alignItems: 'center',
     justifyContent: 'center',
-    borderRadius: 19,
+    borderRadius: radius.pill,
   },
   mainContent: {
     flex: 1,
@@ -1140,21 +1128,10 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     marginBottom: 24,
   },
-  title: {
-    fontSize: 24,
-    fontWeight: 'bold',
-  },
   subtitle: {
     fontSize: 16,
     marginTop: 8,
     marginBottom: 20,
-  },
-  addButton: {
-    width: 48,
-    height: 48,
-    borderRadius: 24,
-    justifyContent: 'center',
-    alignItems: 'center',
   },
   noBooks: {
     textAlign: 'center',

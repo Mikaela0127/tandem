@@ -9,6 +9,7 @@ import {
 } from 'react-native';
 import Icon from 'react-native-vector-icons/MaterialIcons';
 import { useTranslation } from 'react-i18next';
+import { backdropColor, dialogShadow, hairline, radius } from '../../utils/tokens';
 
 const CategorySelectionModal = ({
   visible,
@@ -27,9 +28,9 @@ const CategorySelectionModal = ({
       animationType="fade"
       onRequestClose={onCancel}
     >
-      <View style={[styles.overlay, { backgroundColor: 'rgba(0, 0, 0, 0.5)' }]}>
+      <View style={styles.overlay}>
         <View
-          style={[styles.container, { backgroundColor: theme.cardBackground }]}
+          style={[styles.container, { backgroundColor: theme.cardBackground, borderColor: theme.borderColor }]}
         >
           <View
             style={[styles.header, { borderBottomColor: theme.borderColor }]}
@@ -93,11 +94,14 @@ const CategorySelectionModal = ({
 const styles = StyleSheet.create({
   overlay: {
     flex: 1,
+    backgroundColor: backdropColor,
     justifyContent: 'flex-end',
   },
   container: {
-    borderTopLeftRadius: 20,
-    borderTopRightRadius: 20,
+    borderTopLeftRadius: radius.surface,
+    borderTopRightRadius: radius.surface,
+    borderWidth: hairline,
+    ...dialogShadow,
     maxHeight: '70%',
     flexDirection: 'column',
   },
@@ -107,7 +111,7 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     paddingHorizontal: 16,
     paddingVertical: 12,
-    borderBottomWidth: 1,
+    borderBottomWidth: hairline,
   },
   title: {
     fontSize: 18,
@@ -128,7 +132,7 @@ const styles = StyleSheet.create({
     justifyContent: 'space-between',
     paddingHorizontal: 16,
     paddingVertical: 16,
-    borderBottomWidth: 1,
+    borderBottomWidth: hairline,
   },
   categoryText: {
     fontSize: 16,
@@ -137,12 +141,12 @@ const styles = StyleSheet.create({
   footer: {
     paddingHorizontal: 16,
     paddingVertical: 12,
-    borderTopWidth: 1,
+    borderTopWidth: hairline,
   },
   cancelButton: {
     paddingVertical: 12,
     paddingHorizontal: 16,
-    borderRadius: 8,
+    borderRadius: radius.controlInner,
     alignItems: 'center',
   },
   cancelButtonText: {

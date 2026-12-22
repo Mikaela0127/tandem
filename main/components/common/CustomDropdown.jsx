@@ -3,13 +3,13 @@ import {
   Dimensions,
   Image,
   Modal,
-  Platform,
   ScrollView,
   StyleSheet,
   Text,
   TouchableOpacity,
   View,
 } from 'react-native';
+import { backdropColor, dialogShadow, hairline, radius } from '../../utils/tokens';
 
 const { width: screenWidth, height: screenHeight } = Dimensions.get('window');
 
@@ -144,6 +144,7 @@ const CustomDropdown = ({
             getModalStyle()
           ]}>
             <ScrollView
+              style={styles.list}
               showsVerticalScrollIndicator={true}
               bounces={false}
               keyboardShouldPersistTaps="handled"
@@ -196,8 +197,8 @@ const styles = StyleSheet.create({
     paddingHorizontal: 12,
     paddingVertical: 12,
     minHeight: 48,
-    borderWidth: 1,
-    borderRadius: 8,
+    borderWidth: hairline,
+    borderRadius: radius.controlInner,
   },
   disabled: {
     opacity: 0.5,
@@ -214,26 +215,19 @@ const styles = StyleSheet.create({
   },
   dropdownIcon: {
     fontSize: 12,
-    color: '#666',
   },
   modalOverlay: {
     flex: 1,
-    backgroundColor: 'rgba(0, 0, 0, 0.3)',
+    backgroundColor: backdropColor,
   },
   modalContent: {
-    borderRadius: 8,
-    ...Platform.select({
-      ios: {
-        shadowColor: '#000',
-        shadowOffset: { width: 0, height: 2 },
-        shadowOpacity: 0.25,
-        shadowRadius: 3.84,
-      },
-      android: {
-        elevation: 5,
-      },
-    }),
-    borderWidth: 1,
+    borderRadius: radius.panel,
+    ...dialogShadow,
+    borderWidth: hairline,
+  },
+  // Clips the tint of a selected first or last option to the corners.
+  list: {
+    borderRadius: radius.panel,
   },
   option: {
     flexDirection: 'row',
@@ -242,7 +236,7 @@ const styles = StyleSheet.create({
     paddingHorizontal: 16,
     paddingVertical: 12,
     minHeight: 48,
-    borderBottomWidth: 1,
+    borderBottomWidth: hairline,
   },
   lastOption: {
     borderBottomWidth: 0,
@@ -258,7 +252,7 @@ const styles = StyleSheet.create({
   optionImage: {
     width: 24,
     height: 18,
-    borderRadius: 2,
+    borderRadius: radius.cell,
     marginRight: 10,
   },
   selectedOptionText: {

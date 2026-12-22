@@ -350,7 +350,7 @@ const ChapterReader = ({
         // iOS
         dismissButtonStyle: 'close',
         preferredBarTintColor: currentTheme.backgroundColor,
-        preferredControlTintColor: 'white',
+        preferredControlTintColor: currentTheme.primaryColor,
       }).catch((e) => {
         Toast.show({
           type: "error",
@@ -359,7 +359,7 @@ const ChapterReader = ({
         });
       });
     },
-    [currentTheme.backgroundColor, t],
+    [currentTheme.backgroundColor, currentTheme.primaryColor, t],
   );
 
   const toggleBars = useCallback(() => {
@@ -894,33 +894,6 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     backgroundColor: 'rgba(0,0,0,0)',
-  },
-  navButton: {
-    width: 44,
-    height: 44,
-    borderRadius: 22,
-    justifyContent: 'center',
-    alignItems: 'center',
-    borderWidth: hairline,
-  },
-  floatingButton: {
-    position: 'absolute',
-    width: 50,
-    height: 50,
-    bottom: 90,
-    right: 20,
-    borderRadius: 15,
-    justifyContent: 'center',
-    alignItems: 'center',
-    borderWidth: hairline,
-  },
-  progressContainer: {
-    flex: 1,
-    height: 60,
-    borderRadius: 30,
-    paddingHorizontal: 20,
-    justifyContent: 'center',
-    borderWidth: hairline,
   },
   progressInfo: {
     flexDirection: 'row',

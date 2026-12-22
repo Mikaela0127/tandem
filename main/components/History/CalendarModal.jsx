@@ -12,6 +12,7 @@ import {
 import { Calendar } from 'react-native-calendars';
 import Icon from 'react-native-vector-icons/MaterialIcons';
 import { useTranslation } from 'react-i18next';
+import { backdropColor, dialogShadow, hairline, radius } from '../../utils/tokens';
 
 const { width: screenWidth, height: screenHeight } = Dimensions.get('window');
 
@@ -35,7 +36,7 @@ const CalendarModal = ({
             const newDateRange = { start: dateString, end: null };
             onDateRangeChange(newDateRange);
             setSelectedDates({
-                [dateString]: { selected: true, startingDay: true, color: currentTheme.primaryColor }
+                [dateString]: { selected: true, startingDay: true, color: currentTheme.accentFill }
             });
         } else if (dateRange.start && !dateRange.end) {
             const start = new Date(dateRange.start);
@@ -63,7 +64,7 @@ const CalendarModal = ({
             const dateString = current.toISOString().split('T')[0];
             dates[dateString] = {
                 selected: true,
-                color: currentTheme.primaryColor,
+                color: currentTheme.accentFill,
                 startingDay: dateString === startDate,
                 endingDay: dateString === endDate,
             };
@@ -81,13 +82,13 @@ const CalendarModal = ({
                 marked[date] = {
                     marked: true,
                     dotColor: currentTheme.primaryColor,
-                    selectedColor: currentTheme.primaryColor
+                    selectedColor: currentTheme.accentFill
                 };
             } else {
                 marked[date] = {
                     ...marked[date],
                     marked: true,
-                    dotColor: currentTheme.primaryColor
+                    dotColor: currentTheme.onAccent
                 };
             }
         });
@@ -113,8 +114,8 @@ const CalendarModal = ({
             <TouchableWithoutFeedback onPress={handleModalOverlayPress}>
                 <View style={styles.modalOverlay}>
                     <TouchableWithoutFeedback onPress={() => {}}>
-                      <View style={[styles.basContainer]}>
-                        <ScrollView style={[styles.modalContainer, { backgroundColor: currentTheme.backgroundColor }]}>
+                      <View style={[styles.basContainer, { backgroundColor: currentTheme.cardBackground }]}>
+                        <ScrollView style={[styles.modalContainer, { backgroundColor: currentTheme.cardBackground, borderColor: currentTheme.borderColor }]}>
                           <View style={styles.modalHeader}>
                             <Text style={[styles.modalTitle, { color: currentTheme.textColor }]}>
                               {t("component_calendar_title")}
@@ -138,21 +139,21 @@ const CalendarModal = ({
                             markedDates={getCalendarMarkedDates()}
                             markingType="period"
                             theme={{
-                              backgroundColor: currentTheme.backgroundColor,
-                              calendarBackground: currentTheme.backgroundColor,
+                              backgroundColor: currentTheme.cardBackground,
+                              calendarBackground: currentTheme.cardBackground,
                               textSectionTitleColor: currentTheme.textColor,
-                              selectedDayBackgroundColor: currentTheme.primaryColor,
-                              selectedDayTextColor: 'white',
+                              selectedDayBackgroundColor: currentTheme.accentFill,
+                              selectedDayTextColor: currentTheme.onAccent,
                               todayTextColor: currentTheme.primaryColor,
                               dayTextColor: currentTheme.textColor,
                               textDisabledColor: currentTheme.placeholderColor,
                               dotColor: currentTheme.primaryColor,
-                              selectedDotColor: 'white',
+                              selectedDotColor: currentTheme.onAccent,
                               arrowColor: currentTheme.primaryColor,
                               monthTextColor: currentTheme.textColor,
                               indicatorColor: currentTheme.primaryColor,
                               textDayFontWeight: '300',
-                              textMonthFontWeight: 'bold',
+                              textMonthFontWeight: '600',
                               textDayHeaderFontWeight: '300',
                               textDayFontSize: 16,
                               textMonthFontSize: 16,
@@ -175,13 +176,13 @@ const CalendarModal = ({
                                 styles.modalButton,
                                 styles.applyButton,
                                 {
-                                  backgroundColor: currentTheme.primaryColor,
-                                  borderColor: currentTheme.primaryColor
+                                  backgroundColor: currentTheme.accentFill,
+                                  borderColor: currentTheme.accentFill
                                 }
                               ]}
                               onPress={onApplyFilter}
                             >
-                              <Text style={[styles.modalButtonText, { color: 'white' }]}>
+                              <Text style={[styles.modalButtonText, { color: currentTheme.onAccent }]}>
                                 {dateRange.start ? t("component_calendar_apply") : t("component_calendar_show_all")}
                               </Text>
                             </TouchableOpacity>
@@ -200,23 +201,19 @@ const styles = StyleSheet.create({
         flex: 1,
         justifyContent: 'center',
         alignItems: 'center',
+        backgroundColor: backdropColor,
     },
     basContainer: {
       width: screenWidth - 32,
+      borderRadius: radius.surface,
+      ...dialogShadow,
     },
     modalContainer: {
         width: screenWidth - 32,
         maxHeight: screenHeight * 0.9,
-        borderRadius: 16,
+        borderRadius: radius.surface,
+        borderWidth: hairline,
         padding: 16,
-        elevation: 10,
-        shadowColor: '#000',
-        shadowOffset: {
-            width: 0,
-            height: 5,
-        },
-        shadowOpacity: 0.3,
-        shadowRadius: 5,
     },
     modalHeader: {
         flexDirection: 'row',
@@ -226,7 +223,7 @@ const styles = StyleSheet.create({
     },
     modalTitle: {
         fontSize: 18,
-        fontWeight: 'bold',
+        fontWeight: '600',
     },
     closeButton: {
         padding: 8,
@@ -245,7 +242,7 @@ const styles = StyleSheet.create({
     modalButton: {
         flex: 1,
         borderWidth: 1,
-        borderRadius: 8,
+        borderRadius: radius.controlInner,
         paddingVertical: 12,
         paddingHorizontal: 16,
         alignItems: 'center',

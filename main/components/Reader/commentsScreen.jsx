@@ -16,6 +16,7 @@ import { CommentTranslation } from './CommentTranslation';
 import Icon from 'react-native-vector-icons/MaterialIcons';
 import { useTranslation } from 'react-i18next';
 import { useNavigation } from '@react-navigation/native';
+import { hairline, radius } from '../../utils/tokens';
 
 export const CommentsScreen = ({
   setCommentsVisible,
@@ -172,7 +173,7 @@ export const CommentsScreen = ({
                     { color: currentTheme.textColor },
                     comment.username
                       ? {
-                          borderBottomWidth: 1,
+                          borderBottomWidth: hairline,
                           borderBottomColor: currentTheme.textColor,
                         }
                       : {},
@@ -322,7 +323,7 @@ const styles = StyleSheet.create({
   },
   title: {
     fontSize: 24,
-    fontWeight: 'bold',
+    fontWeight: '600',
     marginLeft: 16,
   },
   loadingContainer: {
@@ -351,7 +352,7 @@ const styles = StyleSheet.create({
   commentContainer: {
     flex: 1,
     gap: 5,
-    borderLeftWidth: 1,
+    borderLeftWidth: hairline,
     marginLeft: 10,
     overflow: 'hidden',
   },
@@ -366,7 +367,7 @@ const styles = StyleSheet.create({
     fontSize: 16,
   },
   specialCommentContainer: {
-    borderRadius: 14,
+    borderRadius: radius.surface,
     flex: 1,
     width: 'fit-content',
     justifyContent: 'center',
@@ -376,7 +377,7 @@ const styles = StyleSheet.create({
   },
   innerCommentContainer: {
     gap: 10,
-    borderRadius: 22,
+    borderRadius: radius.surface,
     flex: 1,
     width: 'fit-content',
     justifyContent: 'flex-start',
@@ -387,7 +388,7 @@ const styles = StyleSheet.create({
   commentPic: {
     width: 50,
     height: 50,
-    borderRadius: 20,
+    borderRadius: radius.pill,
     marginVertical: 2,
   },
   commentTextContainer: {
@@ -397,7 +398,7 @@ const styles = StyleSheet.create({
   commentAuthor: {
     textAlign: 'left',
     fontSize: 16,
-    fontWeight: 'bold',
+    fontWeight: '600',
   },
   commentContent: {
     textAlign: 'left',

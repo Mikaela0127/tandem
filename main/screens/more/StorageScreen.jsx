@@ -29,6 +29,7 @@ import {
   types,
 } from '@react-native-documents/picker';
 import RNRestart from 'react-native-restart';
+import { hairline, radius } from '../../utils/tokens';
 
 export default function StorageScreen({ route }) {
   const { setScreens, currentTheme, databaseObj } = route.params;
@@ -297,11 +298,12 @@ export default function StorageScreen({ route }) {
                 storageData.usedGB / storageData.totalGB
               }
               width={null}
-              color={currentTheme.primaryColor}
+              color={currentTheme.accentFill}
               backgroundColor={currentTheme.inputBackground}
               borderColor={currentTheme.borderColor}
               height={10}
-              borderRadius={20}
+              borderWidth={hairline}
+              borderRadius={radius.pill}
             />
             <Text
               style={[
@@ -330,8 +332,8 @@ export default function StorageScreen({ route }) {
               style={[
                 styles.button,
                 {
-                  color: currentTheme.textColor,
-                  backgroundColor: currentTheme.primaryColor,
+                  color: currentTheme.primaryColor,
+                  backgroundColor: currentTheme.inputBackground,
                 },
               ]}
             >
@@ -343,8 +345,8 @@ export default function StorageScreen({ route }) {
               style={[
                 styles.button,
                 {
-                  color: currentTheme.textColor,
-                  backgroundColor: currentTheme.primaryColor,
+                  color: currentTheme.warningTextColor,
+                  backgroundColor: currentTheme.inputBackground,
                 },
               ]}
             >
@@ -368,8 +370,8 @@ export default function StorageScreen({ route }) {
             style={[
               styles.button,
               {
-                color: currentTheme.textColor,
-                backgroundColor: currentTheme.primaryColor,
+                color: currentTheme.onAccent,
+                backgroundColor: currentTheme.accentFill,
               },
             ]}
           >
@@ -381,8 +383,8 @@ export default function StorageScreen({ route }) {
             style={[
               styles.button,
               {
-                color: currentTheme.textColor,
-                backgroundColor: currentTheme.primaryColor,
+                color: currentTheme.primaryColor,
+                backgroundColor: currentTheme.inputBackground,
               },
             ]}
           >
@@ -423,17 +425,12 @@ const styles = StyleSheet.create({
   },
   title: {
     fontSize: 24,
-    fontWeight: 'bold',
+    fontWeight: '600',
     marginLeft: 16,
   },
   content: {
     flex: 1,
     padding: 20,
-  },
-  section: {
-    marginBottom: 24,
-    paddingBottom: 24,
-    borderBottomWidth: 1,
   },
   sectionHeader: {
     flexDirection: 'row',
@@ -444,16 +441,6 @@ const styles = StyleSheet.create({
     fontSize: 18,
     fontWeight: '600',
     marginLeft: 12,
-  },
-  previewContainer: {
-    borderRadius: 8,
-    marginBottom: 20,
-    overflow: 'hidden',
-    borderWidth: 1,
-  },
-  settingItem: {
-    paddingVertical: 16,
-    borderBottomWidth: 1,
   },
   settingText: {
     fontSize: 16,
@@ -477,54 +464,20 @@ const styles = StyleSheet.create({
     textAlign: 'center',
     fontWeight: '600',
   },
-  themeContainer: {
-    flexDirection: 'row',
-    borderRadius: 8,
-    padding: 4,
-  },
-  themeButton: {
-    flex: 1,
-    paddingVertical: 8,
-    paddingHorizontal: 12,
-    borderRadius: 6,
-    alignItems: 'center',
-    marginHorizontal: 1,
-  },
-  themeButtonText: {
-    fontSize: 14,
-    fontWeight: '500',
-  },
-  viewModeContainer: {
-    flexDirection: 'row',
-    borderRadius: 8,
-    padding: 4,
-  },
-  viewModeButton: {
-    flex: 1,
-    paddingVertical: 8,
-    paddingHorizontal: 12,
-    borderRadius: 6,
-    alignItems: 'center',
-    marginHorizontal: 1,
-  },
-  viewModeButtonText: {
-    fontSize: 14,
-    fontWeight: '500',
-  },
   button: {
     padding: 15,
-    borderRadius: 8,
+    borderRadius: radius.controlInner,
     alignItems: 'center',
     marginBottom: 16
   },
   pane: {
-    borderWidth: 1,
-    borderRadius: 16,
+    borderWidth: hairline,
+    borderRadius: radius.surface,
     padding: 12,
     marginBottom: 24
   },
   pageSection: {
-    borderBottomWidth: 1,
+    borderBottomWidth: hairline,
     marginBottom: 16,
   },
   text: {

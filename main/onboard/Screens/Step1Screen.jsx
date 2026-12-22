@@ -7,6 +7,7 @@ import {
   View,
 } from 'react-native';
 import { useTranslation } from 'react-i18next';
+import { hairline, radius } from '../../utils/tokens';
 
 export default function Step1({ currentTheme, setScreen }) {
   const { t } = useTranslation();
@@ -68,12 +69,12 @@ export default function Step1({ currentTheme, setScreen }) {
         <TouchableOpacity
           style={[
             styles.nextButton,
-            { backgroundColor: currentTheme.primaryColor },
+            { backgroundColor: currentTheme.accentFill },
           ]}
           onPress={() => setScreen(prev => prev + 1)}
           activeOpacity={0.85}
         >
-          <Text style={styles.nextButtonText}>{t('onboard_step1_button')}</Text>
+          <Text style={[styles.nextButtonText, { color: currentTheme.onAccent }]}>{t('onboard_step1_button')}</Text>
         </TouchableOpacity>
       </View>
     </View>
@@ -106,7 +107,7 @@ const styles = StyleSheet.create({
   },
   appName: {
     fontSize: 30,
-    fontWeight: '800',
+    fontWeight: '600',
     letterSpacing: -0.5,
     textAlign: 'center',
     marginBottom: 8,
@@ -118,7 +119,7 @@ const styles = StyleSheet.create({
     marginBottom: 32,
   },
   divider: {
-    height: 1,
+    height: hairline,
     width: 48,
     marginBottom: 24,
   },
@@ -141,11 +142,10 @@ const styles = StyleSheet.create({
   },
   nextButton: {
     paddingVertical: 16,
-    borderRadius: 14,
+    borderRadius: radius.controlInner,
     alignItems: 'center',
   },
   nextButtonText: {
-    color: '#ffffff',
     fontSize: 17,
     fontWeight: '700',
     letterSpacing: 0.2,

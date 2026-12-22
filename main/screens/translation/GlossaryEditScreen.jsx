@@ -8,6 +8,7 @@ import { useFocusEffect, useNavigation, useRoute } from '@react-navigation/nativ
 import { useTranslation } from 'react-i18next';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { AppContext } from '../../app';
+import { switchColors } from '../../utils/tokens';
 import { formatGlossaryText } from '../../translation/glossary/textFormat';
 import { GlossaryImportError, importErrorKey, updateFromSource } from '../../translation/glossary/importer';
 import { Button, Header, Message, RadioRow, SectionTitle, styles } from './common';
@@ -157,7 +158,7 @@ export default function GlossaryEditScreen() {
   }, [entries, filter]);
 
   const secondary = { color: theme.secondaryTextColor };
-  const inputStyle = [styles.input, { color: theme.textColor, borderColor: theme.borderColor }];
+  const inputStyle = [styles.input, { backgroundColor: theme.inputBackground, color: theme.textColor, borderColor: theme.borderColor }];
   const card = [styles.card, { backgroundColor: theme.cardBackground, borderColor: theme.borderColor }];
   const kindLabel = k => t(`glossary_kind_${k}`);
   // The open work's title only when the glossary is not kept for another work.
@@ -317,7 +318,7 @@ export default function GlossaryEditScreen() {
                   <Switch
                     value={entry.caseSensitive}
                     onValueChange={caseSensitive => setEntry(e => ({ ...e, caseSensitive }))}
-                    trackColor={{ true: theme.primaryColor }}
+                    {...switchColors(theme)}
                   />
                 </View>
                 <Button theme={theme} icon="check" title={t('glossary_entry_save')} onPress={saveEntry} busy={busy} disabled={busy} />

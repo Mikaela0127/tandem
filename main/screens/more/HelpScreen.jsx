@@ -12,6 +12,7 @@ import { useTranslation } from 'react-i18next';
 import { useNavigation } from '@react-navigation/native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { projectLink } from '../../constant';
+import { hairline } from '../../utils/tokens';
 
 export default function HelpScreen({ route }) {
   const { setScreens, currentTheme } = route.params;
@@ -110,7 +111,7 @@ const styles = StyleSheet.create({
   },
   title: {
     fontSize: 24,
-    fontWeight: 'bold',
+    fontWeight: '600',
     marginLeft: 16,
   },
   buttonText: {
@@ -125,7 +126,7 @@ const styles = StyleSheet.create({
     margin: 35,
   },
   separator: {
-    height: 1,
+    height: hairline,
     width: '100%',
     marginBottom: 20,
   }

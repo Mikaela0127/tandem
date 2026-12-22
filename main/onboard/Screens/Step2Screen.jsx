@@ -13,6 +13,7 @@ import {
   changeLanguage,
 } from '../../storage/LanguageManager';
 import { getFlagImage } from '../../utils/FlagUtils';
+import { hairline, radius } from '../../utils/tokens';
 
 export default function Step2({ currentTheme, setScreen }) {
   const { t, i18n } = useTranslation(); // i18n is reactive
@@ -57,11 +58,11 @@ export default function Step2({ currentTheme, setScreen }) {
                 style={[
                   styles.languageCard,
                   {
-                    backgroundColor: currentTheme.cardBackground || '#fff',
+                    backgroundColor: currentTheme.cardBackground,
                     borderColor: isActive
                       ? currentTheme.primaryColor
                       : currentTheme.borderColor,
-                    borderWidth: isActive ? 2 : 1,
+                    borderWidth: isActive ? 2 : hairline,
                   },
                 ]}
                 onPress={() => selectLanguage(lang.key)}
@@ -101,10 +102,10 @@ export default function Step2({ currentTheme, setScreen }) {
                   <View
                     style={[
                       styles.activeBadge,
-                      { backgroundColor: currentTheme.primaryColor },
+                      { backgroundColor: currentTheme.accentFill },
                     ]}
                   >
-                    <Icon name="check" size={12} color="#fff" />
+                    <Icon name="check" size={12} color={currentTheme.onAccent} />
                   </View>
                 )}
               </TouchableOpacity>
@@ -127,12 +128,12 @@ export default function Step2({ currentTheme, setScreen }) {
         <TouchableOpacity
           style={[
             styles.nextButton,
-            { backgroundColor: currentTheme.primaryColor },
+            { backgroundColor: currentTheme.accentFill },
           ]}
           onPress={() => setScreen(prev => prev + 1)}
           activeOpacity={0.85}
         >
-          <Text style={styles.nextButtonText}>{t('onboard_step2_button')}</Text>
+          <Text style={[styles.nextButtonText, { color: currentTheme.onAccent }]}>{t('onboard_step2_button')}</Text>
         </TouchableOpacity>
       </View>
     </View>
@@ -151,7 +152,7 @@ const styles = StyleSheet.create({
   },
   heading: {
     fontSize: 28,
-    fontWeight: '800',
+    fontWeight: '600',
     letterSpacing: -0.5,
     marginBottom: 8,
   },
@@ -169,22 +170,22 @@ const styles = StyleSheet.create({
   languageCard: {
     width: '47%',
     aspectRatio: 1,
-    borderRadius: 14,
+    borderRadius: radius.surface,
     alignItems: 'center',
     justifyContent: 'center',
     padding: 12,
-    borderWidth: 1,
+    borderWidth: hairline,
     position: 'relative',
   },
   flag: {
     width: 90,
     height: 67,
     marginBottom: 12,
-    borderRadius: 4,
+    borderRadius: radius.icon,
     alignSelf: 'center',
   },
   badge: {
-    borderWidth: 1,
+    borderWidth: hairline,
     alignItems: 'center',
     justifyContent: 'center',
   },
@@ -203,7 +204,7 @@ const styles = StyleSheet.create({
     right: 8,
     width: 20,
     height: 20,
-    borderRadius: 10,
+    borderRadius: radius.pill,
     alignItems: 'center',
     justifyContent: 'center',
   },
@@ -218,7 +219,7 @@ const styles = StyleSheet.create({
   backButton: {
     width: 52,
     height: 52,
-    borderRadius: 14,
+    borderRadius: radius.controlInner,
     borderWidth: 1,
     alignItems: 'center',
     justifyContent: 'center',
@@ -226,12 +227,11 @@ const styles = StyleSheet.create({
   nextButton: {
     flex: 1,
     height: 52,
-    borderRadius: 14,
+    borderRadius: radius.controlInner,
     alignItems: 'center',
     justifyContent: 'center',
   },
   nextButtonText: {
-    color: '#ffffff',
     fontSize: 17,
     fontWeight: '700',
     letterSpacing: 0.2,

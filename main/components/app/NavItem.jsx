@@ -1,6 +1,7 @@
 import React from 'react';
 import { StyleSheet, Text, TouchableOpacity } from 'react-native';
 import Icon from 'react-native-vector-icons/MaterialIcons';
+import { radius } from '../../utils/tokens';
 
 const NavItem = ({ icon, label, active, theme, onPress }) => {
   return (
@@ -27,7 +28,7 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     paddingVertical: 4,
     paddingHorizontal: 8,
-    borderRadius: 8,
+    borderRadius: radius.controlInner,
   },
   navLabel: {
     fontSize: 12,

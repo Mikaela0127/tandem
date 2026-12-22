@@ -23,6 +23,7 @@ import { getJsonSettings } from '../storage/jsonSettings';
 import { getAllPresets, getTempPreset } from '../storage/jsonSearches';
 import Icon from 'react-native-vector-icons/MaterialIcons';
 import { useTranslation } from 'react-i18next';
+import { hairline, radius } from '../utils/tokens';
 
 const FilterIcon = ({ color, size }) => (
   <Icon name={'filter-list'} style={{ color: color }} size={size} />
@@ -620,11 +621,11 @@ const BrowseScreen = ({
           <TouchableOpacity
             style={[
               styles.retryButton,
-              { backgroundColor: currentTheme.primaryColor },
+              { backgroundColor: currentTheme.accentFill },
             ]}
             onPress={() => loadWorks(true)}
           >
-            <Text style={styles.retryButtonText}>{t('general_retry')}</Text>
+            <Text style={[styles.retryButtonText, { color: currentTheme.onAccent }]}>{t('general_retry')}</Text>
           </TouchableOpacity>
         </View>
       </View>
@@ -669,13 +670,13 @@ const BrowseScreen = ({
         style={[
           styles.fab,
           {
-            backgroundColor: currentTheme.primaryColor,
+            backgroundColor: currentTheme.accentFill,
             bottom: 100 + insets.bottom,
           },
         ]}
         onPress={() => openSearch()}
       >
-        <FilterIcon color="white" size={24} />
+        <FilterIcon color={currentTheme.onAccent} size={24} />
       </TouchableOpacity>
 
       {/* Clear Filters FAB */}
@@ -684,13 +685,14 @@ const BrowseScreen = ({
           style={[
             styles.clearFab,
             {
-              backgroundColor: currentTheme.secondaryColor || '#ff6b6b',
+              backgroundColor: currentTheme.warningBackground,
+              borderColor: currentTheme.warningTextColor,
               bottom: 170 + insets.bottom,
             },
           ]}
           onPress={handleClearFilters}
         >
-          <ClearIcon color="white" size={20} />
+          <ClearIcon color={currentTheme.warningTextColor} size={20} />
         </TouchableOpacity>
       )}
 
@@ -724,7 +726,7 @@ const styles = StyleSheet.create({
   },
   title: {
     fontSize: 24,
-    fontWeight: 'bold',
+    fontWeight: '600',
   },
   subtitleContainer: {
     flexDirection: 'row',
@@ -751,14 +753,14 @@ const styles = StyleSheet.create({
   },
   errorContainer: {
     padding: 24,
-    borderRadius: 8,
-    borderWidth: 1,
+    borderRadius: radius.surface,
+    borderWidth: hairline,
     alignItems: 'center',
     maxWidth: '90%',
   },
   errorTitle: {
     fontSize: 18,
-    fontWeight: 'bold',
+    fontWeight: '600',
     marginBottom: 8,
   },
   errorMessage: {
@@ -769,10 +771,9 @@ const styles = StyleSheet.create({
   retryButton: {
     paddingHorizontal: 20,
     paddingVertical: 10,
-    borderRadius: 6,
+    borderRadius: radius.controlInner,
   },
   retryButtonText: {
-    color: 'white',
     fontWeight: '600',
   },
   emptyContainer: {
@@ -800,14 +801,9 @@ const styles = StyleSheet.create({
     bottom: 100,
     width: 56,
     height: 56,
-    borderRadius: 28,
+    borderRadius: radius.pill,
     justifyContent: 'center',
     alignItems: 'center',
-    elevation: 8,
-    shadowColor: '#000',
-    shadowOffset: { width: 0, height: 2 },
-    shadowOpacity: 0.25,
-    shadowRadius: 3.84,
   },
   clearFab: {
     position: 'absolute',
@@ -815,14 +811,10 @@ const styles = StyleSheet.create({
     bottom: 170,
     width: 48,
     height: 48,
-    borderRadius: 24,
+    borderRadius: radius.pill,
+    borderWidth: hairline,
     justifyContent: 'center',
     alignItems: 'center',
-    elevation: 8,
-    shadowColor: '#000',
-    shadowOffset: { width: 0, height: 2 },
-    shadowOpacity: 0.25,
-    shadowRadius: 3.84,
   },
 });
 

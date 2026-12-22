@@ -1,6 +1,7 @@
 import React, { useMemo } from 'react';
 import { useWindowDimensions } from 'react-native';
 import RenderHtml from 'react-native-render-html';
+import { radius } from '../../utils/tokens';
 
 export default function HtmlTextRenderer({
   html,
@@ -17,7 +18,7 @@ export default function HtmlTextRenderer({
         borderLeftWidth: 4,
         borderLeftColor: currentTheme.primaryColor,
         marginVertical: 10,
-        borderRadius: 4,
+        borderRadius: radius.inset,
       },
       a: {
         color: currentTheme.primaryColor,

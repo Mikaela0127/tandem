@@ -14,6 +14,7 @@ import Icon from 'react-native-vector-icons/MaterialIcons';
 import { useTranslation } from 'react-i18next';
 import { getTempPreset, setTempPreset } from '../../storage/jsonSearches';
 import { AppContext } from '../../app';
+import { backdropColor, dialogShadow, hairline, radius } from '../../utils/tokens';
 import { TagAttribution, TagText, useTagTranslations } from '../../screens/translation/tagTranslation';
 import { ResultAttribution, showsResult, useResultTranslation } from '../../screens/translation/resultTranslation';
 
@@ -164,7 +165,7 @@ const BookDetailsModal = ({
   return (
     <Modal
       visible={isOpen}
-      animationType="slide"
+      animationType="fade"
       transparent={true}
       onRequestClose={onClose}
     >
@@ -173,11 +174,11 @@ const BookDetailsModal = ({
           <Pressable style={styles.backdrop} onPress={onClose} />
 
           <View style={styles.modalContainerWrapper} pointerEvents="box-none">
-            <View style={styles.modalContainer}>
+            <View style={[styles.modalContainer, { backgroundColor: theme.cardBackground }]}>
               <View
                 style={[
                   styles.modal,
-                  { backgroundColor: theme.cardBackground },
+                  { backgroundColor: theme.cardBackground, borderColor: theme.borderColor },
                 ]}
               >
                 <View
@@ -313,7 +314,7 @@ const BookDetailsModal = ({
                     {showWarningsSection && (
                       <View style={styles.section}>
                         <View style={styles.sectionHeader}>
-                          <Icon name="warning" size={18} color="#ef4444" />
+                          <Icon name="warning" size={18} color={theme.warningTextColor} />
                           <Text
                             style={[
                               styles.sectionTitle,
@@ -428,7 +429,7 @@ const BookDetailsModal = ({
                           </Text>
                         </View>
                         <View style={styles.metadataRow}>
-                          <Icon name="favorite" size={14} color="#ef4444" />
+                          <Icon name="favorite" size={14} color={theme.iconColor} />
                           <Text
                             style={[
                               styles.metadataText,
@@ -441,7 +442,7 @@ const BookDetailsModal = ({
                           </Text>
                         </View>
                         <View style={styles.metadataRow}>
-                          <Icon name="book" size={14} color="#f97316" />
+                          <Icon name="book" size={14} color={theme.iconColor} />
                           <Text
                             style={[
                               styles.metadataText,
@@ -457,7 +458,7 @@ const BookDetailsModal = ({
                           </Text>
                         </View>
                         <View style={styles.metadataRow}>
-                          <Icon name="bookmark" size={14} color="#eab308" />
+                          <Icon name="bookmark" size={14} color={theme.iconColor} />
                           <Text
                             style={[
                               styles.metadataText,
@@ -470,7 +471,7 @@ const BookDetailsModal = ({
                           </Text>
                         </View>
                         <View style={styles.metadataRow}>
-                          <Icon name="visibility" size={14} color="#8b5cf6" />
+                          <Icon name="visibility" size={14} color={theme.iconColor} />
                           <Text
                             style={[
                               styles.metadataText,
@@ -483,7 +484,7 @@ const BookDetailsModal = ({
                           </Text>
                         </View>
                         <View style={styles.metadataRow}>
-                          <Icon name="text-snippet" size={14} color="#6e6e6e" />
+                          <Icon name="text-snippet" size={14} color={theme.iconColor} />
                           <Text
                             style={[
                               styles.metadataText,
@@ -496,7 +497,7 @@ const BookDetailsModal = ({
                           </Text>
                         </View>
                         <View style={styles.metadataRow}>
-                          <Icon name="language" size={14} color="#22c55e" />
+                          <Icon name="language" size={14} color={theme.iconColor} />
                           <Text
                             style={[
                               styles.metadataText,
@@ -541,14 +542,14 @@ const BookDetailsModal = ({
                       style={[
                         styles.footerButton,
                         styles.applyButton,
-                        { backgroundColor: theme.primaryColor },
+                        { backgroundColor: theme.accentFill },
                       ]}
                       onPress={() => applyTag()}
                     >
                       <Text
                         style={[
                           styles.footerButtonText,
-                          { color: theme.tagSelectedTextColor || '#fff' },
+                          { color: theme.onAccent },
                         ]}
                       >
                         {t('component_book_details_modal_apply', 'Apply')}
@@ -571,8 +572,8 @@ const styles = StyleSheet.create({
     position: 'relative',
   },
   backdrop: {
-    ...StyleSheet.absoluteFillObject,
-    backgroundColor: 'transparent',
+    ...StyleSheet.absoluteFill,
+    backgroundColor: backdropColor,
   },
   modalContainerWrapper: {
     flex: 1,
@@ -582,27 +583,26 @@ const styles = StyleSheet.create({
   },
   modalContainer: {
     width: '90%',
+    borderRadius: radius.surface,
+    // Here and not on `modal`, whose overflow: 'hidden' would clip it on iOS.
+    ...dialogShadow,
   },
   modal: {
-    borderRadius: 12,
+    borderRadius: radius.surface,
     padding: 0,
     overflow: 'hidden',
-    shadowColor: '#000',
-    shadowOffset: { width: 0, height: 2 },
-    shadowOpacity: 0.25,
-    shadowRadius: 4,
-    elevation: 5,
+    borderWidth: hairline,
   },
   header: {
     flexDirection: 'row',
     justifyContent: 'space-between',
     alignItems: 'center',
     padding: 20,
-    borderBottomWidth: 1,
+    borderBottomWidth: hairline,
   },
   title: {
     fontSize: 18,
-    fontWeight: 'bold',
+    fontWeight: '600',
     flex: 1,
     marginRight: 12,
   },
@@ -636,7 +636,7 @@ const styles = StyleSheet.create({
   tag: {
     paddingHorizontal: 12,
     paddingVertical: 6,
-    borderRadius: 16,
+    borderRadius: radius.pill,
   },
   tagText: {
     fontSize: 12,
@@ -644,7 +644,7 @@ const styles = StyleSheet.create({
   seeAllButton: {
     paddingHorizontal: 12,
     paddingVertical: 6,
-    borderRadius: 16,
+    borderRadius: radius.pill,
     borderWidth: 1,
   },
   seeAllText: {
@@ -658,7 +658,7 @@ const styles = StyleSheet.create({
   warning: {
     paddingHorizontal: 12,
     paddingVertical: 6,
-    borderRadius: 16,
+    borderRadius: radius.pill,
   },
   warningText: {
     fontSize: 12,
@@ -698,12 +698,12 @@ const styles = StyleSheet.create({
     justifyContent: 'flex-end',
     gap: 12,
     padding: 16,
-    borderTopWidth: 1,
+    borderTopWidth: hairline,
   },
   footerButton: {
     paddingHorizontal: 20,
     paddingVertical: 10,
-    borderRadius: 8,
+    borderRadius: radius.controlInner,
   },
   clearButton: {
     borderWidth: 1,

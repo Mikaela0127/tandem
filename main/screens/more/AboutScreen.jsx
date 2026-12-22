@@ -18,6 +18,7 @@ import { useTranslation } from 'react-i18next';
 import { useNavigation } from '@react-navigation/native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import InAppBrowser from 'react-native-inappbrowser-reborn';
+import { hairline, radius } from '../../utils/tokens';
 
 export default function AboutScreen({ route }) {
   const { setScreens, currentTheme, db } = route.params;
@@ -180,7 +181,7 @@ function LinkButton({ url, label, theme }) {
           // iOS
           dismissButtonStyle: 'close',
           preferredBarTintColor: theme.backgroundColor,
-          preferredControlTintColor: 'white',
+          preferredControlTintColor: theme.textColor,
         });
       }}
     >
@@ -210,7 +211,7 @@ const styles = StyleSheet.create({
   },
   title: {
     fontSize: 24,
-    fontWeight: 'bold',
+    fontWeight: '600',
     marginLeft: 16,
   },
   buttonText: {
@@ -225,13 +226,13 @@ const styles = StyleSheet.create({
     margin: 35,
   },
   separator: {
-    height: 1,
+    height: hairline,
     width: '100%',
     marginBottom: 20,
   },
   card: {
-    borderRadius: 16,
-    borderWidth: 1,
+    borderRadius: radius.surface,
+    borderWidth: hairline,
     padding: 16,
     marginTop: 16,
     flexDirection: 'row',
@@ -243,7 +244,7 @@ const styles = StyleSheet.create({
   },
   cardTitle: {
     fontSize: 15,
-    fontWeight: '700',
+    fontWeight: '600',
   },
   cardText: {
     flex: 1,

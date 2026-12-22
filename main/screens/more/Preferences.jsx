@@ -19,7 +19,9 @@ import {
   UPDATE_RESTRICTIONS,
 } from '../../storage/jsonSettings';
 import { themes } from '../../utils/themes';
+import { hairline, radius, switchColors } from '../../utils/tokens';
 import CustomDropdown from '../../components/common/CustomDropdown';
+import Segmented from '../../components/common/Segmented';
 import { getFlagImage } from '../../utils/FlagUtils';
 import { keepLocalCopy, pick } from '@react-native-documents/picker';
 import { useTranslation } from 'react-i18next';
@@ -359,50 +361,6 @@ const PreferencesScreen = ({ route }) => {
   `;
   }, [activeTheme, useCustomSize, fontSize, useCustomFont, fontFamily, font]);
 
-  // --- Render Helpers ---
-
-  const ThemeButton = ({ themeKey, label, isActive, onPress }) => {
-    const buttonStyle = [
-      styles.themeButton,
-      { backgroundColor: isActive ? activeTheme.primaryColor : 'transparent' },
-    ];
-    const textStyle = [
-      styles.themeButtonText,
-      { color: isActive ? '#ffffff' : activeTheme.textColor },
-    ];
-
-    return (
-      <TouchableOpacity
-        style={buttonStyle}
-        onPress={onPress}
-        activeOpacity={0.7}
-      >
-        <Text style={textStyle}>{label}</Text>
-      </TouchableOpacity>
-    );
-  };
-
-  const ViewModeButton = ({ mode, label, isActive, onPress }) => {
-    const buttonStyle = [
-      styles.viewModeButton,
-      { backgroundColor: isActive ? activeTheme.primaryColor : 'transparent' },
-    ];
-    const textStyle = [
-      styles.viewModeButtonText,
-      { color: isActive ? '#ffffff' : activeTheme.textColor },
-    ];
-
-    return (
-      <TouchableOpacity
-        style={buttonStyle}
-        onPress={onPress}
-        activeOpacity={0.7}
-      >
-        <Text style={textStyle}>{label}</Text>
-      </TouchableOpacity>
-    );
-  };
-
   function onBack() {
     navigation.goBack();
   }
@@ -430,7 +388,7 @@ const PreferencesScreen = ({ route }) => {
           style={[
             styles.title,
             { color: activeTheme.textColor },
-            { fontWeight: 'bold' },
+            { fontWeight: '600' },
           ]}
         >
           {t('screen_preferences_title')}
@@ -506,7 +464,7 @@ const PreferencesScreen = ({ route }) => {
               originWhitelist={['*']}
               source={{ html: sampleHtml }}
               allowFileAccess={true}
-              style={{ height: 180 }}
+              style={{ height: 180, backgroundColor: 'transparent' }}
               scalesPageToFit={true}
               bounces={false}
               nestedScrollEnabled={true}
@@ -528,13 +486,7 @@ const PreferencesScreen = ({ route }) => {
               <Switch
                 value={useCustomSize}
                 onValueChange={toggleCustomSize}
-                thumbColor={
-                  useCustomSize ? activeTheme.primaryColor : '#f4f3f4'
-                }
-                trackColor={{
-                  false: '#767577',
-                  true: `${activeTheme.primaryColor}40`,
-                }}
+                {...switchColors(activeTheme)}
               />
             </View>
           </View>
@@ -561,9 +513,9 @@ const PreferencesScreen = ({ route }) => {
                   step={0.1}
                   value={fontSize}
                   onValueChange={handleFontSizeChange}
-                  minimumTrackTintColor={activeTheme.primaryColor}
+                  minimumTrackTintColor={activeTheme.accentFill}
                   maximumTrackTintColor={activeTheme.borderColor}
-                  thumbStyle={{ backgroundColor: activeTheme.primaryColor }}
+                  thumbTintColor={activeTheme.accentFill}
                 />
                 <Text
                   style={[{ color: activeTheme.textColor }, styles.sizeInput]}
@@ -589,13 +541,7 @@ const PreferencesScreen = ({ route }) => {
               <Switch
                 value={useCustomFont}
                 onValueChange={toggleCustomFont}
-                thumbColor={
-                  useCustomFont ? activeTheme.primaryColor : '#f4f3f4'
-                }
-                trackColor={{
-                  false: '#767577',
-                  true: `${activeTheme.primaryColor}40`,
-                }}
+                {...switchColors(activeTheme)}
               />
             </View>
           </View>
@@ -653,13 +599,7 @@ const PreferencesScreen = ({ route }) => {
               <Switch
                 value={showChapterDate}
                 onValueChange={handleShowChapterDate}
-                thumbColor={
-                  showChapterDate ? activeTheme.primaryColor : '#f4f3f4'
-                }
-                trackColor={{
-                  false: '#767577',
-                  true: `${activeTheme.primaryColor}40`,
-                }}
+                {...switchColors(activeTheme)}
               />
             </View>
           </View>
@@ -679,11 +619,7 @@ const PreferencesScreen = ({ route }) => {
               <Switch
                 value={allowSelect}
                 onValueChange={handleAllowSelect}
-                thumbColor={allowSelect ? activeTheme.primaryColor : '#f4f3f4'}
-                trackColor={{
-                  false: '#767577',
-                  true: `${activeTheme.primaryColor}40`,
-                }}
+                {...switchColors(activeTheme)}
               />
             </View>
           </View>
@@ -716,31 +652,16 @@ const PreferencesScreen = ({ route }) => {
             >
               {t('screen_preferences_label_theme')}
             </Text>
-            <View
-              style={[
-                styles.themeContainer,
-                { backgroundColor: activeTheme.inputBackground },
+            <Segmented
+              theme={activeTheme}
+              options={[
+                { value: 'light', label: t('screen_preferences_label_theme_light') },
+                { value: 'dark', label: t('screen_preferences_label_theme_dark') },
+                { value: 'black', label: t('screen_preferences_label_theme_black') },
               ]}
-            >
-              <ThemeButton
-                themeKey="light"
-                label={t('screen_preferences_label_theme_light')}
-                isActive={theme === 'light'}
-                onPress={() => handleThemeChange('light')}
-              />
-              <ThemeButton
-                themeKey="dark"
-                label={t('screen_preferences_label_theme_dark')}
-                isActive={theme === 'dark'}
-                onPress={() => handleThemeChange('dark')}
-              />
-              <ThemeButton
-                themeKey="black"
-                label={t('screen_preferences_label_theme_black')}
-                isActive={theme === 'black'}
-                onPress={() => handleThemeChange('black')}
-              />
-            </View>
+              value={theme}
+              onChange={handleThemeChange}
+            />
           </View>
 
           <View style={[styles.settingItem, { borderBottomWidth: 0 }]}>
@@ -749,31 +670,16 @@ const PreferencesScreen = ({ route }) => {
             >
               {t('screen_preferences_label_view_mode')}
             </Text>
-            <View
-              style={[
-                styles.viewModeContainer,
-                { backgroundColor: activeTheme.inputBackground },
+            <Segmented
+              theme={activeTheme}
+              options={[
+                { value: 'full', label: t('screen_preferences_label_view_mode_full') },
+                { value: 'med', label: t('screen_preferences_label_view_mode_med') },
+                { value: 'small', label: t('screen_preferences_label_view_mode_small') },
               ]}
-            >
-              <ViewModeButton
-                mode="full"
-                label={t('screen_preferences_label_view_mode_full')}
-                isActive={localViewMode === 'full'}
-                onPress={() => handleViewModeChange('full')}
-              />
-              <ViewModeButton
-                mode="med"
-                label={t('screen_preferences_label_view_mode_med')}
-                isActive={localViewMode === 'med'}
-                onPress={() => handleViewModeChange('med')}
-              />
-              <ViewModeButton
-                mode="small"
-                label={t('screen_preferences_label_view_mode_small')}
-                isActive={localViewMode === 'small'}
-                onPress={() => handleViewModeChange('small')}
-              />
-            </View>
+              value={localViewMode}
+              onChange={handleViewModeChange}
+            />
           </View>
 
           <View
@@ -791,11 +697,7 @@ const PreferencesScreen = ({ route }) => {
               <Switch
                 value={preferDesc}
                 onValueChange={handlePreferDesc}
-                thumbColor={preferDesc ? activeTheme.primaryColor : '#f4f3f4'}
-                trackColor={{
-                  false: '#767577',
-                  true: `${activeTheme.primaryColor}40`,
-                }}
+                {...switchColors(activeTheme)}
               />
             </View>
           </View>
@@ -815,11 +717,7 @@ const PreferencesScreen = ({ route }) => {
               <Switch
                 value={preferHtml}
                 onValueChange={handlePreferHtml}
-                thumbColor={preferHtml ? activeTheme.primaryColor : '#f4f3f4'}
-                trackColor={{
-                  false: '#767577',
-                  true: `${activeTheme.primaryColor}40`,
-                }}
+                {...switchColors(activeTheme)}
               />
             </View>
           </View>
@@ -839,13 +737,7 @@ const PreferencesScreen = ({ route }) => {
               <Switch
                 value={showStatusBadge}
                 onValueChange={handleShowStatusBadge}
-                thumbColor={
-                  showStatusBadge ? activeTheme.primaryColor : '#f4f3f4'
-                }
-                trackColor={{
-                  false: '#767577',
-                  true: `${activeTheme.primaryColor}40`,
-                }}
+                {...switchColors(activeTheme)}
               />
             </View>
           </View>
@@ -879,13 +771,7 @@ const PreferencesScreen = ({ route }) => {
               <Switch
                 value={compactNotifications}
                 onValueChange={handleCompactNotifications}
-                thumbColor={
-                  compactNotifications ? activeTheme.primaryColor : '#f4f3f4'
-                }
-                trackColor={{
-                  false: '#767577',
-                  true: `${activeTheme.primaryColor}40`,
-                }}
+                {...switchColors(activeTheme)}
               />
             </View>
           </View>
@@ -932,13 +818,7 @@ const PreferencesScreen = ({ route }) => {
               <Switch
                 value={syncBookmarksToLibrary}
                 onValueChange={handleSyncBookmarksToLibrary}
-                thumbColor={
-                  syncBookmarksToLibrary ? activeTheme.primaryColor : '#f4f3f4'
-                }
-                trackColor={{
-                  false: '#767577',
-                  true: `${activeTheme.primaryColor}40`,
-                }}
+                {...switchColors(activeTheme)}
               />
             </View>
             {syncBookmarksToLibrary && (
@@ -1014,13 +894,7 @@ const PreferencesScreen = ({ route }) => {
               <Switch
                 value={downloadOnUpdate}
                 onValueChange={handleDownloadOnUpdateChange}
-                thumbColor={
-                  downloadOnUpdate ? activeTheme.primaryColor : '#f4f3f4'
-                }
-                trackColor={{
-                  false: '#767577',
-                  true: `${activeTheme.primaryColor}40`,
-                }}
+                {...switchColors(activeTheme)}
               />
             </View>
           </View>
@@ -1100,7 +974,7 @@ const styles = StyleSheet.create({
     padding: 20,
     paddingBottom: 10,
     paddingTop: 10,
-    borderBottomWidth: 1,
+    borderBottomWidth: hairline,
   },
   title: {
     fontSize: 24,
@@ -1113,7 +987,7 @@ const styles = StyleSheet.create({
   section: {
     marginBottom: 24,
     paddingBottom: 24,
-    borderBottomWidth: 1,
+    borderBottomWidth: hairline,
   },
   sectionHeader: {
     flexDirection: 'row',
@@ -1126,14 +1000,14 @@ const styles = StyleSheet.create({
     marginLeft: 12,
   },
   previewContainer: {
-    borderRadius: 8,
+    borderRadius: radius.surface,
     marginBottom: 20,
     overflow: 'hidden',
-    borderWidth: 1,
+    borderWidth: hairline,
   },
   settingItem: {
     paddingVertical: 16,
-    borderBottomWidth: 1,
+    borderBottomWidth: hairline,
   },
   settingText: {
     fontSize: 16,
@@ -1157,48 +1031,14 @@ const styles = StyleSheet.create({
     textAlign: 'center',
     fontWeight: '600',
   },
-  themeContainer: {
-    flexDirection: 'row',
-    borderRadius: 8,
-    padding: 4,
-  },
-  themeButton: {
-    flex: 1,
-    paddingVertical: 8,
-    paddingHorizontal: 12,
-    borderRadius: 6,
-    alignItems: 'center',
-    marginHorizontal: 1,
-  },
-  themeButtonText: {
-    fontSize: 14,
-    fontWeight: '500',
-  },
-  viewModeContainer: {
-    flexDirection: 'row',
-    borderRadius: 8,
-    padding: 4,
-  },
-  viewModeButton: {
-    flex: 1,
-    paddingVertical: 8,
-    paddingHorizontal: 12,
-    borderRadius: 6,
-    alignItems: 'center',
-    marginHorizontal: 1,
-  },
   viewModeSelectButton: {
     flex: 1,
     paddingVertical: 8,
     paddingHorizontal: 12,
-    borderRadius: 6,
+    borderRadius: radius.controlInner,
     marginHorizontal: 1,
-    borderWidth: 1,
+    borderWidth: hairline,
     flexDirection: "row"
-  },
-  viewModeButtonText: {
-    fontSize: 14,
-    fontWeight: '500',
   },
   restartButton: {
     flexDirection: 'row',
@@ -1206,8 +1046,8 @@ const styles = StyleSheet.create({
     gap: 12,
     paddingVertical: 14,
     paddingHorizontal: 16,
-    borderRadius: 12,
-    borderWidth: 1,
+    borderRadius: radius.controlInner,
+    borderWidth: hairline,
   },
   restartButtonContent: {
     flex: 1,

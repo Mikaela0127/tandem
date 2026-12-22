@@ -19,6 +19,7 @@ import { useTranslation } from 'react-i18next';
 import { useNavigation } from '@react-navigation/native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import InAppBrowser from 'react-native-inappbrowser-reborn';
+import { hairline, radius } from '../../utils/tokens';
 
 export default function ReadLaterScreen({ route }) {
   const {
@@ -191,7 +192,7 @@ export default function ReadLaterScreen({ route }) {
                 // iOS
                 dismissButtonStyle: 'close',
                 preferredBarTintColor: currentTheme.backgroundColor,
-                preferredControlTintColor: 'white',
+                preferredControlTintColor: currentTheme.textColor,
               },
             );
           })
@@ -250,11 +251,11 @@ export default function ReadLaterScreen({ route }) {
           <TouchableOpacity
             style={[
               styles.retryButton,
-              { backgroundColor: currentTheme.primaryColor },
+              { backgroundColor: currentTheme.accentFill },
             ]}
             onPress={() => loadInitialEntries()}
           >
-            <Text style={styles.retryButtonText}>{t('general_retry')}</Text>
+            <Text style={[styles.retryButtonText, { color: currentTheme.onAccent }]}>{t('general_retry')}</Text>
           </TouchableOpacity>
         </View>
       </View>
@@ -330,7 +331,7 @@ const styles = StyleSheet.create({
   },
   title: {
     fontSize: 24,
-    fontWeight: 'bold',
+    fontWeight: '600',
     marginLeft: 16,
   },
   loadingText: {
@@ -363,14 +364,14 @@ const styles = StyleSheet.create({
   },
   errorContainer: {
     padding: 24,
-    borderRadius: 8,
-    borderWidth: 1,
+    borderRadius: radius.surface,
+    borderWidth: hairline,
     alignItems: 'center',
     maxWidth: '90%',
   },
   errorTitle: {
     fontSize: 18,
-    fontWeight: 'bold',
+    fontWeight: '600',
     marginBottom: 8,
     textAlign: 'center',
   },
@@ -382,10 +383,9 @@ const styles = StyleSheet.create({
   retryButton: {
     paddingHorizontal: 20,
     paddingVertical: 10,
-    borderRadius: 6,
+    borderRadius: radius.controlInner,
   },
   retryButtonText: {
-    color: 'white',
     fontWeight: '600',
   },
   centerContainer: {

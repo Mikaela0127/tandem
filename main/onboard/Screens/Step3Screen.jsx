@@ -7,31 +7,24 @@ import {
 } from 'react-native';
 import Icon from 'react-native-vector-icons/MaterialIcons';
 import { useTranslation } from 'react-i18next';
+import { themes } from '../../utils/themes';
+import { hairline, radius } from '../../utils/tokens';
 
 const THEMES = [
   {
     key: 'light',
     label: 'light',
     icon: 'wb-sunny',
-    bg: '#ffffff',
-    text: '#111827',
-    preview: ['#ffffff', '#f3f4f6', '#e5e7eb'],
   },
   {
     key: 'dark',
     label: 'dark',
     icon: 'brightness-3',
-    bg: '#1f2937',
-    text: '#f3f4f6',
-    preview: ['#1f2937', '#374151', '#4b5563'],
   },
   {
     key: 'black',
     label: 'black',
     icon: 'brightness-1',
-    bg: '#000000',
-    text: '#f9fafb',
-    preview: ['#000000', '#111111', '#1a1a1a'],
   },
 ];
 
@@ -55,22 +48,23 @@ export default function Step3({ currentTheme, setScreen, theme, setTheme }) {
         <View style={styles.themeList}>
           {THEMES.map(themeItem => {
             const isActive = theme === themeItem.key;
+            const colors = themes[themeItem.key];
             return (
               <TouchableOpacity
                 key={themeItem.key}
                 style={[
                   styles.themeCard,
                   {
-                    backgroundColor: themeItem.bg,
+                    backgroundColor: colors.backgroundColor,
                     borderColor: isActive ? currentTheme.primaryColor : currentTheme.borderColor,
-                    borderWidth: isActive ? 2 : 1,
+                    borderWidth: isActive ? 2 : hairline,
                   },
                 ]}
                 onPress={() => setTheme(themeItem.key)}
                 activeOpacity={0.85}
               >
                 <View style={styles.previewStrips}>
-                  {themeItem.preview.map((color, i) => (
+                  {[colors.cardBackground, colors.inputBackground, colors.borderColor].map((color, i) => (
                     <View
                       key={i}
                       style={[styles.strip, { backgroundColor: color, opacity: 1 - i * 0.15 }]}
@@ -78,13 +72,13 @@ export default function Step3({ currentTheme, setScreen, theme, setTheme }) {
                   ))}
                 </View>
                 <View style={styles.themeCardBottom}>
-                  <Icon name={themeItem.icon} size={18} color={themeItem.text} />
-                  <Text style={[styles.themeLabel, { color: themeItem.text }]}>
+                  <Icon name={themeItem.icon} size={18} color={colors.textColor} />
+                  <Text style={[styles.themeLabel, { color: colors.textColor }]}>
                     {t('screen_preferences_label_theme_' + themeItem.label)}
                   </Text>
                   {isActive && (
-                    <View style={[styles.activeBadge, { backgroundColor: currentTheme.primaryColor }]}>
-                      <Icon name="check" size={12} color="#fff" />
+                    <View style={[styles.activeBadge, { backgroundColor: currentTheme.accentFill }]}>
+                      <Icon name="check" size={12} color={currentTheme.onAccent} />
                     </View>
                   )}
                 </View>
@@ -111,11 +105,11 @@ export default function Step3({ currentTheme, setScreen, theme, setTheme }) {
         </TouchableOpacity>
 
         <TouchableOpacity
-          style={[styles.nextButton, { backgroundColor: currentTheme.primaryColor }]}
+          style={[styles.nextButton, { backgroundColor: currentTheme.accentFill }]}
           onPress={() => setScreen(prev => prev + 1)}
           activeOpacity={0.85}
         >
-          <Text style={styles.nextButtonText}>{t('onboard_step3_button')}</Text>
+          <Text style={[styles.nextButtonText, { color: currentTheme.onAccent }]}>{t('onboard_step3_button')}</Text>
         </TouchableOpacity>
       </View>
     </View>
@@ -132,7 +126,7 @@ const styles = StyleSheet.create({
   },
   heading: {
     fontSize: 28,
-    fontWeight: '800',
+    fontWeight: '600',
     letterSpacing: -0.5,
     marginBottom: 8,
   },
@@ -148,7 +142,7 @@ const styles = StyleSheet.create({
   },
   themeCard: {
     flex: 1,
-    borderRadius: 14,
+    borderRadius: radius.surface,
     overflow: 'hidden',
     height: 120,
     justifyContent: 'space-between',
@@ -160,7 +154,7 @@ const styles = StyleSheet.create({
   },
   strip: {
     height: 8,
-    borderRadius: 4,
+    borderRadius: radius.pill,
   },
   themeCardBottom: {
     flexDirection: 'row',
@@ -177,7 +171,7 @@ const styles = StyleSheet.create({
   activeBadge: {
     width: 18,
     height: 18,
-    borderRadius: 9,
+    borderRadius: radius.pill,
     alignItems: 'center',
     justifyContent: 'center',
   },
@@ -186,8 +180,8 @@ const styles = StyleSheet.create({
     alignItems: 'flex-start',
     gap: 10,
     padding: 14,
-    borderRadius: 12,
-    borderWidth: 1,
+    borderRadius: radius.inset,
+    borderWidth: hairline,
   },
   infoText: {
     fontSize: 13,
@@ -205,7 +199,7 @@ const styles = StyleSheet.create({
   backButton: {
     width: 52,
     height: 52,
-    borderRadius: 14,
+    borderRadius: radius.controlInner,
     borderWidth: 1,
     alignItems: 'center',
     justifyContent: 'center',
@@ -213,12 +207,11 @@ const styles = StyleSheet.create({
   nextButton: {
     flex: 1,
     height: 52,
-    borderRadius: 14,
+    borderRadius: radius.controlInner,
     alignItems: 'center',
     justifyContent: 'center',
   },
   nextButtonText: {
-    color: '#ffffff',
     fontSize: 17,
     fontWeight: '700',
     letterSpacing: 0.2,

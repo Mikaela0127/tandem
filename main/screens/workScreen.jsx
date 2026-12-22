@@ -49,7 +49,7 @@ import { WorkDescription } from '../components/WorkScreen/DescriptionComponent';
 import { exportWork } from '../web/download/exportWork';
 import { RateLimitedError } from '../web/ao3Pace';
 import { noticeUnlessShown, showPauseNotice } from '../web/pauseNotice';
-import { hairline, mono, radius } from '../utils/tokens';
+import { backdropColor, dialogShadow, hairline, mono, radius } from '../utils/tokens';
 import { useTranslation } from 'react-i18next';
 import { StackActions, useFocusEffect, useNavigation } from '@react-navigation/native';
 import { WholeWorkDialog, WholeWorkStrip, useWholeWork } from './translation/WholeWorkPanel';
@@ -275,7 +275,7 @@ const ChapterItem = React.memo(
           <Icon
             name="delete"
             size={24}
-            color={currentTheme.warningBackground}
+            color={currentTheme.warningTextColor}
           />
         );
       if (isDownloadedFile)
@@ -287,7 +287,7 @@ const ChapterItem = React.memo(
           />
         );
       if (hasFailed)
-        return <Icon name="error-outline" size={24} color="#ef4444" />;
+        return <Icon name="error-outline" size={24} color={currentTheme.warningTextColor} />;
       return (
         <Icon
           name="download"
@@ -498,11 +498,11 @@ export const ReaderWrapper = ({ route }) => {
           <TouchableOpacity
             style={[
               styles.retryButton,
-              { backgroundColor: currentTheme.primaryColor },
+              { backgroundColor: currentTheme.accentFill },
             ]}
             onPress={() => handleChapterChange(chapterData)}
           >
-            <Text style={styles.retryButtonText}>{t('general_back')}</Text>
+            <Text style={[styles.retryButtonText, { color: currentTheme.onAccent }]}>{t('general_back')}</Text>
           </TouchableOpacity>
         </View>
       </SafeAreaView>
@@ -1012,7 +1012,7 @@ const ChapterInfoScreen = ({ route }) => {
       // iOS
       dismissButtonStyle: 'close',
       preferredBarTintColor: currentTheme.backgroundColor,
-      preferredControlTintColor: 'white',
+      preferredControlTintColor: currentTheme.primaryColor,
     });
     }, [workId]);
 
@@ -1179,7 +1179,7 @@ const ChapterInfoScreen = ({ route }) => {
           style={[
             styles.menuContainer,
             {
-              backgroundColor: currentTheme.headerBackground,
+              backgroundColor: currentTheme.cardBackground,
               borderColor: currentTheme.borderColor,
             },
           ]}
@@ -1304,7 +1304,7 @@ const ChapterInfoScreen = ({ route }) => {
           style={[
             styles.menuContainer,
             {
-              backgroundColor: currentTheme.headerBackground,
+              backgroundColor: currentTheme.cardBackground,
               borderColor: currentTheme.borderColor,
             },
           ]}
@@ -1375,7 +1375,7 @@ const ChapterInfoScreen = ({ route }) => {
           style={[
             styles.nativeModalCard,
             {
-              backgroundColor: currentTheme.headerBackground,
+              backgroundColor: currentTheme.cardBackground,
               borderColor: currentTheme.borderColor,
             },
           ]}
@@ -1698,11 +1698,11 @@ const ChapterInfoScreen = ({ route }) => {
           <TouchableOpacity
             style={[
               styles.retryButton,
-              { backgroundColor: currentTheme.primaryColor },
+              { backgroundColor: currentTheme.accentFill },
             ]}
             onPress={loadWorkData}
           >
-            <Text style={styles.retryButtonText}>{t('general_retry')}</Text>
+            <Text style={[styles.retryButtonText, { color: currentTheme.onAccent }]}>{t('general_retry')}</Text>
           </TouchableOpacity>
         </View>
       </SafeAreaView>
@@ -2002,7 +2002,7 @@ const demo = StyleSheet.create({
   read: { flex: 1, height: 44, borderRadius: radius.controlInner, alignItems: 'center', justifyContent: 'center' },
   readText: { fontSize: 16, fontWeight: '600' },
   readPercent: { ...mono, fontSize: 13, fontWeight: '400' },
-  round: { width: 44, height: 44, borderRadius: 22, alignItems: 'center', justifyContent: 'center' },
+  round: { width: 44, height: 44, borderRadius: radius.pill, alignItems: 'center', justifyContent: 'center' },
 });
 
 const styles = StyleSheet.create({
@@ -2196,44 +2196,11 @@ const styles = StyleSheet.create({
   retryButton: {
     paddingHorizontal: 24,
     paddingVertical: 12,
-    borderRadius: 8,
+    borderRadius: radius.controlInner,
   },
   retryButtonText: {
-    color: 'white',
     fontSize: 16,
     fontWeight: '600',
-  },
-  toast: {
-    position: 'absolute',
-    top: 40,
-    left: 16,
-    right: 16,
-    flexDirection: 'row',
-    alignItems: 'center',
-    padding: 16,
-    borderRadius: 8,
-    zIndex: 1000,
-    elevation: 5,
-    shadowColor: '#000',
-    shadowOffset: { width: 0, height: 2 },
-    shadowOpacity: 0.25,
-    shadowRadius: 4,
-  },
-  toastText: {
-    color: 'white',
-    fontSize: 14,
-    fontWeight: '500',
-    flex: 1,
-  },
-  readButtonFab: {
-    position: 'absolute',
-    right: 16,
-    bottom: 25,
-    width: 56,
-    height: 56,
-    borderRadius: 28,
-    justifyContent: 'center',
-    alignItems: 'center',
   },
   floatingButton: {
     flexDirection: 'row',
@@ -2253,12 +2220,7 @@ const styles = StyleSheet.create({
     borderRadius: radius.panel,
     borderWidth: hairline,
     width: 180,
-    elevation: 5,
-    shadowColor: '#000',
-    shadowOffset: { width: 0, height: 2 },
-    shadowOpacity: 0.25,
-    shadowRadius: 3.84,
-    overflow: 'hidden',
+    ...dialogShadow,
   },
   menuItem: {
     flexDirection: 'row',
@@ -2270,7 +2232,7 @@ const styles = StyleSheet.create({
     marginLeft: 12,
   },
   menuDivider: {
-    height: 1,
+    height: hairline,
     width: '100%',
   },
   downloadContainer: {
@@ -2295,7 +2257,7 @@ const styles = StyleSheet.create({
   },
   nativeModalOverlay: {
     flex: 1,
-    backgroundColor: 'rgba(0,0,0,0.5)',
+    backgroundColor: backdropColor,
     justifyContent: 'center',
     alignItems: 'center',
     paddingHorizontal: 24,
@@ -2305,15 +2267,11 @@ const styles = StyleSheet.create({
     borderRadius: radius.surface,
     borderWidth: hairline,
     padding: 20,
-    elevation: 8,
-    shadowColor: '#000',
-    shadowOffset: { width: 0, height: 4 },
-    shadowOpacity: 0.3,
-    shadowRadius: 6,
+    ...dialogShadow,
   },
   nativeModalTitle: {
     fontSize: 18,
-    fontWeight: '700',
+    fontWeight: '600',
     marginBottom: 4,
   },
   nativeModalSubtitle: {
@@ -2324,7 +2282,7 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     paddingVertical: 14,
-    borderBottomWidth: 1,
+    borderBottomWidth: hairline,
   },
   nativeFormatIcon: {
     marginRight: 14,
@@ -2341,7 +2299,7 @@ const styles = StyleSheet.create({
     marginTop: 14,
     paddingVertical: 10,
     alignItems: 'center',
-    borderRadius: 8,
+    borderRadius: radius.controlInner,
     borderWidth: 1,
   },
   nativeCancelText: {
@@ -2350,7 +2308,7 @@ const styles = StyleSheet.create({
   },
   title: {
     fontSize: 24,
-    fontWeight: 'bold',
+    fontWeight: '600',
     marginLeft: 16,
   },
 });

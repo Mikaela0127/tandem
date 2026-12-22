@@ -22,6 +22,7 @@ import Icon from 'react-native-vector-icons/MaterialIcons';
 import RNFS from 'react-native-fs';
 import { errorCodes, isErrorWithCode, keepLocalCopy, pick, types } from '@react-native-documents/picker';
 import { AppContext } from '../../app';
+import { switchColors } from '../../utils/tokens';
 import {
   fetchGlossaryText,
   fetchIndex,
@@ -181,7 +182,7 @@ export default function GlossaryListScreen() {
     });
 
   const secondary = { color: theme.secondaryTextColor };
-  const inputStyle = [styles.input, { color: theme.textColor, borderColor: theme.borderColor }];
+  const inputStyle = [styles.input, { backgroundColor: theme.inputBackground, color: theme.textColor, borderColor: theme.borderColor }];
   const card = [styles.card, { backgroundColor: theme.cardBackground, borderColor: theme.borderColor }];
 
   return (
@@ -230,7 +231,7 @@ export default function GlossaryListScreen() {
                   value={g.enabled}
                   onValueChange={v => toggle(g, v)}
                   accessibilityLabel={t('glossary_enabled')}
-                  trackColor={{ true: theme.primaryColor }}
+                  {...switchColors(theme)}
                 />
               </View>
             </TouchableOpacity>

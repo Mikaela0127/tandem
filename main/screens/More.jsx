@@ -12,6 +12,7 @@ import Icon from 'react-native-vector-icons/MaterialIcons';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useTranslation } from 'react-i18next';
 import { useNavigation } from '@react-navigation/native';
+import { hairline, radius } from '../utils/tokens';
 
 const MoreScreen = ({
   currentTheme,
@@ -359,7 +360,7 @@ const styles = StyleSheet.create({
   },
   title: {
     fontSize: 24,
-    fontWeight: 'bold',
+    fontWeight: '600',
     marginBottom: 8,
   },
   subtitle: {
@@ -367,7 +368,7 @@ const styles = StyleSheet.create({
     marginBottom: 24,
   },
   menuContainer: {
-    borderRadius: 12,
+    borderRadius: radius.surface,
     overflow: 'hidden',
     marginHorizontal: -16,
   },
@@ -376,7 +377,7 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     paddingVertical: 16,
     paddingHorizontal: 16,
-    borderBottomWidth: 1,
+    borderBottomWidth: hairline,
   },
   lastItem: {
     borderBottomWidth: 0,

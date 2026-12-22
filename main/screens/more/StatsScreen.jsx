@@ -12,6 +12,7 @@ import * as Stats from '../../storage/Stats';
 import { useTranslation } from 'react-i18next';
 import { useNavigation } from '@react-navigation/native';
 import { SafeAreaView } from 'react-native-safe-area-context';
+import { hairline, radius } from '../../utils/tokens';
 
 function StatCard({ icon, label, value, currentTheme, accent }) {
   const isLoading = value === undefined || value === null;
@@ -90,7 +91,7 @@ function AuthorList({ authors, currentTheme, accent, setScreens, workDAO, librar
             style={[
               styles.listRow,
               i < authors.length - 1 && {
-                borderBottomWidth: StyleSheet.hairlineWidth,
+                borderBottomWidth: hairline,
                 borderBottomColor: currentTheme.borderColor,
               },
             ]}
@@ -187,7 +188,7 @@ function TagList({ tags, currentTheme, accent, openTagSearch }) {
                   {' '}
                   ·{' '}
                 </Text>
-                <Text style={[styles.tagCountText, { color: accent + 'aa' }]}>
+                <Text style={[styles.tagCountText, { color: accent }]}>
                   {tag.usage_count}
                 </Text>
               </Text>
@@ -301,7 +302,7 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     paddingHorizontal: 20,
     paddingVertical: 16,
-    borderBottomWidth: StyleSheet.hairlineWidth,
+    borderBottomWidth: hairline,
   },
   backButton: {
     marginRight: 14,
@@ -309,7 +310,7 @@ const styles = StyleSheet.create({
   },
   title: {
     fontSize: 22,
-    fontWeight: '700',
+    fontWeight: '600',
     letterSpacing: 0.2,
   },
   content: {
@@ -318,7 +319,7 @@ const styles = StyleSheet.create({
   },
   sectionLabel: {
     fontSize: 11,
-    fontWeight: '700',
+    fontWeight: '600',
     letterSpacing: 1.2,
     marginBottom: 12,
     marginTop: 8,
@@ -330,8 +331,8 @@ const styles = StyleSheet.create({
   },
   statCard: {
     flex: 1,
-    borderRadius: 14,
-    borderWidth: 1,
+    borderRadius: radius.surface,
+    borderWidth: hairline,
     padding: 16,
     minHeight: 110,
     justifyContent: 'space-between',
@@ -339,7 +340,7 @@ const styles = StyleSheet.create({
   iconBadge: {
     width: 38,
     height: 38,
-    borderRadius: 10,
+    borderRadius: radius.icon,
     alignItems: 'center',
     justifyContent: 'center',
   },
@@ -362,8 +363,8 @@ const styles = StyleSheet.create({
     marginTop: 6,
   },
   wideCard: {
-    borderRadius: 14,
-    borderWidth: 1,
+    borderRadius: radius.surface,
+    borderWidth: hairline,
     padding: 16,
     marginBottom: 12,
   },
@@ -404,7 +405,7 @@ const styles = StyleSheet.create({
   countBadge: {
     paddingHorizontal: 8,
     paddingVertical: 3,
-    borderRadius: 10,
+    borderRadius: radius.pill,
   },
   countText: {
     fontSize: 12,
@@ -418,8 +419,8 @@ const styles = StyleSheet.create({
   tag: {
     paddingHorizontal: 12,
     paddingVertical: 6,
-    borderRadius: 20,
-    borderWidth: 1,
+    borderRadius: radius.pill,
+    borderWidth: hairline,
   },
   tagText: {
     fontSize: 13,

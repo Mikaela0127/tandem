@@ -27,6 +27,7 @@ import { glossaryStore, loadGlossary, workContext } from './glossaryShared';
 import { estimateLines } from './estimateText';
 import { nameCandidates } from '../../translation/glossary/candidates';
 import { providerNeedsGoogleAttribution } from '../../translation/attribution';
+import { backdropColor, dialogShadow, hairline, radius } from '../../utils/tokens';
 
 const MODES = ['bilingual', 'translation', 'original'];
 // A sheet opened by a long press appears under the finger that is still pressing; the
@@ -451,7 +452,7 @@ export function useChapterTranslation({ webViewRef, workId, chapterID, chapterKe
   const sheet = (visible, onClose, children) => (
     <Modal visible={visible} transparent animationType="fade" onRequestClose={onClose}>
       <Pressable style={styles.backdrop} onPress={() => settled() && onClose()}>
-        <Pressable style={[styles.sheet, { backgroundColor: theme.cardBackground }]}>{children}</Pressable>
+        <Pressable style={[styles.sheet, { backgroundColor: theme.cardBackground, borderColor: theme.borderColor }]}>{children}</Pressable>
       </Pressable>
     </Modal>
   );
@@ -583,7 +584,7 @@ export function useChapterTranslation({ webViewRef, workId, chapterID, chapterKe
             </View>
           ) : null}
           <TextInput
-            style={[styles.input, { color: theme.textColor, borderColor: theme.borderColor }]}
+            style={[styles.input, { backgroundColor: theme.inputBackground, color: theme.textColor, borderColor: theme.borderColor }]}
             value={addName?.source ?? ''}
             onChangeText={source => setAddName(a => ({ ...a, source }))}
             placeholder={t('glossary_entry_source')}
@@ -593,7 +594,7 @@ export function useChapterTranslation({ webViewRef, workId, chapterID, chapterKe
           />
           {addName?.kind !== 'keep' ? (
             <TextInput
-              style={[styles.input, { color: theme.textColor, borderColor: theme.borderColor }]}
+              style={[styles.input, { backgroundColor: theme.inputBackground, color: theme.textColor, borderColor: theme.borderColor }]}
               value={addName?.target ?? ''}
               onChangeText={target => setAddName(a => ({ ...a, target }))}
               placeholder={t('glossary_entry_target')}
@@ -638,8 +639,8 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     paddingHorizontal: 14,
     paddingVertical: 10,
-    borderRadius: 14,
-    borderWidth: StyleSheet.hairlineWidth,
+    borderRadius: radius.inset,
+    borderWidth: hairline,
   },
   lineText: { flex: 1, fontSize: 14 },
   lineAction: { fontSize: 14, fontWeight: '600', marginLeft: 12 },
@@ -647,8 +648,15 @@ const styles = StyleSheet.create({
   estimateText: { fontSize: 14, lineHeight: 20 },
   estimateNote: { fontSize: 13, lineHeight: 18, marginTop: 4 },
   lineActions: { flexDirection: 'row', justifyContent: 'flex-end', marginTop: 8 },
-  backdrop: { flex: 1, backgroundColor: 'rgba(0,0,0,0.4)', justifyContent: 'flex-end' },
-  sheet: { borderTopLeftRadius: 16, borderTopRightRadius: 16, paddingVertical: 12, paddingBottom: 32 },
+  backdrop: { flex: 1, backgroundColor: backdropColor, justifyContent: 'flex-end' },
+  sheet: {
+    borderTopLeftRadius: radius.surface,
+    borderTopRightRadius: radius.surface,
+    borderWidth: hairline,
+    paddingVertical: 12,
+    paddingBottom: 32,
+    ...dialogShadow,
+  },
   sheetTitle: { fontSize: 18, fontWeight: '600', paddingHorizontal: 20, paddingVertical: 8 },
   sheetSub: { fontSize: 13, paddingHorizontal: 20, paddingTop: 12, paddingBottom: 4 },
   sheetBody: { fontSize: 15, paddingHorizontal: 20, paddingVertical: 10, lineHeight: 21 },
@@ -657,6 +665,6 @@ const styles = StyleSheet.create({
   rule: { height: StyleSheet.hairlineWidth, marginVertical: 6 },
   sheetNote: { paddingHorizontal: 20, paddingBottom: 8 },
   chips: { flexDirection: 'row', flexWrap: 'wrap', paddingHorizontal: 20, paddingBottom: 4 },
-  chip: { borderWidth: 1, borderRadius: 14, paddingHorizontal: 10, paddingVertical: 4, marginRight: 6, marginBottom: 6 },
-  input: { borderWidth: 1, borderRadius: 8, paddingHorizontal: 12, paddingVertical: 8, fontSize: 15, marginHorizontal: 20, marginTop: 8 },
+  chip: { borderWidth: 1, borderRadius: radius.pill, paddingHorizontal: 10, paddingVertical: 4, marginRight: 6, marginBottom: 6 },
+  input: { borderWidth: hairline, borderRadius: radius.controlInner, paddingHorizontal: 12, paddingVertical: 8, fontSize: 15, marginHorizontal: 20, marginTop: 8 },
 });

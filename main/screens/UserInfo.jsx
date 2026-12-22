@@ -15,6 +15,7 @@ import LoadingSpinner from '../components/History/Spinner';
 import { useTranslation } from 'react-i18next';
 import { useNavigation } from '@react-navigation/native';
 import { SafeAreaView } from 'react-native-safe-area-context';
+import { hairline, radius } from '../utils/tokens';
 
 export default function UserInfoScreen({ route }) {
   const {
@@ -113,11 +114,11 @@ export default function UserInfoScreen({ route }) {
             <TouchableOpacity
               style={[
                 styles.retryButton,
-                { backgroundColor: currentTheme.primaryColor },
+                { backgroundColor: currentTheme.accentFill },
               ]}
               onPress={loadUserInfo}
             >
-              <Text style={styles.retryButtonText}>{t('general_retry')}</Text>
+              <Text style={[styles.retryButtonText, { color: currentTheme.onAccent }]}>{t('general_retry')}</Text>
             </TouchableOpacity>
           </View>
         </SafeAreaView>
@@ -134,7 +135,7 @@ export default function UserInfoScreen({ route }) {
 
     return (
       <SafeAreaView>
-        <View style={styles.header}>
+        <View style={[styles.header, { borderBottomColor: currentTheme.borderColor }]}>
           <TouchableOpacity onPress={onBack}>
             <Icon name="arrow-back" size={24} color={currentTheme.textColor} />
           </TouchableOpacity>
@@ -335,8 +336,8 @@ const styles = StyleSheet.create({
   icon: {
     width: 100,
     height: 100,
-    borderRadius: 20,
-    borderWidth: 1,
+    borderRadius: radius.surface,
+    borderWidth: hairline,
     marginBottom: 15,
   },
   bioWrapper: {
@@ -344,18 +345,18 @@ const styles = StyleSheet.create({
   },
   subTitle: {
     fontSize: 30,
-    fontWeight: "bold"
+    fontWeight: '600'
   },
   header: {
     flexDirection: 'row',
     alignItems: 'center',
     padding: 20,
     paddingBottom: 10,
-    borderBottomWidth: 1,
+    borderBottomWidth: hairline,
   },
   title: {
     fontSize: 24,
-    fontWeight: 'bold',
+    fontWeight: '600',
     marginLeft: 16,
   },
   profileHeader: {
@@ -373,15 +374,15 @@ const styles = StyleSheet.create({
     paddingLeft: 10,
   },
   bookMarkButton: {
-    borderTopWidth: 1,
-    borderBottomWidth: 1,
+    borderTopWidth: hairline,
+    borderBottomWidth: hairline,
     padding: 15,
     display: 'flex',
     flexDirection: 'row',
     justifyContent: 'space-between',
   },
   workButton: {
-    borderBottomWidth: 1,
+    borderBottomWidth: hairline,
     padding: 15,
     display: 'flex',
     flexDirection: 'row',
@@ -389,7 +390,7 @@ const styles = StyleSheet.create({
     marginBottom: 64,
   },
   bookMarkButtonText: {
-    fontWeight: 'bold',
+    fontWeight: '600',
     fontSize: 20,
   },
   errorContainer: {
@@ -406,10 +407,9 @@ const styles = StyleSheet.create({
   retryButton: {
     paddingHorizontal: 24,
     paddingVertical: 12,
-    borderRadius: 8,
+    borderRadius: radius.controlInner,
   },
   retryButtonText: {
-    color: 'white',
     fontSize: 16,
     fontWeight: '600',
   },

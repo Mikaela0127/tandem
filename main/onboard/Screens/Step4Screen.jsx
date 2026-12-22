@@ -8,6 +8,7 @@ import {
 } from 'react-native';
 import Icon from 'react-native-vector-icons/MaterialIcons';
 import { useTranslation } from 'react-i18next';
+import { hairline, radius } from '../../utils/tokens';
 
 const SUPPORT_ITEMS = [
   {
@@ -16,7 +17,6 @@ const SUPPORT_ITEMS = [
     descriptionKey: 'onboard_step4_ao3_desc',
     ctaKey: 'onboard_step4_ao3_cta',
     url: 'https://archiveofourown.org/donate',
-    color: '#22c55e',
     icon: 'favorite',
   },
 ];
@@ -48,8 +48,8 @@ export default function Step4({ currentTheme, setScreen, onFinish }) {
               key={item.key}
               style={[styles.card, { backgroundColor: currentTheme.cardBackground, borderColor: currentTheme.borderColor }]}
             >
-              <View style={[styles.cardIconWrap, { backgroundColor: item.color + '22' }]}>
-                <Icon name={item.icon} size={22} color={item.color} />
+              <View style={[styles.cardIconWrap, { backgroundColor: currentTheme.inputBackground }]}>
+                <Icon name={item.icon} size={22} color={currentTheme.primaryColor} />
               </View>
               <View style={styles.cardBody}>
                 <Text style={[styles.cardTitle, { color: currentTheme.textColor }]}>
@@ -59,12 +59,12 @@ export default function Step4({ currentTheme, setScreen, onFinish }) {
                   {t(item.descriptionKey)}
                 </Text>
                 <TouchableOpacity
-                  style={[styles.ctaButton, { backgroundColor: item.color }]}
+                  style={[styles.ctaButton, { backgroundColor: currentTheme.inputBackground }]}
                   onPress={() => Linking.openURL(item.url)}
                   activeOpacity={0.85}
                 >
-                  <Icon name="open-in-new" size={14} color="#fff" />
-                  <Text style={styles.ctaText}>{t(item.ctaKey)}</Text>
+                  <Icon name="open-in-new" size={14} color={currentTheme.primaryColor} />
+                  <Text style={[styles.ctaText, { color: currentTheme.primaryColor }]}>{t(item.ctaKey)}</Text>
                 </TouchableOpacity>
               </View>
             </View>
@@ -82,12 +82,12 @@ export default function Step4({ currentTheme, setScreen, onFinish }) {
         </TouchableOpacity>
 
         <TouchableOpacity
-          style={[styles.nextButton, { backgroundColor: currentTheme.primaryColor }]}
+          style={[styles.nextButton, { backgroundColor: currentTheme.accentFill }]}
           onPress={onFinish}
           activeOpacity={0.85}
         >
-          <Text style={styles.nextButtonText}>{t('onboard_step4_button')}</Text>
-          <Icon name="arrow-forward" size={18} color="#fff" />
+          <Text style={[styles.nextButtonText, { color: currentTheme.onAccent }]}>{t('onboard_step4_button')}</Text>
+          <Icon name="arrow-forward" size={18} color={currentTheme.onAccent} />
         </TouchableOpacity>
       </View>
     </View>
@@ -106,14 +106,14 @@ const styles = StyleSheet.create({
   iconCircle: {
     width: 64,
     height: 64,
-    borderRadius: 20,
+    borderRadius: radius.panel,
     alignItems: 'center',
     justifyContent: 'center',
     marginBottom: 24,
   },
   heading: {
     fontSize: 28,
-    fontWeight: '800',
+    fontWeight: '600',
     letterSpacing: -0.5,
     marginBottom: 8,
   },
@@ -124,8 +124,8 @@ const styles = StyleSheet.create({
   },
   cardList: { gap: 14 },
   card: {
-    borderRadius: 16,
-    borderWidth: 1,
+    borderRadius: radius.surface,
+    borderWidth: hairline,
     padding: 16,
     flexDirection: 'row',
     gap: 14,
@@ -133,13 +133,13 @@ const styles = StyleSheet.create({
   cardIconWrap: {
     width: 44,
     height: 44,
-    borderRadius: 12,
+    borderRadius: radius.panel,
     alignItems: 'center',
     justifyContent: 'center',
     flexShrink: 0,
   },
   cardBody: { flex: 1, gap: 6 },
-  cardTitle: { fontSize: 15, fontWeight: '700' },
+  cardTitle: { fontSize: 15, fontWeight: '600' },
   cardDesc: { fontSize: 13, lineHeight: 19 },
   ctaButton: {
     flexDirection: 'row',
@@ -148,10 +148,10 @@ const styles = StyleSheet.create({
     alignSelf: 'flex-start',
     paddingVertical: 7,
     paddingHorizontal: 12,
-    borderRadius: 8,
+    borderRadius: radius.controlInner,
     marginTop: 4,
   },
-  ctaText: { color: '#fff', fontSize: 13, fontWeight: '600' },
+  ctaText: { fontSize: 13, fontWeight: '600' },
   navRow: {
     flexDirection: 'row',
     gap: 12,
@@ -163,7 +163,7 @@ const styles = StyleSheet.create({
   backButton: {
     width: 52,
     height: 52,
-    borderRadius: 14,
+    borderRadius: radius.controlInner,
     borderWidth: 1,
     alignItems: 'center',
     justifyContent: 'center',
@@ -171,14 +171,13 @@ const styles = StyleSheet.create({
   nextButton: {
     flex: 1,
     height: 52,
-    borderRadius: 14,
+    borderRadius: radius.controlInner,
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
     gap: 8,
   },
   nextButtonText: {
-    color: '#ffffff',
     fontSize: 17,
     fontWeight: '700',
     letterSpacing: 0.2,

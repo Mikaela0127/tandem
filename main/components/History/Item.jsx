@@ -2,6 +2,7 @@ import React from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { useTranslation } from 'react-i18next';
 import { useNavigation } from '@react-navigation/native';
+import { hairline, radius } from '../../utils/tokens';
 
 const HistoryItem = ({
   item,
@@ -100,7 +101,7 @@ const HistoryItem = ({
       onPress={handleClick}
       style={({ pressed }) => [
         styles.historyItem,
-        { backgroundColor: currentTheme.cardBackground },
+        { backgroundColor: currentTheme.cardBackground, borderColor: currentTheme.borderColor },
         pressed && { opacity: 0.7 },
       ]}
     >
@@ -141,16 +142,9 @@ const HistoryItem = ({
 const styles = StyleSheet.create({
   historyItem: {
     padding: 16,
-    borderRadius: 12,
+    borderRadius: radius.inset,
+    borderWidth: hairline,
     marginBottom: 8,
-    shadowColor: '#000',
-    shadowOffset: {
-      width: 0,
-      height: 2,
-    },
-    shadowOpacity: 0.1,
-    shadowRadius: 3.84,
-    elevation: 5,
   },
   itemHeader: {
     flexDirection: 'row',

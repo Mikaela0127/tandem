@@ -22,6 +22,7 @@ import {
 import Icon from 'react-native-vector-icons/MaterialIcons';
 import { useTranslation } from 'react-i18next';
 import { SafeAreaView } from 'react-native-safe-area-context';
+import { backdropColor, dialogShadow, hairline, radius } from '../utils/tokens';
 
 const AO3_BASE_URL = 'https://archiveofourown.org/autocomplete';
 
@@ -165,24 +166,30 @@ const AutocompleteInput = ({
           {selectedItems.map(item => (
             <View
               key={item.id}
-              style={[styles.tag, { backgroundColor: theme.primaryColor }]}
+              style={[
+                styles.tag,
+                { backgroundColor: redText ? theme.warningBackground : theme.accentFill },
+              ]}
             >
               <Text
                 style={[
                   styles.tagText,
-                  redText && { color: theme.secondaryTextColor },
+                  { color: redText ? theme.warningTextColor : theme.onAccent },
                 ]}
               >
                 {item.name}
               </Text>
               <TouchableOpacity
                 onPress={() => handleRemoveItem(item)}
-                style={styles.tagDelete}
+                style={[
+                  styles.tagDelete,
+                  { backgroundColor: (redText ? theme.warningTextColor : theme.onAccent) + '20' },
+                ]}
               >
                 <Text
                   style={[
                     styles.tagDeleteText,
-                    redText && { color: theme.secondaryTextColor },
+                    { color: redText ? theme.warningTextColor : theme.onAccent },
                   ]}
                 >
                   ×
@@ -228,7 +235,7 @@ const AutocompleteInput = ({
             {suggestions.map(item => (
               <TouchableOpacity
                 key={item.id}
-                style={styles.suggestionItem}
+                style={[styles.suggestionItem, { borderBottomColor: theme.borderColor }]}
                 onPress={() => handleSelectSuggestion(item)}
               >
                 <Text style={{ color: theme.textColor }}>{item.name}</Text>
@@ -298,13 +305,13 @@ const CheckboxGroup = ({ title, options, selected, onSelect, theme }) => {
               styles.checkbox,
               { borderColor: theme.placeholderColor },
               selected.includes(option.value) && {
-                backgroundColor: theme.primaryColor,
+                backgroundColor: theme.accentFill,
                 borderColor: theme.primaryColor,
               },
             ]}
           >
             {selected.includes(option.value) && (
-              <Text style={styles.checkboxMark}>✓</Text>
+              <Text style={[styles.checkboxMark, { color: theme.onAccent }]}>✓</Text>
             )}
           </View>
           <Text style={[styles.checkLabel, { color: theme.textColor }]}>
@@ -361,12 +368,12 @@ const ToggleCheckbox = ({ label, checked, onToggle, theme }) => {
           styles.checkbox,
           { borderColor: theme.placeholderColor },
           checked && {
-            backgroundColor: theme.primaryColor,
+            backgroundColor: theme.accentFill,
             borderColor: theme.primaryColor,
           },
         ]}
       >
-        {checked && <Text style={styles.checkboxMark}>✓</Text>}
+        {checked && <Text style={[styles.checkboxMark, { color: theme.onAccent }]}>✓</Text>}
       </View>
       <Text style={[styles.checkLabel, { color: theme.textColor }]}>
         {label}
@@ -1129,7 +1136,7 @@ const AdvancedSearchScreen = ({
     >
       {/* Add preset modal */}
       <Modal
-        animationType="slide"
+        animationType="fade"
         transparent={true}
         visible={showAddModal}
         onRequestClose={() => setShowAddModal(!showAddModal)}
@@ -1139,7 +1146,7 @@ const AdvancedSearchScreen = ({
             style={[
               styles.modalBg,
               {
-                backgroundColor: currentTheme.backgroundColor,
+                backgroundColor: currentTheme.cardBackground,
                 borderColor: currentTheme.borderColor,
               },
             ]}
@@ -1187,14 +1194,14 @@ const AdvancedSearchScreen = ({
               <TouchableOpacity
                 style={[
                   styles.modalButton,
-                  { backgroundColor: currentTheme.primaryColor },
+                  { backgroundColor: currentTheme.accentFill },
                 ]}
                 onPress={() => {
                   savePreset(presetName);
                   setShowAddModal(false);
                 }}
               >
-                <Text style={styles.buttonText}>
+                <Text style={[styles.buttonText, { color: currentTheme.onAccent }]}>
                   {presetExists
                     ? t('screen_advancedSearch_update_button')
                     : t('screen_advancedSearch_add_button')}
@@ -1207,7 +1214,7 @@ const AdvancedSearchScreen = ({
 
       {/* Preset modal */}
       <Modal
-        animationType="slide"
+        animationType="fade"
         transparent={true}
         visible={showPresetModal}
         onRequestClose={() => setShowPresetModal(!showPresetModal)}
@@ -1217,7 +1224,7 @@ const AdvancedSearchScreen = ({
             style={[
               styles.modalBg,
               {
-                backgroundColor: currentTheme.backgroundColor,
+                backgroundColor: currentTheme.cardBackground,
                 borderColor: currentTheme.borderColor,
               },
             ]}
@@ -1254,7 +1261,7 @@ const AdvancedSearchScreen = ({
                       style={[
                         styles.modalPresetObject,
                         {
-                          backgroundColor: currentTheme.cardBackground,
+                          backgroundColor: currentTheme.inputBackground,
                           borderColor: currentTheme.borderColor,
                         },
                       ]}
@@ -1637,8 +1644,7 @@ const AdvancedSearchScreen = ({
               onItemsChange={setExcludedFandoms}
               theme={{
                 ...currentTheme,
-                primaryColor: currentTheme.warningBackground,
-                secondaryTextColor: currentTheme.warningTextColor,
+                primaryColor: currentTheme.warningTextColor,
               }}
               redText={true}
             />
@@ -1650,8 +1656,7 @@ const AdvancedSearchScreen = ({
               onItemsChange={setExcludedCharacters}
               theme={{
                 ...currentTheme,
-                primaryColor: currentTheme.warningBackground,
-                secondaryTextColor: currentTheme.warningTextColor,
+                primaryColor: currentTheme.warningTextColor,
               }}
               redText={true}
             />
@@ -1663,8 +1668,7 @@ const AdvancedSearchScreen = ({
               onItemsChange={setExcludedRelationships}
               theme={{
                 ...currentTheme,
-                primaryColor: currentTheme.warningBackground,
-                secondaryTextColor: currentTheme.warningTextColor,
+                primaryColor: currentTheme.warningTextColor,
               }}
               redText={true}
             />
@@ -1678,8 +1682,7 @@ const AdvancedSearchScreen = ({
               onItemsChange={setExcludedAdditionalTags}
               theme={{
                 ...currentTheme,
-                primaryColor: currentTheme.warningBackground,
-                secondaryTextColor: currentTheme.warningTextColor,
+                primaryColor: currentTheme.warningTextColor,
               }}
               redText={true}
             />
@@ -1855,11 +1858,11 @@ const AdvancedSearchScreen = ({
         <TouchableOpacity
           style={[
             styles.button,
-            { backgroundColor: currentTheme.primaryColor },
+            { backgroundColor: currentTheme.accentFill },
           ]}
           onPress={handleSearch}
         >
-          <Text style={styles.buttonText}>
+          <Text style={[styles.buttonText, { color: currentTheme.onAccent }]}>
             {t('screen_advancedSearch_search_button')}
           </Text>
         </TouchableOpacity>
@@ -1876,29 +1879,29 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     paddingHorizontal: 16,
     paddingVertical: 12,
-    borderBottomWidth: 1,
+    borderBottomWidth: hairline,
   },
-  headerTitle: { fontSize: 20, fontWeight: 'bold' },
+  headerTitle: { fontSize: 20, fontWeight: '600' },
   closeButton: { fontSize: 16, fontWeight: '600' },
   container: { flex: 1 },
   contentContainer: { padding: 16 },
   inputGroup: { marginBottom: 16 },
   label: { fontSize: 16, fontWeight: '500', marginBottom: 8 },
   input: {
-    borderWidth: 1,
-    borderRadius: 8,
+    borderWidth: hairline,
+    borderRadius: radius.controlInner,
     paddingHorizontal: 12,
     paddingVertical: 10,
     fontSize: 16,
   },
   CustomDropdownContainer: {
-    borderWidth: 1,
-    borderRadius: 8,
+    borderWidth: hairline,
+    borderRadius: radius.controlInner,
     justifyContent: 'center',
   },
   sectionContainer: {
-    borderWidth: 1,
-    borderRadius: 8,
+    borderWidth: hairline,
+    borderRadius: radius.surface,
     marginBottom: 16,
     overflow: 'hidden',
   },
@@ -1908,13 +1911,13 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     padding: 12,
   },
-  sectionTitle: { fontSize: 18, fontWeight: 'bold' },
+  sectionTitle: { fontSize: 18, fontWeight: '600' },
   sectionToggle: { fontSize: 24, fontWeight: 'bold' },
   sectionContent: { padding: 12 },
   groupContainer: { marginBottom: 16 },
   groupTitle: {
     fontSize: 16,
-    fontWeight: 'bold',
+    fontWeight: '600',
     marginBottom: 8,
     marginTop: 8,
   },
@@ -1924,31 +1927,31 @@ const styles = StyleSheet.create({
     width: 24,
     height: 24,
     borderWidth: 2,
-    borderRadius: 4,
+    borderRadius: radius.cell,
     justifyContent: 'center',
     alignItems: 'center',
   },
-  checkboxMark: { color: 'white', fontWeight: 'bold' },
+  checkboxMark: { fontWeight: 'bold' },
   radio: {
     width: 24,
     height: 24,
-    borderRadius: 12,
+    borderRadius: radius.pill,
     borderWidth: 2,
     alignItems: 'center',
     justifyContent: 'center',
   },
-  radioInner: { width: 12, height: 12, borderRadius: 6 },
+  radioInner: { width: 12, height: 12, borderRadius: radius.pill },
   button: {
     padding: 15,
-    borderRadius: 8,
+    borderRadius: radius.controlInner,
     alignItems: 'center',
     marginTop: 20,
     marginBottom: 100,
   },
-  buttonText: { color: 'white', fontSize: 18, fontWeight: 'bold' },
+  buttonText: { fontSize: 18, fontWeight: '600' },
   autocompleteContainer: {
-    borderWidth: 1,
-    borderRadius: 8,
+    borderWidth: hairline,
+    borderRadius: radius.controlInner,
     paddingHorizontal: 10,
     paddingVertical: 5,
     minHeight: 48,
@@ -1967,63 +1970,61 @@ const styles = StyleSheet.create({
   tag: {
     flexDirection: 'row',
     alignItems: 'center',
-    borderRadius: 15,
+    borderRadius: radius.pill,
     paddingVertical: 5,
     paddingHorizontal: 10,
     margin: 3,
   },
   tagText: {
-    color: 'white',
     fontSize: 14,
     marginRight: 6,
   },
   tagDelete: {
-    backgroundColor: 'rgba(255,255,255,0.2)',
-    borderRadius: 10,
+    borderRadius: radius.pill,
     width: 20,
     height: 20,
     justifyContent: 'center',
     alignItems: 'center',
   },
   tagDeleteText: {
-    color: 'white',
     fontWeight: 'bold',
     fontSize: 14,
     lineHeight: 18,
   },
   suggestionsContainer: {
     maxHeight: 150,
-    borderWidth: 1,
-    borderRadius: 8,
+    borderWidth: hairline,
+    borderRadius: radius.panel,
     marginTop: 4,
     zIndex: 10,
   },
   suggestionItem: {
     padding: 12,
-    borderBottomWidth: 1,
-    borderBottomColor: '#eee',
+    borderBottomWidth: hairline,
   },
   modal: {
     flex: 1,
+    backgroundColor: backdropColor,
     justifyContent: 'center',
     alignItems: 'center',
   },
   modalBg: {
-    borderRadius: 12,
+    borderRadius: radius.surface,
     width: '80%',
-    borderWidth: 1,
+    borderWidth: hairline,
+    ...dialogShadow,
   },
   modalContent: {
     padding: 16,
   },
   modalButton: {
     padding: 15,
-    borderRadius: 8,
+    borderRadius: radius.controlInner,
     alignItems: 'center',
   },
   modalPresetObject: {
-    borderRadius: 12,
-    borderWidth: 1,
+    borderRadius: radius.inset,
+    borderWidth: hairline,
     margin: 4,
     padding: 8,
     display: 'flex',
@@ -2040,8 +2041,8 @@ const styles = StyleSheet.create({
   canonicalTagBanner: {
     flexDirection: 'row',
     alignItems: 'center',
-    borderWidth: 1,
-    borderRadius: 6,
+    borderWidth: hairline,
+    borderRadius: radius.inset,
     paddingVertical: 8,
     paddingHorizontal: 10,
     marginBottom: 16,

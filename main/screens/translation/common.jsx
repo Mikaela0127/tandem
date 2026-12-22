@@ -3,6 +3,7 @@
 import React from 'react';
 import { ActivityIndicator, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
 import Icon from 'react-native-vector-icons/MaterialIcons';
+import { hairline, radius } from '../../utils/tokens';
 
 export function Header({ theme, title, onBack }) {
   return (
@@ -53,7 +54,7 @@ export function Button({ theme, title, onPress, disabled, busy, kind = 'primary'
       style={[
         styles.button,
         primary
-          ? { backgroundColor: theme.primaryColor }
+          ? { backgroundColor: theme.accentFill }
           : { backgroundColor: theme.inputBackground, borderColor: theme.borderColor, borderWidth: 1 },
         (disabled || busy) && { opacity: 0.5 },
       ]}
@@ -62,11 +63,11 @@ export function Button({ theme, title, onPress, disabled, busy, kind = 'primary'
       accessibilityRole="button"
     >
       {busy ? (
-        <ActivityIndicator size="small" color={primary ? '#fff' : theme.primaryColor} style={{ marginRight: 8 }} />
+        <ActivityIndicator size="small" color={primary ? theme.onAccent : theme.primaryColor} style={{ marginRight: 8 }} />
       ) : icon ? (
-        <Icon name={icon} size={18} color={primary ? '#fff' : theme.primaryColor} style={{ marginRight: 8 }} />
+        <Icon name={icon} size={18} color={primary ? theme.onAccent : theme.primaryColor} style={{ marginRight: 8 }} />
       ) : null}
-      <Text style={[styles.buttonText, { color: primary ? '#fff' : theme.primaryColor }]}>{title}</Text>
+      <Text style={[styles.buttonText, { color: primary ? theme.onAccent : theme.primaryColor }]}>{title}</Text>
     </TouchableOpacity>
   );
 }
@@ -87,10 +88,10 @@ export function Message({ theme, kind = 'info', children }) {
 
 export const styles = StyleSheet.create({
   container: { flex: 1 },
-  header: { flexDirection: 'row', alignItems: 'center', padding: 16, borderBottomWidth: 1 },
-  headerTitle: { fontSize: 24, fontWeight: 'bold', marginLeft: 16, flexShrink: 1 },
+  header: { flexDirection: 'row', alignItems: 'center', padding: 16, borderBottomWidth: hairline },
+  headerTitle: { fontSize: 24, fontWeight: '600', marginLeft: 16, flexShrink: 1 },
   content: { padding: 16, paddingBottom: 48 },
-  section: { marginBottom: 24, paddingBottom: 16, borderBottomWidth: 1 },
+  section: { marginBottom: 24, paddingBottom: 16, borderBottomWidth: hairline },
   sectionHeader: { flexDirection: 'row', alignItems: 'center', marginBottom: 12 },
   sectionTitle: { fontSize: 18, fontWeight: '600' },
   paragraph: { fontSize: 15, lineHeight: 22, marginBottom: 12 },
@@ -104,14 +105,14 @@ export const styles = StyleSheet.create({
     justifyContent: 'center',
     paddingVertical: 12,
     paddingHorizontal: 16,
-    borderRadius: 10,
+    borderRadius: radius.controlInner,
     marginVertical: 6,
   },
   buttonText: { fontSize: 16, fontWeight: '600' },
-  message: { borderRadius: 10, borderWidth: 1, padding: 12, marginVertical: 8 },
-  card: { borderRadius: 12, borderWidth: 1, padding: 14, marginBottom: 10 },
-  input: { borderWidth: 1, borderRadius: 8, paddingHorizontal: 12, paddingVertical: 10, fontSize: 15 },
+  message: { borderRadius: radius.inset, borderWidth: hairline, padding: 12, marginVertical: 8 },
+  card: { borderRadius: radius.surface, borderWidth: hairline, padding: 14, marginBottom: 10 },
+  input: { borderWidth: hairline, borderRadius: radius.controlInner, paddingHorizontal: 12, paddingVertical: 10, fontSize: 15 },
   label: { fontSize: 15, fontWeight: '500', marginBottom: 6, marginTop: 12 },
   row: { flexDirection: 'row', alignItems: 'center' },
-  badge: { borderRadius: 6, paddingHorizontal: 6, paddingVertical: 2, marginRight: 6, marginTop: 4 },
+  badge: { borderRadius: radius.pill, paddingHorizontal: 6, paddingVertical: 2, marginRight: 6, marginTop: 4 },
 });

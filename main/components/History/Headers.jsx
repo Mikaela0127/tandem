@@ -1,6 +1,7 @@
 import React from 'react';
 import { StyleSheet, Text, TouchableOpacity, View } from 'react-native';
 import { useTranslation } from 'react-i18next';
+import { radius } from '../../utils/tokens';
 
 const HistoryHeader = ({
   currentTheme,
@@ -45,11 +46,11 @@ const HistoryHeader = ({
           <TouchableOpacity
             style={[
               styles.clearFilterButton,
-              { backgroundColor: currentTheme.primaryColor },
+              { backgroundColor: currentTheme.accentFill },
             ]}
             onPress={onClearFilter}
           >
-            <Text style={[styles.clearFilterText, { color: 'white' }]}>
+            <Text style={[styles.clearFilterText, { color: currentTheme.onAccent }]}>
               {t('component_history_header_clear_filter')}
             </Text>
           </TouchableOpacity>
@@ -91,14 +92,14 @@ const styles = StyleSheet.create({
     },
     title: {
         fontSize: 24,
-        fontWeight: 'bold',
+        fontWeight: '600',
     },
     subtitle: {
         fontSize: 16,
         marginTop: 8,
     },
     clearFilterButton: {
-        borderRadius: 8,
+        borderRadius: radius.controlInner,
         paddingHorizontal: 12,
         paddingVertical: 6,
         justifyContent: 'center',
@@ -110,7 +111,7 @@ const styles = StyleSheet.create({
     },
     clearButton: {
         borderWidth: 1,
-        borderRadius: 8,
+        borderRadius: radius.controlInner,
         paddingHorizontal: 16,
         paddingVertical: 8,
     },

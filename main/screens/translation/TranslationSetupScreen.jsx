@@ -16,6 +16,7 @@ import { useTranslation } from 'react-i18next';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import Icon from 'react-native-vector-icons/MaterialIcons';
 import { AppContext } from '../../app';
+import { switchColors } from '../../utils/tokens';
 import { baseDeps } from '../../translation/appDeps';
 import { presetName, presetNotice } from '../../translation/presetText';
 import { loadTranslationSettings, newConfigId, saveProviderConfig, setTargetLang } from '../../translation/configStore';
@@ -477,8 +478,7 @@ export default function TranslationSetupScreen({ route }) {
                 <Switch
                   value={form.allowCellular}
                   onValueChange={v => update({ allowCellular: v })}
-                  thumbColor={form.allowCellular ? theme.primaryColor : '#f4f3f4'}
-                  trackColor={{ false: '#767577', true: `${theme.primaryColor}40` }}
+                  {...switchColors(theme)}
                 />
               </View>
             ) : null}

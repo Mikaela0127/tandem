@@ -8,6 +8,7 @@ import {
   TouchableOpacity,
   View,
 } from 'react-native';
+import { backdropColor, dialogShadow, hairline, radius } from '../utils/tokens';
 
 const CustomAlert = ({
   visible,
@@ -36,7 +37,7 @@ const CustomAlert = ({
             <Pressable
               style={[
                 styles.alertBox,
-                { backgroundColor: theme.cardBackground },
+                { backgroundColor: theme.cardBackground, borderColor: theme.borderColor },
               ]}
               onPress={() => {}}
             >
@@ -47,10 +48,10 @@ const CustomAlert = ({
                 {message}
               </Text>
               <TouchableOpacity
-                style={[styles.button, { backgroundColor: theme.primaryColor }]}
+                style={[styles.button, { backgroundColor: theme.accentFill }]}
                 onPress={handleConfirm}
               >
-                <Text style={styles.buttonText}>{confirmText}</Text>
+                <Text style={[styles.buttonText, { color: theme.onAccent }]}>{confirmText}</Text>
               </TouchableOpacity>
             </Pressable>
           </View>
@@ -63,7 +64,7 @@ const CustomAlert = ({
 const styles = StyleSheet.create({
   overlay: {
     flex: 1,
-    backgroundColor: 'rgba(0, 0, 0, 0.5)',
+    backgroundColor: backdropColor,
   },
   overlayPressable: {
     flex: 1,
@@ -75,13 +76,15 @@ const styles = StyleSheet.create({
     maxWidth: 300,
   },
   alertBox: {
-    borderRadius: 12,
+    borderRadius: radius.surface,
+    borderWidth: hairline,
+    ...dialogShadow,
     padding: 20,
     alignItems: 'center',
   },
   title: {
     fontSize: 18,
-    fontWeight: 'bold',
+    fontWeight: '600',
     marginBottom: 10,
     textAlign: 'center',
   },
@@ -91,13 +94,12 @@ const styles = StyleSheet.create({
     marginBottom: 20,
   },
   button: {
-    borderRadius: 8,
+    borderRadius: radius.controlInner,
     paddingVertical: 10,
     paddingHorizontal: 20,
   },
   buttonText: {
-    color: 'white',
-    fontWeight: 'bold',
+    fontWeight: '600',
     fontSize: 16,
   },
 });

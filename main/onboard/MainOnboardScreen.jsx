@@ -5,6 +5,7 @@ import Step2 from './Screens/Step2Screen';
 import Step3 from './Screens/Step3Screen';
 import Step4 from './Screens/Step4Screen';
 import AsyncStorage from '@react-native-async-storage/async-storage';
+import { radius } from '../utils/tokens';
 
 export default function MainOnboardScreen({
   setCurrentTheme,
@@ -82,7 +83,7 @@ export default function MainOnboardScreen({
               {
                 backgroundColor:
                   i === screen
-                    ? currentTheme.primaryColor
+                    ? currentTheme.accentFill
                     : currentTheme.borderColor,
                 width: i === screen ? 20 : 8,
               },
@@ -109,6 +110,6 @@ const styles = StyleSheet.create({
   },
   dot: {
     height: 8,
-    borderRadius: 4,
+    borderRadius: radius.pill,
   },
 });

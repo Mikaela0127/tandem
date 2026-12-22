@@ -14,6 +14,7 @@ import { run } from '../web/updater';
 import Toast from 'react-native-toast-message';
 import { useTranslation } from 'react-i18next';
 import { useNavigation } from '@react-navigation/native';
+import { hairline, radius } from '../utils/tokens';
 
 const UpdateScreen = ({
   currentTheme,
@@ -371,7 +372,7 @@ const styles = StyleSheet.create({
     justifyContent: 'space-between',
     paddingHorizontal: 16,
     paddingVertical: 12,
-    borderBottomWidth: 1,
+    borderBottomWidth: hairline,
   },
   headerLeft: {
     flex: 1,
@@ -382,7 +383,7 @@ const styles = StyleSheet.create({
   },
   refreshButton: {
     padding: 8,
-    borderRadius: 8,
+    borderRadius: radius.controlInner,
   },
   scrollView: {
     flex: 1,

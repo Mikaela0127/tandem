@@ -17,7 +17,7 @@ import CategorySelectionModal from '../components/WorkScreen/CategorySelectionMo
 import { getJsonSettings } from '../storage/jsonSettings';
 import { useTranslation } from 'react-i18next';
 import { useNavigation } from '@react-navigation/native';
-import { hairline, radius } from '../utils/tokens';
+import { backdropColor, dialogShadow, hairline, radius } from '../utils/tokens';
 
 const SortIcon = ({ color, size }) => (
   <View
@@ -33,7 +33,7 @@ const SortIcon = ({ color, size }) => (
         width: size * 0.8,
         height: size * 0.1,
         backgroundColor: color,
-        borderRadius: size * 0.05,
+        borderRadius: radius.pill,
         marginBottom: size * 0.15,
       }}
     />
@@ -42,7 +42,7 @@ const SortIcon = ({ color, size }) => (
         width: size * 0.6,
         height: size * 0.1,
         backgroundColor: color,
-        borderRadius: size * 0.05,
+        borderRadius: radius.pill,
         marginBottom: size * 0.15,
       }}
     />
@@ -51,7 +51,7 @@ const SortIcon = ({ color, size }) => (
         width: size * 0.4,
         height: size * 0.1,
         backgroundColor: color,
-        borderRadius: size * 0.05,
+        borderRadius: radius.pill,
       }}
     />
   </View>
@@ -374,7 +374,7 @@ const LibraryScreen = ({
                 {
                   backgroundColor:
                     selectedCollection === null
-                      ? currentTheme.primaryColor
+                      ? currentTheme.accentFill
                       : currentTheme.cardBackground,
                 },
                 { borderColor: currentTheme.borderColor },
@@ -387,7 +387,7 @@ const LibraryScreen = ({
                   {
                     color:
                       selectedCollection === null
-                        ? 'white'
+                        ? currentTheme.onAccent
                         : currentTheme.textColor,
                   },
                 ]}
@@ -404,7 +404,7 @@ const LibraryScreen = ({
                   {
                     backgroundColor:
                       selectedCollection === collectionData.name
-                        ? currentTheme.primaryColor
+                        ? currentTheme.accentFill
                         : currentTheme.cardBackground,
                   },
                   { borderColor: currentTheme.borderColor },
@@ -417,7 +417,7 @@ const LibraryScreen = ({
                     {
                       color:
                         selectedCollection === collectionData.name
-                          ? 'white'
+                          ? currentTheme.onAccent
                           : currentTheme.textColor,
                     },
                   ]}
@@ -516,11 +516,11 @@ const LibraryScreen = ({
           <TouchableOpacity
             style={[
               styles.addFirstButton,
-              { backgroundColor: currentTheme.primaryColor },
+              { backgroundColor: currentTheme.accentFill },
             ]}
             onPress={handleGoToBrowse}
           >
-            <Text style={styles.addFirstButtonText}>
+            <Text style={[styles.addFirstButtonText, { color: currentTheme.onAccent }]}>
               {t('screen_library_browse_works_button')}
             </Text>
           </TouchableOpacity>
@@ -670,11 +670,11 @@ const LibraryScreen = ({
           <TouchableOpacity
             style={[
               styles.retryButton,
-              { backgroundColor: currentTheme.primaryColor },
+              { backgroundColor: currentTheme.accentFill },
             ]}
             onPress={() => loadWorks(true)}
           >
-            <Text style={styles.retryButtonText}>{t('general_retry')}</Text>
+            <Text style={[styles.retryButtonText, { color: currentTheme.onAccent }]}>{t('general_retry')}</Text>
           </TouchableOpacity>
         </View>
       </View>
@@ -772,7 +772,7 @@ const styles = StyleSheet.create({
     paddingVertical: 8,
     borderRadius: radius.pill,
     marginRight: 8,
-    borderWidth: 1,
+    borderWidth: hairline,
   },
   collectionChipText: {
     fontSize: 14,
@@ -790,14 +790,14 @@ const styles = StyleSheet.create({
   },
   errorContainer: {
     padding: 24,
-    borderRadius: 8,
-    borderWidth: 1,
+    borderRadius: radius.surface,
+    borderWidth: hairline,
     alignItems: 'center',
     maxWidth: '90%',
   },
   errorTitle: {
     fontSize: 18,
-    fontWeight: 'bold',
+    fontWeight: '600',
     marginBottom: 8,
   },
   errorMessage: {
@@ -808,10 +808,9 @@ const styles = StyleSheet.create({
   retryButton: {
     paddingHorizontal: 20,
     paddingVertical: 10,
-    borderRadius: 6,
+    borderRadius: radius.controlInner,
   },
   retryButtonText: {
-    color: 'white',
     fontWeight: '600',
   },
   emptyContainer: {
@@ -820,7 +819,7 @@ const styles = StyleSheet.create({
   },
   emptyTitle: {
     fontSize: 20,
-    fontWeight: 'bold',
+    fontWeight: '600',
     marginTop: 16,
     marginBottom: 8,
   },
@@ -835,7 +834,6 @@ const styles = StyleSheet.create({
     borderRadius: radius.controlInner,
   },
   addFirstButtonText: {
-    color: 'white',
     fontSize: 16,
     fontWeight: '600',
   },
@@ -852,7 +850,7 @@ const styles = StyleSheet.create({
   },
   modalOverlay: {
     flex: 1,
-    backgroundColor: 'rgba(0, 0, 0, 0.5)',
+    backgroundColor: backdropColor,
     justifyContent: 'center',
     alignItems: 'center',
   },
@@ -861,11 +859,12 @@ const styles = StyleSheet.create({
     maxWidth: 300,
     borderRadius: radius.surface,
     padding: 20,
-    borderWidth: 1,
+    borderWidth: hairline,
+    ...dialogShadow,
   },
   sortModalTitle: {
     fontSize: 18,
-    fontWeight: 'bold',
+    fontWeight: '600',
     marginBottom: 16,
     textAlign: 'center',
   },

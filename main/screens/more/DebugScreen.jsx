@@ -5,11 +5,14 @@ import {
   TouchableOpacity,
   View,
 } from 'react-native';
-import { useState } from 'react';
+import { useContext, useState } from 'react';
 import { useNavigation } from '@react-navigation/native';
+import { AppContext } from '../../app';
+import { hairline, radius } from '../../utils/tokens';
 
 export default function DebugScreen({ route }) {
   const { db, setScreens } = route.params;
+  const { currentTheme } = useContext(AppContext);
   const [sqlCmd, setSqlCmd] = useState('');
   const [logs, setLogs] = useState([]);
 
@@ -23,24 +26,38 @@ export default function DebugScreen({ route }) {
   const navigation = useNavigation();
 
   return (
-    <ScrollView style={{ flex: 1, padding: 12, backgroundColor: '#fff' }}>
-      <Text style={{ fontSize: 25 }}>Debug Screen</Text>
-      <Text>
+    <ScrollView
+      style={{
+        flex: 1,
+        padding: 12,
+        backgroundColor: currentTheme.backgroundColor,
+      }}
+    >
+      <Text style={{ fontSize: 25, color: currentTheme.textColor }}>
+        Debug Screen
+      </Text>
+      <Text style={{ color: currentTheme.textColor }}>
         If you don't know what you are doing here, press the red text below.
       </Text>
       <TouchableOpacity onPress={() => navigation.goBack()}>
-        <Text style={{ color: '#ff0000' }}>Close debug menu</Text>
+        <Text style={{ color: currentTheme.warningTextColor }}>
+          Close debug menu
+        </Text>
       </TouchableOpacity>
 
-      <Text style={{ marginTop: 16 }}>Run SQL cmd</Text>
+      <Text style={{ marginTop: 16, color: currentTheme.textColor }}>
+        Run SQL cmd
+      </Text>
       <TextInput
         style={{
-          borderColor: '#fff',
-          backgroundColor: '#000',
-          color: '#fff',
-          borderWidth: 1,
+          borderColor: currentTheme.borderColor,
+          backgroundColor: currentTheme.inputBackground,
+          color: currentTheme.textColor,
+          borderWidth: hairline,
+          borderRadius: radius.controlInner,
         }}
         placeholder="UPDATE works SET..."
+        placeholderTextColor={currentTheme.placeholderColor}
         onChangeText={setSqlCmd}
         value={sqlCmd}
       />
@@ -69,7 +86,7 @@ export default function DebugScreen({ route }) {
           }
         }}
       >
-        <Text>Execute SQL</Text>
+        <Text style={{ color: currentTheme.textColor }}>Execute SQL</Text>
       </TouchableOpacity>
 
       <View style={{ marginTop: 20 }}>
@@ -80,10 +97,22 @@ export default function DebugScreen({ route }) {
             alignItems: 'center',
           }}
         >
-          <Text style={{ fontSize: 16, fontWeight: '600' }}>Log</Text>
+          <Text
+            style={{
+              fontSize: 16,
+              fontWeight: '600',
+              color: currentTheme.textColor,
+            }}
+          >
+            Log
+          </Text>
           {logs.length > 0 && (
             <TouchableOpacity onPress={() => setLogs([])}>
-              <Text style={{ color: '#888', fontSize: 13 }}>Clear</Text>
+              <Text
+                style={{ color: currentTheme.secondaryTextColor, fontSize: 13 }}
+              >
+                Clear
+              </Text>
             </TouchableOpacity>
           )}
         </View>
@@ -95,7 +124,9 @@ export default function DebugScreen({ route }) {
           nestedScrollEnabled
         >
           {logs.length === 0 ? (
-            <Text style={{ color: '#555', fontSize: 13 }}>
+            <Text
+              style={{ color: currentTheme.secondaryTextColor, fontSize: 13 }}
+            >
               No output yet...
             </Text>
           ) : (
@@ -106,15 +137,17 @@ export default function DebugScreen({ route }) {
                     fontSize: 12,
                     color:
                       log.type === 'error'
-                        ? '#ff6b6b'
+                        ? currentTheme.warningTextColor
                         : log.type === 'success'
-                        ? '#69db7c'
+                        ? currentTheme.successColor
                         : log.type === 'cmd'
-                        ? '#74c0fc'
-                        : '#86911e',
+                        ? currentTheme.primaryColor
+                        : currentTheme.textColor,
                   }}
                 >
-                  <Text style={{ color: '#555' }}>[{log.time}] </Text>
+                  <Text style={{ color: currentTheme.secondaryTextColor }}>
+                    [{log.time}]{' '}
+                  </Text>
                   {log.message}
                 </Text>
               </View>

@@ -586,10 +586,10 @@ const BookCard = ({ book, viewMode, theme, onUpdate, setScreens, libraryDAO, wor
 
       {isSmall && (
         <TouchableOpacity
-          style={[styles.infoButton, { backgroundColor: theme.primaryColor }]}
+          style={[styles.infoButton, { backgroundColor: theme.accentFill }]}
           onPress={() => setIsMainModalOpen(true)}
         >
-          <Icon name="info" size={20} color="white" />
+          <Icon name="info" size={20} color={theme.onAccent} />
         </TouchableOpacity>
       )}
 
@@ -629,14 +629,14 @@ const BookCard = ({ book, viewMode, theme, onUpdate, setScreens, libraryDAO, wor
 
 const demo = StyleSheet.create({
   tags: { flexDirection: 'row', flexWrap: 'wrap', gap: 6 },
-  tag: { fontSize: 12, paddingHorizontal: 10, paddingVertical: 4, borderRadius: 12, overflow: 'hidden' },
+  tag: { fontSize: 12, paddingHorizontal: 10, paddingVertical: 4, borderRadius: radius.pill, overflow: 'hidden' },
   numbers: { flexDirection: 'row', justifyContent: 'space-between', gap: 12, marginTop: 12 },
   numbersText: { flex: 1 },
   number: { ...mono, fontSize: 11.5 },
   reading: { flexDirection: 'row', alignItems: 'center', gap: 10, marginTop: 12, paddingTop: 12, borderTopWidth: hairline },
   readingText: { fontSize: 13, fontWeight: '600' },
-  track: { flex: 1, height: 6, borderRadius: 3, overflow: 'hidden' },
-  bar: { height: 6, borderRadius: 3 },
+  track: { flex: 1, height: 6, borderRadius: radius.pill, overflow: 'hidden' },
+  bar: { height: 6, borderRadius: radius.pill },
 });
 
 const styles = StyleSheet.create({
@@ -732,7 +732,7 @@ const styles = StyleSheet.create({
   infoButton: {
     width: 40,
     height: 40,
-    borderRadius: 20,
+    borderRadius: radius.pill,
     justifyContent: 'center',
     alignItems: 'center',
   },
@@ -742,7 +742,7 @@ const styles = StyleSheet.create({
     position: "absolute",
     top: 1,
     right: 1,
-    borderRadius: 5,
+    borderRadius: radius.pill,
   }
 });
 

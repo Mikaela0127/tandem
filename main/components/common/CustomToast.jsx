@@ -1,4 +1,8 @@
 import Toast, { BaseToast, ErrorToast } from 'react-native-toast-message';
+import { hairline, radius } from '../../utils/tokens';
+
+// BaseToast brings its own radius and shadow.
+const toastShape = { borderRadius: radius.inset, shadowOpacity: 0, elevation: 0 };
 
 export default function CustomToast({ currentTheme }) {
   return (
@@ -11,9 +15,10 @@ export default function CustomToast({ currentTheme }) {
             {...props}
             style={{
               backgroundColor: currentTheme.cardBackground,
-              borderLeftColor: '#4CAF50',
+              borderLeftColor: currentTheme.successColor,
               borderColor: currentTheme.borderColor,
-              borderWidth: 1,
+              borderWidth: hairline,
+              ...toastShape,
             }}
             text1Style={{ color: currentTheme.textColor, fontSize: 16 }}
             text2Style={{
@@ -27,9 +32,10 @@ export default function CustomToast({ currentTheme }) {
             {...props}
             style={{
               backgroundColor: currentTheme.cardBackground,
-              borderLeftColor: '#F44336',
+              borderLeftColor: currentTheme.warningTextColor,
               borderColor: currentTheme.borderColor,
-              borderWidth: 1,
+              borderWidth: hairline,
+              ...toastShape,
             }}
             text1Style={{ color: currentTheme.textColor, fontSize: 16 }}
             text2Style={{

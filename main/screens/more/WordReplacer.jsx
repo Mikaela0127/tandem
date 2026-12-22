@@ -13,6 +13,7 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { useTranslation } from 'react-i18next';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import RuleEditModal from '../../components/WordReplacer/RuleEditModal';
+import { hairline, radius } from '../../utils/tokens';
 
 const STORAGE_KEY = 'WordReplaceRules';
 
@@ -157,7 +158,7 @@ export default function WordReplacer({ route }) {
     },
     title: {
       fontSize: 20,
-      fontWeight: 'bold',
+      fontWeight: '600',
       color: currentTheme?.textColor,
     },
     container: {
@@ -170,8 +171,8 @@ export default function WordReplacer({ route }) {
       paddingHorizontal: 12,
       paddingVertical: 10,
       marginBottom: 12,
-      borderWidth: 1,
-      borderRadius: 8,
+      borderWidth: hairline,
+      borderRadius: radius.inset,
       borderColor: currentTheme?.borderColor,
       backgroundColor: currentTheme?.cardBackground,
       gap: 12,
@@ -200,12 +201,12 @@ export default function WordReplacer({ route }) {
       paddingVertical: 12,
       paddingHorizontal: 16,
       marginVertical: 16,
-      borderRadius: 8,
-      backgroundColor: currentTheme?.primaryColor,
+      borderRadius: radius.controlInner,
+      backgroundColor: currentTheme?.accentFill,
       gap: 8,
     },
     addButtonText: {
-      color: 'white',
+      color: currentTheme?.onAccent,
       fontSize: 16,
       fontWeight: '600',
     },
@@ -261,7 +262,7 @@ export default function WordReplacer({ route }) {
                 style={styles.iconButton}
                 onPress={() => showDeleteConfirmation(rule)}
               >
-                <Icon name="delete" size={24} color="#ff6b6b" />
+                <Icon name="delete" size={24} color={currentTheme?.warningTextColor} />
               </TouchableOpacity>
             </View>
           ))
@@ -270,7 +271,7 @@ export default function WordReplacer({ route }) {
 
       <View style={{ paddingHorizontal: 16, paddingBottom: 16 }}>
         <TouchableOpacity style={styles.addButton} onPress={addRule}>
-          <Icon name="add" size={24} color="white" />
+          <Icon name="add" size={24} color={currentTheme?.onAccent} />
           <Text style={styles.addButtonText}>
             {t('screen_word_replacer_new_rule')}
           </Text>

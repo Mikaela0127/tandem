@@ -14,6 +14,7 @@ import { AppContext, navigationRef } from '../app';
 import { useTranslation } from 'react-i18next';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { projectLink } from '../constant';
+import { hairline, radius } from '../utils/tokens';
 
 function ErrButton({ currentTheme, onClick, title }) {
   return (
@@ -177,8 +178,8 @@ const styles = StyleSheet.create({
     flex: 1
   },
   header: {
-    borderBottomRightRadius: 16,
-    borderBottomLeftRadius: 16,
+    borderBottomRightRadius: radius.surface,
+    borderBottomLeftRadius: radius.surface,
   },
   header1: {
     textAlign: 'center',
@@ -192,13 +193,13 @@ const styles = StyleSheet.create({
     paddingBottom: 10,
   },
   errorMsg: {
-    borderRadius: 16,
+    borderRadius: radius.inset,
     padding: 8,
   },
   traceContainer: {
-    borderRadius: 16,
+    borderRadius: radius.inset,
     padding: 8,
-    borderWidth: 1,
+    borderWidth: hairline,
     flex: 1
   },
   errBtnRow: {
@@ -208,7 +209,7 @@ const styles = StyleSheet.create({
   },
   errButton: {
     borderWidth: 1,
-    borderRadius: 64,
+    borderRadius: radius.controlInner,
     padding: 8,
   },
   errButtonText: {
