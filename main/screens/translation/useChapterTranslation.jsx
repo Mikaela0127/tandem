@@ -27,6 +27,7 @@ import { glossaryStore, loadGlossary, workContext } from './glossaryShared';
 import { estimateLines } from './estimateText';
 import { nameCandidates } from '../../translation/glossary/candidates';
 import { providerNeedsGoogleAttribution } from '../../translation/attribution';
+import { backdropColor, dialogShadow, hairline, radius } from '../../utils/tokens';
 
 const MODES = ['bilingual', 'translation', 'original'];
 // A sheet opened by a long press appears under the finger that is still pressing; the
@@ -40,7 +41,10 @@ function settingsSignature(config, target) {
   return JSON.stringify([config ?? null, target]);
 }
 
-export function useChapterTranslation({ webViewRef, workId, chapterID, chapterKey, workTitle, workDAO, theme, t, barsVisible = false, bottomInset = 0 }) {
+// The line's actions are bare text; this brings them to a comfortable touch size.
+const ACTION_HIT_SLOP = { top: 12, bottom: 12, left: 6, right: 6 };
+
+export function useChapterTranslation({ webViewRef, workId, chapterID, chapterKey, workTitle, workDAO, theme, t, lineBottom = 16 }) {
   const navigation = useNavigation();
   const [enabled, setEnabled] = useState(false);
   const [mode, setMode] = useState('bilingual');
@@ -413,19 +417,25 @@ export function useChapterTranslation({ webViewRef, workId, chapterID, chapterKe
     }
   }, [addName, reloadGlossary, t, workId, workTitle]);
 
+  const openMenu = () => {
+    sheetOpenedAtRef.current = Date.now();
+    setMenuOpen(true);
+  };
   const button = (
     <TouchableOpacity
       onPress={onButtonPress}
-      onLongPress={() => {
-        sheetOpenedAtRef.current = Date.now();
-        setMenuOpen(true);
-      }}
+      onLongPress={openMenu}
       style={styles.topButton}
+      hitSlop={{ top: 6, bottom: 6 }}
       accessibilityRole="button"
       accessibilityLabel={t('translation_reader_button')}
       accessibilityState={{ selected: enabled }}
+      accessibilityActions={[{ name: 'menu', label: t('translation_reader_menu_open') }]}
+      onAccessibilityAction={event => {
+        if (event.nativeEvent.actionName === 'menu') openMenu();
+      }}
     >
-      <Icon name="translate" size={24} color={enabled ? theme.primaryColor : theme.iconColor} />
+      <Icon name="translate" size={22} color={enabled ? theme.primaryColor : theme.iconColor} />
     </TouchableOpacity>
   );
 
@@ -450,21 +460,30 @@ export function useChapterTranslation({ webViewRef, workId, chapterID, chapterKe
   const settled = () => Date.now() - sheetOpenedAtRef.current >= SHEET_GUARD_MS;
   const sheet = (visible, onClose, children) => (
     <Modal visible={visible} transparent animationType="fade" onRequestClose={onClose}>
-      <Pressable style={styles.backdrop} onPress={() => settled() && onClose()}>
-        <Pressable style={[styles.sheet, { backgroundColor: theme.cardBackground }]}>{children}</Pressable>
+      <Pressable
+        style={styles.backdrop}
+        onPress={() => settled() && onClose()}
+        accessible={false}
+        importantForAccessibility="no"
+        onAccessibilityEscape={onClose}
+      >
+        <Pressable accessible={false} importantForAccessibility="no" style={[styles.sheet, { backgroundColor: theme.cardBackground, borderColor: theme.borderColor }]}>{children}</Pressable>
       </Pressable>
     </Modal>
   );
-  const item = (label, onPress, selected = false) => (
-    <TouchableOpacity key={label} style={styles.item} onPress={() => settled() && onPress()}>
+  // `selected`: true or false for one of several choices, null for an action.
+  const item = (label, onPress, selected = null) => (
+    <TouchableOpacity
+      key={label}
+      style={styles.item}
+      onPress={() => settled() && onPress()}
+      accessibilityRole={selected == null ? 'button' : 'radio'}
+      accessibilityState={selected == null ? undefined : { checked: selected }}
+    >
       <Text style={[styles.itemText, { color: selected ? theme.primaryColor : theme.textColor }]}>{label}</Text>
       {selected ? <Icon name="check" size={20} color={theme.primaryColor} /> : null}
     </TouchableOpacity>
   );
-
-  // Near the bottom edge while reading; above CO3's comments button (bottom 90,
-  // 50 high) and the bottom bar while those are shown. Both clear the home indicator.
-  const lineBottom = (barsVisible ? 152 : 16) + bottomInset;
 
   const overlay = (
     <>
@@ -477,11 +496,11 @@ export function useChapterTranslation({ webViewRef, workId, chapterID, chapterKe
             </Text>
           ))}
           <View style={styles.lineActions}>
-            <TouchableOpacity accessibilityRole="button" onPress={() => sessionRef.current?.stop()}>
-              <Text style={[styles.lineAction, { color: theme.secondaryTextColor }]}>{t('translation_estimate_not_now')}</Text>
+            <TouchableOpacity hitSlop={ACTION_HIT_SLOP} accessibilityRole="button" onPress={() => sessionRef.current?.stop()}>
+              <Text style={[styles.lineAction, styles.lineActionInPair, { color: theme.secondaryTextColor }]}>{t('translation_estimate_not_now')}</Text>
             </TouchableOpacity>
-            <TouchableOpacity accessibilityRole="button" onPress={() => sessionRef.current?.approve()}>
-              <Text style={[styles.lineAction, { color: theme.primaryColor }]}>{t('translation_estimate_translate')}</Text>
+            <TouchableOpacity hitSlop={ACTION_HIT_SLOP} accessibilityRole="button" onPress={() => sessionRef.current?.approve()}>
+              <Text style={[styles.lineAction, styles.lineActionInPair, { color: theme.primaryColor }]}>{t('translation_estimate_translate')}</Text>
             </TouchableOpacity>
           </View>
         </View>
@@ -491,17 +510,17 @@ export function useChapterTranslation({ webViewRef, workId, chapterID, chapterKe
             {line.text}
           </Text>
           {line.action === 'stop' ? (
-            <TouchableOpacity onPress={() => sessionRef.current?.stop()}>
+            <TouchableOpacity hitSlop={ACTION_HIT_SLOP} accessibilityRole="button" onPress={() => sessionRef.current?.stop()}>
               <Text style={[styles.lineAction, { color: theme.primaryColor }]}>{t('translation_reader_stop')}</Text>
             </TouchableOpacity>
           ) : null}
           {line.action === 'resume' ? (
-            <TouchableOpacity onPress={() => sessionRef.current?.resume()}>
+            <TouchableOpacity hitSlop={ACTION_HIT_SLOP} accessibilityRole="button" onPress={() => sessionRef.current?.resume()}>
               <Text style={[styles.lineAction, { color: theme.primaryColor }]}>{t('translation_reader_resume')}</Text>
             </TouchableOpacity>
           ) : null}
           {line.action === 'settings' ? (
-            <TouchableOpacity onPress={() => navigation.navigate('TranslationSettings')}>
+            <TouchableOpacity hitSlop={ACTION_HIT_SLOP} accessibilityRole="button" onPress={() => navigation.navigate('TranslationSettings')}>
               <Text style={[styles.lineAction, { color: theme.primaryColor }]}>{t('translation_reader_settings')}</Text>
             </TouchableOpacity>
           ) : null}
@@ -510,9 +529,9 @@ export function useChapterTranslation({ webViewRef, workId, chapterID, chapterKe
 
       {sheet(menuOpen, () => setMenuOpen(false), (
         <>
-          <Text style={[styles.sheetTitle, { color: theme.textColor }]}>{t('translation_reader_menu_title')}</Text>
+          <Text style={[styles.sheetTitle, { color: theme.textColor }]} accessibilityRole="header">{t('translation_reader_menu_title')}</Text>
           {MODES.map(m => item(t(`translation_reader_mode_${m}`), () => choose(m, style), mode === m))}
-          <Text style={[styles.sheetSub, { color: theme.secondaryTextColor }]}>{t('translation_reader_style_title')}</Text>
+          <Text style={[styles.sheetSub, { color: theme.secondaryTextColor }]} accessibilityRole="header">{t('translation_reader_style_title')}</Text>
           {STYLES.map(s => item(t(`translation_reader_style_${s}`), () => choose(mode, s), style === s))}
           <View style={[styles.rule, { backgroundColor: theme.borderColor }]} />
           {enabled && progress?.stale
@@ -567,7 +586,7 @@ export function useChapterTranslation({ webViewRef, workId, chapterID, chapterKe
 
       {sheet(addName != null, () => setAddName(null), (
         <>
-          <Text style={[styles.sheetTitle, { color: theme.textColor }]}>{t('glossary_reader_add')}</Text>
+          <Text style={[styles.sheetTitle, { color: theme.textColor }]} accessibilityRole="header">{t('glossary_reader_add')}</Text>
           {addName?.candidates.length ? (
             <View style={styles.chips}>
               {addName.candidates.map(c => (
@@ -575,7 +594,8 @@ export function useChapterTranslation({ webViewRef, workId, chapterID, chapterKe
                   key={c}
                   style={[styles.chip, { borderColor: c === addName.source ? theme.primaryColor : theme.borderColor }]}
                   onPress={() => setAddName(a => ({ ...a, source: c }))}
-                  accessibilityRole="button"
+                  accessibilityRole="radio"
+                  accessibilityState={{ checked: c === addName.source }}
                 >
                   <Text style={{ color: c === addName.source ? theme.primaryColor : theme.textColor }}>{c}</Text>
                 </TouchableOpacity>
@@ -583,7 +603,7 @@ export function useChapterTranslation({ webViewRef, workId, chapterID, chapterKe
             </View>
           ) : null}
           <TextInput
-            style={[styles.input, { color: theme.textColor, borderColor: theme.borderColor }]}
+            style={[styles.input, { backgroundColor: theme.inputBackground, color: theme.textColor, borderColor: theme.borderColor }]}
             value={addName?.source ?? ''}
             onChangeText={source => setAddName(a => ({ ...a, source }))}
             placeholder={t('glossary_entry_source')}
@@ -593,7 +613,7 @@ export function useChapterTranslation({ webViewRef, workId, chapterID, chapterKe
           />
           {addName?.kind !== 'keep' ? (
             <TextInput
-              style={[styles.input, { color: theme.textColor, borderColor: theme.borderColor }]}
+              style={[styles.input, { backgroundColor: theme.inputBackground, color: theme.textColor, borderColor: theme.borderColor }]}
               value={addName?.target ?? ''}
               onChangeText={target => setAddName(a => ({ ...a, target }))}
               placeholder={t('glossary_entry_target')}
@@ -629,7 +649,7 @@ export function useChapterTranslation({ webViewRef, workId, chapterID, chapterKe
 }
 
 const styles = StyleSheet.create({
-  topButton: { padding: 8, marginLeft: 8 },
+  topButton: { width: 40, height: 40, alignItems: 'center', justifyContent: 'center' },
   line: {
     position: 'absolute',
     left: 16,
@@ -638,17 +658,34 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     paddingHorizontal: 14,
     paddingVertical: 10,
-    borderRadius: 12,
-    borderWidth: StyleSheet.hairlineWidth,
+    borderRadius: radius.inset,
+    borderWidth: hairline,
   },
   lineText: { flex: 1, fontSize: 14 },
   lineAction: { fontSize: 14, fontWeight: '600', marginLeft: 12 },
   lineColumn: { flexDirection: 'column', alignItems: 'stretch' },
   estimateText: { fontSize: 14, lineHeight: 20 },
   estimateNote: { fontSize: 13, lineHeight: 18, marginTop: 4 },
-  lineActions: { flexDirection: 'row', justifyContent: 'flex-end', marginTop: 8 },
-  backdrop: { flex: 1, backgroundColor: 'rgba(0,0,0,0.4)', justifyContent: 'flex-end' },
-  sheet: { borderTopLeftRadius: 16, borderTopRightRadius: 16, paddingVertical: 12, paddingBottom: 32 },
+  // The gap stays wider than both hit slops together, so declining never lands on the
+  // action that spends money.
+  lineActions: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    justifyContent: 'flex-end',
+    marginTop: 8,
+    columnGap: 24,
+    rowGap: 28,
+  },
+  lineActionInPair: { marginLeft: 0 },
+  backdrop: { flex: 1, backgroundColor: backdropColor, justifyContent: 'flex-end' },
+  sheet: {
+    borderTopLeftRadius: radius.surface,
+    borderTopRightRadius: radius.surface,
+    borderWidth: hairline,
+    paddingVertical: 12,
+    paddingBottom: 32,
+    ...dialogShadow,
+  },
   sheetTitle: { fontSize: 18, fontWeight: '600', paddingHorizontal: 20, paddingVertical: 8 },
   sheetSub: { fontSize: 13, paddingHorizontal: 20, paddingTop: 12, paddingBottom: 4 },
   sheetBody: { fontSize: 15, paddingHorizontal: 20, paddingVertical: 10, lineHeight: 21 },
@@ -657,6 +694,6 @@ const styles = StyleSheet.create({
   rule: { height: StyleSheet.hairlineWidth, marginVertical: 6 },
   sheetNote: { paddingHorizontal: 20, paddingBottom: 8 },
   chips: { flexDirection: 'row', flexWrap: 'wrap', paddingHorizontal: 20, paddingBottom: 4 },
-  chip: { borderWidth: 1, borderRadius: 14, paddingHorizontal: 10, paddingVertical: 4, marginRight: 6, marginBottom: 6 },
-  input: { borderWidth: 1, borderRadius: 8, paddingHorizontal: 12, paddingVertical: 8, fontSize: 15, marginHorizontal: 20, marginTop: 8 },
+  chip: { borderWidth: 1, borderRadius: radius.pill, paddingHorizontal: 10, paddingVertical: 4, marginRight: 6, marginBottom: 6 },
+  input: { borderWidth: hairline, borderRadius: radius.controlInner, paddingHorizontal: 12, paddingVertical: 8, fontSize: 15, marginHorizontal: 20, marginTop: 8 },
 });

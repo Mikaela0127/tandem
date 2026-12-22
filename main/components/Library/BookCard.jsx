@@ -1,12 +1,16 @@
 import React, { useEffect, useState } from 'react';
-import { Image, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
+import { StyleSheet, Text, TouchableOpacity, View } from 'react-native';
 import Icon from 'react-native-vector-icons/MaterialIcons';
 import BookDetailsModal from './BookDetailsModal';
 import QuickActionsModal from './QuickActionsModal';
 import HtmlTextRenderer from '../common/HtmlTextRenderer';
 import { useTranslation } from 'react-i18next';
 import { useNavigation } from '@react-navigation/native';
-import { getJsonSettings } from '../../storage/jsonSettings';
+import { hairline, mono, radius } from '../../utils/tokens';
+import { isWorkComplete } from '../../utils/workStatus';
+import { chaptersText, kudosText, readingOf, readingText, wordsText } from '../../utils/workFacts';
+import FourSquare from '../common/FourSquare';
+import { useReading } from './useReading';
 import {
   ResultAttribution,
   ResultTitle,
@@ -14,41 +18,9 @@ import {
   useResultTranslation,
 } from '../../screens/translation/resultTranslation';
 
-const imageMappings = {
-  rating: {
-    'General Audiences': require('../../res/status/public/icon-general-public.png'),
-    'Teen And Up Audiences': require('../../res/status/public/icon-teen-public.png'),
-    Mature: require('../../res/status/public/icon-mature-public.png'),
-    Explicit: require('../../res/status/public/icon-explicite-public.png'),
-    'Not Rated': require('../../res/status/public/icon-unknown-public.png'),
-    default: require('../../res/status/public/icon-unknown-public.png'),
-  },
-  category: {
-    'F/F': require('../../res/status/relationship/icon-ff-relationships.png'),
-    'F/M': require('../../res/status/relationship/icon-inter-relationships.png'),
-    'M/M': require('../../res/status/relationship/icon-mm-relationships.png'),
-    Multi: require('../../res/status/relationship/icon-multiple-relationships.png'),
-    Gen: require('../../res/status/relationship/icon-none-relationships.png'),
-    Other: require('../../res/status/relationship/icon-other-relationships.png'),
-    None: require('../../res/status/relationship/icon-none-relationships.png'),
-    default: require('../../res/status/relationship/icon-unknown-relationships.png'),
-  },
-  warningStatus: {
-    'Creator Chose Not To Use Archive Warnings': require('../../res/status/warnings/icon-unspecified-warning.png'),
-    WarningGiven: require('../../res/status/warnings/icon-has-warning.png'),
-    'No Archive Warnings Apply': require('../../res/status/warnings/icon-unknown-warning.png'),
-    ExternalWork: require('../../res/status/warnings/icon-web-warning.png'),
-    default: require('../../res/status/warnings/icon-unknown-warning.png'),
-  },
-  isCompleted: {
-    true: require('../../res/status/status/icon-done-status.png'),
-    false: require('../../res/status/status/icon-unfinished-status.png'),
-    null: require('../../res/status/status/icon-unknown-status.png'),
-    undefined: require('../../res/status/status/icon-unknown-status.png'),
-  },
-};
+const TAGS_SHOWN = 3;
 
-const BookCard = ({ book, viewMode, theme, onUpdate, setScreens, libraryDAO, workDAO, settingsDAO, historyDAO, progressDAO, kudoHistoryDAO, openTagSearch, showDate = true, jsonSettings, chapterDAO }) => {
+const BookCard = ({ book, reading: loadedReading, viewMode, theme, onUpdate, setScreens, libraryDAO, workDAO, settingsDAO, historyDAO, progressDAO, kudoHistoryDAO, openTagSearch, showDate = true, jsonSettings, chapterDAO }) => {
   const navigation = useNavigation();
 
   const [isMainModalOpen, setIsMainModalOpen] = useState(false);
@@ -94,8 +66,6 @@ const BookCard = ({ book, viewMode, theme, onUpdate, setScreens, libraryDAO, wor
   const isFull = viewMode === 'full';
 
   const showDescriptionInCard = isFull;
-  const showTagsWarningsButton = !isSmall;
-  const showMetadataInCard = !isSmall;
 
   const { t } = useTranslation();
   // "Translate search results": the title always, the summary while it is shown.
@@ -105,36 +75,7 @@ const BookCard = ({ book, viewMode, theme, onUpdate, setScreens, libraryDAO, wor
   // Another work in this card starts with its translation again.
   useEffect(() => setShowOriginalSummary(false), [book.id]);
 
-  let buttonText = t("component_book_card_show_more_button");
-  if (isMed) {
-    buttonText = t("component_book_card_show_more_button_med");
-  }
-
-  const ratingImage = imageMappings.rating[book.rating] || imageMappings.rating.default;
-  let categoryImage = imageMappings.category[book.category] || imageMappings.category.default;
-  let warningImage = imageMappings.warningStatus[book.warnings] || imageMappings.warningStatus.default;
-  let statusImage = imageMappings.isCompleted[book.isCompleted] || imageMappings.isCompleted.null;
-
-  //Additional checks
-  if (book.category && book.category.split(" ").length > 1 && book.category !== "No category") {
-    categoryImage = imageMappings.category.Multi;
-  }
-
-  if (book.warningStatus === 'Yes') {
-    warningImage = imageMappings.warningStatus.WarningGiven;
-  }
-
-  if (book.isCompleted === null) {
-    if (book.chapterCount === book.currentChapter) {
-      statusImage = imageMappings.isCompleted.true
-    } else {
-      statusImage = imageMappings.isCompleted.false
-    }
-  }
-
-  const images = [ratingImage, categoryImage, warningImage, statusImage];
-  const gridSize = isSmall ? 50 : 75;
-  const imageSize = gridSize / 2;
+  const reading = readingOf(useReading(book.id, progressDAO, loadedReading), book);
 
   function handleClick() {
     navigation.push('Work', {
@@ -154,329 +95,260 @@ const BookCard = ({ book, viewMode, theme, onUpdate, setScreens, libraryDAO, wor
     }
   }
 
+  function openAuthor() {
+    navigation.push('User', {
+      currentTheme: theme,
+      username: book.author,
+      onBack: () => navigation.goBack(),
+      setScreens: setScreens,
+      workDAO: workDAO,
+      libraryDAO: libraryDAO,
+      historyDAO: historyDAO,
+      settingsDAO: settingsDAO,
+      progressDAO: progressDAO,
+      kudoHistoryDAO: kudoHistoryDAO,
+      chapterDAO: chapterDAO,
+    });
+  }
+
+  // The card is one element for VoiceOver, which reads its text and offers the buttons in
+  // it as actions. accessibilityElementsHidden (iOS only) keeps the captions of those
+  // buttons out of that text; TalkBack still stops at each button.
+  const accessibilityActions = [
+    { name: 'details', label: t('screen_work_more_info') },
+    { name: 'quickActions', label: t('component_book_card_quick_actions') },
+    { name: 'author', label: `${t('screen_user_profile_title')}: ${book.author}` },
+    ...(summaryTranslated
+      ? [
+          {
+            name: 'toggleOriginal',
+            label: showOriginalSummary
+              ? t('translation_results_show_translation')
+              : t('translation_results_show_original'),
+          },
+        ]
+      : []),
+  ];
+
+  function handleAccessibilityAction(event) {
+    switch (event.nativeEvent.actionName) {
+      case 'details':
+        setIsMainModalOpen(true);
+        break;
+      case 'quickActions':
+        setIsQuickActionsOpen(true);
+        break;
+      case 'author':
+        openAuthor();
+        break;
+      case 'toggleOriginal':
+        setShowOriginalSummary(v => !v);
+        break;
+    }
+  }
+
+  // The badge says it by colour alone. The larger cards also have the reading row, which
+  // says it better.
+  const badgeText = () => {
+    if (!reading) return t('component_book_card_opened');
+    return isSmall ? readingText(reading, isWorkComplete(book), t) : '';
+  };
+
+  // AO3's four-square of rating, category, warnings and status, with title and author.
+  const header = (
+    <View style={[styles.imageSection, isSmall && styles.smallImageSection]}>
+      {badgeColor && (
+        <View
+          style={[
+            styles.statusBadge,
+            { backgroundColor: badgeColor },
+          ]}
+          accessibilityLabel={badgeText()}
+        />
+      )}
+      <FourSquare work={book} size={isSmall ? 50 : 75} theme={theme} style={styles.fourSquare} />
+      <View style={styles.titleSection}>
+        <ResultTitle
+          original={book.title}
+          translation={translated.title}
+          style={[
+            styles.title,
+            { color: theme.textColor },
+            isSmall && styles.smallTitle,
+          ]}
+        />
+        <TouchableOpacity onPress={openAuthor} accessibilityRole="button">
+          <Text
+            style={[
+              styles.author,
+              { color: theme.secondaryTextColor },
+              isSmall && styles.smallAuthor,
+            ]}
+          >
+            {t('screen_work_by_author', { author: book.author })}
+            {!isSmall && book.language && book.language !== 'Unknown' ? ` · ${book.language}` : ''}
+          </Text>
+        </TouchableOpacity>
+      </View>
+    </View>
+  );
+
+  const wholeSummary = !!jsonSettings?.showFullDescription;
+  const summaryLines = wholeSummary ? 0 : 3;
+  const summary = showDescriptionInCard && (
+    <>
+      {summaryTranslated && !showOriginalSummary ? (
+        <Text style={[styles.description, { color: theme.textColor }]} numberOfLines={summaryLines}>
+          {translated.summary}
+        </Text>
+      ) : !book.description ? null : wholeSummary && jsonSettings.preferHtml ? (
+        <HtmlTextRenderer
+          currentTheme={theme}
+          html={book.descriptionHTML}
+          extraTagsStyles={{
+            p: { fontSize: 14, paddingBottom: 12 },
+            span: { fontSize: 14, paddingBottom: 12 },
+            a: {
+              fontSize: 14,
+              paddingBottom: 12,
+              color: theme.primaryColor,
+              textDecorationLine: 'underline',
+            },
+          }}
+        />
+      ) : (
+        <Text style={[styles.description, { color: theme.textColor }]} numberOfLines={summaryLines}>
+          {book.description}
+        </Text>
+      )}
+      {summaryTranslated && (
+        <TouchableOpacity
+          onPress={() => setShowOriginalSummary(v => !v)}
+          accessibilityRole="button"
+          accessibilityElementsHidden
+        >
+          <Text style={[styles.summaryToggle, { color: theme.primaryColor }]}>
+            {showOriginalSummary ? t('translation_results_show_translation') : t('translation_results_show_original')}
+          </Text>
+        </TouchableOpacity>
+      )}
+    </>
+  );
+
+  // The first tags as AO3 orders them, in the original: translating them for every card
+  // would send far more to the provider. The sheet they open translates them.
+  const tags = isFull ? (book.tags ?? []).map(tag => (typeof tag === 'string' ? tag : tag.name)) : [];
+  const chip = (text, color, key) => (
+    <Text
+      key={key}
+      numberOfLines={tags.length ? 1 : 0}
+      style={[styles.tag, { backgroundColor: theme.tagBackground, color }]}
+    >
+      {text}
+    </Text>
+  );
+  const tagsCaption = t(isMed ? 'component_book_card_show_more_button_med' : 'component_book_card_show_more_button');
+  // The same as the chips say, with "+2" in words.
+  const tagsLabel = [
+    ...tags.slice(0, TAGS_SHOWN),
+    tags.length > TAGS_SHOWN && t('component_book_card_more_tags', { number: tags.length - TAGS_SHOWN }),
+  ]
+    .filter(Boolean)
+    .join(', ');
+  const tagRow = (
+    <TouchableOpacity
+      style={styles.tags}
+      onPress={() => setIsMainModalOpen(true)}
+      accessibilityRole="button"
+      accessibilityLabel={tagsLabel || tagsCaption}
+      accessibilityElementsHidden={tags.length === 0}
+    >
+      {tags.length === 0
+        ? chip(tagsCaption, theme.tagTextColor)
+        : tags.slice(0, TAGS_SHOWN).map((tag, i) => chip(tag, theme.tagTextColor, i))}
+      {tags.length > TAGS_SHOWN && chip(`+${tags.length - TAGS_SHOWN}`, theme.secondaryTextColor)}
+    </TouchableOpacity>
+  );
+
+  // A number stays with its unit, and the date goes under the line when both do not fit.
+  const factsText = [wordsText(book, t), chaptersText(book, t), kudosText(book.likes, t)]
+    .map(text => text.replace(/ /g, '\u00a0'))
+    .join(' · ');
+  const facts = (
+    <View style={styles.facts}>
+      <Text style={[styles.fact, { color: theme.secondaryTextColor }]}>{factsText}</Text>
+      {showDate && (
+        <Text style={[styles.fact, { color: theme.secondaryTextColor }]}>{book.lastUpdated}</Text>
+      )}
+    </View>
+  );
+
+  // The label names the chapter, the bar the place in the whole work.
+  const readingRow = reading && (
+    <View style={[styles.reading, { borderTopColor: theme.borderColor }]}>
+      <Text
+        style={[
+          styles.readingText,
+          { color: reading.finished ? theme.secondaryTextColor : theme.primaryColor },
+        ]}
+      >
+        {readingText(reading, isWorkComplete(book), t)}
+      </Text>
+      {!reading.finished && (
+        <View style={[styles.track, { backgroundColor: theme.inputBackground }]}>
+          <View
+            style={[
+              styles.bar,
+              {
+                backgroundColor: theme.accentFill,
+                width: `${(100 * (reading.index + reading.progress)) / reading.total}%`,
+              },
+            ]}
+          />
+        </View>
+      )}
+    </View>
+  );
+
   return (
     <TouchableOpacity
       onPress={handleClick}
-      onLongPress={() => {
-        setIsQuickActionsOpen(!isQuickActionsOpen);
-      }}
+      onLongPress={() => setIsQuickActionsOpen(true)}
       activeOpacity={0.7}
+      accessibilityRole="button"
+      accessibilityActions={accessibilityActions}
+      onAccessibilityAction={handleAccessibilityAction}
       style={[
         styles.card,
-        {
-          backgroundColor: theme.cardBackground,
-          borderColor: theme.borderColor,
-        },
+        { backgroundColor: theme.cardBackground, borderColor: theme.borderColor },
         isSmall && styles.smallCard,
       ]}
     >
-      <View style={[styles.imageSection, isSmall && styles.smallImageSection]}>
-        {/* Status image grid */}
-        {badgeColor && (
-          <View
-            style={[
-              styles.statusBadge,
-              { backgroundColor: badgeColor },
-            ]}
-          />
-        )}
-        <View
-          style={[
-            styles.imageGrid,
-            {
-              width: gridSize,
-              height: gridSize,
-              marginRight: 16,
-              borderRadius: 4,
-              overflow: 'hidden',
-            },
-          ]}
-        >
-          <View style={styles.imageRow}>
-            <Image
-              source={images[0]}
-              style={[
-                styles.statusImage,
-                {
-                  width: imageSize,
-                  height: imageSize,
-                  marginRight: -1,
-                  marginBottom: -1,
-                },
-              ]}
-            />
-            <Image
-              source={images[1]}
-              style={[
-                styles.statusImage,
-                {
-                  width: imageSize,
-                  height: imageSize,
-                  marginBottom: -1,
-                },
-              ]}
-            />
-          </View>
-          <View style={styles.imageRow}>
-            <Image
-              source={images[2]}
-              style={[
-                styles.statusImage,
-                {
-                  width: imageSize,
-                  height: imageSize,
-                  marginRight: -1,
-                },
-              ]}
-            />
-            <Image
-              source={images[3]}
-              style={[
-                styles.statusImage,
-                {
-                  width: imageSize,
-                  height: imageSize,
-                },
-              ]}
-            />
-          </View>
-        </View>
+      {header}
 
-        <View style={styles.titleSection}>
-          <ResultTitle
-            original={book.title}
-            translation={translated.title}
-            style={[
-              styles.title,
-              { color: theme.textColor },
-              isSmall && styles.smallTitle,
-            ]}
-          />
-          <TouchableOpacity
-            onPress={() => {
-              navigation.push('User', {
-                currentTheme: theme,
-                username: book.author,
-                onBack: () => navigation.goBack(),
-                setScreens: setScreens,
-                workDAO: workDAO,
-                libraryDAO: libraryDAO,
-                historyDAO: historyDAO,
-                settingsDAO: settingsDAO,
-                progressDAO: progressDAO,
-                kudoHistoryDAO: kudoHistoryDAO,
-                chapterDAO: chapterDAO,
-              });
-            }}
-          >
-            <Text
-              style={[
-                styles.author,
-                { color: theme.secondaryTextColor },
-                isSmall && styles.smallAuthor,
-              ]}
-            >
-              {t('screen_work_by_author', { author: book.author })}
-            </Text>
-          </TouchableOpacity>
-        </View>
-      </View>
-
-      {!isSmall && (
-        <View style={styles.contentSection}>
-          {showTagsWarningsButton &&
-            (book.tags.length > 0 || book.warnings.length > 0 || isMed) && (
-              <TouchableOpacity
-                style={styles.tagsButton}
-                onPress={() => setIsMainModalOpen(true)}
-              >
-                <Icon name="local-offer" size={16} color={theme.primaryColor} />
-                <Text
-                  style={[styles.tagsButtonText, { color: theme.primaryColor }]}
-                >
-                  {buttonText}
-                </Text>
-              </TouchableOpacity>
-            )}
-
-          {summaryTranslated && !showOriginalSummary && (
-            <Text
-              style={[styles.description, { color: theme.textColor }]}
-              numberOfLines={jsonSettings?.showFullDescription ? 0 : 3}
-            >
-              {translated.summary}
-            </Text>
-          )}
-
-          {showDescriptionInCard &&
-            (!summaryTranslated || showOriginalSummary) &&
-            book.description &&
-            (jsonSettings ? (
-              jsonSettings.showFullDescription && jsonSettings.preferHtml ? (
-                <HtmlTextRenderer
-                  currentTheme={theme}
-                  html={book.descriptionHTML}
-                  extraTagsStyles={{
-                    p: {
-                      fontSize: 14,
-                      paddingBottom: 12,
-                    },
-                    span: {
-                      fontSize: 14,
-                      paddingBottom: 12,
-                    },
-                    a: {
-                      fontSize: 14,
-                      paddingBottom: 12,
-                      color: theme.primaryColor,
-                      textDecorationLine: 'underline',
-                    },
-                  }}
-                />
-              ) : (
-                <Text
-                  style={[styles.description, { color: theme.textColor }]}
-                  numberOfLines={
-                    jsonSettings
-                      ? jsonSettings.showFullDescription
-                        ? 0
-                        : 3
-                      : 3
-                  }
-                >
-                  {book.description}
-                </Text>
-              )
-            ) : (
-              <Text
-                style={[styles.description, { color: theme.textColor }]}
-                numberOfLines={
-                  jsonSettings ? (jsonSettings.showFullDescription ? 0 : 3) : 3
-                }
-              >
-                {book.description}
-              </Text>
-            ))}
-
-          {summaryTranslated && (
-            <TouchableOpacity onPress={() => setShowOriginalSummary(v => !v)} accessibilityRole="button">
-              <Text style={[styles.summaryToggle, { color: theme.primaryColor }]}>
-                {showOriginalSummary ? t('translation_results_show_translation') : t('translation_results_show_original')}
-              </Text>
-            </TouchableOpacity>
-          )}
-
-          {(showsResult(book.title, translated.title) || summaryTranslated) && (
-            <ResultAttribution madeBy={translated.madeBy} style={{ color: theme.secondaryTextColor }} />
-          )}
-
-          {showMetadataInCard && (
-            <View style={styles.metadata}>
-              {showDate ? (
-                <View style={styles.metadataRow}>
-                  <Icon name="schedule" size={14} color={theme.iconColor} />
-                  <Text
-                    style={[
-                      styles.metadataText,
-                      { color: theme.secondaryTextColor },
-                    ]}
-                  >
-                    {t('component_generic_updated', { date: book.lastUpdated })}
-                  </Text>
-                </View>
-              ) : null}
-
-              <View style={styles.metadataRow}>
-                <Icon name="favorite" size={14} color="#ef4444" />
-                <Text
-                  style={[
-                    styles.metadataText,
-                    { color: theme.secondaryTextColor },
-                  ]}
-                >
-                  {t('component_generic_kudos', {
-                    count: book.likes?.toLocaleString() || '?',
-                  })}
-                </Text>
-              </View>
-              <View style={styles.metadataRow}>
-                <Icon name="book" size={14} color="#f97316" />
-                <Text
-                  style={[
-                    styles.metadataText,
-                    { color: theme.secondaryTextColor },
-                  ]}
-                >
-                  {t('component_generic_chapter', {
-                    chapters:
-                      book.currentChapter + '/' + (book.chapterCount || '?'),
-                  })}
-                </Text>
-              </View>
-              <View style={styles.metadataRow}>
-                <Icon name="bookmark" size={14} color="#eab308" />
-                <Text
-                  style={[
-                    styles.metadataText,
-                    { color: theme.secondaryTextColor },
-                  ]}
-                >
-                  {t('component_generic_bookmarks', {
-                    bookmarks: book.bookmarks?.toLocaleString() || 0,
-                  })}
-                </Text>
-              </View>
-              <View style={styles.metadataRow}>
-                <Icon name="visibility" size={14} color="#8b5cf6" />
-                <Text
-                  style={[
-                    styles.metadataText,
-                    { color: theme.secondaryTextColor },
-                  ]}
-                >
-                  {t('component_generic_views', {
-                    views: book.views?.toLocaleString() || 0,
-                  })}
-                </Text>
-              </View>
-              <View style={styles.metadataRow}>
-                <Icon name="text-snippet" size={14} color="#6e6e6e" />
-                <Text
-                  style={[
-                    styles.metadataText,
-                    { color: theme.secondaryTextColor },
-                  ]}
-                >
-                  {t('component_generic_words', {
-                    words: book.words?.toLocaleString() || 0,
-                  })}
-                </Text>
-              </View>
-              <View style={styles.metadataRow}>
-                <Icon name="language" size={14} color="#22c55e" />
-                <Text
-                  style={[
-                    styles.metadataText,
-                    { color: theme.secondaryTextColor },
-                  ]}
-                >
-                  {t('component_generic_language', {
-                    language: book.language || t('general_unknown'),
-                  })}
-                </Text>
-              </View>
-            </View>
-          )}
-        </View>
-      )}
-
-      {isSmall && (
+      {isSmall ? (
         <TouchableOpacity
-          style={[styles.infoButton, { backgroundColor: theme.primaryColor }]}
+          style={[styles.infoButton, { backgroundColor: theme.buttonBackground }]}
           onPress={() => setIsMainModalOpen(true)}
+          accessibilityRole="button"
+          accessibilityLabel={`${t('screen_work_more_info')} ${book.title}`}
+          accessibilityElementsHidden
         >
-          <Icon name="info" size={20} color="white" />
+          <Icon name="info-outline" size={20} color={theme.iconColor} />
         </TouchableOpacity>
+      ) : (
+        <>
+          {summary}
+          {(showsResult(book.title, translated.title) || summaryTranslated) && (
+            <ResultAttribution
+              madeBy={translated.madeBy}
+              style={[styles.attribution, { color: theme.secondaryTextColor }]}
+            />
+          )}
+          {tagRow}
+          {facts}
+          {readingRow}
+        </>
       )}
 
       <QuickActionsModal
@@ -492,7 +364,7 @@ const BookCard = ({ book, viewMode, theme, onUpdate, setScreens, libraryDAO, wor
         book={book}
         isOpen={isMainModalOpen}
         onClose={() => setIsMainModalOpen(false)}
-        mode={isSmall ? 'full' : 'summary'}
+        mode="full"
         theme={theme}
         onShowAllTags={() => {
           setIsMainModalOpen(false);
@@ -517,8 +389,8 @@ const styles = StyleSheet.create({
   card: {
     padding: 16,
     marginBottom: 16,
-    borderRadius: 14,
-    borderWidth: 1,
+    borderRadius: radius.surface,
+    borderWidth: hairline,
     flexDirection: 'column',
   },
   smallCard: {
@@ -535,18 +407,8 @@ const styles = StyleSheet.create({
     marginBottom: 0,
     flex: 1,
   },
-  imageGrid: {
+  fourSquare: {
     marginRight: 16,
-    borderRadius: 4,
-    overflow: 'hidden',
-  },
-  imageRow: {
-    flexDirection: 'row',
-    marginBottom: 0,
-  },
-  statusImage: {
-    resizeMode: 'contain',
-    margin: 0,
   },
   titleSection: {
     flex: 1,
@@ -565,19 +427,6 @@ const styles = StyleSheet.create({
   smallAuthor: {
     fontSize: 12,
   },
-  contentSection: {
-    flex: 1,
-  },
-  tagsButton: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    marginBottom: 12,
-  },
-  tagsButtonText: {
-    fontSize: 14,
-    fontWeight: '500',
-    marginLeft: 4,
-  },
   summaryToggle: {
     fontSize: 12,
     marginTop: 4,
@@ -588,24 +437,40 @@ const styles = StyleSheet.create({
     lineHeight: 20,
     marginBottom: 12,
   },
-  metadata: {
+  attribution: { marginTop: 0, marginBottom: 8 },
+  tags: { flexDirection: 'row', flexWrap: 'wrap', gap: 6 },
+  tag: {
+    fontSize: 12,
+    paddingHorizontal: 10,
+    paddingVertical: 4,
+    borderRadius: radius.pill,
+    overflow: 'hidden',
+    maxWidth: '100%',
+  },
+  facts: {
     flexDirection: 'row',
     flexWrap: 'wrap',
+    justifyContent: 'space-between',
+    columnGap: 12,
+    rowGap: 2,
+    marginTop: 12,
   },
-  metadataRow: {
+  fact: { ...mono, fontSize: 11.5 },
+  reading: {
     flexDirection: 'row',
     alignItems: 'center',
-    marginRight: 16,
-    marginBottom: 4,
+    gap: 10,
+    marginTop: 12,
+    paddingTop: 12,
+    borderTopWidth: hairline,
   },
-  metadataText: {
-    fontSize: 12,
-    marginLeft: 4,
-  },
+  readingText: { fontSize: 13, fontWeight: '600', flexShrink: 1 },
+  track: { flex: 1, minWidth: 60, height: 6, borderRadius: radius.pill, overflow: 'hidden' },
+  bar: { height: 6, borderRadius: radius.pill },
   infoButton: {
     width: 40,
     height: 40,
-    borderRadius: 20,
+    borderRadius: radius.pill,
     justifyContent: 'center',
     alignItems: 'center',
   },
@@ -615,7 +480,7 @@ const styles = StyleSheet.create({
     position: "absolute",
     top: 1,
     right: 1,
-    borderRadius: 5,
+    borderRadius: radius.pill,
   }
 });
 

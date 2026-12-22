@@ -28,6 +28,12 @@ import { useTranslation } from 'react-i18next';
 import { useNavigation } from '@react-navigation/native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { AppContext } from '../../app';
+import {
+  backdropColor,
+  dialogShadow,
+  hairline,
+  radius,
+} from '../../utils/tokens';
 
 const LoginScreen = ({ route }) => {
   const { currentTheme } = useContext(AppContext);
@@ -94,7 +100,7 @@ const LoginScreen = ({ route }) => {
       });
     } catch (error) {
       console.error('Error retrieving session info:', error);
-      showAlert('Error', 'Failed to retrieve session information');
+      showAlert(t('general_error'), t('screen_account_session_failed'));
     }
   };
 
@@ -108,7 +114,7 @@ const LoginScreen = ({ route }) => {
 
   const handleLogin = async () => {
     if (!username || !password) {
-      showAlert('Error', 'Please enter both username and password');
+      showAlert(t('general_error'), t('screen_account_enter_both'));
       return;
     }
 
@@ -206,18 +212,22 @@ const LoginScreen = ({ route }) => {
         ]}
       >
         <View style={styles.header}>
-          <TouchableOpacity onPress={onBack}>
+          <TouchableOpacity
+            onPress={onBack}
+            accessibilityRole="button"
+            accessibilityLabel={t('general_back')}
+          >
             <Icon name="arrow-back" size={24} color={currentTheme.textColor} />
           </TouchableOpacity>
-          <Text style={[styles.title_top, { color: currentTheme.textColor }]}>
-            Account
+          <Text style={[styles.title_top, { color: currentTheme.textColor }]} accessibilityRole="header">
+            {t('screen_account_title')}
           </Text>
         </View>
 
         <ScrollView contentContainerStyle={styles.scrollContainer}>
           <View style={styles.content}>
-            <Text style={[styles.title, { color: currentTheme.textColor }]}>
-              Account Status
+            <Text style={[styles.title, { color: currentTheme.textColor }]} accessibilityRole="header">
+              {t('screen_account_status')}
             </Text>
 
             <View
@@ -226,7 +236,7 @@ const LoginScreen = ({ route }) => {
                 { backgroundColor: currentTheme.cardBackground },
               ]}
             >
-              <Icon name="check-circle" size={48} color="green" />
+              <Icon name="check-circle" size={48} color={currentTheme.successColor} />
               <Text
                 style={[styles.statusText, { color: currentTheme.textColor }]}
               >
@@ -245,9 +255,13 @@ const LoginScreen = ({ route }) => {
             <TouchableOpacity
               style={[
                 styles.secondaryButton,
-                { backgroundColor: currentTheme.cardBackground },
+                {
+                  backgroundColor: currentTheme.cardBackground,
+                  borderColor: currentTheme.borderColor,
+                },
               ]}
               onPress={showSessionInfo}
+              accessibilityRole="button"
             >
               <Text
                 style={[
@@ -262,35 +276,50 @@ const LoginScreen = ({ route }) => {
             <TouchableOpacity
               style={[
                 styles.logoutButton,
-                { backgroundColor: currentTheme.primaryColor },
+                { backgroundColor: currentTheme.accentFill },
               ]}
               onPress={handleLogout}
               disabled={isLoading}
+              accessibilityRole="button"
+              // The spinner takes the place of the text.
+              accessibilityLabel={t('screen_account_logout')}
+              accessibilityState={{ busy: isLoading }}
             >
               {isLoading ? (
-                <ActivityIndicator color="white" />
+                <ActivityIndicator color={currentTheme.onAccent} />
               ) : (
-                <Text style={styles.logoutButtonText}>Logout</Text>
+                <Text
+                  style={[
+                    styles.logoutButtonText,
+                    { color: currentTheme.onAccent },
+                  ]}
+                >
+                  {t('screen_account_logout')}
+                </Text>
               )}
             </TouchableOpacity>
           </View>
         </ScrollView>
 
         <Modal
-          animationType="slide"
+          animationType="fade"
           transparent={true}
           visible={sessionInfo.visible}
           onRequestClose={hideSessionInfo}
         >
-          <View style={styles.modalContainer}>
+          <View style={styles.modalContainer} onAccessibilityEscape={hideSessionInfo}>
             <View
               style={[
                 styles.modalContent,
-                { backgroundColor: currentTheme.cardBackground },
+                {
+                  backgroundColor: currentTheme.cardBackground,
+                  borderColor: currentTheme.borderColor,
+                },
               ]}
             >
               <Text
                 style={[styles.modalTitle, { color: currentTheme.textColor }]}
+                accessibilityRole="header"
               >
                 {t('screen_account_current_session')}
               </Text>
@@ -306,7 +335,10 @@ const LoginScreen = ({ route }) => {
                 <Text
                   style={[
                     styles.sessionValue,
-                    { color: currentTheme.textColor },
+                    {
+                      color: currentTheme.textColor,
+                      borderColor: currentTheme.borderColor,
+                    },
                   ]}
                 >
                   {sessionInfo.username}
@@ -326,7 +358,10 @@ const LoginScreen = ({ route }) => {
                   <Text
                     style={[
                       styles.sessionValue,
-                      { color: currentTheme.textColor },
+                      {
+                        color: currentTheme.textColor,
+                        borderColor: currentTheme.borderColor,
+                      },
                     ]}
                   >
                     {t('screen_account_password_saved')}
@@ -337,11 +372,19 @@ const LoginScreen = ({ route }) => {
               <TouchableOpacity
                 style={[
                   styles.modalButton,
-                  { backgroundColor: currentTheme.primaryColor },
+                  { backgroundColor: currentTheme.accentFill },
                 ]}
                 onPress={hideSessionInfo}
+                accessibilityRole="button"
               >
-                <Text style={styles.modalButtonText}>Close</Text>
+                <Text
+                  style={[
+                    styles.modalButtonText,
+                    { color: currentTheme.onAccent },
+                  ]}
+                >
+                  {t('general_close')}
+                </Text>
               </TouchableOpacity>
             </View>
           </View>
@@ -370,16 +413,20 @@ const LoginScreen = ({ route }) => {
       ]}
     >
       <View style={styles.header}>
-        <TouchableOpacity onPress={onBack}>
+        <TouchableOpacity
+          onPress={onBack}
+          accessibilityRole="button"
+          accessibilityLabel={t('general_back')}
+        >
           <Icon name="arrow-back" size={24} color={currentTheme.textColor} />
         </TouchableOpacity>
-        <Text style={[styles.title_top, { color: currentTheme.textColor }]}>
+        <Text style={[styles.title_top, { color: currentTheme.textColor }]} accessibilityRole="header">
           {t('screen_account_title')}
         </Text>
       </View>
       <ScrollView contentContainerStyle={styles.scrollContainer}>
         <View style={styles.content}>
-          <Text style={[styles.title, { color: currentTheme.textColor }]}>
+          <Text style={[styles.title, { color: currentTheme.textColor }]} accessibilityRole="header">
             {t('screen_account_text')}
           </Text>
           <Text style={[styles.privacyNote, { color: currentTheme.secondaryTextColor }]}>
@@ -405,6 +452,7 @@ const LoginScreen = ({ route }) => {
                 autoCapitalize="none"
                 autoCorrect={false}
                 textContentType="username"
+                accessibilityLabel={t('screen_account_username')}
               />
             </View>
 
@@ -425,6 +473,7 @@ const LoginScreen = ({ route }) => {
                 onChangeText={setPassword}
                 secureTextEntry
                 textContentType="password"
+                accessibilityLabel={t('screen_account_password')}
               />
             </View>
 
@@ -432,6 +481,8 @@ const LoginScreen = ({ route }) => {
               <TouchableOpacity
                 style={styles.rememberButton}
                 onPress={() => setRememberPassword(!rememberPassword)}
+                accessibilityRole="checkbox"
+                accessibilityState={{ checked: rememberPassword }}
               >
                 <Icon
                   name={
@@ -452,6 +503,10 @@ const LoginScreen = ({ route }) => {
               <TouchableOpacity
                 onPress={showRememberPasswordInfo}
                 style={styles.infoButton}
+                accessibilityRole="button"
+                accessibilityLabel={`${t('screen_work_more_info')}, ${t(
+                  'screen_account_remember_password',
+                )}`}
               >
                 <Icon
                   name="info-outline"
@@ -464,12 +519,20 @@ const LoginScreen = ({ route }) => {
             <TouchableOpacity
               style={[
                 styles.loginButton,
-                { backgroundColor: currentTheme.primaryColor },
+                { backgroundColor: currentTheme.accentFill },
               ]}
               onPress={handleLogin}
               disabled={isLoading}
+              accessibilityRole="button"
+              accessibilityLabel={isLoading ? t('screen_account_login_loading') : t('screen_account_login')}
+              accessibilityState={{ busy: isLoading }}
             >
-              <Text style={styles.loginButtonText}>
+              <Text
+                style={[
+                  styles.loginButtonText,
+                  { color: currentTheme.onAccent },
+                ]}
+              >
                 {isLoading
                   ? t('screen_account_login_loading')
                   : t('screen_account_login')}
@@ -480,6 +543,7 @@ const LoginScreen = ({ route }) => {
               <TouchableOpacity
                 onPress={openForgotPassword}
                 style={styles.footerButton}
+                accessibilityRole="link"
               >
                 <Text
                   style={[
@@ -494,6 +558,7 @@ const LoginScreen = ({ route }) => {
               <TouchableOpacity
                 onPress={openGetInvited}
                 style={styles.footerButton}
+                accessibilityRole="link"
               >
                 <Text
                   style={[
@@ -539,7 +604,7 @@ const styles = StyleSheet.create({
   },
   title: {
     fontSize: 24,
-    fontWeight: "bold",
+    fontWeight: "600",
     marginBottom: 30,
     textAlign: "center",
   },
@@ -552,7 +617,7 @@ const styles = StyleSheet.create({
   },
   header_title: {
     fontSize: 24,
-    fontWeight: 'bold',
+    fontWeight: '600',
     marginLeft: 16,
   },
   formContainer: {
@@ -567,8 +632,8 @@ const styles = StyleSheet.create({
     fontWeight: "500",
   },
   input: {
-    borderWidth: 1,
-    borderRadius: 8,
+    borderWidth: hairline,
+    borderRadius: radius.controlInner,
     padding: 12,
     fontSize: 16,
   },
@@ -590,15 +655,14 @@ const styles = StyleSheet.create({
     padding: 5,
   },
   loginButton: {
-    borderRadius: 8,
+    borderRadius: radius.controlInner,
     padding: 15,
     alignItems: "center",
     marginBottom: 20,
   },
   loginButtonText: {
-    color: "white",
     fontSize: 18,
-    fontWeight: "bold",
+    fontWeight: "600",
   },
   footerButtons: {
     flexDirection: "row",
@@ -612,13 +676,13 @@ const styles = StyleSheet.create({
   },
   statusContainer: {
     padding: 30,
-    borderRadius: 12,
+    borderRadius: radius.surface,
     alignItems: "center",
     marginBottom: 20,
   },
   statusText: {
     fontSize: 20,
-    fontWeight: "bold",
+    fontWeight: "600",
     marginTop: 15,
   },
   statusSubtext: {
@@ -626,41 +690,42 @@ const styles = StyleSheet.create({
     marginTop: 5,
   },
   logoutButton: {
-    borderRadius: 8,
+    borderRadius: radius.controlInner,
     padding: 15,
     alignItems: "center",
     marginTop: 10,
   },
   logoutButtonText: {
-    color: "white",
     fontSize: 18,
-    fontWeight: "bold",
+    fontWeight: "600",
   },
   secondaryButton: {
-    borderRadius: 8,
+    borderRadius: radius.controlInner,
     padding: 15,
     alignItems: "center",
     borderWidth: 1,
-    borderColor: "#ccc",
   },
   secondaryButtonText: {
     fontSize: 16,
-    fontWeight: "bold",
+    fontWeight: "600",
   },
   modalContainer: {
     flex: 1,
+    backgroundColor: backdropColor,
     justifyContent: "center",
     alignItems: "center",
   },
   modalContent: {
     width: "80%",
     padding: 20,
-    borderRadius: 10,
+    borderRadius: radius.surface,
+    borderWidth: hairline,
+    ...dialogShadow,
     alignItems: "center",
   },
   modalTitle: {
     fontSize: 20,
-    fontWeight: "bold",
+    fontWeight: "600",
     marginBottom: 20,
   },
   sessionInfoContainer: {
@@ -669,26 +734,24 @@ const styles = StyleSheet.create({
   },
   sessionLabel: {
     fontSize: 16,
-    fontWeight: "bold",
+    fontWeight: "600",
     marginBottom: 5,
   },
   sessionValue: {
     fontSize: 16,
     padding: 10,
-    borderWidth: 1,
-    borderColor: "#ccc",
-    borderRadius: 5,
+    borderWidth: hairline,
+    borderRadius: radius.inset,
   },
   modalButton: {
-    borderRadius: 8,
+    borderRadius: radius.controlInner,
     padding: 10,
     alignItems: "center",
     width: "100%",
   },
   modalButtonText: {
-    color: "white",
     fontSize: 16,
-    fontWeight: "bold",
+    fontWeight: "600",
   },
   header: {
     flexDirection: "row",
@@ -699,7 +762,7 @@ const styles = StyleSheet.create({
   },
   title_top: {
     fontSize: 24,
-    fontWeight: "bold",
+    fontWeight: "600",
     marginLeft: 16,
   },
 });

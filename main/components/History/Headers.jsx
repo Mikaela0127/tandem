@@ -1,6 +1,7 @@
 import React from 'react';
 import { StyleSheet, Text, TouchableOpacity, View } from 'react-native';
 import { useTranslation } from 'react-i18next';
+import { radius } from '../../utils/tokens';
 
 const HistoryHeader = ({
   currentTheme,
@@ -17,26 +18,19 @@ const HistoryHeader = ({
     <View style={styles.header}>
       <View>
         {isKudosHistory ? null : (
-          <Text style={[styles.title, { color: currentTheme.textColor }]}>
+          <Text style={[styles.title, { color: currentTheme.textColor }]} accessibilityRole="header">
             {t('screen_history_title')}
           </Text>
         )}
         <Text
           style={[styles.subtitle, { color: currentTheme.placeholderColor }]}
         >
-          {isFilterActive
-            ? totalCount > 1
-              ? t('component_history_header_count_filtered_plural', {
-                  totalCount: totalCount,
-                })
-              : t('component_history_header_count_filtered', {
-                  totalCount: totalCount,
-                })
-            : totalCount > 1
-            ? t('component_history_header_count_plural', {
-                totalCount: totalCount,
-              })
-            : t('component_history_header_count', { totalCount: totalCount })}
+          {t(
+            isFilterActive
+              ? 'component_history_header_count_filtered'
+              : 'component_history_header_count',
+            { count: totalCount, totalCount },
+          )}
         </Text>
       </View>
 
@@ -45,11 +39,12 @@ const HistoryHeader = ({
           <TouchableOpacity
             style={[
               styles.clearFilterButton,
-              { backgroundColor: currentTheme.primaryColor },
+              { backgroundColor: currentTheme.accentFill },
             ]}
             onPress={onClearFilter}
+            accessibilityRole="button"
           >
-            <Text style={[styles.clearFilterText, { color: 'white' }]}>
+            <Text style={[styles.clearFilterText, { color: currentTheme.onAccent }]}>
               {t('component_history_header_clear_filter')}
             </Text>
           </TouchableOpacity>
@@ -62,6 +57,7 @@ const HistoryHeader = ({
               { borderColor: currentTheme.primaryColor },
             ]}
             onPress={onClearHistory}
+            accessibilityRole="button"
           >
             <Text
               style={[
@@ -81,8 +77,10 @@ const HistoryHeader = ({
 const styles = StyleSheet.create({
     header: {
         flexDirection: 'row',
+        flexWrap: 'wrap',
         justifyContent: 'space-between',
         alignItems: 'flex-start',
+        gap: 8,
         marginBottom: 20,
     },
     headerButtons: {
@@ -91,14 +89,14 @@ const styles = StyleSheet.create({
     },
     title: {
         fontSize: 24,
-        fontWeight: 'bold',
+        fontWeight: '600',
     },
     subtitle: {
         fontSize: 16,
         marginTop: 8,
     },
     clearFilterButton: {
-        borderRadius: 8,
+        borderRadius: radius.controlInner,
         paddingHorizontal: 12,
         paddingVertical: 6,
         justifyContent: 'center',
@@ -110,7 +108,7 @@ const styles = StyleSheet.create({
     },
     clearButton: {
         borderWidth: 1,
-        borderRadius: 8,
+        borderRadius: radius.controlInner,
         paddingHorizontal: 16,
         paddingVertical: 8,
     },

@@ -1,3 +1,5 @@
+import { nextUp } from '../../utils/readingProgress';
+
 export function normalizeAnchor(anchor) {
   if (!anchor) return null;
   const seg = Number(anchor.seg);
@@ -5,6 +7,22 @@ export function normalizeAnchor(anchor) {
   if (anchor.seg === null || anchor.seg === undefined || !Number.isInteger(seg) || seg < 0) return null;
   if (anchor.offset === null || anchor.offset === undefined || !Number.isFinite(offset)) return null;
   return { seg, offset: Math.max(0, Math.min(1, offset)) };
+}
+
+// Screens under the reader show progress too, and the reader may save after it has
+// closed (the save is debounced), so they are told of each save instead of reading
+// again when they come back.
+const saveListeners = new Set();
+
+/**
+ * Calls `listener({ workId, chapterID, progress })` after each saved position.
+ * @returns {() => void} removes the listener
+ */
+export function onProgressSaved(listener) {
+  saveListeners.add(listener);
+  return () => {
+    saveListeners.delete(listener);
+  };
 }
 
 export class ProgressDAO {
@@ -35,6 +53,7 @@ export class ProgressDAO {
         validAnchor ? validAnchor.offset : null,
       ]
     );
+    saveListeners.forEach(listener => listener({ workId, chapterID, progress: validProgress }));
   }
 
   /**
@@ -95,6 +114,40 @@ export class ProgressDAO {
         progress: row.progress || 0.0
       };
     });
+  }
+
+  /**
+   * Where the reader is in each of these works: what nextUp() says, and the number of
+   * chapters as `total`. Works not started are left out.
+   * @param {string[]} workIds
+   * @returns {Promise<Map<string, object>>} by work id
+   */
+  async readingIn(workIds) {
+    const readings = new Map();
+    if (!workIds.length) return readings;
+    const [results] = await this.db.executeSql(
+      `SELECT C.workId, C.id, COALESCE(P.progress, 0.0) AS progress
+       FROM chapters C
+       LEFT JOIN progress_entries P ON P.chapterID = C.id AND P.workId = C.workId
+       WHERE C.workId IN (${workIds.map(() => '?').join(', ')})
+         AND EXISTS (SELECT 1 FROM progress_entries S WHERE S.workId = C.workId AND S.progress > 0)
+       ORDER BY C.workId, C.number ASC`,
+      workIds.map(String)
+    );
+
+    const works = new Map();
+    for (let i = 0; i < results.rows.length; i++) {
+      const row = results.rows.item(i);
+      const id = String(row.workId);
+      if (!works.has(id)) works.set(id, { chapters: [], progress: {} });
+      works.get(id).chapters.push({ id: row.id });
+      works.get(id).progress[row.id] = row.progress;
+    }
+    works.forEach(({ chapters, progress }, id) => {
+      const next = nextUp(chapters, progress);
+      if (next.started) readings.set(id, { ...next, total: chapters.length });
+    });
+    return readings;
   }
 
   /**

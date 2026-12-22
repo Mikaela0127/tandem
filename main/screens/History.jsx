@@ -18,6 +18,7 @@ import LoadingSpinner from '../components/History/Spinner';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useTranslation } from 'react-i18next';
 import { useNavigation } from '@react-navigation/native';
+import { radius } from '../utils/tokens';
 
 const HistoryScreen = ({
   currentTheme,
@@ -389,13 +390,15 @@ const HistoryScreen = ({
         style={[
           styles.readButtonFab,
           {
-            backgroundColor: currentTheme.primaryColor,
+            backgroundColor: currentTheme.accentFill,
             bottom: 100 + insets.bottom,
           },
         ]}
         onPress={() => setShowCalendar(true)}
+        accessibilityRole="button"
+        accessibilityLabel={t('component_calendar_title')}
       >
-        <Icon name="calendar-today" size={24} color="white" />
+        <Icon name="calendar-today" size={24} color={currentTheme.onAccent} />
       </TouchableOpacity>
 
       {/* Calendar Modal */}
@@ -429,17 +432,9 @@ const styles = StyleSheet.create({
     bottom: 100,
     width: 56,
     height: 56,
-    borderRadius: 28,
+    borderRadius: radius.pill,
     justifyContent: 'center',
     alignItems: 'center',
-    elevation: 8,
-    shadowColor: '#000',
-    shadowOffset: {
-      width: 0,
-      height: 4,
-    },
-    shadowOpacity: 0.3,
-    shadowRadius: 4.65,
   },
 });
 

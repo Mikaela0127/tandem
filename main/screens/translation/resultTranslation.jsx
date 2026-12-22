@@ -235,17 +235,22 @@ export async function translateComment(text, lang, signal) {
 
 // A title: its translation with the original after it in smaller, fainter text, or
 // just the original.
-export function ResultTitle({ original, translation, style, numberOfLines }) {
+export function ResultTitle({ original, translation, style, numberOfLines, accessibilityRole }) {
   if (!showsResult(original, translation)) {
     return (
-      <Text style={style} numberOfLines={numberOfLines}>
+      <Text style={style} numberOfLines={numberOfLines} accessibilityRole={accessibilityRole}>
         {original}
       </Text>
     );
   }
   const size = StyleSheet.flatten(style)?.fontSize ?? 16;
   return (
-    <Text style={style} numberOfLines={numberOfLines} accessibilityLabel={`${translation}, ${original}`}>
+    <Text
+      style={style}
+      numberOfLines={numberOfLines}
+      accessibilityRole={accessibilityRole}
+      accessibilityLabel={`${translation}, ${original}`}
+    >
       {translation}
       <Text style={[local.original, { fontSize: Math.max(10, Math.round(size * 0.75)) }]}>{` ${original}`}</Text>
     </Text>

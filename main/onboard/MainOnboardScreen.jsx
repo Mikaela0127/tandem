@@ -1,10 +1,12 @@
 import { SafeAreaView, StyleSheet, View } from 'react-native';
-import { useEffect, useState } from 'react';
+import { useState } from 'react';
 import Step1 from './Screens/Step1Screen';
 import Step2 from './Screens/Step2Screen';
 import Step3 from './Screens/Step3Screen';
 import Step4 from './Screens/Step4Screen';
 import AsyncStorage from '@react-native-async-storage/async-storage';
+import { useTranslation } from 'react-i18next';
+import { radius } from '../utils/tokens';
 
 export default function MainOnboardScreen({
   setCurrentTheme,
@@ -14,28 +16,31 @@ export default function MainOnboardScreen({
   onFinish,
 }) {
   const [screen, setScreen] = useState(0);
+  const { t } = useTranslation();
 
-  useEffect(() => {
-    //Thingy that only runs once
+  // The y/n word replacer. Saved at the end: its text is in the language chosen in step 2.
+  const saveDefaultRule = async () => {
+    if (await AsyncStorage.getItem('WordReplaceRules')) return;
+    const title = t('onboard_yn_rule_title');
+    const path = [t('navigation_more'), t('screen_more_nav_word-replacer'), title].join(' > ');
+    await AsyncStorage.setItem(
+      'WordReplaceRules',
+      JSON.stringify([
+        {
+          title,
+          match: 'y/n',
+          replace: t('onboard_yn_rule_text', { path }),
+          caseSensitive: false,
+          useRegex: false,
+        },
+      ]),
+    );
+  };
 
-    //Setup the y/n word replacer
-    AsyncStorage.getItem('WordReplaceRules').then(value => {
-      if (!value) {
-        AsyncStorage.setItem(
-          'WordReplaceRules',
-          JSON.stringify([
-            {
-              title: 'Y/N Replacer',
-              match: 'y/n',
-              replace: '[Go to (More > Word Replacer > Y/N Replacer) to set your name]',
-              caseSensitive: false,
-              useRegex: false,
-            },
-          ]),
-        );
-      }
-    });
-  }, [])
+  const finish = () => {
+    saveDefaultRule().catch(error => console.error('Could not save the default rule:', error));
+    onFinish();
+  };
 
   const renderScreen = () => {
     switch (screen) {
@@ -57,7 +62,7 @@ export default function MainOnboardScreen({
           <Step4
             currentTheme={currentTheme}
             setScreen={setScreen}
-            onFinish={onFinish}
+            onFinish={finish}
           />
         );
       default:
@@ -73,7 +78,11 @@ export default function MainOnboardScreen({
       ]}
     >
       {/* Progress dots – now 4 steps */}
-      <View style={styles.dotsRow}>
+      <View
+        style={styles.dotsRow}
+        accessible
+        accessibilityLabel={t('onboard_progress', { step: screen + 1, total: 4 })}
+      >
         {[0, 1, 2, 3].map(i => (
           <View
             key={i}
@@ -82,7 +91,7 @@ export default function MainOnboardScreen({
               {
                 backgroundColor:
                   i === screen
-                    ? currentTheme.primaryColor
+                    ? currentTheme.accentFill
                     : currentTheme.borderColor,
                 width: i === screen ? 20 : 8,
               },
@@ -109,6 +118,6 @@ const styles = StyleSheet.create({
   },
   dot: {
     height: 8,
-    borderRadius: 4,
+    borderRadius: radius.pill,
   },
 });

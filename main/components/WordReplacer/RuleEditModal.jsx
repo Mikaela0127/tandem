@@ -1,6 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import {
-  Dimensions,
+  KeyboardAvoidingView,
   Modal,
   ScrollView,
   StyleSheet,
@@ -13,11 +13,17 @@ import {
 import Icon from 'react-native-vector-icons/MaterialIcons';
 import MCIcon from 'react-native-vector-icons/MaterialCommunityIcons';
 import { useTranslation } from 'react-i18next';
-
-const { width: screenWidth, height: screenHeight } = Dimensions.get('window');
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import {
+  backdropColor,
+  dialogShadow,
+  hairline,
+  radius,
+} from '../../utils/tokens';
 
 const RuleEditModal = ({ visible, currentTheme, rule, onClose, onSave }) => {
   const { t } = useTranslation();
+  const { top } = useSafeAreaInsets();
 
   const [title, setTitle] = useState('');
   const [match, setMatch] = useState('');
@@ -50,19 +56,32 @@ const RuleEditModal = ({ visible, currentTheme, rule, onClose, onSave }) => {
     });
   }
 
-  const activeIconColor = 'white';
+  const activeIconColor = currentTheme?.onAccent;
   const inactiveIconColor = currentTheme?.placeholderColor;
 
   return (
     <Modal visible={visible} transparent={true} onRequestClose={onClose}>
-      <TouchableWithoutFeedback onPress={handleModalOverlayPress}>
-        <View style={styles.modalOverlay}>
-          <TouchableWithoutFeedback onPress={() => {}}>
-            <View style={styles.basContainer}>
+      <TouchableWithoutFeedback onPress={handleModalOverlayPress} accessible={false} importantForAccessibility="no">
+        <KeyboardAvoidingView
+          behavior="padding"
+          style={styles.modalOverlay}
+          onAccessibilityEscape={onClose}
+        >
+          <TouchableWithoutFeedback onPress={() => {}} accessible={false} importantForAccessibility="no">
+            <View
+              style={[
+                styles.basContainer,
+                { backgroundColor: currentTheme?.cardBackground, marginVertical: Math.max(16, top) },
+              ]}
+            >
               <ScrollView
+                keyboardShouldPersistTaps="handled"
                 style={[
                   styles.modalContainer,
-                  { backgroundColor: currentTheme?.backgroundColor },
+                  {
+                    backgroundColor: currentTheme?.cardBackground,
+                    borderColor: currentTheme?.borderColor,
+                  },
                 ]}
               >
                 <View style={styles.modalHeader}>
@@ -71,12 +90,15 @@ const RuleEditModal = ({ visible, currentTheme, rule, onClose, onSave }) => {
                       styles.modalTitle,
                       { color: currentTheme?.textColor },
                     ]}
+                    accessibilityRole="header"
                   >
                     {t('component_rule_edit_header')}
                   </Text>
                   <TouchableOpacity
                     style={styles.closeButton}
                     onPress={onClose}
+                    accessibilityRole="button"
+                    accessibilityLabel={t('general_close')}
                   >
                     <Icon
                       name="close"
@@ -93,11 +115,13 @@ const RuleEditModal = ({ visible, currentTheme, rule, onClose, onSave }) => {
                       {
                         borderColor: currentTheme?.borderColor,
                         backgroundColor: caseSensitive
-                          ? currentTheme?.primaryColor
+                          ? currentTheme?.accentFill
                           : 'transparent',
                       },
                     ]}
                     onPress={() => setCaseSensitive(!caseSensitive)}
+                    accessibilityRole="checkbox"
+                    accessibilityState={{ checked: caseSensitive }}
                     accessibilityLabel={t('component_rule_edit_case_sensitive')}
                   >
                     <MCIcon
@@ -126,11 +150,13 @@ const RuleEditModal = ({ visible, currentTheme, rule, onClose, onSave }) => {
                       {
                         borderColor: currentTheme?.borderColor,
                         backgroundColor: useRegex
-                          ? currentTheme?.primaryColor
+                          ? currentTheme?.accentFill
                           : 'transparent',
                       },
                     ]}
                     onPress={() => setUseRegex(!useRegex)}
+                    accessibilityRole="checkbox"
+                    accessibilityState={{ checked: useRegex }}
                     accessibilityLabel={t('component_rule_edit_regex')}
                   >
                     <MCIcon
@@ -172,6 +198,7 @@ const RuleEditModal = ({ visible, currentTheme, rule, onClose, onSave }) => {
                   ]}
                   value={title}
                   onChangeText={setTitle}
+                  accessibilityLabel={t('component_rule_edit_title_label')}
                   placeholder={t('component_rule_edit_title_placeholder')}
                   placeholderTextColor={currentTheme?.placeholderColor}
                   autoFocus
@@ -196,6 +223,7 @@ const RuleEditModal = ({ visible, currentTheme, rule, onClose, onSave }) => {
                   ]}
                   value={match}
                   onChangeText={setMatch}
+                  accessibilityLabel={t('component_rule_edit_match_label')}
                   placeholder={t('component_rule_edit_match_placeholder')}
                   placeholderTextColor={currentTheme?.placeholderColor}
                   autoCapitalize="none"
@@ -221,6 +249,7 @@ const RuleEditModal = ({ visible, currentTheme, rule, onClose, onSave }) => {
                   ]}
                   value={replace}
                   onChangeText={setReplace}
+                  accessibilityLabel={t('component_rule_edit_replace_label')}
                   placeholder={t('component_rule_edit_replace_placeholder')}
                   placeholderTextColor={currentTheme?.placeholderColor}
                   autoCapitalize="none"
@@ -234,6 +263,7 @@ const RuleEditModal = ({ visible, currentTheme, rule, onClose, onSave }) => {
                       { borderColor: currentTheme?.placeholderColor },
                     ]}
                     onPress={onClose}
+                    accessibilityRole="button"
                   >
                     <Text
                       style={[
@@ -250,13 +280,14 @@ const RuleEditModal = ({ visible, currentTheme, rule, onClose, onSave }) => {
                       styles.modalButton,
                       styles.applyButton,
                       {
-                        backgroundColor: currentTheme?.primaryColor,
-                        borderColor: currentTheme?.primaryColor,
+                        backgroundColor: currentTheme?.accentFill,
+                        borderColor: currentTheme?.accentFill,
                       },
                     ]}
                     onPress={handleSave}
+                    accessibilityRole="button"
                   >
-                    <Text style={[styles.modalButtonText, { color: 'white' }]}>
+                    <Text style={[styles.modalButtonText, { color: currentTheme?.onAccent }]}>
                       {t('general_save')}
                     </Text>
                   </TouchableOpacity>
@@ -264,7 +295,7 @@ const RuleEditModal = ({ visible, currentTheme, rule, onClose, onSave }) => {
               </ScrollView>
             </View>
           </TouchableWithoutFeedback>
-        </View>
+        </KeyboardAvoidingView>
       </TouchableWithoutFeedback>
     </Modal>
   );
@@ -273,22 +304,21 @@ const RuleEditModal = ({ visible, currentTheme, rule, onClose, onSave }) => {
 const styles = StyleSheet.create({
   modalOverlay: {
     flex: 1,
+    backgroundColor: backdropColor,
     justifyContent: 'center',
-    alignItems: 'center',
   },
+  // As high as its content, within what the keyboard leaves.
   basContainer: {
-    width: screenWidth - 32,
+    marginHorizontal: 16,
+    flexShrink: 1,
+    borderRadius: radius.surface,
+    ...dialogShadow,
   },
   modalContainer: {
-    width: screenWidth - 32,
-    maxHeight: screenHeight * 0.9,
-    borderRadius: 16,
+    flexGrow: 0,
+    borderRadius: radius.surface,
+    borderWidth: hairline,
     padding: 16,
-    elevation: 10,
-    shadowColor: '#000',
-    shadowOffset: { width: 0, height: 5 },
-    shadowOpacity: 0.3,
-    shadowRadius: 5,
   },
   modalHeader: {
     flexDirection: 'row',
@@ -298,7 +328,7 @@ const styles = StyleSheet.create({
   },
   modalTitle: {
     fontSize: 18,
-    fontWeight: 'bold',
+    fontWeight: '600',
   },
   closeButton: {
     padding: 8,
@@ -314,7 +344,7 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     gap: 6,
     height: 40,
-    borderRadius: 8,
+    borderRadius: radius.controlInner,
     borderWidth: 1,
   },
   toggleButtonText: {
@@ -329,8 +359,8 @@ const styles = StyleSheet.create({
   input: {
     fontSize: 16,
     padding: 10,
-    borderRadius: 8,
-    borderWidth: 1,
+    borderRadius: radius.controlInner,
+    borderWidth: hairline,
   },
   modalButtons: {
     flexDirection: 'row',
@@ -342,7 +372,7 @@ const styles = StyleSheet.create({
   modalButton: {
     flex: 1,
     borderWidth: 1,
-    borderRadius: 8,
+    borderRadius: radius.controlInner,
     paddingVertical: 12,
     paddingHorizontal: 16,
     alignItems: 'center',

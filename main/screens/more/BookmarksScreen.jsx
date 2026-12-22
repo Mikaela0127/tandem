@@ -16,9 +16,11 @@ import LoadingSpinner from '../../components/History/Spinner';
 import { getUsername } from '../../storage/Credentials';
 import EmptyState from '../../components/History/Empty';
 import { useTranslation } from 'react-i18next';
+import { formatDate } from '../../utils/dates';
 import { useNavigation } from '@react-navigation/native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import InAppBrowser from 'react-native-inappbrowser-reborn';
+import { hairline, radius } from '../../utils/tokens';
 
 export default function BookmarksScreen({ route }) {
   const {
@@ -30,6 +32,7 @@ export default function BookmarksScreen({ route }) {
     settingsDAO,
     progressDAO,
     kudoHistoryDAO,
+    openTagSearch,
     username,
     chapterDAO,
     pseud,
@@ -64,7 +67,7 @@ export default function BookmarksScreen({ route }) {
       warnings: work.warnings,
       description: work.description,
       lastUpdated: work.updated
-        ? new Date(work.updated).toLocaleDateString()
+        ? formatDate(work.updated)
         : t('general_unknown'),
       likes: work.kudos,
       bookmarks: work.bookmarks,
@@ -150,10 +153,6 @@ export default function BookmarksScreen({ route }) {
     navigation.goBack();
   };
 
-  const openTagSearch = tag => {
-    console.log('Search for tag:', tag);
-  };
-
   const renderBookmark = ({ item, index }) => (
     <BookCard
       key={index}
@@ -176,10 +175,14 @@ export default function BookmarksScreen({ route }) {
 
   const renderHeader = () => (
     <View style={styles.header}>
-      <TouchableOpacity onPress={onBack}>
+      <TouchableOpacity
+        onPress={onBack}
+        accessibilityRole="button"
+        accessibilityLabel={t('general_back')}
+      >
         <Icon name="arrow-back" size={24} color={currentTheme.textColor} />
       </TouchableOpacity>
-      <Text style={[styles.title, { color: currentTheme.textColor }]}>
+      <Text style={[styles.title, { color: currentTheme.textColor }]} accessibilityRole="header">
         {username
           ? t('screen_bookmarks_title_username', { username: username })
           : t('screen_bookmarks_title')}
@@ -199,7 +202,7 @@ export default function BookmarksScreen({ route }) {
               // iOS
               dismissButtonStyle: 'close',
               preferredBarTintColor: currentTheme.backgroundColor,
-              preferredControlTintColor: 'white',
+              preferredControlTintColor: currentTheme.textColor,
             })
         : getUsername().then(usrname => {
               InAppBrowser.open(
@@ -214,11 +217,13 @@ export default function BookmarksScreen({ route }) {
                   // iOS
                   dismissButtonStyle: 'close',
                   preferredBarTintColor: currentTheme.backgroundColor,
-                  preferredControlTintColor: 'white',
+                  preferredControlTintColor: currentTheme.textColor,
                 },
               );
             });
         }}
+        accessibilityRole="link"
+        accessibilityLabel={t('general_open_on_ao3')}
       >
         <Icon name="link" size={24} color={currentTheme.textColor} />
       </TouchableOpacity>
@@ -242,7 +247,7 @@ export default function BookmarksScreen({ route }) {
             },
           ]}
         >
-          <Text style={[styles.errorTitle, { color: currentTheme.textColor }]}>
+          <Text style={[styles.errorTitle, { color: currentTheme.textColor }]} accessibilityRole="header">
             {t('screen_bookmarks_error')}
           </Text>
           <Text
@@ -256,11 +261,12 @@ export default function BookmarksScreen({ route }) {
           <TouchableOpacity
             style={[
               styles.retryButton,
-              { backgroundColor: currentTheme.primaryColor },
+              { backgroundColor: currentTheme.accentFill },
             ]}
             onPress={() => loadInitialBookmarks()}
+            accessibilityRole="button"
           >
-            <Text style={styles.retryButtonText}>{t('general_retry')}</Text>
+            <Text style={[styles.retryButtonText, { color: currentTheme.onAccent }]}>{t('general_retry')}</Text>
           </TouchableOpacity>
         </View>
       </View>
@@ -353,7 +359,7 @@ const styles = StyleSheet.create({
   },
   title: {
     fontSize: 24,
-    fontWeight: 'bold',
+    fontWeight: '600',
     marginLeft: 16,
     width: "80%",
   },
@@ -387,14 +393,14 @@ const styles = StyleSheet.create({
   },
   errorContainer: {
     padding: 24,
-    borderRadius: 8,
-    borderWidth: 1,
+    borderRadius: radius.surface,
+    borderWidth: hairline,
     alignItems: 'center',
     maxWidth: '90%',
   },
   errorTitle: {
     fontSize: 18,
-    fontWeight: 'bold',
+    fontWeight: '600',
     marginBottom: 8,
     textAlign: 'center',
   },
@@ -406,10 +412,9 @@ const styles = StyleSheet.create({
   retryButton: {
     paddingHorizontal: 20,
     paddingVertical: 10,
-    borderRadius: 6,
+    borderRadius: radius.controlInner,
   },
   retryButtonText: {
-    color: 'white',
     fontWeight: '600',
   },
   centerContainer: {

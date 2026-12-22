@@ -55,6 +55,17 @@ class SceneDelegate: UIResponder, UIWindowSceneDelegate {
       launchOptions: nil
     )
   }
+
+  // React Native drops a light/dark change that arrives in the background, and never looks
+  // again. It ignores this when nothing changed.
+  func sceneDidBecomeActive(_ scene: UIScene) {
+    guard let window = window else { return }
+    NotificationCenter.default.post(
+      name: NSNotification.Name(rawValue: "RCTUserInterfaceStyleDidChangeNotification"),
+      object: window,
+      userInfo: ["traitCollection": window.traitCollection]
+    )
+  }
 }
 
 class ReactNativeDelegate: RCTDefaultReactNativeFactoryDelegate {

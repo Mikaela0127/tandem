@@ -9,6 +9,7 @@ import { useTranslation } from 'react-i18next';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import Icon from 'react-native-vector-icons/MaterialIcons';
 import { AppContext } from '../../app';
+import { switchColors } from '../../utils/tokens';
 import { deleteProviderConfig, loadTranslationSettings, setActiveConfig, setTargetLang } from '../../translation/configStore';
 import { hasKey } from '../../translation/keys';
 import { presetName } from '../../translation/presetText';
@@ -251,6 +252,7 @@ export default function TranslationSettingsScreen() {
                 style={[
                   styles.card,
                   { backgroundColor: theme.cardBackground, borderColor: active ? theme.primaryColor : theme.borderColor },
+                  active && local.activeCard,
                 ]}
               >
                 <View style={styles.row}>
@@ -271,17 +273,26 @@ export default function TranslationSettingsScreen() {
                           await setActiveConfig(config.id);
                           forgetRuntime(config.id); // chosen again: a stopped queue starts afresh
                         })
-                      }>
+                      }
+                      accessibilityRole="button"
+                      accessibilityLabel={`${t('translation_settings_use')} ${name}`}
+                    >
                       <Text style={{ color: theme.primaryColor, fontSize: 15 }}>{t('translation_settings_use')}</Text>
                     </TouchableOpacity>
                   ) : null}
                   <TouchableOpacity
                     style={{ marginRight: 20 }}
                     onPress={() => navigation.push('TranslationSetup', { configId: config.id })}
+                    accessibilityRole="button"
+                    accessibilityLabel={`${t('translation_settings_edit')} ${name}`}
                   >
                     <Text style={{ color: theme.primaryColor, fontSize: 15 }}>{t('translation_settings_edit')}</Text>
                   </TouchableOpacity>
-                  <TouchableOpacity onPress={() => confirmRemove(config, name)}>
+                  <TouchableOpacity
+                    onPress={() => confirmRemove(config, name)}
+                    accessibilityRole="button"
+                    accessibilityLabel={`${t('translation_settings_remove')} ${name}`}
+                  >
                     <Text style={{ color: theme.warningTextColor ?? theme.primaryColor, fontSize: 15 }}>
                       {t('translation_settings_remove')}
                     </Text>
@@ -328,7 +339,7 @@ export default function TranslationSettingsScreen() {
               disabled={translateTags == null}
               onValueChange={toggleTags}
               accessibilityLabel={t('translation_tags_switch')}
-              trackColor={{ true: theme.primaryColor }}
+              {...switchColors(theme)}
             />
           </View>
         </View>
@@ -353,7 +364,7 @@ export default function TranslationSettingsScreen() {
                 });
               }}
               accessibilityLabel={t('translation_results_switch')}
-              trackColor={{ true: theme.primaryColor }}
+              {...switchColors(theme)}
             />
           </View>
           {results?.on ? (
@@ -527,6 +538,7 @@ export default function TranslationSettingsScreen() {
 }
 
 const local = StyleSheet.create({
+  activeCard: { borderWidth: 1 },
   linkRow: { flexDirection: 'row', alignItems: 'center', paddingVertical: 10 },
   thresholdLabel: { marginTop: 0 },
   amount: { flex: 1, marginRight: 12 },

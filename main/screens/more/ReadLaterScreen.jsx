@@ -16,9 +16,11 @@ import { getUsername } from '../../storage/Credentials';
 import { fetchMarkedLater } from '../../web/other/markedLater';
 import EmptyState from '../../components/History/Empty';
 import { useTranslation } from 'react-i18next';
+import { formatDate } from '../../utils/dates';
 import { useNavigation } from '@react-navigation/native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import InAppBrowser from 'react-native-inappbrowser-reborn';
+import { hairline, radius } from '../../utils/tokens';
 
 export default function ReadLaterScreen({ route }) {
   const {
@@ -30,6 +32,7 @@ export default function ReadLaterScreen({ route }) {
     settingsDAO,
     progressDAO,
     kudoHistoryDAO,
+    openTagSearch,
     screens,
     chapterDAO,
   } = route.params;
@@ -66,7 +69,7 @@ export default function ReadLaterScreen({ route }) {
       warnings: work.warnings,
       description: work.description,
       lastUpdated: work.updated
-        ? new Date(work.updated).toLocaleDateString()
+        ? formatDate(work.updated)
         : t('general_unknown'),
       likes: work.kudos,
       bookmarks: work.bookmarks,
@@ -86,7 +89,7 @@ export default function ReadLaterScreen({ route }) {
     const username = await getUsername();
     if (!username) {
       setError({
-        message: t('screen_bookmarks_error_not_logged_in'),
+        message: t('screen_read_later_error_not_logged_in'),
       });
       setLoading(false);
       return;
@@ -141,10 +144,6 @@ export default function ReadLaterScreen({ route }) {
     navigation.goBack();
   };
 
-  const openTagSearch = tag => {
-    console.log('Search for tag:', tag);
-  };
-
   const renderEntry = ({ item, index }) => (
     <BookCard
       key={index}
@@ -168,10 +167,14 @@ export default function ReadLaterScreen({ route }) {
 
   const renderHeader = () => (
     <View style={styles.header}>
-      <TouchableOpacity onPress={onBack}>
+      <TouchableOpacity
+        onPress={onBack}
+        accessibilityRole="button"
+        accessibilityLabel={t('general_back')}
+      >
         <Icon name="arrow-back" size={24} color={currentTheme.textColor} />
       </TouchableOpacity>
-      <Text style={[styles.title, { color: currentTheme.textColor }]}>
+      <Text style={[styles.title, { color: currentTheme.textColor }]} accessibilityRole="header">
         {t('screen_read_later_title')}
       </Text>
 
@@ -191,11 +194,13 @@ export default function ReadLaterScreen({ route }) {
                 // iOS
                 dismissButtonStyle: 'close',
                 preferredBarTintColor: currentTheme.backgroundColor,
-                preferredControlTintColor: 'white',
+                preferredControlTintColor: currentTheme.textColor,
               },
             );
           })
         }
+        accessibilityRole="link"
+        accessibilityLabel={t('general_open_on_ao3')}
       >
         <Icon name="link" size={24} color={currentTheme.textColor} />
       </TouchableOpacity>
@@ -236,7 +241,7 @@ export default function ReadLaterScreen({ route }) {
             },
           ]}
         >
-          <Text style={[styles.errorTitle, { color: currentTheme.textColor }]}>
+          <Text style={[styles.errorTitle, { color: currentTheme.textColor }]} accessibilityRole="header">
             {t('screen_read_later_error')}
           </Text>
           <Text
@@ -250,11 +255,12 @@ export default function ReadLaterScreen({ route }) {
           <TouchableOpacity
             style={[
               styles.retryButton,
-              { backgroundColor: currentTheme.primaryColor },
+              { backgroundColor: currentTheme.accentFill },
             ]}
             onPress={() => loadInitialEntries()}
+            accessibilityRole="button"
           >
-            <Text style={styles.retryButtonText}>{t('general_retry')}</Text>
+            <Text style={[styles.retryButtonText, { color: currentTheme.onAccent }]}>{t('general_retry')}</Text>
           </TouchableOpacity>
         </View>
       </View>
@@ -330,7 +336,7 @@ const styles = StyleSheet.create({
   },
   title: {
     fontSize: 24,
-    fontWeight: 'bold',
+    fontWeight: '600',
     marginLeft: 16,
   },
   loadingText: {
@@ -363,14 +369,14 @@ const styles = StyleSheet.create({
   },
   errorContainer: {
     padding: 24,
-    borderRadius: 8,
-    borderWidth: 1,
+    borderRadius: radius.surface,
+    borderWidth: hairline,
     alignItems: 'center',
     maxWidth: '90%',
   },
   errorTitle: {
     fontSize: 18,
-    fontWeight: 'bold',
+    fontWeight: '600',
     marginBottom: 8,
     textAlign: 'center',
   },
@@ -382,10 +388,9 @@ const styles = StyleSheet.create({
   retryButton: {
     paddingHorizontal: 20,
     paddingVertical: 10,
-    borderRadius: 6,
+    borderRadius: radius.controlInner,
   },
   retryButtonText: {
-    color: 'white',
     fontWeight: '600',
   },
   centerContainer: {

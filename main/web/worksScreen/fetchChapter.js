@@ -1,3 +1,4 @@
+import { pageVariables } from '../../reader/pageTheme';
 import { getDownloaded, isDownloaded } from '../../downloads/Downloader';
 import getUrl from '../requestManager';
 import { escapeStyleText, sanitizeStoredHtml, serializeElement } from './serializeHtml';
@@ -290,17 +291,10 @@ export async function createCompleteHtml(chapterHtml, cssStyles, currentTheme, s
 }
 
 function generateThemeCSS(theme) {
+  const lines = Object.entries(pageVariables(theme)).map(([name, value]) => `      ${name}: ${value};`);
   return `
     :root {
-      --bg-color: ${theme.backgroundColor};
-      --text-color: ${theme.textColor};
-      --secondary-text-color: ${theme.secondaryTextColor};
-      --card-bg-color: ${theme.cardBackground};
-      --input-bg-color: ${theme.inputBackground};
-      --border-color: ${theme.borderColor};
-      --primary-color: ${theme.primaryColor};
-      --icon-color: ${theme.iconColor};
-      --placeholder-color: ${theme.placeholderColor};
+${lines.join('\n')}
     }
   `;
 }

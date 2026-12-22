@@ -13,6 +13,7 @@ import Icon from 'react-native-vector-icons/MaterialIcons';
 import { useTranslation } from 'react-i18next';
 import { useNavigation } from '@react-navigation/native';
 import { SafeAreaView } from 'react-native-safe-area-context';
+import { hairline, radius } from '../../utils/tokens';
 
 export default function CategoryScreen({ route }) {
   const { currentTheme, setScreens, libraryDAO } = route.params;
@@ -154,7 +155,7 @@ export default function CategoryScreen({ route }) {
     },
     title: {
       fontSize: 20,
-      fontWeight: 'bold',
+      fontWeight: '600',
       color: currentTheme?.textColor,
     },
     container: {
@@ -167,8 +168,8 @@ export default function CategoryScreen({ route }) {
       paddingHorizontal: 12,
       paddingVertical: 10,
       marginBottom: 12,
-      borderWidth: 1,
-      borderRadius: 8,
+      borderWidth: hairline,
+      borderRadius: radius.inset,
       borderColor: currentTheme?.borderColor,
       backgroundColor: currentTheme?.cardBackground,
       gap: 12,
@@ -178,7 +179,7 @@ export default function CategoryScreen({ route }) {
       fontSize: 16,
       color: currentTheme?.textColor,
       padding: 8,
-      borderRadius: 4,
+      borderRadius: radius.controlInner,
       borderWidth: 1,
       borderColor: currentTheme?.primaryColor,
       backgroundColor: currentTheme?.inputBackground,
@@ -201,12 +202,12 @@ export default function CategoryScreen({ route }) {
       paddingVertical: 12,
       paddingHorizontal: 16,
       marginVertical: 16,
-      borderRadius: 8,
-      backgroundColor: currentTheme?.primaryColor,
+      borderRadius: radius.controlInner,
+      backgroundColor: currentTheme?.accentFill,
       gap: 8,
     },
     addButtonText: {
-      color: 'white',
+      color: currentTheme?.onAccent,
       fontSize: 16,
       fontWeight: '600',
     },
@@ -233,10 +234,14 @@ export default function CategoryScreen({ route }) {
     <SafeAreaView style={styles.safeArea}>
       <View style={styles.header}>
         <View style={styles.headerLeft}>
-          <TouchableOpacity onPress={onBack}>
+          <TouchableOpacity
+            onPress={onBack}
+            accessibilityRole="button"
+            accessibilityLabel={t('general_back')}
+          >
             <Icon name="arrow-back" size={24} color={currentTheme?.textColor} />
           </TouchableOpacity>
-          <Text style={styles.title}>{t('screen_category_title')}</Text>
+          <Text style={styles.title} accessibilityRole="header">{t('screen_category_title')}</Text>
         </View>
       </View>
 
@@ -244,7 +249,7 @@ export default function CategoryScreen({ route }) {
         {categories.length === 0 ? (
           <View style={styles.emptyState}>
             <Text style={styles.emptyText}>
-              No categories yet. Tap the button below to add one.
+              {t('screen_category_empty')}
             </Text>
           </View>
         ) : (
@@ -256,13 +261,16 @@ export default function CategoryScreen({ route }) {
                     style={styles.categoryInput}
                     value={editValue}
                     onChangeText={setEditValue}
-                    placeholder="Category name"
+                    placeholder={t('screen_category_name')}
                     placeholderTextColor={currentTheme?.placeholderColor}
                     autoFocus
+                    accessibilityLabel={t('screen_category_name')}
                   />
                   <TouchableOpacity
                     style={styles.iconButton}
                     onPress={() => updateCategory(category, editValue)}
+                    accessibilityRole="button"
+                    accessibilityLabel={t('general_save')}
                   >
                     <Icon
                       name="check"
@@ -276,6 +284,8 @@ export default function CategoryScreen({ route }) {
                       setEditingId(null);
                       setEditValue('');
                     }}
+                    accessibilityRole="button"
+                    accessibilityLabel={t('general_cancel')}
                   >
                     <Icon
                       name="close"
@@ -290,6 +300,8 @@ export default function CategoryScreen({ route }) {
                   <TouchableOpacity
                     style={styles.iconButton}
                     onPress={() => startEditing(category)}
+                    accessibilityRole="button"
+                    accessibilityLabel={`${t('general_edit')} ${category}`}
                   >
                     <Icon
                       name="edit"
@@ -300,8 +312,10 @@ export default function CategoryScreen({ route }) {
                   <TouchableOpacity
                     style={styles.iconButton}
                     onPress={() => showDeleteConfirmation(category)}
+                    accessibilityRole="button"
+                    accessibilityLabel={`${t('general_delete')} ${category}`}
                   >
-                    <Icon name="delete" size={24} color="#ff6b6b" />
+                    <Icon name="delete" size={24} color={currentTheme?.warningTextColor} />
                   </TouchableOpacity>
                 </>
               )}
@@ -311,8 +325,12 @@ export default function CategoryScreen({ route }) {
       </ScrollView>
 
       <View style={{ paddingHorizontal: 16, paddingBottom: 16 }}>
-        <TouchableOpacity style={styles.addButton} onPress={addCategories}>
-          <Icon name="add" size={24} color="white" />
+        <TouchableOpacity
+          style={styles.addButton}
+          onPress={addCategories}
+          accessibilityRole="button"
+        >
+          <Icon name="add" size={24} color={currentTheme?.onAccent} />
           <Text style={styles.addButtonText}>
             {t('screen_category_new_category')}
           </Text>

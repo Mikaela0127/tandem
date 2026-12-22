@@ -1,14 +1,15 @@
 import React, {
   createContext,
+  useCallback,
   useContext,
   useEffect,
-  useMemo,
   useRef,
   useState,
 } from 'react';
 import {
   ActivityIndicator,
   Alert,
+  Appearance,
   BackHandler,
   DeviceEventEmitter,
   Image,
@@ -21,9 +22,11 @@ import {
   Text,
   TextInput,
   TouchableOpacity,
+  useColorScheme,
   View,
 } from 'react-native';
 import AsyncStorage from '@react-native-async-storage/async-storage';
+import i18n from 'i18next';
 import Icon from 'react-native-vector-icons/MaterialIcons';
 
 import SideMenu from './components/app/SideMenu';
@@ -32,8 +35,12 @@ import { HistoryDAO } from './storage/dao/HistoryDAO';
 import { WorkDAO } from './storage/dao/WorkDAO';
 import { SettingsDAO } from './storage/dao/SettingsDAO';
 
-import { themes } from './utils/themes';
+import { AUTOMATIC, schemeFor, themeFor } from './utils/themeChoice';
+import { withLiveTheme } from './utils/withLiveTheme';
+import { useTextScale } from './utils/windowSize';
 import { STORAGE_KEYS } from './utils/constants';
+import { hairline, radius } from './utils/tokens';
+import { hiddenFromScreenReader, TAB_ROLE } from './utils/accessibility';
 
 import LibraryScreen from './screens/Library';
 import UpdateScreen from './screens/Update';
@@ -100,6 +107,31 @@ export const AppContext = createContext();
 const Stack = createNativeStackNavigator();
 export const navigationRef = createNavigationContainerRef();
 
+// Screens that read the theme from their route params.
+const themed = {
+  Work: withLiveTheme(ChapterInfoScreen),
+  Reader: withLiveTheme(ReaderWrapper, { keepsState: true }),
+  User: withLiveTheme(UserInfoScreen),
+  UserWork: withLiveTheme(UserWorkScreen),
+  Storage: withLiveTheme(StorageScreen),
+  Statistics: withLiveTheme(StatsScreen),
+  ReadLater: withLiveTheme(ReadLaterScreen),
+  Preferences: withLiveTheme(PreferencesScreen),
+  Account: withLiveTheme(LoginScreen, { keepsState: true }),
+  KudosHistory: withLiveTheme(KudoHistoryScreen),
+  Help: withLiveTheme(HelpScreen),
+  Debug: withLiveTheme(DebugScreen),
+  Categories: withLiveTheme(CategoryScreen, { keepsState: true }),
+  Bookmarks: withLiveTheme(BookmarksScreen),
+  About: withLiveTheme(AboutScreen),
+  WordReplacer: withLiveTheme(WordReplacer, { keepsState: true }),
+  // These read the theme themselves; the setup and the glossary editor hold typed text.
+  TranslationSettings: withLiveTheme(TranslationSettingsScreen),
+  TranslationUsage: withLiveTheme(TranslationUsageScreen),
+  TranslationStorage: withLiveTheme(TranslationStorageScreen),
+  GlossaryList: withLiveTheme(GlossaryListScreen),
+};
+
 const AppWrapper = () => {
   const wrapperStyle =
     Platform.OS === 'web'
@@ -111,12 +143,16 @@ const AppWrapper = () => {
 
   const [searchTerm, setSearchTerm] = useState('');
   const [isSideMenuOpen, setIsSideMenuOpen] = useState(false);
-  const [theme, setTheme] = useState('light');
+  // The setting; `currentTheme` below is what it comes to.
+  const [theme, setTheme] = useState(AUTOMATIC);
+  const systemScheme = useColorScheme();
   const [isIncognitoMode, setIsIncognitoMode] = useState(false);
   const [viewMode, setViewMode] = useState('full');
   const [books, setBooks] = useState([]);
   const [loading, setLoading] = useState(true);
   const [activeScreen, setActiveScreen] = useState('library');
+  // AO3's bot check lies over the whole app until the reader has answered it.
+  const [challengeShown, setChallengeShown] = useState(false);
 
   const [linkingUrl, setLinkingUrl] = useState();
 
@@ -168,7 +204,8 @@ const AppWrapper = () => {
     setActiveScreen('browse');
   };
 
-  const openTagSearch = async tag => {
+  // Uses only setters and the navigation ref, so one function serves every render.
+  const openTagSearch = useCallback(async tag => {
     let isCanonical = false;
     try {
       const info = await checkTagCanonical(tag);
@@ -200,24 +237,14 @@ const AppWrapper = () => {
     await setTempPreset({ timestamp: Date.now(), preset });
 
     openSearch();
-  };
+  }, []);
 
-  const currentTheme = useMemo(() => {
-    return themes && themes[theme] //TODO: Make the app not load till it get that theme to avoid flash bangs
-      ? themes[theme]
-      : themes?.light || {
-          backgroundColor: 'white',
-          textColor: 'black',
-          headerBackground: '#f8f8f8',
-          iconColor: '#333',
-          inputBackground: '#eee',
-          borderColor: '#e0e0e0',
-          primaryColor: '#8b5cf6',
-          buttonBackground: '#eee',
-          placeholderColor: '#999',
-          cardBackground: '#fff',
-          secondaryTextColor: '#666',
-        };
+  //TODO: Make the app not load till it get that theme to avoid flash bangs
+  const currentTheme = themeFor(theme, systemScheme);
+
+  // The keyboard, alerts and menus of iOS follow the app's theme, not the phone's.
+  useEffect(() => {
+    if (Platform.OS === 'ios') Appearance.setColorScheme(schemeFor(theme));
   }, [theme]);
 
   return (
@@ -284,7 +311,7 @@ const AppWrapper = () => {
         }}
       >
         <Host>
-          <GestureHandlerRootView>
+          <GestureHandlerRootView {...hiddenFromScreenReader(challengeShown)}>
             <SafeAreaProvider style={{ flex: 1 }}>
               <JSErrorScreen currentTheme={currentTheme}>
                 <NavigationContainer ref={navigationRef}>
@@ -293,46 +320,46 @@ const AppWrapper = () => {
                     initialRouteName={'Home'}
                   >
                     <Stack.Screen name={'Home'} component={App} />
-                    <Stack.Screen name={'Work'} component={ChapterInfoScreen} />
-                    <Stack.Screen name={'Reader'} component={ReaderWrapper} />
-                    <Stack.Screen name={'User'} component={UserInfoScreen} />
+                    <Stack.Screen name={'Work'} component={themed.Work} />
+                    <Stack.Screen name={'Reader'} component={themed.Reader} />
+                    <Stack.Screen name={'User'} component={themed.User} />
                     <Stack.Screen
                       name={'UserWork'}
-                      component={UserWorkScreen}
+                      component={themed.UserWork}
                     />
-                    <Stack.Screen name={'Storage'} component={StorageScreen} />
-                    <Stack.Screen name={'Statistics'} component={StatsScreen} />
+                    <Stack.Screen name={'Storage'} component={themed.Storage} />
+                    <Stack.Screen name={'Statistics'} component={themed.Statistics} />
                     <Stack.Screen
                       name={'ReadLater'}
-                      component={ReadLaterScreen}
+                      component={themed.ReadLater}
                     />
                     <Stack.Screen
                       name={'Preferences'}
-                      component={PreferencesScreen}
+                      component={themed.Preferences}
                     />
-                    <Stack.Screen name={'Account'} component={LoginScreen} />
+                    <Stack.Screen name={'Account'} component={themed.Account} />
                     <Stack.Screen
                       name={'KudosHistory'}
-                      component={KudoHistoryScreen}
+                      component={themed.KudosHistory}
                     />
-                    <Stack.Screen name={'Help'} component={HelpScreen} />
-                    <Stack.Screen name={'Debug'} component={DebugScreen} />
+                    <Stack.Screen name={'Help'} component={themed.Help} />
+                    <Stack.Screen name={'Debug'} component={themed.Debug} />
                     <Stack.Screen
                       name={'Categories'}
-                      component={CategoryScreen}
+                      component={themed.Categories}
                     />
                     <Stack.Screen
                       name={'Bookmarks'}
-                      component={BookmarksScreen}
+                      component={themed.Bookmarks}
                     />
-                    <Stack.Screen name={'About'} component={AboutScreen} />
+                    <Stack.Screen name={'About'} component={themed.About} />
                     <Stack.Screen
                       name={'WordReplacer'}
-                      component={WordReplacer}
+                      component={themed.WordReplacer}
                     />
                     <Stack.Screen
                       name={'TranslationSettings'}
-                      component={TranslationSettingsScreen}
+                      component={themed.TranslationSettings}
                     />
                     <Stack.Screen
                       name={'TranslationSetup'}
@@ -340,15 +367,15 @@ const AppWrapper = () => {
                     />
                     <Stack.Screen
                       name={'TranslationUsage'}
-                      component={TranslationUsageScreen}
+                      component={themed.TranslationUsage}
                     />
                     <Stack.Screen
                       name={'TranslationStorage'}
-                      component={TranslationStorageScreen}
+                      component={themed.TranslationStorage}
                     />
                     <Stack.Screen
                       name={'GlossaryList'}
-                      component={GlossaryListScreen}
+                      component={themed.GlossaryList}
                     />
                     <Stack.Screen
                       name={'GlossaryEdit'}
@@ -359,7 +386,7 @@ const AppWrapper = () => {
               </JSErrorScreen>
             </SafeAreaProvider>
           </GestureHandlerRootView>
-          <WebviewFetcher />
+          <WebviewFetcher theme={currentTheme} onChallenge={setChallengeShown} />
           <WholeWorkHost workDAO={workDAO} settingsDAO={settingsDAO} theme={currentTheme} />
         </Host>
         <CustomToast currentTheme={currentTheme} />
@@ -408,6 +435,7 @@ const TopBar = ({
               },
             ]}
             placeholder={t('general_global_search_placeholder')}
+            accessibilityLabel={t('general_global_search_placeholder')}
             placeholderTextColor={currentTheme.placeholderColor}
             value={searchTerm}
             onFocus={() => {
@@ -418,7 +446,10 @@ const TopBar = ({
         </View>
       ) : (
         <View style={styles.titleHeader}>
-          <Text style={[styles.headerTitle, { color: currentTheme.textColor }]}>
+          <Text
+            style={[styles.headerTitle, { color: currentTheme.textColor }]}
+            accessibilityRole="header"
+          >
             {t('navigation_' + activeScreen)}
           </Text>
         </View>
@@ -430,8 +461,11 @@ const TopBar = ({
           { backgroundColor: currentTheme.buttonBackground },
         ]}
         onPress={() => setIsSideMenuOpen(true)}
+        hitSlop={5}
+        accessibilityRole="button"
+        accessibilityLabel={t('component_side_menu_title')}
       >
-        <Icon name="menu" size={24} color={currentTheme.iconColor} />
+        <Icon name="menu" size={22} color={currentTheme.iconColor} />
       </TouchableOpacity>
     </View>
   );
@@ -442,6 +476,7 @@ const BottomNavigation = ({
   setActiveScreen,
   currentTheme,
   onDoubleTap,
+  covered,
 }) => {
   const { t } = useTranslation();
 
@@ -465,6 +500,8 @@ const BottomNavigation = ({
           borderColor: currentTheme.borderColor,
         },
       ]}
+      accessibilityRole="tablist"
+      {...hiddenFromScreenReader(covered)}
     >
       {navItems.map(item => (
         <TouchableOpacity
@@ -478,6 +515,8 @@ const BottomNavigation = ({
             }
           }}
           activeOpacity={0.7}
+          accessibilityRole={TAB_ROLE}
+          accessibilityState={{ selected: activeScreen === item.key }}
         >
           <View style={styles.navItemContent}>
             <Icon
@@ -489,7 +528,11 @@ const BottomNavigation = ({
                   : currentTheme.iconColor
               }
             />
+            {/* One line at any text size, so the bar never covers the page's end. */}
             <Text
+              numberOfLines={1}
+              adjustsFontSizeToFit
+              maxFontSizeMultiplier={1.3}
               style={[
                 styles.navItemLabel,
                 {
@@ -569,7 +612,11 @@ const App = () => {
     setBooks,
   } = useContext(AppContext);
 
+  // The search panel of Browse lies over the bottom navigation.
+  const [navigationCovered, setNavigationCovered] = useState(false);
   const insets = useSafeAreaInsets();
+  const textScale = useTextScale();
+
   const { t } = useTranslation();
   const hasAddedInitialScreen = useRef(false);
 
@@ -806,7 +853,7 @@ const App = () => {
       setBooks(booksData);
     } catch (error) {
       console.error('Error initializing app:', error);
-      Alert.alert('Error', 'Failed to initialize app');
+      Alert.alert(i18n.t('general_error'), i18n.t('app_init_failed'));
     } finally {
       setLoading(false);
     }
@@ -823,13 +870,13 @@ const App = () => {
       screens.length === 0
         ? currentTheme.headerBackground
         : currentTheme.backgroundColor;
-    const isDark = theme === 'dark' || theme === 'black';
+    const isDark = currentTheme.name !== 'light';
 
     SystemNavigationBar.setNavigationColor(
       navBarColor,
       isDark ? 'dark' : 'light',
     );
-  }, [currentTheme, theme, screens]);
+  }, [currentTheme, screens]);
 
   const saveTheme = async newTheme => {
     try {
@@ -929,7 +976,7 @@ const App = () => {
       case 'update':
         return <UpdateScreen {...screenProps} />;
       case 'browse':
-        return <BrowseScreen {...screenProps} />;
+        return <BrowseScreen {...screenProps} onSearchPanel={setNavigationCovered} />;
       case 'history':
         return <HistoryScreen {...screenProps} />;
       case 'more':
@@ -947,7 +994,7 @@ const App = () => {
         <SafeAreaView
           style={[
             styles.container,
-            { backgroundColor: currentTheme?.backgroundColor || 'white' },
+            { backgroundColor: currentTheme.backgroundColor },
           ]}
         >
           <View style={styles.loadingContainer}>
@@ -970,7 +1017,7 @@ const App = () => {
     return (
       <>
         <StatusBar
-          barStyle={theme === 'light' ? 'dark-content' : 'light-content'}
+          barStyle={currentTheme.name === 'light' ? 'dark-content' : 'light-content'}
           backgroundColor={currentTheme.backgroundColor}
         />
         <View
@@ -980,6 +1027,7 @@ const App = () => {
           ]}
         >
           <MainOnboardScreen
+            theme={theme}
             setTheme={saveTheme}
             currentTheme={currentTheme}
             onFinish={() => {
@@ -1004,7 +1052,7 @@ const App = () => {
           ]}
         >
           <StatusBar
-            barStyle={theme === 'light' ? 'dark-content' : 'light-content'}
+            barStyle={currentTheme.name === 'light' ? 'dark-content' : 'light-content'}
             backgroundColor={currentTheme.backgroundColor}
           />
           <View
@@ -1034,9 +1082,9 @@ const App = () => {
     >
       {/* A plain View: TopBar and BottomNavigation pad themselves by the safe
           area, so a SafeAreaView here doubled both gaps on iOS. */}
-      <View style={styles.container}>
+      <View key={textScale} style={styles.container}>
         <StatusBar
-          barStyle={theme === 'light' ? 'dark-content' : 'light-content'}
+          barStyle={currentTheme.name === 'light' ? 'dark-content' : 'light-content'}
           backgroundColor={currentTheme.headerBackground}
         />
 
@@ -1056,6 +1104,7 @@ const App = () => {
           setActiveScreen={setActiveScreen}
           currentTheme={currentTheme}
           onDoubleTap={handleDoubleTap}
+          covered={navigationCovered}
         />
 
         <SideMenu
@@ -1095,7 +1144,7 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     padding: 16,
-    borderBottomWidth: 1,
+    borderBottomWidth: hairline,
   },
   searchContainer: {
     flex: 1,
@@ -1109,19 +1158,22 @@ const styles = StyleSheet.create({
   },
   headerTitle: {
     fontSize: 20,
-    fontWeight: 'bold',
+    fontWeight: '600',
   },
   searchInput: {
     flex: 1,
     marginLeft: 12,
-    padding: 8,
-    borderRadius: 8,
-    borderWidth: 1,
+    paddingVertical: 9,
+    paddingHorizontal: 12,
+    borderRadius: radius.controlInner,
     fontSize: 16,
   },
   menuButton: {
-    padding: 8,
-    borderRadius: 8,
+    width: 38,
+    height: 38,
+    alignItems: 'center',
+    justifyContent: 'center',
+    borderRadius: radius.pill,
   },
   mainContent: {
     flex: 1,
@@ -1136,21 +1188,10 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     marginBottom: 24,
   },
-  title: {
-    fontSize: 24,
-    fontWeight: 'bold',
-  },
   subtitle: {
     fontSize: 16,
     marginTop: 8,
     marginBottom: 20,
-  },
-  addButton: {
-    width: 48,
-    height: 48,
-    borderRadius: 24,
-    justifyContent: 'center',
-    alignItems: 'center',
   },
   noBooks: {
     textAlign: 'center',
@@ -1165,13 +1206,14 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     justifyContent: 'space-around',
     paddingVertical: 12,
-    borderTopWidth: 1,
+    borderTopWidth: hairline,
   },
   navItemContainer: {
     flex: 1,
     alignItems: 'center',
     justifyContent: 'center',
     paddingVertical: 8,
+    paddingHorizontal: 4,
   },
   navItemContent: {
     alignItems: 'center',

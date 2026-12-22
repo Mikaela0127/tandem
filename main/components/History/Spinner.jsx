@@ -1,7 +1,9 @@
 import React from 'react';
 import { ActivityIndicator, StyleSheet, Text, View } from 'react-native';
+import { useTranslation } from 'react-i18next';
 
-const LoadingSpinner = ({ currentTheme, message = 'Loading...' }) => {
+const LoadingSpinner = ({ currentTheme, message }) => {
+  const { t } = useTranslation();
   return (
     <View
       style={[
@@ -11,7 +13,7 @@ const LoadingSpinner = ({ currentTheme, message = 'Loading...' }) => {
     >
       <ActivityIndicator size="large" color={currentTheme.primaryColor} />
       <Text style={[styles.loadingText, { color: currentTheme.textColor }]}>
-        {message}
+        {message ?? t('general_loading')}
       </Text>
     </View>
   );

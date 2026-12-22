@@ -23,6 +23,9 @@ import { getJsonSettings } from '../storage/jsonSettings';
 import { getAllPresets, getTempPreset } from '../storage/jsonSearches';
 import Icon from 'react-native-vector-icons/MaterialIcons';
 import { useTranslation } from 'react-i18next';
+import { formatDate } from '../utils/dates';
+import { hairline, radius } from '../utils/tokens';
+import { hiddenFromScreenReader } from '../utils/accessibility';
 
 const FilterIcon = ({ color, size }) => (
   <Icon name={'filter-list'} style={{ color: color }} size={size} />
@@ -51,6 +54,7 @@ const BrowseScreen = ({
   setSelectedPreset,
   applyTempPreset,
   setApplyTempPreset,
+  onSearchPanel,
 }) => {
   const insets = useSafeAreaInsets();
 
@@ -67,13 +71,20 @@ const BrowseScreen = ({
     new Animated.Value(Dimensions.get('window').height),
   ).current;
 
+  // Set when the slide ends: before it, two renders of the whole screen would delay it.
+  const [searchOpen, setSearchOpen] = useState(false);
+  useEffect(() => {
+    onSearchPanel(searchOpen);
+    return () => onSearchPanel(false);
+  }, [searchOpen, onSearchPanel]);
+
   const openSearch = () => {
     setSearchMounted(true);
     Animated.timing(slideAnim, {
       toValue: 0,
       duration: 260,
       useNativeDriver: true,
-    }).start();
+    }).start(({ finished }) => finished && setSearchOpen(true));
   };
 
   useEffect(() => {
@@ -96,7 +107,7 @@ const BrowseScreen = ({
       toValue: Dimensions.get('window').height,
       duration: 220,
       useNativeDriver: true,
-    }).start();
+    }).start(({ finished }) => finished && setSearchOpen(false));
   };
 
   const [currentPage, setCurrentPage] = useState(1);
@@ -174,7 +185,7 @@ const BrowseScreen = ({
         console.error('Error loading worksScreen:', err);
         if (reset) {
           setError({
-            message: err.message || 'Failed to load worksScreen',
+            message: err.message || t('screen_browse_error'),
             status: err.response?.status || 'Unknown',
             statusText: err.response?.statusText || 'Network Error',
           });
@@ -265,7 +276,7 @@ const BrowseScreen = ({
       } catch (err) {
         console.error('Error applying preset:', err);
         setError({
-          message: `Failed to apply preset: ${err.message}`,
+          message: t('screen_browse_preset_failed', { error: err.message }),
           status: 'Error',
           statusText: 'Preset Error',
         });
@@ -438,12 +449,12 @@ const BrowseScreen = ({
 
   const handleClearFilters = () => {
     Alert.alert(
-      'Clear Filters',
-      'Are you sure you want to clear all filters?',
+      t('screen_browse_clear_filters_title'),
+      t('screen_browse_clear_filters_message'),
       [
         { text: t('general_cancel'), style: 'cancel' },
         {
-          text: 'Clear',
+          text: t('component_book_details_modal_clear'),
           onPress: () => {
             setTagMode({ active: false, tagName: null });
             setAppliedFilters({});
@@ -468,8 +479,8 @@ const BrowseScreen = ({
       description: work.description,
       descriptionHTML: work.descriptionHTML,
       lastUpdated: work.updated
-        ? new Date(work.updated).toLocaleDateString()
-        : 'Unknown',
+        ? formatDate(work.updated)
+        : t('general_unknown'),
       likes: work.kudos,
       bookmarks: work.bookmarks,
       words: work.words,
@@ -483,15 +494,13 @@ const BrowseScreen = ({
   const getFilterSummary = () => {
     if (!hasFilters) return '';
     const filterCount = Object.keys(appliedFilters).length;
-    return filterCount >= 1
-      ? t('screen_browse_filter_summary_plural', { count: filterCount })
-      : t('screen_browse_filter_summary', { count: filterCount });
+    return t('screen_browse_filter_summary', { count: filterCount });
   };
 
   const renderHeader = () => (
     <View style={styles.headerContainer}>
       <View>
-        <Text style={[styles.title, { color: currentTheme.textColor }]}>
+        <Text style={[styles.title, { color: currentTheme.textColor }]} accessibilityRole="header">
           {t('screen_browse_title')}
         </Text>
         <View style={styles.subtitleContainer}>
@@ -620,11 +629,12 @@ const BrowseScreen = ({
           <TouchableOpacity
             style={[
               styles.retryButton,
-              { backgroundColor: currentTheme.primaryColor },
+              { backgroundColor: currentTheme.accentFill },
             ]}
             onPress={() => loadWorks(true)}
+            accessibilityRole="button"
           >
-            <Text style={styles.retryButtonText}>{t('general_retry')}</Text>
+            <Text style={[styles.retryButtonText, { color: currentTheme.onAccent }]}>{t('general_retry')}</Text>
           </TouchableOpacity>
         </View>
       </View>
@@ -633,69 +643,79 @@ const BrowseScreen = ({
 
   return (
     <View style={{ flex: 1, backgroundColor: currentTheme.backgroundColor }}>
-      {loading ? (
-        renderLoading()
-      ) : error ? (
-        rennderError()
-      ) : (
-        <FlatList
-          data={works}
-          renderItem={renderItem}
-          keyExtractor={item => item.id}
-          contentContainerStyle={styles.contentContainer}
-          ListHeaderComponent={renderHeader}
-          ListFooterComponent={renderFooter}
-          onEndReached={handleLoadMore}
-          onEndReachedThreshold={0.5}
-          initialNumToRender={3}
-          maxToRenderPerBatch={5}
-          removeClippedSubviews={true}
-          updateCellsBatchingPeriod={50}
-          windowSize={5}
-          showsVerticalScrollIndicator={false}
-          refreshControl={
-            <RefreshControl
-              refreshing={refreshing}
-              onRefresh={handleRefresh}
-              colors={[currentTheme.primaryColor]}
-              tintColor={currentTheme.primaryColor}
-            />
-          }
-        />
-      )}
+      {/* Not collapsable: a view that is dropped and put back would rebuild the list. */}
+      <View style={styles.page} collapsable={false} {...hiddenFromScreenReader(searchOpen)}>
+        {loading ? (
+          renderLoading()
+        ) : error ? (
+          rennderError()
+        ) : (
+          <FlatList
+            data={works}
+            renderItem={renderItem}
+            keyExtractor={item => item.id}
+            contentContainerStyle={styles.contentContainer}
+            ListHeaderComponent={renderHeader}
+            ListFooterComponent={renderFooter}
+            onEndReached={handleLoadMore}
+            onEndReachedThreshold={0.5}
+            initialNumToRender={3}
+            maxToRenderPerBatch={5}
+            removeClippedSubviews={true}
+            updateCellsBatchingPeriod={50}
+            windowSize={5}
+            showsVerticalScrollIndicator={false}
+            refreshControl={
+              <RefreshControl
+                refreshing={refreshing}
+                onRefresh={handleRefresh}
+                colors={[currentTheme.primaryColor]}
+                tintColor={currentTheme.primaryColor}
+              />
+            }
+          />
+        )}
 
-      {/* Filter FAB */}
-      <TouchableOpacity
-        style={[
-          styles.fab,
-          {
-            backgroundColor: currentTheme.primaryColor,
-            bottom: 100 + insets.bottom,
-          },
-        ]}
-        onPress={() => openSearch()}
-      >
-        <FilterIcon color="white" size={24} />
-      </TouchableOpacity>
-
-      {/* Clear Filters FAB */}
-      {hasFilters && (
+        {/* Filter FAB */}
         <TouchableOpacity
           style={[
-            styles.clearFab,
+            styles.fab,
             {
-              backgroundColor: currentTheme.secondaryColor || '#ff6b6b',
-              bottom: 170 + insets.bottom,
+              backgroundColor: currentTheme.accentFill,
+              bottom: 100 + insets.bottom,
             },
           ]}
-          onPress={handleClearFilters}
+          onPress={() => openSearch()}
+          accessibilityRole="button"
+          accessibilityLabel={t('screen_advancedSearch_title')}
         >
-          <ClearIcon color="white" size={20} />
+          <FilterIcon color={currentTheme.onAccent} size={24} />
         </TouchableOpacity>
-      )}
+
+        {/* Clear Filters FAB */}
+        {hasFilters && (
+          <TouchableOpacity
+            style={[
+              styles.clearFab,
+              {
+                backgroundColor: currentTheme.warningBackground,
+                borderColor: currentTheme.warningTextColor,
+                bottom: 170 + insets.bottom,
+              },
+            ]}
+            onPress={handleClearFilters}
+            accessibilityRole="button"
+            accessibilityLabel={t('component_history_header_clear_filter')}
+          >
+            <ClearIcon color={currentTheme.warningTextColor} size={20} />
+          </TouchableOpacity>
+        )}
+      </View>
 
       {searchMounted && (
         <Animated.View
+          {...hiddenFromScreenReader(!searchOpen)}
+          onAccessibilityEscape={closeSearch}
           style={[
             StyleSheet.absoluteFill,
             { transform: [{ translateY: slideAnim }], zIndex: 100 },
@@ -715,6 +735,9 @@ const BrowseScreen = ({
 };
 
 const styles = StyleSheet.create({
+  page: {
+    flex: 1,
+  },
   contentContainer: {
     padding: 16,
     paddingBottom: 150,
@@ -724,7 +747,7 @@ const styles = StyleSheet.create({
   },
   title: {
     fontSize: 24,
-    fontWeight: 'bold',
+    fontWeight: '600',
   },
   subtitleContainer: {
     flexDirection: 'row',
@@ -751,14 +774,14 @@ const styles = StyleSheet.create({
   },
   errorContainer: {
     padding: 24,
-    borderRadius: 8,
-    borderWidth: 1,
+    borderRadius: radius.surface,
+    borderWidth: hairline,
     alignItems: 'center',
     maxWidth: '90%',
   },
   errorTitle: {
     fontSize: 18,
-    fontWeight: 'bold',
+    fontWeight: '600',
     marginBottom: 8,
   },
   errorMessage: {
@@ -769,10 +792,9 @@ const styles = StyleSheet.create({
   retryButton: {
     paddingHorizontal: 20,
     paddingVertical: 10,
-    borderRadius: 6,
+    borderRadius: radius.controlInner,
   },
   retryButtonText: {
-    color: 'white',
     fontWeight: '600',
   },
   emptyContainer: {
@@ -800,14 +822,9 @@ const styles = StyleSheet.create({
     bottom: 100,
     width: 56,
     height: 56,
-    borderRadius: 28,
+    borderRadius: radius.pill,
     justifyContent: 'center',
     alignItems: 'center',
-    elevation: 8,
-    shadowColor: '#000',
-    shadowOffset: { width: 0, height: 2 },
-    shadowOpacity: 0.25,
-    shadowRadius: 3.84,
   },
   clearFab: {
     position: 'absolute',
@@ -815,14 +832,10 @@ const styles = StyleSheet.create({
     bottom: 170,
     width: 48,
     height: 48,
-    borderRadius: 24,
+    borderRadius: radius.pill,
+    borderWidth: hairline,
     justifyContent: 'center',
     alignItems: 'center',
-    elevation: 8,
-    shadowColor: '#000',
-    shadowOffset: { width: 0, height: 2 },
-    shadowOpacity: 0.25,
-    shadowRadius: 3.84,
   },
 });
 

@@ -18,6 +18,7 @@ import KudoHistoryList from '../../components/History/KudoList';
 import { useTranslation } from 'react-i18next';
 import { useNavigation } from '@react-navigation/native';
 import { SafeAreaView } from 'react-native-safe-area-context';
+import { radius } from '../../utils/tokens';
 
 const KudoHistoryScreen = ({ route }) => {
   const {
@@ -320,10 +321,14 @@ const KudoHistoryScreen = ({ route }) => {
       ]}
     >
       <View style={styles.header}>
-        <TouchableOpacity onPress={onBack}>
+        <TouchableOpacity
+          onPress={onBack}
+          accessibilityRole="button"
+          accessibilityLabel={t('general_back')}
+        >
           <Icon name="arrow-back" size={24} color={currentTheme.textColor} />
         </TouchableOpacity>
-        <Text style={[styles.title, { color: currentTheme.textColor }]}>
+        <Text style={[styles.title, { color: currentTheme.textColor }]} accessibilityRole="header">
           {t('screen_kudos_history_title')}
         </Text>
       </View>
@@ -389,11 +394,13 @@ const KudoHistoryScreen = ({ route }) => {
       <TouchableOpacity
         style={[
           styles.readButtonFab,
-          { backgroundColor: currentTheme.primaryColor },
+          { backgroundColor: currentTheme.accentFill },
         ]}
         onPress={() => setShowCalendar(true)}
+        accessibilityRole="button"
+        accessibilityLabel={t('component_calendar_title')}
       >
-        <Icon name="calendar-today" size={24} color="white" />
+        <Icon name="calendar-today" size={24} color={currentTheme.onAccent} />
       </TouchableOpacity>
 
       {/* Calendar Modal */}
@@ -427,17 +434,9 @@ const styles = StyleSheet.create({
     bottom: 100,
     width: 56,
     height: 56,
-    borderRadius: 28,
+    borderRadius: radius.pill,
     justifyContent: 'center',
     alignItems: 'center',
-    elevation: 8,
-    shadowColor: '#000',
-    shadowOffset: {
-      width: 0,
-      height: 4,
-    },
-    shadowOpacity: 0.3,
-    shadowRadius: 4.65,
   },
   header: {
     flexDirection: 'row',
@@ -448,7 +447,7 @@ const styles = StyleSheet.create({
   },
   title: {
     fontSize: 24,
-    fontWeight: 'bold',
+    fontWeight: '600',
     marginLeft: 16,
   },
 });

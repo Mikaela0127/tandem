@@ -17,6 +17,7 @@ import { bookmark } from '../../web/other/bookmarks';
 import { askBookmarkVisibility } from '../../web/other/bookmarkVisibility';
 import { normalizeWorkData } from '../../storage/dao/WorkDAO';
 import { useTranslation } from 'react-i18next';
+import { backdropColor, dialogShadow, hairline, radius } from '../../utils/tokens';
 
 const QuickActionsModal = ({
   isOpen,
@@ -221,12 +222,13 @@ const QuickActionsModal = ({
       onRequestClose={onClose}
     >
       <SafeAreaView style={styles.overlay}>
-        <Pressable style={styles.backdrop} onPress={onClose} />
+        <Pressable style={styles.backdrop} onPress={onClose} accessible={false} importantForAccessibility="no" />
 
         <View style={styles.modalContainerWrapper} pointerEvents="box-none">
           <View style={styles.modalContainer}>
             <View
-              style={[styles.modal, { backgroundColor: theme.cardBackground }]}
+              style={[styles.modal, { backgroundColor: theme.cardBackground, borderColor: theme.borderColor }]}
+              onAccessibilityEscape={onClose}
             >
               <View
                 style={[
@@ -237,10 +239,16 @@ const QuickActionsModal = ({
                 <Text
                   style={[styles.title, { color: theme.textColor }]}
                   numberOfLines={2}
+                  accessibilityRole="header"
                 >
                   {work.title}
                 </Text>
-                <TouchableOpacity onPress={onClose} style={styles.closeButton}>
+                <TouchableOpacity
+                  onPress={onClose}
+                  style={styles.closeButton}
+                  accessibilityRole="button"
+                  accessibilityLabel={t('general_close')}
+                >
                   <Icon name="close" size={24} color={theme.iconColor} />
                 </TouchableOpacity>
               </View>
@@ -250,7 +258,7 @@ const QuickActionsModal = ({
                   style={[
                     styles.actionButton,
                     {
-                      backgroundColor: theme.primaryColor,
+                      backgroundColor: theme.inputBackground,
                     },
                   ]}
                   onPress={() => {
@@ -261,13 +269,19 @@ const QuickActionsModal = ({
                     });
                   }}
                   activeOpacity={0.7}
+                  accessibilityRole="button"
                 >
                   <Icon
                     name={inLibrary ? 'remove' : 'add'}
                     size={24}
-                    color="white"
+                    color={inLibrary ? theme.warningTextColor : theme.primaryColor}
                   />
-                  <Text style={styles.actionButtonText}>
+                  <Text
+                    style={[
+                      styles.actionButtonText,
+                      { color: inLibrary ? theme.warningTextColor : theme.primaryColor },
+                    ]}
+                  >
                     {inLibrary
                       ? t('component_quick_actions_button_library_remove')
                       : t('component_quick_actions_button_library_add')}
@@ -278,14 +292,15 @@ const QuickActionsModal = ({
                   style={[
                     styles.actionButton,
                     {
-                      backgroundColor: theme.primaryColor,
+                      backgroundColor: theme.inputBackground,
                     },
                   ]}
                   onPress={handleMarkForLater}
                   activeOpacity={0.7}
+                  accessibilityRole="button"
                 >
-                  <Icon name="schedule" size={24} color="white" />
-                  <Text style={styles.actionButtonText}>
+                  <Icon name="schedule" size={24} color={theme.primaryColor} />
+                  <Text style={[styles.actionButtonText, { color: theme.primaryColor }]}>
                     {t('component_quick_actions_button_mark_later')}
                   </Text>
                 </TouchableOpacity>
@@ -294,14 +309,15 @@ const QuickActionsModal = ({
                   style={[
                     styles.actionButton,
                     {
-                      backgroundColor: theme.primaryColor,
+                      backgroundColor: theme.inputBackground,
                     },
                   ]}
                   onPress={handleBookmark}
                   activeOpacity={0.7}
+                  accessibilityRole="button"
                 >
-                  <Icon name="bookmark" size={24} color="white" />
-                  <Text style={styles.actionButtonText}>
+                  <Icon name="bookmark" size={24} color={theme.primaryColor} />
+                  <Text style={[styles.actionButtonText, { color: theme.primaryColor }]}>
                     {t('component_quick_actions_button_bookmark')}
                   </Text>
                 </TouchableOpacity>
@@ -329,8 +345,8 @@ const styles = StyleSheet.create({
     position: 'relative',
   },
   backdrop: {
-    ...StyleSheet.absoluteFillObject,
-    backgroundColor: 'rgba(0, 0, 0, 0.5)',
+    ...StyleSheet.absoluteFill,
+    backgroundColor: backdropColor,
   },
   modalContainerWrapper: {
     flex: 1,
@@ -341,25 +357,21 @@ const styles = StyleSheet.create({
     width: '80%',
   },
   modal: {
-    borderRadius: 12,
+    borderRadius: radius.surface,
     padding: 0,
-    overflow: 'hidden',
-    shadowColor: '#000',
-    shadowOffset: { width: 0, height: 2 },
-    shadowOpacity: 0.25,
-    shadowRadius: 4,
-    elevation: 5,
+    borderWidth: hairline,
+    ...dialogShadow,
   },
   header: {
     flexDirection: 'row',
     justifyContent: 'space-between',
     alignItems: 'center',
     padding: 20,
-    borderBottomWidth: 1,
+    borderBottomWidth: hairline,
   },
   title: {
     fontSize: 18,
-    fontWeight: 'bold',
+    fontWeight: '600',
     flex: 1,
     marginRight: 12,
   },
@@ -376,10 +388,9 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     paddingVertical: 14,
     paddingHorizontal: 16,
-    borderRadius: 8,
+    borderRadius: radius.controlInner,
   },
   actionButtonText: {
-    color: 'white',
     fontSize: 16,
     fontWeight: '600',
     marginLeft: 12,

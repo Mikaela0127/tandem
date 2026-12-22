@@ -2,6 +2,7 @@ import React from 'react';
 import { ActivityIndicator, StyleSheet, Text, View } from 'react-native';
 import HistoryItem from './Item';
 import { useTranslation } from 'react-i18next';
+import { formatLongDate } from '../../utils/dates';
 
 const HistoryList = ({
   history,
@@ -42,13 +43,8 @@ const HistoryList = ({
     <View style={styles.historyContainer}>
       {groupHistoryByDate(history).map(([dateKey, items]) => (
         <View key={dateKey} style={styles.dateGroup}>
-          <Text style={[styles.dateHeader, { color: currentTheme.textColor }]}>
-            {new Date(dateKey).toLocaleDateString('en-US', {
-              weekday: 'long',
-              year: 'numeric',
-              month: 'long',
-              day: 'numeric',
-            })}
+          <Text style={[styles.dateHeader, { color: currentTheme.textColor }]} accessibilityRole="header">
+            {formatLongDate(dateKey)}
           </Text>
           {items.map(item => (
             <HistoryItem

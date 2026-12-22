@@ -1,6 +1,7 @@
 import React from 'react';
 import {
   Modal,
+  Platform,
   ScrollView,
   StyleSheet,
   Text,
@@ -9,6 +10,8 @@ import {
 } from 'react-native';
 import Icon from 'react-native-vector-icons/MaterialIcons';
 import { useTranslation } from 'react-i18next';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { backdropColor, dialogShadow, hairline, radius } from '../../utils/tokens';
 
 const CategorySelectionModal = ({
   visible,
@@ -19,6 +22,9 @@ const CategorySelectionModal = ({
   title,
 }) => {
   const { t } = useTranslation();
+  const { bottom } = useSafeAreaInsets();
+  // On Android the dialog's own window already ends above the navigation bar.
+  const paddingBottom = Platform.OS === 'ios' ? Math.max(12, bottom) : 12;
 
   return (
     <Modal
@@ -27,17 +33,23 @@ const CategorySelectionModal = ({
       animationType="fade"
       onRequestClose={onCancel}
     >
-      <View style={[styles.overlay, { backgroundColor: 'rgba(0, 0, 0, 0.5)' }]}>
+      <View style={styles.overlay}>
         <View
-          style={[styles.container, { backgroundColor: theme.cardBackground }]}
+          style={[styles.container, { backgroundColor: theme.cardBackground, borderColor: theme.borderColor }]}
+          onAccessibilityEscape={onCancel}
         >
           <View
             style={[styles.header, { borderBottomColor: theme.borderColor }]}
           >
-            <Text style={[styles.title, { color: theme.textColor }]}>
+            <Text style={[styles.title, { color: theme.textColor }]} accessibilityRole="header">
               {title}
             </Text>
-            <TouchableOpacity onPress={onCancel} style={styles.closeButton}>
+            <TouchableOpacity
+              onPress={onCancel}
+              style={styles.closeButton}
+              accessibilityRole="button"
+              accessibilityLabel={t('general_close')}
+            >
               <Icon name="close" size={24} color={theme.textColor} />
             </TouchableOpacity>
           </View>
@@ -56,6 +68,7 @@ const CategorySelectionModal = ({
                   index === categories.length - 1 && { borderBottomWidth: 0 },
                 ]}
                 onPress={() => onSelect(category)}
+                accessibilityRole="button"
               >
                 <Text style={[styles.categoryText, { color: theme.textColor }]}>
                   {category}
@@ -69,16 +82,22 @@ const CategorySelectionModal = ({
             ))}
           </ScrollView>
 
-          <View style={[styles.footer, { borderTopColor: theme.borderColor }]}>
+          <View
+            style={[
+              styles.footer,
+              { borderTopColor: theme.borderColor, paddingBottom },
+            ]}
+          >
             <TouchableOpacity
               style={[
                 styles.cancelButton,
                 { backgroundColor: theme.inputBackground },
               ]}
               onPress={onCancel}
+              accessibilityRole="button"
             >
               <Text
-                style={[styles.cancelButtonText, { color: theme.textColor }]}
+                style={[styles.cancelButtonText, { color: theme.primaryColor }]}
               >
                 {t('general_cancel')}
               </Text>
@@ -93,11 +112,14 @@ const CategorySelectionModal = ({
 const styles = StyleSheet.create({
   overlay: {
     flex: 1,
+    backgroundColor: backdropColor,
     justifyContent: 'flex-end',
   },
   container: {
-    borderTopLeftRadius: 20,
-    borderTopRightRadius: 20,
+    borderTopLeftRadius: radius.surface,
+    borderTopRightRadius: radius.surface,
+    borderWidth: hairline,
+    ...dialogShadow,
     maxHeight: '70%',
     flexDirection: 'column',
   },
@@ -107,7 +129,7 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     paddingHorizontal: 16,
     paddingVertical: 12,
-    borderBottomWidth: 1,
+    borderBottomWidth: hairline,
   },
   title: {
     fontSize: 18,
@@ -128,7 +150,7 @@ const styles = StyleSheet.create({
     justifyContent: 'space-between',
     paddingHorizontal: 16,
     paddingVertical: 16,
-    borderBottomWidth: 1,
+    borderBottomWidth: hairline,
   },
   categoryText: {
     fontSize: 16,
@@ -137,12 +159,12 @@ const styles = StyleSheet.create({
   footer: {
     paddingHorizontal: 16,
     paddingVertical: 12,
-    borderTopWidth: 1,
+    borderTopWidth: hairline,
   },
   cancelButton: {
     paddingVertical: 12,
     paddingHorizontal: 16,
-    borderRadius: 8,
+    borderRadius: radius.controlInner,
     alignItems: 'center',
   },
   cancelButtonText: {

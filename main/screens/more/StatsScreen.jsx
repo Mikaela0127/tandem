@@ -12,6 +12,7 @@ import * as Stats from '../../storage/Stats';
 import { useTranslation } from 'react-i18next';
 import { useNavigation } from '@react-navigation/native';
 import { SafeAreaView } from 'react-native-safe-area-context';
+import { hairline, radius } from '../../utils/tokens';
 
 function StatCard({ icon, label, value, currentTheme, accent }) {
   const isLoading = value === undefined || value === null;
@@ -76,7 +77,7 @@ function AuthorList({ authors, currentTheme, accent, setScreens, workDAO, librar
         <View style={[styles.iconBadge, { backgroundColor: accent + '22' }]}>
           <Icon name="person" size={22} color={accent} />
         </View>
-        <Text style={[styles.wideCardLabel, { color: currentTheme.secondaryTextColor }]}>
+        <Text style={[styles.wideCardLabel, { color: currentTheme.secondaryTextColor }]} accessibilityRole="header">
           {t("screen_stats_favorite_author")}
         </Text>
       </View>
@@ -90,7 +91,7 @@ function AuthorList({ authors, currentTheme, accent, setScreens, workDAO, librar
             style={[
               styles.listRow,
               i < authors.length - 1 && {
-                borderBottomWidth: StyleSheet.hairlineWidth,
+                borderBottomWidth: hairline,
                 borderBottomColor: currentTheme.borderColor,
               },
             ]}
@@ -110,6 +111,7 @@ function AuthorList({ authors, currentTheme, accent, setScreens, workDAO, librar
                 chapterDAO: chapterDAO,
               })
             }}
+            accessibilityRole="button"
           >
             <Text style={[styles.rankText, { color: currentTheme.secondaryTextColor }]}>
               {i + 1}
@@ -122,7 +124,7 @@ function AuthorList({ authors, currentTheme, accent, setScreens, workDAO, librar
             </Text>
             <View style={[styles.countBadge, { backgroundColor: accent + '22' }]}>
               <Text style={[styles.countText, { color: accent }]}>
-                {(item.author_count && item.author_count === 1) ? t("screen_stats_work_count", { count: item.author_count }) : t("screen_stats_work_count_plural", { count: item.author_count })}
+                {t('screen_stats_work_count', { count: item.author_count })}
               </Text>
             </View>
           </TouchableOpacity>
@@ -160,6 +162,7 @@ function TagList({ tags, currentTheme, accent, openTagSearch }) {
             styles.wideCardLabel,
             { color: currentTheme.secondaryTextColor },
           ]}
+          accessibilityRole="header"
         >
           {t("screen_stats_preferred_tags")}
         </Text>
@@ -180,6 +183,8 @@ function TagList({ tags, currentTheme, accent, openTagSearch }) {
               onPress={() => {
                 openTagSearch(tag.tag_name);
               }}
+              accessibilityRole="button"
+              accessibilityLabel={`${tag.tag_name}, ${t('screen_stats_work_count', { count: tag.usage_count })}`}
             >
               <Text style={[styles.tagText, { color: accent }]}>
                 {tag.tag_name}
@@ -187,7 +192,7 @@ function TagList({ tags, currentTheme, accent, openTagSearch }) {
                   {' '}
                   ·{' '}
                 </Text>
-                <Text style={[styles.tagCountText, { color: accent + 'aa' }]}>
+                <Text style={[styles.tagCountText, { color: accent }]}>
                   {tag.usage_count}
                 </Text>
               </Text>
@@ -233,15 +238,20 @@ export default function StatsScreen({ route }) {
   return (
     <SafeAreaView style={[styles.container, { backgroundColor: currentTheme.backgroundColor }]}>
       <View style={[styles.header, { borderBottomColor: currentTheme.borderColor }]}>
-        <TouchableOpacity onPress={onBack} style={styles.backButton}>
+        <TouchableOpacity
+          onPress={onBack}
+          style={styles.backButton}
+          accessibilityRole="button"
+          accessibilityLabel={t('general_back')}
+        >
           <Icon name="arrow-back" size={24} color={currentTheme.textColor} />
         </TouchableOpacity>
-        <Text style={[styles.title, { color: currentTheme.textColor }]}>{t("screen_stats_title")}</Text>
+        <Text style={[styles.title, { color: currentTheme.textColor }]} accessibilityRole="header">{t("screen_stats_title")}</Text>
       </View>
 
       <ScrollView contentContainerStyle={styles.content} showsVerticalScrollIndicator={false}>
 
-        <Text style={[styles.sectionLabel, { color: currentTheme.secondaryTextColor }]}>
+        <Text style={[styles.sectionLabel, { color: currentTheme.secondaryTextColor }]} accessibilityRole="header">
           {t("screen_stats_reading_activity")}
         </Text>
         <View style={styles.cardRow}>
@@ -261,7 +271,7 @@ export default function StatsScreen({ route }) {
           />
         </View>
 
-        <Text style={[styles.sectionLabel, { color: currentTheme.secondaryTextColor }]}>
+        <Text style={[styles.sectionLabel, { color: currentTheme.secondaryTextColor }]} accessibilityRole="header">
           {t("screen_stats_your_preference")}
         </Text>
 
@@ -301,7 +311,7 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     paddingHorizontal: 20,
     paddingVertical: 16,
-    borderBottomWidth: StyleSheet.hairlineWidth,
+    borderBottomWidth: hairline,
   },
   backButton: {
     marginRight: 14,
@@ -309,7 +319,7 @@ const styles = StyleSheet.create({
   },
   title: {
     fontSize: 22,
-    fontWeight: '700',
+    fontWeight: '600',
     letterSpacing: 0.2,
   },
   content: {
@@ -318,7 +328,7 @@ const styles = StyleSheet.create({
   },
   sectionLabel: {
     fontSize: 11,
-    fontWeight: '700',
+    fontWeight: '600',
     letterSpacing: 1.2,
     marginBottom: 12,
     marginTop: 8,
@@ -330,8 +340,8 @@ const styles = StyleSheet.create({
   },
   statCard: {
     flex: 1,
-    borderRadius: 14,
-    borderWidth: 1,
+    borderRadius: radius.surface,
+    borderWidth: hairline,
     padding: 16,
     minHeight: 110,
     justifyContent: 'space-between',
@@ -339,7 +349,7 @@ const styles = StyleSheet.create({
   iconBadge: {
     width: 38,
     height: 38,
-    borderRadius: 10,
+    borderRadius: radius.icon,
     alignItems: 'center',
     justifyContent: 'center',
   },
@@ -362,8 +372,8 @@ const styles = StyleSheet.create({
     marginTop: 6,
   },
   wideCard: {
-    borderRadius: 14,
-    borderWidth: 1,
+    borderRadius: radius.surface,
+    borderWidth: hairline,
     padding: 16,
     marginBottom: 12,
   },
@@ -404,7 +414,7 @@ const styles = StyleSheet.create({
   countBadge: {
     paddingHorizontal: 8,
     paddingVertical: 3,
-    borderRadius: 10,
+    borderRadius: radius.pill,
   },
   countText: {
     fontSize: 12,
@@ -418,8 +428,8 @@ const styles = StyleSheet.create({
   tag: {
     paddingHorizontal: 12,
     paddingVertical: 6,
-    borderRadius: 20,
-    borderWidth: 1,
+    borderRadius: radius.pill,
+    borderWidth: hairline,
   },
   tagText: {
     fontSize: 13,

@@ -10,7 +10,7 @@ import {
 } from 'react-native';
 import Icon from 'react-native-vector-icons/MaterialIcons';
 import { WebView } from 'react-native-webview';
-import Slider from '@react-native-community/slider';
+import AccessibleSlider from '../../components/common/AccessibleSlider';
 import {
   DOWNLOAD_WHILE_READING,
   getJsonSettings,
@@ -18,8 +18,17 @@ import {
   UPDATE_INTERVALS,
   UPDATE_RESTRICTIONS,
 } from '../../storage/jsonSettings';
-import { themes } from '../../utils/themes';
+import {
+  AUTOMATIC,
+  AUTOMATIC_BLACK,
+  choiceFor,
+  isAutomatic,
+  themeOption,
+  themeOptions,
+} from '../../utils/themeChoice';
+import { hairline, radius, switchColors } from '../../utils/tokens';
 import CustomDropdown from '../../components/common/CustomDropdown';
+import Segmented from '../../components/common/Segmented';
 import { getFlagImage } from '../../utils/FlagUtils';
 import { keepLocalCopy, pick } from '@react-native-documents/picker';
 import { useTranslation } from 'react-i18next';
@@ -49,7 +58,7 @@ const PreferencesScreen = ({ route }) => {
   const [font, setFont] = useState('');
   const [fontFamily, setFontFamily] = useState('');
   const [useCustomFont, setUseCustomFont] = useState(false);
-  const [theme, setLocalTheme] = useState(currentTheme.name);
+  const [theme, setLocalTheme] = useState(route.params.theme ?? currentTheme.name);
   const [localViewMode, setLocalViewMode] = useState('full');
 
   // JSON Settings State
@@ -67,8 +76,6 @@ const PreferencesScreen = ({ route }) => {
   const [updateTime, setUpdateTime] = useState(1440);
   const [updateRestriction, setUpdateRestriction] = useState(3);
   const [categories, setCategories] = useState();
-
-  const activeTheme = themes[theme] || currentTheme;
 
   const { t, i18n } = useTranslation(); // i18n is reactive
 
@@ -179,11 +186,13 @@ const PreferencesScreen = ({ route }) => {
       const tempFontFamily = picked.name
         .replace(/\.(?=.*\.)/g, '')
         .split('.')[0]
-        .replace(/[^a-zA-Z0-9_-]/g, '');
+        // Letters of every script stay, for the name shown here; the reader page gives
+        // a name that is not plain ASCII one of its own.
+        .replace(/[\s!-,./:-@[-^`{-~]/g, '');
 
       setFont(dest.localUri);
       setFontFamily(tempFontFamily);
-      saveDbSettings({ tempFontFamily, font: dest.localUri });
+      saveDbSettings({ fontFamily: tempFontFamily, font: dest.localUri });
     });
   };
 
@@ -317,30 +326,30 @@ const PreferencesScreen = ({ route }) => {
         body {
           font-family: ${
             useCustomFont
-              ? fontFamily
+              ? `'${fontFamily}'`
               : "-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif"
           };
           line-height: 1.6;
           padding: 20px;
-          background-color: ${activeTheme.backgroundColor};
-          color: ${activeTheme.textColor};
+          background-color: ${currentTheme.backgroundColor};
+          color: ${currentTheme.textColor};
           font-size: ${useCustomSize ? fontSize + 'em' : '1em'};
         }
         h1 { 
-          color: ${activeTheme.textColor};
-          border-bottom: 2px solid ${activeTheme.primaryColor};
+          color: ${currentTheme.textColor};
+          border-bottom: 2px solid ${currentTheme.primaryColor};
           padding-bottom: 8px;
         }
         p { 
-          color: ${activeTheme.textColor};
+          color: ${currentTheme.textColor};
           margin-bottom: 12px;
         }
         a { 
-          color: ${activeTheme.primaryColor};
+          color: ${currentTheme.primaryColor};
         }
         blockquote {
-          border-left: 4px solid ${activeTheme.primaryColor};
-          background-color: ${activeTheme.inputBackground};
+          border-left: 4px solid ${currentTheme.primaryColor};
+          background-color: ${currentTheme.inputBackground};
           padding: 16px;
           margin: 16px 0;
           border-radius: 4px;
@@ -357,51 +366,7 @@ const PreferencesScreen = ({ route }) => {
     </body>
     </html>
   `;
-  }, [activeTheme, useCustomSize, fontSize, useCustomFont, fontFamily, font]);
-
-  // --- Render Helpers ---
-
-  const ThemeButton = ({ themeKey, label, isActive, onPress }) => {
-    const buttonStyle = [
-      styles.themeButton,
-      { backgroundColor: isActive ? activeTheme.primaryColor : 'transparent' },
-    ];
-    const textStyle = [
-      styles.themeButtonText,
-      { color: isActive ? '#ffffff' : activeTheme.textColor },
-    ];
-
-    return (
-      <TouchableOpacity
-        style={buttonStyle}
-        onPress={onPress}
-        activeOpacity={0.7}
-      >
-        <Text style={textStyle}>{label}</Text>
-      </TouchableOpacity>
-    );
-  };
-
-  const ViewModeButton = ({ mode, label, isActive, onPress }) => {
-    const buttonStyle = [
-      styles.viewModeButton,
-      { backgroundColor: isActive ? activeTheme.primaryColor : 'transparent' },
-    ];
-    const textStyle = [
-      styles.viewModeButtonText,
-      { color: isActive ? '#ffffff' : activeTheme.textColor },
-    ];
-
-    return (
-      <TouchableOpacity
-        style={buttonStyle}
-        onPress={onPress}
-        activeOpacity={0.7}
-      >
-        <Text style={textStyle}>{label}</Text>
-      </TouchableOpacity>
-    );
-  };
+  }, [currentTheme, useCustomSize, fontSize, useCustomFont, fontFamily, font]);
 
   function onBack() {
     navigation.goBack();
@@ -411,27 +376,32 @@ const PreferencesScreen = ({ route }) => {
     <SafeAreaView
       style={[
         styles.container,
-        { backgroundColor: activeTheme.backgroundColor },
+        { backgroundColor: currentTheme.backgroundColor },
       ]}
     >
       <View
         style={[
           styles.header,
           {
-            borderBottomColor: activeTheme.borderColor,
-            backgroundColor: activeTheme.headerBackground,
+            borderBottomColor: currentTheme.borderColor,
+            backgroundColor: currentTheme.headerBackground,
           },
         ]}
       >
-        <TouchableOpacity onPress={onBack}>
-          <Icon name="arrow-back" size={24} color={activeTheme.iconColor} />
+        <TouchableOpacity
+          onPress={onBack}
+          accessibilityRole="button"
+          accessibilityLabel={t('general_back')}
+        >
+          <Icon name="arrow-back" size={24} color={currentTheme.iconColor} />
         </TouchableOpacity>
         <Text
           style={[
             styles.title,
-            { color: activeTheme.textColor },
-            { fontWeight: 'bold' },
+            { color: currentTheme.textColor },
+            { fontWeight: '600' },
           ]}
+          accessibilityRole="header"
         >
           {t('screen_preferences_title')}
         </Text>
@@ -441,13 +411,14 @@ const PreferencesScreen = ({ route }) => {
         <View
           style={[
             styles.section,
-            { borderBottomColor: activeTheme.borderColor },
+            { borderBottomColor: currentTheme.borderColor },
           ]}
         >
           <View style={styles.sectionHeader}>
-            <Icon name="language" size={20} color={activeTheme.iconColor} />
+            <Icon name="language" size={20} color={currentTheme.iconColor} />
             <Text
-              style={[{ color: activeTheme.textColor }, styles.sectionTitle]}
+              style={[{ color: currentTheme.textColor }, styles.sectionTitle]}
+              accessibilityRole="header"
             >
               {t('screen_preferences_title_general')}
             </Text>
@@ -455,15 +426,16 @@ const PreferencesScreen = ({ route }) => {
 
           <View style={[styles.settingItem, { borderBottomWidth: 0 }]}>
             <Text
-              style={[{ color: activeTheme.textColor }, styles.settingText]}
+              style={[{ color: currentTheme.textColor }, styles.settingText]}
             >
               {t('screen_preferences_label_language')}
             </Text>
             <CustomDropdown
               selectedValue={i18n.language}
               onValueChange={handleLanguageChange}
-              theme={activeTheme}
+              theme={currentTheme}
               style={{ marginTop: 8 }}
+              accessibilityLabel={t('screen_preferences_label_language')}
             >
               {availableLanguages.map(lang => (
                 <CustomDropdown.Item
@@ -481,13 +453,14 @@ const PreferencesScreen = ({ route }) => {
         <View
           style={[
             styles.section,
-            { borderBottomColor: activeTheme.borderColor },
+            { borderBottomColor: currentTheme.borderColor },
           ]}
         >
           <View style={styles.sectionHeader}>
-            <Icon name="menu-book" size={20} color={activeTheme.iconColor} />
+            <Icon name="menu-book" size={20} color={currentTheme.iconColor} />
             <Text
-              style={[{ color: activeTheme.textColor }, styles.sectionTitle]}
+              style={[{ color: currentTheme.textColor }, styles.sectionTitle]}
+              accessibilityRole="header"
             >
               {t('screen_preferences_title_reader')}
             </Text>
@@ -497,8 +470,8 @@ const PreferencesScreen = ({ route }) => {
             style={[
               styles.previewContainer,
               {
-                backgroundColor: activeTheme.cardBackground,
-                borderColor: activeTheme.borderColor,
+                backgroundColor: currentTheme.cardBackground,
+                borderColor: currentTheme.borderColor,
               },
             ]}
           >
@@ -506,7 +479,7 @@ const PreferencesScreen = ({ route }) => {
               originWhitelist={['*']}
               source={{ html: sampleHtml }}
               allowFileAccess={true}
-              style={{ height: 180 }}
+              style={{ height: 180, backgroundColor: 'transparent' }}
               scalesPageToFit={true}
               bounces={false}
               nestedScrollEnabled={true}
@@ -516,25 +489,20 @@ const PreferencesScreen = ({ route }) => {
           <View
             style={[
               styles.settingItem,
-              { borderBottomColor: activeTheme.borderColor },
+              { borderBottomColor: currentTheme.borderColor },
             ]}
           >
             <View style={styles.switchContainer}>
               <Text
-                style={[{ color: activeTheme.textColor }, styles.settingText]}
+                style={[{ color: currentTheme.textColor }, styles.settingText]}
               >
                 {t('screen_preferences_setting_custom_size')}
               </Text>
               <Switch
                 value={useCustomSize}
                 onValueChange={toggleCustomSize}
-                thumbColor={
-                  useCustomSize ? activeTheme.primaryColor : '#f4f3f4'
-                }
-                trackColor={{
-                  false: '#767577',
-                  true: `${activeTheme.primaryColor}40`,
-                }}
+                {...switchColors(currentTheme)}
+                accessibilityLabel={t('screen_preferences_setting_custom_size')}
               />
             </View>
           </View>
@@ -543,30 +511,33 @@ const PreferencesScreen = ({ route }) => {
             <View
               style={[
                 styles.settingItem,
-                { borderBottomColor: activeTheme.borderColor },
+                { borderBottomColor: currentTheme.borderColor },
               ]}
             >
               <Text
-                style={[{ color: activeTheme.textColor }, styles.settingText]}
+                style={[{ color: currentTheme.textColor }, styles.settingText]}
               >
                 {t('screen_preferences_font_size_text', {
                   size: fontSize.toFixed(1),
                 })}
               </Text>
               <View style={styles.sliderContainer}>
-                <Slider
+                <AccessibleSlider
                   style={styles.slider}
                   minimumValue={0.5}
                   maximumValue={3}
                   step={0.1}
                   value={fontSize}
                   onValueChange={handleFontSizeChange}
-                  minimumTrackTintColor={activeTheme.primaryColor}
-                  maximumTrackTintColor={activeTheme.borderColor}
-                  thumbStyle={{ backgroundColor: activeTheme.primaryColor }}
+                  minimumTrackTintColor={currentTheme.accentFill}
+                  maximumTrackTintColor={currentTheme.borderColor}
+                  thumbTintColor={currentTheme.accentFill}
+                  accessibilityLabel={t('screen_preferences_label_font_size')}
+                  valueText={fontSize.toFixed(1)}
+                  onStep={step => handleFontSizeChange(Math.round(fontSize * 10 + step) / 10)}
                 />
                 <Text
-                  style={[{ color: activeTheme.textColor }, styles.sizeInput]}
+                  style={[{ color: currentTheme.textColor }, styles.sizeInput]}
                 >
                   {fontSize.toFixed(1)}
                 </Text>
@@ -577,25 +548,20 @@ const PreferencesScreen = ({ route }) => {
           <View
             style={[
               styles.settingItem,
-              { borderBottomColor: activeTheme.borderColor },
+              { borderBottomColor: currentTheme.borderColor },
             ]}
           >
             <View style={styles.switchContainer}>
               <Text
-                style={[{ color: activeTheme.textColor }, styles.settingText]}
+                style={[{ color: currentTheme.textColor }, styles.settingText]}
               >
                 {t('screen_preferences_setting_custom_font')}
               </Text>
               <Switch
                 value={useCustomFont}
                 onValueChange={toggleCustomFont}
-                thumbColor={
-                  useCustomFont ? activeTheme.primaryColor : '#f4f3f4'
-                }
-                trackColor={{
-                  false: '#767577',
-                  true: `${activeTheme.primaryColor}40`,
-                }}
+                {...switchColors(currentTheme)}
+                accessibilityLabel={t('screen_preferences_setting_custom_font')}
               />
             </View>
           </View>
@@ -604,25 +570,27 @@ const PreferencesScreen = ({ route }) => {
             <View
               style={[
                 styles.settingItem,
-                { borderBottomColor: activeTheme.borderColor },
+                { borderBottomColor: currentTheme.borderColor },
               ]}
             >
               <TouchableOpacity
                 style={[
                   styles.viewModeSelectButton,
                   {
-                    backgroundColor: activeTheme.buttonBackground,
+                    backgroundColor: currentTheme.buttonBackground,
                     paddingBottom: 0,
                     marginHorizontal: 0,
-                    borderColor: activeTheme.borderColor,
+                    borderColor: currentTheme.borderColor,
                     alignContent: 'center',
                   },
                 ]}
                 activeOpacity={0.3}
                 onPress={handleFontChange}
+                accessibilityRole="button"
+                accessibilityLabel={`${t('screen_preferences_label_font')}, ${fontFamily}`}
               >
                 <Text
-                  style={[{ color: activeTheme.textColor }, styles.settingText]}
+                  style={[{ color: currentTheme.textColor }, styles.settingText]}
                 >
                   {fontFamily}
                 </Text>
@@ -641,49 +609,41 @@ const PreferencesScreen = ({ route }) => {
           <View
             style={[
               styles.settingItem,
-              { borderBottomColor: activeTheme.borderColor },
+              { borderBottomColor: currentTheme.borderColor },
             ]}
           >
             <View style={styles.switchContainer}>
               <Text
-                style={[{ color: activeTheme.textColor }, styles.settingText]}
+                style={[{ color: currentTheme.textColor }, styles.settingText]}
               >
                 {t('screen_preferences_setting_show_date')}
               </Text>
               <Switch
                 value={showChapterDate}
                 onValueChange={handleShowChapterDate}
-                thumbColor={
-                  showChapterDate ? activeTheme.primaryColor : '#f4f3f4'
-                }
-                trackColor={{
-                  false: '#767577',
-                  true: `${activeTheme.primaryColor}40`,
-                }}
+                {...switchColors(currentTheme)}
+                accessibilityLabel={t('screen_preferences_setting_show_date')}
               />
             </View>
           </View>
           <View
             style={[
               styles.settingItem,
-              { borderBottomColor: activeTheme.borderColor },
+              { borderBottomColor: currentTheme.borderColor },
               { borderBottomWidth: 0 },
             ]}
           >
             <View style={[styles.switchContainer]}>
               <Text
-                style={[{ color: activeTheme.textColor }, styles.settingText]}
+                style={[{ color: currentTheme.textColor }, styles.settingText]}
               >
                 {t('screen_preferences_setting_allow_text_select')}
               </Text>
               <Switch
                 value={allowSelect}
                 onValueChange={handleAllowSelect}
-                thumbColor={allowSelect ? activeTheme.primaryColor : '#f4f3f4'}
-                trackColor={{
-                  false: '#767577',
-                  true: `${activeTheme.primaryColor}40`,
-                }}
+                {...switchColors(currentTheme)}
+                accessibilityLabel={t('screen_preferences_setting_allow_text_select')}
               />
             </View>
           </View>
@@ -693,13 +653,14 @@ const PreferencesScreen = ({ route }) => {
         <View
           style={[
             styles.section,
-            { borderBottomColor: activeTheme.borderColor },
+            { borderBottomColor: currentTheme.borderColor },
           ]}
         >
           <View style={styles.sectionHeader}>
-            <Icon name="palette" size={20} color={activeTheme.iconColor} />
+            <Icon name="palette" size={20} color={currentTheme.iconColor} />
             <Text
-              style={[{ color: activeTheme.textColor }, styles.sectionTitle]}
+              style={[{ color: currentTheme.textColor }, styles.sectionTitle]}
+              accessibilityRole="header"
             >
               {t('screen_preferences_title_appearance')}
             </Text>
@@ -708,94 +669,74 @@ const PreferencesScreen = ({ route }) => {
           <View
             style={[
               styles.settingItem,
-              { borderBottomColor: activeTheme.borderColor },
+              { borderBottomColor: currentTheme.borderColor },
             ]}
           >
             <Text
-              style={[{ color: activeTheme.textColor }, styles.settingText]}
+              style={[{ color: currentTheme.textColor }, styles.settingText]}
             >
               {t('screen_preferences_label_theme')}
             </Text>
-            <View
-              style={[
-                styles.themeContainer,
-                { backgroundColor: activeTheme.inputBackground },
-              ]}
-            >
-              <ThemeButton
-                themeKey="light"
-                label={t('screen_preferences_label_theme_light')}
-                isActive={theme === 'light'}
-                onPress={() => handleThemeChange('light')}
-              />
-              <ThemeButton
-                themeKey="dark"
-                label={t('screen_preferences_label_theme_dark')}
-                isActive={theme === 'dark'}
-                onPress={() => handleThemeChange('dark')}
-              />
-              <ThemeButton
-                themeKey="black"
-                label={t('screen_preferences_label_theme_black')}
-                isActive={theme === 'black'}
-                onPress={() => handleThemeChange('black')}
-              />
-            </View>
+            <Segmented
+              theme={currentTheme}
+              options={themeOptions(t)}
+              value={themeOption(theme)}
+              onChange={option => handleThemeChange(choiceFor(option, theme))}
+            />
+            {isAutomatic(theme) && (
+              <View style={[styles.switchContainer, styles.themeSwitch]}>
+                <Text
+                  style={[{ color: currentTheme.textColor }, styles.settingText]}
+                >
+                  {t('screen_preferences_setting_black_at_night')}
+                </Text>
+                <Switch
+                  value={theme === AUTOMATIC_BLACK}
+                  onValueChange={on =>
+                    handleThemeChange(on ? AUTOMATIC_BLACK : AUTOMATIC)
+                  }
+                  {...switchColors(currentTheme)}
+                  accessibilityLabel={t('screen_preferences_setting_black_at_night')}
+                />
+              </View>
+            )}
           </View>
 
           <View style={[styles.settingItem, { borderBottomWidth: 0 }]}>
             <Text
-              style={[{ color: activeTheme.textColor }, styles.settingText]}
+              style={[{ color: currentTheme.textColor }, styles.settingText]}
             >
               {t('screen_preferences_label_view_mode')}
             </Text>
-            <View
-              style={[
-                styles.viewModeContainer,
-                { backgroundColor: activeTheme.inputBackground },
+            <Segmented
+              theme={currentTheme}
+              options={[
+                { value: 'full', label: t('screen_preferences_label_view_mode_full') },
+                { value: 'med', label: t('screen_preferences_label_view_mode_med') },
+                { value: 'small', label: t('screen_preferences_label_view_mode_small') },
               ]}
-            >
-              <ViewModeButton
-                mode="full"
-                label={t('screen_preferences_label_view_mode_full')}
-                isActive={localViewMode === 'full'}
-                onPress={() => handleViewModeChange('full')}
-              />
-              <ViewModeButton
-                mode="med"
-                label={t('screen_preferences_label_view_mode_med')}
-                isActive={localViewMode === 'med'}
-                onPress={() => handleViewModeChange('med')}
-              />
-              <ViewModeButton
-                mode="small"
-                label={t('screen_preferences_label_view_mode_small')}
-                isActive={localViewMode === 'small'}
-                onPress={() => handleViewModeChange('small')}
-              />
-            </View>
+              value={localViewMode}
+              onChange={handleViewModeChange}
+            />
           </View>
 
           <View
             style={[
               styles.settingItem,
-              { borderBottomColor: activeTheme.borderColor },
+              { borderBottomColor: currentTheme.borderColor },
             ]}
           >
             <View style={styles.switchContainer}>
               <Text
-                style={[{ color: activeTheme.textColor }, styles.settingText]}
+                style={[{ color: currentTheme.textColor }, styles.settingText]}
               >
                 {t('screen_preferences_setting_show_full_desc')}
               </Text>
               <Switch
                 value={preferDesc}
                 onValueChange={handlePreferDesc}
-                thumbColor={preferDesc ? activeTheme.primaryColor : '#f4f3f4'}
-                trackColor={{
-                  false: '#767577',
-                  true: `${activeTheme.primaryColor}40`,
-                }}
+                {...switchColors(currentTheme)}
+                accessibilityLabel={t('screen_preferences_setting_show_full_desc')}
               />
             </View>
           </View>
@@ -803,49 +744,41 @@ const PreferencesScreen = ({ route }) => {
           <View
             style={[
               styles.settingItem,
-              { borderBottomColor: activeTheme.borderColor },
+              { borderBottomColor: currentTheme.borderColor },
             ]}
           >
             <View style={styles.switchContainer}>
               <Text
-                style={[{ color: activeTheme.textColor }, styles.settingText]}
+                style={[{ color: currentTheme.textColor }, styles.settingText]}
               >
                 {t('screen_preferences_setting_prefer_html')}
               </Text>
               <Switch
                 value={preferHtml}
                 onValueChange={handlePreferHtml}
-                thumbColor={preferHtml ? activeTheme.primaryColor : '#f4f3f4'}
-                trackColor={{
-                  false: '#767577',
-                  true: `${activeTheme.primaryColor}40`,
-                }}
+                {...switchColors(currentTheme)}
+                accessibilityLabel={t('screen_preferences_setting_prefer_html')}
               />
             </View>
           </View>
           <View
             style={[
               styles.settingItem,
-              { borderBottomColor: activeTheme.borderColor },
+              { borderBottomColor: currentTheme.borderColor },
               { borderBottomWidth: 0 },
             ]}
           >
             <View style={styles.switchContainer}>
               <Text
-                style={[{ color: activeTheme.textColor }, styles.settingText]}
+                style={[{ color: currentTheme.textColor }, styles.settingText]}
               >
                 {t('screen_preferences_setting_show_status_badge')}
               </Text>
               <Switch
                 value={showStatusBadge}
                 onValueChange={handleShowStatusBadge}
-                thumbColor={
-                  showStatusBadge ? activeTheme.primaryColor : '#f4f3f4'
-                }
-                trackColor={{
-                  false: '#767577',
-                  true: `${activeTheme.primaryColor}40`,
-                }}
+                {...switchColors(currentTheme)}
+                accessibilityLabel={t('screen_preferences_setting_show_status_badge')}
               />
             </View>
           </View>
@@ -853,12 +786,13 @@ const PreferencesScreen = ({ route }) => {
 
         {/* UPDATE & NOTIFICATION SETTINGS */}
         <View
-          style={[styles.section, { borderColor: activeTheme.borderColor }]}
+          style={[styles.section, { borderColor: currentTheme.borderColor }]}
         >
           <View style={styles.sectionHeader}>
-            <Icon name="update" size={20} color={activeTheme.iconColor} />
+            <Icon name="update" size={20} color={currentTheme.iconColor} />
             <Text
-              style={[{ color: activeTheme.textColor }, styles.sectionTitle]}
+              style={[{ color: currentTheme.textColor }, styles.sectionTitle]}
+              accessibilityRole="header"
             >
               {t('screen_preferences_title_update')}
             </Text>
@@ -867,25 +801,20 @@ const PreferencesScreen = ({ route }) => {
           <View
             style={[
               styles.settingItem,
-              { borderBottomColor: activeTheme.borderColor },
+              { borderBottomColor: currentTheme.borderColor },
             ]}
           >
             <View style={styles.switchContainer}>
               <Text
-                style={[{ color: activeTheme.textColor }, styles.settingText]}
+                style={[{ color: currentTheme.textColor }, styles.settingText]}
               >
                 {t('screen_preferences_setting_compact_notifications')}
               </Text>
               <Switch
                 value={compactNotifications}
                 onValueChange={handleCompactNotifications}
-                thumbColor={
-                  compactNotifications ? activeTheme.primaryColor : '#f4f3f4'
-                }
-                trackColor={{
-                  false: '#767577',
-                  true: `${activeTheme.primaryColor}40`,
-                }}
+                {...switchColors(currentTheme)}
+                accessibilityLabel={t('screen_preferences_setting_compact_notifications')}
               />
             </View>
           </View>
@@ -893,19 +822,20 @@ const PreferencesScreen = ({ route }) => {
           <View
             style={[
               styles.settingItem,
-              { borderBottomColor: activeTheme.borderColor },
+              { borderBottomColor: currentTheme.borderColor },
             ]}
           >
             <Text
-              style={[{ color: activeTheme.textColor }, styles.settingText]}
+              style={[{ color: currentTheme.textColor }, styles.settingText]}
             >
               {t('screen_preferences_label_check_frequency')}
             </Text>
             <CustomDropdown
               selectedValue={updateTime}
               onValueChange={handleUpdateTimeChange}
-              theme={activeTheme}
+              theme={currentTheme}
               style={{ marginTop: 8 }}
+              accessibilityLabel={t('screen_preferences_label_check_frequency')}
             >
               {Object.values(UPDATE_INTERVALS).map(interval => (
                 <CustomDropdown.Item
@@ -920,39 +850,35 @@ const PreferencesScreen = ({ route }) => {
           <View
             style={[
               styles.settingItem,
-              { borderBottomColor: activeTheme.borderColor },
+              { borderBottomColor: currentTheme.borderColor },
             ]}
           >
             <View style={styles.switchContainer}>
               <Text
-                style={[{ color: activeTheme.textColor }, styles.settingText]}
+                style={[{ color: currentTheme.textColor }, styles.settingText]}
               >
                 {t('screen_preferences_setting_sync_bookmarks')}
               </Text>
               <Switch
                 value={syncBookmarksToLibrary}
                 onValueChange={handleSyncBookmarksToLibrary}
-                thumbColor={
-                  syncBookmarksToLibrary ? activeTheme.primaryColor : '#f4f3f4'
-                }
-                trackColor={{
-                  false: '#767577',
-                  true: `${activeTheme.primaryColor}40`,
-                }}
+                {...switchColors(currentTheme)}
+                accessibilityLabel={t('screen_preferences_setting_sync_bookmarks')}
               />
             </View>
             {syncBookmarksToLibrary && (
               <View style={[styles.settingItem, { borderBottomWidth: 0 }]}>
                 <Text
-                  style={[{ color: activeTheme.textColor }, styles.settingText]}
+                  style={[{ color: currentTheme.textColor }, styles.settingText]}
                 >
                   {t('screen_preferences_label_bookmarks_category')}
                 </Text>
                 <CustomDropdown
                   selectedValue={syncBookmarksToLibraryCategory}
                   onValueChange={handleUpdateBookmarkCategoryChange}
-                  theme={activeTheme}
+                  theme={currentTheme}
                   style={{ marginTop: 8 }}
+                  accessibilityLabel={t('screen_preferences_label_bookmarks_category')}
                 >
                   {categories.map(category => (
                     <CustomDropdown.Item
@@ -968,15 +894,16 @@ const PreferencesScreen = ({ route }) => {
 
           <View style={[styles.settingItem, { borderBottomWidth: 0 }]}>
             <Text
-              style={[{ color: activeTheme.textColor }, styles.settingText]}
+              style={[{ color: currentTheme.textColor }, styles.settingText]}
             >
               {t('screen_preferences_label_network_restriction')}
             </Text>
             <CustomDropdown
               selectedValue={updateRestriction}
               onValueChange={handleUpdateRestrictionChange}
-              theme={activeTheme}
+              theme={currentTheme}
               style={{ marginTop: 8 }}
+              accessibilityLabel={t('screen_preferences_label_network_restriction')}
             >
               {Object.values(UPDATE_RESTRICTIONS).map(restriction => (
                 <CustomDropdown.Item
@@ -991,9 +918,10 @@ const PreferencesScreen = ({ route }) => {
 
         <View style={[styles.section, { borderBottomWidth: 0 }]}>
           <View style={styles.sectionHeader}>
-            <Icon name="download" size={20} color={activeTheme.iconColor} />
+            <Icon name="download" size={20} color={currentTheme.iconColor} />
             <Text
-              style={[{ color: activeTheme.textColor }, styles.sectionTitle]}
+              style={[{ color: currentTheme.textColor }, styles.sectionTitle]}
+              accessibilityRole="header"
             >
               {t('screen_preferences_title_download')}
             </Text>
@@ -1002,39 +930,35 @@ const PreferencesScreen = ({ route }) => {
           <View
             style={[
               styles.settingItem,
-              { borderBottomColor: activeTheme.borderColor },
+              { borderBottomColor: currentTheme.borderColor },
             ]}
           >
             <View style={styles.switchContainer}>
               <Text
-                style={[{ color: activeTheme.textColor }, styles.settingText]}
+                style={[{ color: currentTheme.textColor }, styles.settingText]}
               >
                 {t('screen_preferences_setting_download_update')}
               </Text>
               <Switch
                 value={downloadOnUpdate}
                 onValueChange={handleDownloadOnUpdateChange}
-                thumbColor={
-                  downloadOnUpdate ? activeTheme.primaryColor : '#f4f3f4'
-                }
-                trackColor={{
-                  false: '#767577',
-                  true: `${activeTheme.primaryColor}40`,
-                }}
+                {...switchColors(currentTheme)}
+                accessibilityLabel={t('screen_preferences_setting_download_update')}
               />
             </View>
           </View>
           <View style={[styles.settingItem, { borderBottomWidth: 0 }]}>
             <Text
-              style={[{ color: activeTheme.textColor }, styles.settingText]}
+              style={[{ color: currentTheme.textColor }, styles.settingText]}
             >
               {t('screen_preferences_label_download_while_reading')}
             </Text>
             <CustomDropdown
               selectedValue={downloadWhileReading}
               onValueChange={handleDownloadWhileReadinChange}
-              theme={activeTheme}
+              theme={currentTheme}
               style={{ marginTop: 8 }}
+              accessibilityLabel={t('screen_preferences_label_download_while_reading')}
             >
               {Object.values(DOWNLOAD_WHILE_READING).map(restriction => (
                 <CustomDropdown.Item
@@ -1055,25 +979,26 @@ const PreferencesScreen = ({ route }) => {
             style={[
               styles.restartButton,
               {
-                backgroundColor: activeTheme.inputBackground,
-                borderColor: activeTheme.borderColor,
+                backgroundColor: currentTheme.inputBackground,
+                borderColor: currentTheme.borderColor,
               },
             ]}
             onPress={handleRestartOnboarding}
             activeOpacity={0.7}
+            accessibilityRole="button"
           >
-            <Icon name="replay" size={20} color={activeTheme.iconColor} />
+            <Icon name="replay" size={20} color={currentTheme.iconColor} />
             <View style={styles.restartButtonContent}>
               <Text
                 style={[
-                  { color: activeTheme.textColor },
+                  { color: currentTheme.textColor },
                   { fontSize: 16, marginBottom: 2 },
                 ]}
               >
                 {t('screen_preferences_onboarding_button_title')}
               </Text>
               <Text
-                style={{ fontSize: 13, color: activeTheme.secondaryTextColor }}
+                style={{ fontSize: 13, color: currentTheme.secondaryTextColor }}
               >
                 {t('screen_preferences_onboarding_button_text')}
               </Text>
@@ -1081,7 +1006,7 @@ const PreferencesScreen = ({ route }) => {
             <Icon
               name="chevron-right"
               size={20}
-              color={activeTheme.placeholderColor}
+              color={currentTheme.placeholderColor}
             />
           </TouchableOpacity>
         </View>
@@ -1100,7 +1025,7 @@ const styles = StyleSheet.create({
     padding: 20,
     paddingBottom: 10,
     paddingTop: 10,
-    borderBottomWidth: 1,
+    borderBottomWidth: hairline,
   },
   title: {
     fontSize: 24,
@@ -1113,7 +1038,7 @@ const styles = StyleSheet.create({
   section: {
     marginBottom: 24,
     paddingBottom: 24,
-    borderBottomWidth: 1,
+    borderBottomWidth: hairline,
   },
   sectionHeader: {
     flexDirection: 'row',
@@ -1126,14 +1051,14 @@ const styles = StyleSheet.create({
     marginLeft: 12,
   },
   previewContainer: {
-    borderRadius: 8,
+    borderRadius: radius.surface,
     marginBottom: 20,
     overflow: 'hidden',
-    borderWidth: 1,
+    borderWidth: hairline,
   },
   settingItem: {
     paddingVertical: 16,
-    borderBottomWidth: 1,
+    borderBottomWidth: hairline,
   },
   settingText: {
     fontSize: 16,
@@ -1144,6 +1069,7 @@ const styles = StyleSheet.create({
     justifyContent: 'space-between',
     alignItems: 'center',
   },
+  themeSwitch: { marginTop: 16 },
   sliderContainer: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -1157,48 +1083,14 @@ const styles = StyleSheet.create({
     textAlign: 'center',
     fontWeight: '600',
   },
-  themeContainer: {
-    flexDirection: 'row',
-    borderRadius: 8,
-    padding: 4,
-  },
-  themeButton: {
-    flex: 1,
-    paddingVertical: 8,
-    paddingHorizontal: 12,
-    borderRadius: 6,
-    alignItems: 'center',
-    marginHorizontal: 1,
-  },
-  themeButtonText: {
-    fontSize: 14,
-    fontWeight: '500',
-  },
-  viewModeContainer: {
-    flexDirection: 'row',
-    borderRadius: 8,
-    padding: 4,
-  },
-  viewModeButton: {
-    flex: 1,
-    paddingVertical: 8,
-    paddingHorizontal: 12,
-    borderRadius: 6,
-    alignItems: 'center',
-    marginHorizontal: 1,
-  },
   viewModeSelectButton: {
     flex: 1,
     paddingVertical: 8,
     paddingHorizontal: 12,
-    borderRadius: 6,
+    borderRadius: radius.controlInner,
     marginHorizontal: 1,
-    borderWidth: 1,
+    borderWidth: hairline,
     flexDirection: "row"
-  },
-  viewModeButtonText: {
-    fontSize: 14,
-    fontWeight: '500',
   },
   restartButton: {
     flexDirection: 'row',
@@ -1206,8 +1098,8 @@ const styles = StyleSheet.create({
     gap: 12,
     paddingVertical: 14,
     paddingHorizontal: 16,
-    borderRadius: 12,
-    borderWidth: 1,
+    borderRadius: radius.controlInner,
+    borderWidth: hairline,
   },
   restartButtonContent: {
     flex: 1,

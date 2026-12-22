@@ -12,8 +12,9 @@ import { StyleSheet, Text, TouchableOpacity, View } from 'react-native';
 import HtmlTextRenderer from '../common/HtmlTextRenderer';
 import { LinearGradient } from 'react-native-linear-gradient';
 import Icon from 'react-native-vector-icons/MaterialIcons';
+import { hiddenFromScreenReader } from '../../utils/accessibility';
 
-const COLLAPSED_HEIGHT = 90;
+const COLLAPSED_HEIGHT = 110;
 
 // `translation`: the summary's translation, shown in its place with a switch back to
 // the original; null when there is none.
@@ -59,14 +60,16 @@ export const WorkDescription = React.memo(({ work, currentTheme, jsonSettings, t
   }, [isExpanded, fullHeight, animatedHeight]);
 
   const animatedStyle = useAnimatedStyle(() => ({
-    height: animatedHeight.value,
+    // A summary shorter than the closed height takes only its own.
+    height: fullHeight > 0 ? Math.min(animatedHeight.value, fullHeight) : animatedHeight.value,
     overflow: 'hidden',
   }));
 
   const gradientStyle = useAnimatedStyle(() => {
     const opacity = interpolate(
       animatedHeight.value,
-      [COLLAPSED_HEIGHT, COLLAPSED_HEIGHT + 30],
+      // Gone when open, also when that adds only a line.
+      [COLLAPSED_HEIGHT, Math.max(COLLAPSED_HEIGHT + 1, Math.min(COLLAPSED_HEIGHT + 30, fullHeight))],
       [1, 0],
       Extrapolation.CLAMP
     );
@@ -76,8 +79,6 @@ export const WorkDescription = React.memo(({ work, currentTheme, jsonSettings, t
     };
   });
 
-  if (!work?.description) return null;
-
   const renderedContent = useMemo(() => {
     return (
       <View style={styles.contentPadding}>
@@ -86,17 +87,19 @@ export const WorkDescription = React.memo(({ work, currentTheme, jsonSettings, t
         ) : jsonSettings?.preferHtml ? (
           <HtmlTextRenderer
             currentTheme={currentTheme}
-            html={work.descriptionHTML}
+            html={work?.descriptionHTML}
             extraTagsStyles={HTML_TAG_STYLES}
           />
         ) : (
           <Text style={[styles.description, { color: currentTheme.textColor }]}>
-            {work.description}
+            {work?.description}
           </Text>
         )}
       </View>
     );
-  }, [work.descriptionHTML, work.description, currentTheme, jsonSettings?.preferHtml, translated]);
+  }, [work?.descriptionHTML, work?.description, currentTheme, jsonSettings?.preferHtml, translated]);
+
+  if (!work?.description) return null;
 
   const isActuallyTall = fullHeight > COLLAPSED_HEIGHT;
 
@@ -105,6 +108,7 @@ export const WorkDescription = React.memo(({ work, currentTheme, jsonSettings, t
       <View
         style={styles.hiddenMeasurer}
         pointerEvents="none"
+        {...hiddenFromScreenReader(true)}
         onLayout={(e) => {
           const h = e.nativeEvent.layout.height;
           if (h > 0 && Math.abs(h - fullHeight) > 1) {
@@ -133,10 +137,16 @@ export const WorkDescription = React.memo(({ work, currentTheme, jsonSettings, t
       </Animated.View>
 
       {isActuallyTall && (
-        <TouchableOpacity style={styles.expandButton} onPress={toggleDescription}>
+        <TouchableOpacity
+          style={styles.expandButton}
+          onPress={toggleDescription}
+          hitSlop={{ top: 16, bottom: 4 }}
+          accessibilityRole="button"
+          accessibilityLabel={t(isExpanded ? 'screen_work_summary_less' : 'screen_work_summary_more')}
+        >
           <Icon
             name={isExpanded ? 'keyboard-arrow-up' : 'keyboard-arrow-down'}
-            size={32}
+            size={24}
             color={currentTheme.primaryColor}
           />
         </TouchableOpacity>
@@ -159,15 +169,13 @@ export const WorkDescription = React.memo(({ work, currentTheme, jsonSettings, t
 
 const styles = StyleSheet.create({
   descriptionContainer: {
-    marginTop: 10,
-    paddingHorizontal: 16,
     position: 'relative',
   },
   hiddenMeasurer: {
     position: 'absolute',
     top: 0,
-    left: 16,
-    right: 16,
+    left: 0,
+    right: 0,
     opacity: 0,
     zIndex: -10,
   },
@@ -180,8 +188,8 @@ const styles = StyleSheet.create({
     paddingBottom: 10,
   },
   description: {
-    fontSize: 14,
-    lineHeight: 20,
+    fontSize: 15,
+    lineHeight: 22,
   },
   toggle: { fontSize: 13, marginTop: 4 },
   descriptionGradient: {
@@ -194,7 +202,7 @@ const styles = StyleSheet.create({
   },
   expandButton: {
     alignSelf: 'center',
-    paddingVertical: 4,
+    paddingVertical: 0,
     width: '100%',
     alignItems: 'center',
     zIndex: 10,

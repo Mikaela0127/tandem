@@ -1,6 +1,7 @@
 import * as Keychain from 'react-native-keychain';
 import CookieManager from '@react-native-cookies/cookies';
 import { Platform } from 'react-native';
+import i18n from 'i18next';
 
 const TIMESTAMP_SERVICE = 'creds_timestamp';
 
@@ -39,10 +40,9 @@ export async function getCredsPasswd() {
     const creds = await Keychain.getGenericPassword({
       service: 'creds_passwd',
       authenticationPrompt: {
-        title: 'Authenticate to access saved credentials',
-        subtitle: 'Access is protected by your biometrics or device passcode',
-        description:
-          'To ensure your security, you need to authenticate before the app can access your saved login information.',
+        title: i18n.t('credentials_read_title'),
+        subtitle: i18n.t('credentials_read_subtitle'),
+        description: i18n.t('credentials_read_description'),
       },
     });
 
@@ -70,9 +70,9 @@ export async function setCredsPasswd(usrname, passwd) {
       service: 'creds_passwd',
       accessControl: Keychain.ACCESS_CONTROL.BIOMETRY_ANY_OR_DEVICE_PASSCODE,
       authenticationPrompt: {
-        title: 'Authenticate to save your credentials',
-        subtitle: 'Your credentials will be securely stored in the device Keychain',
-        description: 'Authentication is required to securely save your login information. This allows the app to automatically log you in when needed.',
+        title: i18n.t('credentials_save_title'),
+        subtitle: i18n.t('credentials_save_subtitle'),
+        description: i18n.t('credentials_save_description'),
       }
     });
     console.log('Password successfully stored');

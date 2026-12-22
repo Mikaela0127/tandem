@@ -13,6 +13,15 @@ import {
 import Icon from 'react-native-vector-icons/MaterialIcons';
 import { co3Version } from '../../constant';
 import { useTranslation } from 'react-i18next';
+import Segmented from '../common/Segmented';
+import {
+  backdropColor,
+  dialogShadow,
+  hairline,
+  radius,
+  switchColors,
+} from '../../utils/tokens';
+import { AUTOMATIC, choiceFor, themeOption, themeOptions } from '../../utils/themeChoice';
 
 const SideMenu = ({
   isOpen,
@@ -38,7 +47,9 @@ const SideMenu = ({
   }, [theme, isIncognitoMode, viewMode]);
 
   const getThemeIcon = () => {
-    switch (localTheme) {
+    switch (themeOption(localTheme)) {
+      case AUTOMATIC:
+        return 'brightness-auto';
       case 'light':
         return 'wb-sunny';
       case 'dark':
@@ -84,98 +95,25 @@ const SideMenu = ({
     }
   };
 
-  const ThemeButton = ({ themeKey, label, isActive, onPress }) => {
-    let buttonStyle = [styles.themeButton];
-    let textStyle = [styles.themeButtonText];
-
-    if (isActive) {
-      if (themeKey === 'light') {
-        buttonStyle.push({ backgroundColor: '#ffffff' });
-        textStyle.push({ color: '#374151' });
-      } else if (themeKey === 'dark') {
-        buttonStyle.push({ backgroundColor: '#374151' });
-        textStyle.push({ color: '#f3f4f6' });
-      } else if (themeKey === 'black') {
-        buttonStyle.push({ backgroundColor: '#000000' });
-        textStyle.push({ color: '#f9fafb' });
-      }
-    } else {
-      buttonStyle.push({ backgroundColor: 'transparent' });
-      textStyle.push({ color: currentTheme.textColor });
-    }
-
-    return (
-      <TouchableOpacity
-        style={buttonStyle}
-        onPress={onPress}
-        activeOpacity={0.7}
-      >
-        <Text style={textStyle}>{label}</Text>
-      </TouchableOpacity>
-    );
-  };
-
-  const ViewModeButton = ({ mode, label, isActive, onPress }) => {
-    let buttonStyle = [styles.viewModeButton];
-    let textStyle = [styles.viewModeButtonText];
-
-    if (isActive) {
-      buttonStyle.push({ backgroundColor: currentTheme.primaryColor });
-      textStyle.push({ color: '#ffffff' });
-    } else {
-      buttonStyle.push({ backgroundColor: 'transparent' });
-      textStyle.push({ color: currentTheme.textColor });
-    }
-
-    return (
-      <TouchableOpacity
-        style={buttonStyle}
-        onPress={onPress}
-        activeOpacity={0.7}
-      >
-        <Text style={textStyle}>{label}</Text>
-      </TouchableOpacity>
-    );
-  };
-
-  const getSwitchColors = () => {
-    const purpleColor = '#8b5cf6';
-
-    if (localTheme === 'dark') {
-      return {
-        thumbColor: localIncognito ? purpleColor : '#a0aec0',
-        trackColor: { false: '#3b4a5f', true: purpleColor },
-      };
-    } else if (localTheme === 'black') {
-      return {
-        thumbColor: localIncognito ? purpleColor : '#f9fafb',
-        trackColor: { false: '#1a1a1a', true: purpleColor },
-      };
-    } else {
-      return {
-        thumbColor: localIncognito ? purpleColor : '#f4f3f4',
-        trackColor: { false: '#767577', true: purpleColor },
-      };
-    }
-  };
-
-  const switchColors = getSwitchColors();
-
   return (
     <Modal
       visible={isOpen}
       transparent={true}
-      animationType="slide"
+      animationType="fade"
       onRequestClose={onClose}
     >
       <View style={styles.overlayContainer}>
-        <Pressable style={styles.backdrop} onPress={onClose} />
+        <Pressable style={styles.backdrop} onPress={onClose} accessible={false} importantForAccessibility="no" />
         <View style={styles.menuLayout} pointerEvents="box-none">
           <View
             style={[
               styles.sideMenu,
-              { backgroundColor: currentTheme.cardBackground },
+              {
+                backgroundColor: currentTheme.cardBackground,
+                borderColor: currentTheme.borderColor,
+              },
             ]}
+            onAccessibilityEscape={onClose}
           >
             <View
               style={[
@@ -183,10 +121,14 @@ const SideMenu = ({
                 { borderBottomColor: currentTheme.borderColor },
               ]}
             >
-              <Text style={[styles.title, { color: currentTheme.textColor }]}>
+              <Text style={[styles.title, { color: currentTheme.textColor }]} accessibilityRole="header">
                 {t('component_side_menu_title')}
               </Text>
-              <TouchableOpacity onPress={onClose}>
+              <TouchableOpacity
+                onPress={onClose}
+                accessibilityRole="button"
+                accessibilityLabel={t('general_close')}
+              >
                 <Icon name="close" size={24} color={currentTheme.iconColor} />
               </TouchableOpacity>
             </View>
@@ -213,35 +155,17 @@ const SideMenu = ({
                       styles.sectionTitle,
                       { color: currentTheme.textColor },
                     ]}
+                    accessibilityRole="header"
                   >
                     {t('screen_preferences_label_theme')}
                   </Text>
                 </View>
-                <View
-                  style={[
-                    styles.themeContainer,
-                    { backgroundColor: currentTheme.inputBackground },
-                  ]}
-                >
-                  <ThemeButton
-                    themeKey="light"
-                    label={t('screen_preferences_label_theme_light')}
-                    isActive={localTheme === 'light'}
-                    onPress={() => handleThemeChange('light')}
-                  />
-                  <ThemeButton
-                    themeKey="dark"
-                    label={t('screen_preferences_label_theme_dark')}
-                    isActive={localTheme === 'dark'}
-                    onPress={() => handleThemeChange('dark')}
-                  />
-                  <ThemeButton
-                    themeKey="black"
-                    label={t('screen_preferences_label_theme_black')}
-                    isActive={localTheme === 'black'}
-                    onPress={() => handleThemeChange('black')}
-                  />
-                </View>
+                <Segmented
+                  theme={currentTheme}
+                  options={themeOptions(t)}
+                  value={themeOption(localTheme)}
+                  onChange={option => handleThemeChange(choiceFor(option, localTheme))}
+                />
               </View>
 
               <View
@@ -261,35 +185,21 @@ const SideMenu = ({
                       styles.sectionTitle,
                       { color: currentTheme.textColor },
                     ]}
+                    accessibilityRole="header"
                   >
                     {t('screen_preferences_label_view_mode')}
                   </Text>
                 </View>
-                <View
-                  style={[
-                    styles.viewModeContainer,
-                    { backgroundColor: currentTheme.inputBackground },
+                <Segmented
+                  theme={currentTheme}
+                  options={[
+                    { value: 'full', label: t('screen_preferences_label_view_mode_full') },
+                    { value: 'med', label: t('screen_preferences_label_view_mode_med') },
+                    { value: 'small', label: t('screen_preferences_label_view_mode_small') },
                   ]}
-                >
-                  <ViewModeButton
-                    mode="full"
-                    label={t('screen_preferences_label_view_mode_full')}
-                    isActive={localViewMode === 'full'}
-                    onPress={() => handleViewModeChange('full')}
-                  />
-                  <ViewModeButton
-                    mode="med"
-                    label={t('screen_preferences_label_view_mode_med')}
-                    isActive={localViewMode === 'med'}
-                    onPress={() => handleViewModeChange('med')}
-                  />
-                  <ViewModeButton
-                    mode="small"
-                    label={t('screen_preferences_label_view_mode_small')}
-                    isActive={localViewMode === 'small'}
-                    onPress={() => handleViewModeChange('small')}
-                  />
-                </View>
+                  value={localViewMode}
+                  onChange={handleViewModeChange}
+                />
               </View>
 
               <View
@@ -320,9 +230,8 @@ const SideMenu = ({
                   <Switch
                     value={localIncognito}
                     onValueChange={handleIncognitoToggle}
-                    thumbColor={switchColors.thumbColor}
-                    trackColor={switchColors.trackColor}
-                    ios_backgroundColor={switchColors.trackColor.false}
+                    accessibilityLabel={t('component_side_menu_incognito_switch')}
+                    {...switchColors(currentTheme)}
                   />
                 </View>
               </View>
@@ -339,13 +248,19 @@ const SideMenu = ({
                   <TouchableOpacity
                     style={[
                       styles.supportButton,
-                      { backgroundColor: '#22c55e' },
+                      { backgroundColor: currentTheme.accentFill },
                     ]}
                     onPress={() =>
                       Linking.openURL('https://archiveofourown.org/donate')
                     }
+                    accessibilityRole="link"
                   >
-                    <Text style={styles.supportButtonText}>
+                    <Text
+                      style={[
+                        styles.supportButtonText,
+                        { color: currentTheme.onAccent },
+                      ]}
+                    >
                       {t('component_side_menu_donate_ao3')}
                     </Text>
                   </TouchableOpacity>
@@ -373,7 +288,8 @@ const styles = StyleSheet.create({
     position: 'relative',
   },
   backdrop: {
-    ...StyleSheet.absoluteFillObject,
+    ...StyleSheet.absoluteFill,
+    backgroundColor: backdropColor,
   },
   menuLayout: {
     flex: 1,
@@ -382,25 +298,22 @@ const styles = StyleSheet.create({
   sideMenu: {
     width: '100%',
     maxHeight: '90%',
-    borderTopLeftRadius: 20,
-    borderTopRightRadius: 20,
-    shadowColor: '#000',
-    shadowOffset: { width: 0, height: -2 },
-    shadowOpacity: 0.25,
-    shadowRadius: 4,
-    elevation: 5,
-    overflow: 'hidden',
+    borderTopLeftRadius: radius.surface,
+    borderTopRightRadius: radius.surface,
+    borderWidth: hairline,
+    borderBottomWidth: 0,
+    ...dialogShadow,
   },
   header: {
     flexDirection: 'row',
     justifyContent: 'space-between',
     alignItems: 'center',
     padding: 20,
-    borderBottomWidth: 1,
+    borderBottomWidth: hairline,
   },
   title: {
     fontSize: 20,
-    fontWeight: 'bold',
+    fontWeight: '600',
   },
   content: {
     flexGrow: 0,
@@ -411,7 +324,7 @@ const styles = StyleSheet.create({
   section: {
     marginBottom: 20,
     paddingBottom: 20,
-    borderBottomWidth: 1,
+    borderBottomWidth: hairline,
   },
   sectionHeader: {
     flexDirection: 'row',
@@ -422,40 +335,6 @@ const styles = StyleSheet.create({
     fontSize: 16,
     fontWeight: '600',
     marginLeft: 8,
-  },
-  themeContainer: {
-    flexDirection: 'row',
-    borderRadius: 8,
-    padding: 4,
-  },
-  themeButton: {
-    flex: 1,
-    paddingVertical: 8,
-    paddingHorizontal: 12,
-    borderRadius: 6,
-    alignItems: 'center',
-    marginHorizontal: 1,
-  },
-  themeButtonText: {
-    fontSize: 14,
-    fontWeight: '500',
-  },
-  viewModeContainer: {
-    flexDirection: 'row',
-    borderRadius: 8,
-    padding: 4,
-  },
-  viewModeButton: {
-    flex: 1,
-    paddingVertical: 8,
-    paddingHorizontal: 12,
-    borderRadius: 6,
-    alignItems: 'center',
-    marginHorizontal: 1,
-  },
-  viewModeButtonText: {
-    fontSize: 14,
-    fontWeight: '500',
   },
   switchContainer: {
     flexDirection: 'row',
@@ -472,7 +351,7 @@ const styles = StyleSheet.create({
   },
   footer: {
     padding: 20,
-    borderTopWidth: 1,
+    borderTopWidth: hairline,
   },
   supportSection: {
     marginBottom: 12,
@@ -484,11 +363,10 @@ const styles = StyleSheet.create({
   supportButton: {
     flex: 1,
     paddingVertical: 12,
-    borderRadius: 8,
+    borderRadius: radius.controlInner,
     alignItems: 'center',
   },
   supportButtonText: {
-    color: 'white',
     fontSize: 14,
     fontWeight: '600',
   },

@@ -16,7 +16,9 @@ import BookCard from '../components/Library/BookCard';
 import CategorySelectionModal from '../components/WorkScreen/CategorySelectionModal.jsx';
 import { getJsonSettings } from '../storage/jsonSettings';
 import { useTranslation } from 'react-i18next';
+import { formatDate } from '../utils/dates';
 import { useNavigation } from '@react-navigation/native';
+import { backdropColor, dialogShadow, hairline, radius } from '../utils/tokens';
 
 const SortIcon = ({ color, size }) => (
   <View
@@ -32,7 +34,7 @@ const SortIcon = ({ color, size }) => (
         width: size * 0.8,
         height: size * 0.1,
         backgroundColor: color,
-        borderRadius: size * 0.05,
+        borderRadius: radius.pill,
         marginBottom: size * 0.15,
       }}
     />
@@ -41,7 +43,7 @@ const SortIcon = ({ color, size }) => (
         width: size * 0.6,
         height: size * 0.1,
         backgroundColor: color,
-        borderRadius: size * 0.05,
+        borderRadius: radius.pill,
         marginBottom: size * 0.15,
       }}
     />
@@ -50,7 +52,7 @@ const SortIcon = ({ color, size }) => (
         width: size * 0.4,
         height: size * 0.1,
         backgroundColor: color,
-        borderRadius: size * 0.05,
+        borderRadius: radius.pill,
       }}
     />
   </View>
@@ -104,7 +106,7 @@ const LibraryScreen = ({
 
   useEffect(() => {
     const subscription = DeviceEventEmitter.addListener('doubleTap', (id) => {
-      navigation.push("ReadLaterScreen", {
+      navigation.push("ReadLater", {
         setScreens: setScreens,
         currentTheme: currentTheme,
         workDAO: workDAO,
@@ -194,6 +196,11 @@ const LibraryScreen = ({
         count = await libraryDAO.getTotalCount(selectedCollection);
       }
 
+      // With the works, so a card has its final height at once.
+      const readings = await progressDAO
+        ?.readingIn(libraryEntries.map(entry => entry.work.id))
+        .catch(() => null);
+
       const worksWithLibraryData = [];
       for (const entry of libraryEntries) {
         try {
@@ -201,7 +208,8 @@ const LibraryScreen = ({
           if (work) {
             worksWithLibraryData.push({
               work: work,
-              library: entry.library
+              library: entry.library,
+              reading: readings?.get(String(work.id)),
             });
           }
         } catch (err) {
@@ -225,7 +233,7 @@ const LibraryScreen = ({
     } catch (err) {
       console.error('Error loading works:', err);
       setError({
-        message: err.message || 'Failed to load library',
+        message: err.message || t('screen_library_loading_failed'),
         details: err.toString()
       });
     } finally {
@@ -269,7 +277,7 @@ const LibraryScreen = ({
       warnings: work.warnings,
       description: work.description,
       descriptionHTML: work.descriptionHTML,
-      lastUpdated: work.updated ? new Date(work.updated).toLocaleDateString() : 'Unknown',
+      lastUpdated: work.updated ? formatDate(work.updated) : t('general_unknown'),
       likes: work.kudos,
       bookmarks: work.bookmarks,
       words: work.words,
@@ -279,8 +287,7 @@ const LibraryScreen = ({
       chapterCount: work.chapterCount,
       dateAdded: library.dateAdded,
       collection: library.collection,
-      readIndex: library.readIndex,
-      lastRead: library.readIndex ? new Date(library.readIndex).toLocaleDateString() : 'Never'
+      readIndex: library.readIndex
     };
   };
 
@@ -316,31 +323,12 @@ const LibraryScreen = ({
   const renderHeader = () => (
     <View style={styles.headerContainer}>
       <View style={styles.titleContainer}>
-        <View>
-          <Text style={[styles.title, { color: currentTheme.textColor }]}>
-            {t('screen_library_title')}
-          </Text>
-          <View style={styles.subtitleContainer}>
-            <Text
-              style={[
-                styles.subtitle,
-                { color: currentTheme.placeholderColor },
-              ]}
-            >
-              {totalCount <= 1
-                ? t('screen_library_subtitle', { count: totalCount })
-                : t('screen_library_subtitle_plural', { count: totalCount })}
-              {selectedCollection &&
-                t('screen_library_subtitle_collection', {
-                  collection: selectedCollection,
-                })}
-              {isSearching &&
-                t('screen_library_subtitle_match_filter', {
-                  query: searchTerm,
-                })}
-            </Text>
-          </View>
-        </View>
+        <Text
+          style={[styles.title, { color: currentTheme.textColor }]}
+          accessibilityRole="header"
+        >
+          {t('screen_library_title')}
+        </Text>
         <TouchableOpacity
           style={[
             styles.sortButton,
@@ -350,6 +338,8 @@ const LibraryScreen = ({
             },
           ]}
           onPress={() => setShowSortModal(true)}
+          accessibilityRole="button"
+          accessibilityLabel={`${t('screen_library_sort_menu_title')}: ${getSortDisplayName(sortType)}`}
         >
           <SortIcon color={currentTheme.textColor} size={16} />
           <Text
@@ -359,6 +349,17 @@ const LibraryScreen = ({
           </Text>
         </TouchableOpacity>
       </View>
+      <Text style={[styles.subtitle, { color: currentTheme.placeholderColor }]}>
+        {t('screen_library_subtitle', { count: totalCount })}
+        {selectedCollection &&
+          t('screen_library_subtitle_collection', {
+            collection: selectedCollection,
+          })}
+        {isSearching &&
+          t('screen_library_subtitle_match_filter', {
+            query: searchTerm,
+          })}
+      </Text>
 
       {allCollections.length > 1 && (
         <View style={styles.collectionsContainer}>
@@ -373,12 +374,14 @@ const LibraryScreen = ({
                 {
                   backgroundColor:
                     selectedCollection === null
-                      ? currentTheme.primaryColor
+                      ? currentTheme.accentFill
                       : currentTheme.cardBackground,
                 },
                 { borderColor: currentTheme.borderColor },
               ]}
               onPress={() => handleCollectionFilter(null)}
+              accessibilityRole="radio"
+              accessibilityState={{ checked: selectedCollection === null }}
             >
               <Text
                 style={[
@@ -386,12 +389,12 @@ const LibraryScreen = ({
                   {
                     color:
                       selectedCollection === null
-                        ? 'white'
+                        ? currentTheme.onAccent
                         : currentTheme.textColor,
                   },
                 ]}
               >
-                All
+                {t('screen_library_all')}
               </Text>
             </TouchableOpacity>
 
@@ -403,12 +406,14 @@ const LibraryScreen = ({
                   {
                     backgroundColor:
                       selectedCollection === collectionData.name
-                        ? currentTheme.primaryColor
+                        ? currentTheme.accentFill
                         : currentTheme.cardBackground,
                   },
                   { borderColor: currentTheme.borderColor },
                 ]}
                 onPress={() => handleCollectionFilter(collectionData.name)}
+                accessibilityRole="radio"
+                accessibilityState={{ checked: selectedCollection === collectionData.name }}
               >
                 <Text
                   style={[
@@ -416,7 +421,7 @@ const LibraryScreen = ({
                     {
                       color:
                         selectedCollection === collectionData.name
-                          ? 'white'
+                          ? currentTheme.onAccent
                           : currentTheme.textColor,
                     },
                   ]}
@@ -434,6 +439,8 @@ const LibraryScreen = ({
                   { borderColor: currentTheme.borderColor },
                 ]}
                 onPress={() => setShowAllCollectionsModal(true)}
+                accessibilityRole="button"
+                accessibilityLabel={t('screen_library_select_category_modal_title')}
               >
                 <Icon
                   name="more-horiz"
@@ -515,11 +522,12 @@ const LibraryScreen = ({
           <TouchableOpacity
             style={[
               styles.addFirstButton,
-              { backgroundColor: currentTheme.primaryColor },
+              { backgroundColor: currentTheme.accentFill },
             ]}
             onPress={handleGoToBrowse}
+            accessibilityRole="button"
           >
-            <Text style={styles.addFirstButtonText}>
+            <Text style={[styles.addFirstButtonText, { color: currentTheme.onAccent }]}>
               {t('screen_library_browse_works_button')}
             </Text>
           </TouchableOpacity>
@@ -531,6 +539,7 @@ const LibraryScreen = ({
   const renderItem = ({ item }) => (
     <BookCard
       book={formatWork(item)}
+      reading={item.reading}
       viewMode={viewMode}
       theme={currentTheme}
       onUpdate={handleWorkUpdate}
@@ -559,8 +568,11 @@ const LibraryScreen = ({
         style={styles.modalOverlay}
         activeOpacity={1}
         onPress={() => setShowSortModal(false)}
+        accessible={false}
+        importantForAccessibility="no"
       >
         <View
+          onAccessibilityEscape={() => setShowSortModal(false)}
           style={[
             styles.sortModal,
             {
@@ -571,6 +583,7 @@ const LibraryScreen = ({
         >
           <Text
             style={[styles.sortModalTitle, { color: currentTheme.textColor }]}
+            accessibilityRole="header"
           >
             {t('screen_library_sort_menu_title')}
           </Text>
@@ -594,6 +607,8 @@ const LibraryScreen = ({
                 },
               ]}
               onPress={() => handleSortChange(option.key)}
+              accessibilityRole="radio"
+              accessibilityState={{ checked: sortType === option.key }}
             >
               <Text
                 style={[
@@ -669,11 +684,12 @@ const LibraryScreen = ({
           <TouchableOpacity
             style={[
               styles.retryButton,
-              { backgroundColor: currentTheme.primaryColor },
+              { backgroundColor: currentTheme.accentFill },
             ]}
             onPress={() => loadWorks(true)}
+            accessibilityRole="button"
           >
-            <Text style={styles.retryButtonText}>{t('general_retry')}</Text>
+            <Text style={[styles.retryButtonText, { color: currentTheme.onAccent }]}>{t('general_retry')}</Text>
           </TouchableOpacity>
         </View>
       </View>
@@ -731,29 +747,29 @@ const styles = StyleSheet.create({
   headerContainer: {
     marginBottom: 20,
   },
+  // The sort button moves under the title where both do not fit on one line.
   titleContainer: {
     flexDirection: 'row',
+    flexWrap: 'wrap',
     justifyContent: 'space-between',
-    alignItems: 'flex-start',
-    marginBottom: 16,
+    alignItems: 'center',
+    gap: 8,
   },
   title: {
-    fontSize: 24,
-    fontWeight: 'bold',
-  },
-  subtitleContainer: {
-    marginTop: 4,
+    fontSize: 26,
+    fontWeight: '600',
   },
   subtitle: {
-    fontSize: 16,
+    fontSize: 14,
+    marginBottom: 16,
   },
   sortButton: {
     flexDirection: 'row',
     alignItems: 'center',
     paddingHorizontal: 12,
     paddingVertical: 8,
-    borderRadius: 8,
-    borderWidth: 1,
+    borderRadius: radius.controlInner,
+    borderWidth: hairline,
     gap: 6,
   },
   sortButtonText: {
@@ -769,9 +785,9 @@ const styles = StyleSheet.create({
   collectionChip: {
     paddingHorizontal: 16,
     paddingVertical: 8,
-    borderRadius: 20,
+    borderRadius: radius.pill,
     marginRight: 8,
-    borderWidth: 1,
+    borderWidth: hairline,
   },
   collectionChipText: {
     fontSize: 14,
@@ -789,14 +805,14 @@ const styles = StyleSheet.create({
   },
   errorContainer: {
     padding: 24,
-    borderRadius: 8,
-    borderWidth: 1,
+    borderRadius: radius.surface,
+    borderWidth: hairline,
     alignItems: 'center',
     maxWidth: '90%',
   },
   errorTitle: {
     fontSize: 18,
-    fontWeight: 'bold',
+    fontWeight: '600',
     marginBottom: 8,
   },
   errorMessage: {
@@ -807,10 +823,9 @@ const styles = StyleSheet.create({
   retryButton: {
     paddingHorizontal: 20,
     paddingVertical: 10,
-    borderRadius: 6,
+    borderRadius: radius.controlInner,
   },
   retryButtonText: {
-    color: 'white',
     fontWeight: '600',
   },
   emptyContainer: {
@@ -819,7 +834,7 @@ const styles = StyleSheet.create({
   },
   emptyTitle: {
     fontSize: 20,
-    fontWeight: 'bold',
+    fontWeight: '600',
     marginTop: 16,
     marginBottom: 8,
   },
@@ -831,10 +846,9 @@ const styles = StyleSheet.create({
   addFirstButton: {
     paddingHorizontal: 24,
     paddingVertical: 12,
-    borderRadius: 8,
+    borderRadius: radius.controlInner,
   },
   addFirstButtonText: {
-    color: 'white',
     fontSize: 16,
     fontWeight: '600',
   },
@@ -851,20 +865,21 @@ const styles = StyleSheet.create({
   },
   modalOverlay: {
     flex: 1,
-    backgroundColor: 'rgba(0, 0, 0, 0.5)',
+    backgroundColor: backdropColor,
     justifyContent: 'center',
     alignItems: 'center',
   },
   sortModal: {
     width: '80%',
     maxWidth: 300,
-    borderRadius: 12,
+    borderRadius: radius.surface,
     padding: 20,
-    borderWidth: 1,
+    borderWidth: hairline,
+    ...dialogShadow,
   },
   sortModalTitle: {
     fontSize: 18,
-    fontWeight: 'bold',
+    fontWeight: '600',
     marginBottom: 16,
     textAlign: 'center',
   },
@@ -874,7 +889,7 @@ const styles = StyleSheet.create({
     justifyContent: 'space-between',
     paddingVertical: 12,
     paddingHorizontal: 16,
-    borderRadius: 8,
+    borderRadius: radius.inset,
     marginBottom: 8,
   },
   sortOptionText: {

@@ -6,6 +6,7 @@ import React, { useCallback, useContext, useEffect, useRef, useState } from 'rea
 import { ActivityIndicator, Modal, Pressable, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
 import Icon from 'react-native-vector-icons/MaterialIcons';
 import { AppContext } from '../../app';
+import { backdropColor, dialogShadow, hairline, radius } from '../../utils/tokens';
 import { translationCache } from '../../translation/cacheDb';
 import { recentOutputRatios, translatedChapters, usageTotals } from '../../translation/cache';
 import { activeRuntime } from '../../translation/runtime';
@@ -317,12 +318,16 @@ export function WholeWorkDialog({ visible, onClose, workId, chapterIds, words, s
 
   return (
     <Modal transparent visible={visible} animationType="fade" onRequestClose={onClose}>
-      <Pressable style={styles.overlay} onPress={onClose}>
+      <Pressable style={styles.overlay} onPress={onClose} accessible={false} importantForAccessibility="no" onAccessibilityEscape={onClose}>
         <Pressable
-          style={[styles.dialog, { backgroundColor: theme.headerBackground, borderColor: theme.borderColor }]}
+          accessible={false}
+          importantForAccessibility="no"
+          style={[styles.dialog, { backgroundColor: theme.cardBackground, borderColor: theme.borderColor }]}
           onPress={() => undefined}
         >
-          <Text style={[styles.dialogTitle, { color: theme.textColor }]}>{t('whole_work_title')}</Text>
+          <Text style={[styles.dialogTitle, { color: theme.textColor }]} accessibilityRole="header">
+            {t('whole_work_title')}
+          </Text>
           {body}
           <View style={styles.dialogActions}>
             <TouchableOpacity onPress={onClose} style={styles.dialogButton} accessibilityRole="button">
@@ -357,11 +362,11 @@ const styles = StyleSheet.create({
   note: { fontSize: 12, lineHeight: 17, marginTop: 4 },
   actions: { flexDirection: 'row', alignItems: 'center', gap: 16 },
   action: { fontSize: 14, fontWeight: '600' },
-  overlay: { flex: 1, backgroundColor: 'rgba(0,0,0,0.45)', justifyContent: 'center', padding: 24 },
-  dialog: { borderRadius: 12, borderWidth: StyleSheet.hairlineWidth, padding: 20 },
+  overlay: { flex: 1, backgroundColor: backdropColor, justifyContent: 'center', padding: 24 },
+  dialog: { borderRadius: radius.surface, borderWidth: hairline, padding: 20, ...dialogShadow },
   dialogTitle: { fontSize: 18, fontWeight: '600', marginBottom: 12 },
   body: { fontSize: 14, lineHeight: 20, marginBottom: 8 },
-  warn: { fontSize: 13, lineHeight: 19, marginVertical: 6, padding: 10, borderWidth: 1, borderRadius: 8 },
+  warn: { fontSize: 13, lineHeight: 19, marginVertical: 6, padding: 10, borderWidth: hairline, borderRadius: radius.inset },
   loading: { marginVertical: 16 },
   dialogActions: { flexDirection: 'row', justifyContent: 'flex-end', marginTop: 16, gap: 8 },
   dialogButton: { paddingVertical: 8, paddingHorizontal: 12 },

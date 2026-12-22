@@ -10,6 +10,7 @@ import notifee, {
   AndroidStyle,
   EventType,
 } from 'react-native-notify-kit';
+import i18n from 'i18next';
 import { getJsonSettings } from '../storage/jsonSettings';
 import { ChapterDAO } from '../storage/dao/ChapterDAO';
 import { fetchBookmarks } from './other/bookmarks';
@@ -181,13 +182,13 @@ const runUpdate = async (useCompactNotification, settings) => {
   try {
     const channelId = await notifee.createChannel({
       id: 'updateWorks',
-      name: 'Library Updates',
+      name: i18n.t('notification_updates_channel'),
       importance: AndroidImportance.DEFAULT,
     });
 
     const progressChannelId = await notifee.createChannel({
       id: 'updateProgress',
-      name: 'Update Progress',
+      name: i18n.t('notification_progress_channel'),
       importance: AndroidImportance.LOW,
     });
 
@@ -220,8 +221,8 @@ const runUpdate = async (useCompactNotification, settings) => {
 
     await notifee.displayNotification({
       id: 'scanning_progress',
-      title: 'Checking for updates...',
-      body: `Scanning ${toUpdate.length} works...`,
+      title: i18n.t('notification_checking'),
+      body: i18n.t('notification_checking_count', { n: toUpdate.length }),
       android: {
         channelId: progressChannelId,
         progress: { max: toUpdate.length, current: 0, indeterminate: false },
@@ -250,7 +251,7 @@ const runUpdate = async (useCompactNotification, settings) => {
       const uwork = toUpdate[i];
       await notifee.displayNotification({
         id: 'scanning_progress',
-        title: 'Updating your library...',
+        title: i18n.t('notification_updating'),
         body: `${Math.floor((i / toUpdate.length) * 100)}% : ${uwork.title}`,
         android: {
           channelId: progressChannelId,
@@ -308,7 +309,7 @@ const runUpdate = async (useCompactNotification, settings) => {
             await notifee.displayNotification({
               id: `work_${updatedWork.id}`,
               title: updatedWork.title,
-              body: `Chapter ${chaptersStr}`,
+              body: i18n.t('notification_new_chapters', { chapters: chaptersStr }),
               data: {
                 action: 'OPEN_WORK',
                 workId: updatedWork.id,
@@ -348,8 +349,8 @@ const runUpdate = async (useCompactNotification, settings) => {
       if (useCompactNotification) {
         await notifee.displayNotification({
           id: 'updateComplete',
-          title: 'Update complete',
-          body: `Found updates for ${updatedWorks.length} works.`,
+          title: i18n.t('notification_update_done'),
+          body: i18n.t('notification_updates_found', { n: updatedWorks.length }),
           android: {
             channelId,
             pressAction: { id: 'default' },
@@ -362,8 +363,8 @@ const runUpdate = async (useCompactNotification, settings) => {
       } else {
         await notifee.displayNotification({
           id: 'group_summary',
-          title: 'Library Updates',
-          subtitle: `${updatedWorks.length} works updated`,
+          title: i18n.t('notification_updates_channel'),
+          subtitle: i18n.t('notification_updates_found', { n: updatedWorks.length }),
           android: {
             channelId,
             groupSummary: true,
@@ -378,10 +379,11 @@ const runUpdate = async (useCompactNotification, settings) => {
     if (errorWork.length > 0) {
       await notifee.displayNotification({
         id: 'updateError',
-        title: 'Update Issues',
-        body: stoppedEarly
-          ? `AO3 was not answering, so the update stopped. ${errorWork.length} works were not checked.`
-          : `Failed to update ${errorWork.length} works.`,
+        title: i18n.t('notification_update_issues'),
+        body: i18n.t(
+          stoppedEarly ? 'notification_update_stopped' : 'notification_update_failed',
+          { n: errorWork.length },
+        ),
         android: {
           channelId,
           style: {

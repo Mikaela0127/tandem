@@ -3,6 +3,7 @@ import {
   ActivityIndicator,
   DeviceEventEmitter,
   Modal,
+  Platform,
   ScrollView,
   StyleSheet,
   Text,
@@ -21,7 +22,8 @@ import {
 } from '../storage/jsonSearches';
 import Icon from 'react-native-vector-icons/MaterialIcons';
 import { useTranslation } from 'react-i18next';
-import { SafeAreaView } from 'react-native-safe-area-context';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { backdropColor, dialogShadow, hairline, radius } from '../utils/tokens';
 
 const AO3_BASE_URL = 'https://archiveofourown.org/autocomplete';
 
@@ -165,24 +167,32 @@ const AutocompleteInput = ({
           {selectedItems.map(item => (
             <View
               key={item.id}
-              style={[styles.tag, { backgroundColor: theme.primaryColor }]}
+              style={[
+                styles.tag,
+                { backgroundColor: redText ? theme.warningBackground : theme.accentFill },
+              ]}
             >
               <Text
                 style={[
                   styles.tagText,
-                  redText && { color: theme.secondaryTextColor },
+                  { color: redText ? theme.warningTextColor : theme.onAccent },
                 ]}
               >
                 {item.name}
               </Text>
               <TouchableOpacity
                 onPress={() => handleRemoveItem(item)}
-                style={styles.tagDelete}
+                accessibilityRole="button"
+                accessibilityLabel={`${t('general_delete')} ${item.name}`}
+                style={[
+                  styles.tagDelete,
+                  { backgroundColor: (redText ? theme.warningTextColor : theme.onAccent) + '20' },
+                ]}
               >
                 <Text
                   style={[
                     styles.tagDeleteText,
-                    redText && { color: theme.secondaryTextColor },
+                    { color: redText ? theme.warningTextColor : theme.onAccent },
                   ]}
                 >
                   ×
@@ -195,6 +205,7 @@ const AutocompleteInput = ({
           style={[styles.autocompleteInput, { color: theme.textColor }]}
           placeholder={selectedItems.length === 0 ? placeholder : ''}
           placeholderTextColor={theme.placeholderColor}
+          accessibilityLabel={label}
           value={inputValue}
           onChangeText={handleInputChange}
           onSubmitEditing={handleSubmit}
@@ -228,8 +239,9 @@ const AutocompleteInput = ({
             {suggestions.map(item => (
               <TouchableOpacity
                 key={item.id}
-                style={styles.suggestionItem}
+                style={[styles.suggestionItem, { borderBottomColor: theme.borderColor }]}
                 onPress={() => handleSelectSuggestion(item)}
+                accessibilityRole="button"
               >
                 <Text style={{ color: theme.textColor }}>{item.name}</Text>
               </TouchableOpacity>
@@ -241,7 +253,11 @@ const AutocompleteInput = ({
   );
 };
 
+// These fields take ">1000" or "<500": the number pads have no such signs.
+const COMPARISON_KEYBOARD = Platform.OS === 'ios' ? 'numbers-and-punctuation' : 'default';
+
 const FilterSection = ({ title, children, theme, defaultOpen = false }) => {
+  const { t } = useTranslation();
   const [isOpen, setIsOpen] = useState(defaultOpen);
   return (
     <View
@@ -259,6 +275,11 @@ const FilterSection = ({ title, children, theme, defaultOpen = false }) => {
           styles.sectionHeader,
           { backgroundColor: theme.inputBackground },
         ]}
+        accessibilityRole="button"
+        // In words: `expanded` says nothing on iOS while it is false, and gives TalkBack an
+        // action that does not reach the app.
+        accessibilityLabel={title}
+        accessibilityValue={{ text: t(isOpen ? 'general_expanded' : 'general_collapsed') }}
       >
         <Text style={[styles.sectionTitle, { color: theme.textColor }]}>
           {title}
@@ -284,7 +305,10 @@ const CheckboxGroup = ({ title, options, selected, onSelect, theme }) => {
 
   return (
     <View style={styles.groupContainer}>
-      <Text style={[styles.groupTitle, { color: theme.textColor }]}>
+      <Text
+        style={[styles.groupTitle, { color: theme.textColor }]}
+        accessibilityRole="header"
+      >
         {title}
       </Text>
       {options.map(option => (
@@ -292,19 +316,22 @@ const CheckboxGroup = ({ title, options, selected, onSelect, theme }) => {
           key={option.value}
           style={styles.checkItem}
           onPress={() => handleToggle(option.value)}
+          accessibilityRole="checkbox"
+          accessibilityState={{ checked: selected.includes(option.value) }}
+          accessibilityLabel={option.label}
         >
           <View
             style={[
               styles.checkbox,
               { borderColor: theme.placeholderColor },
               selected.includes(option.value) && {
-                backgroundColor: theme.primaryColor,
+                backgroundColor: theme.accentFill,
                 borderColor: theme.primaryColor,
               },
             ]}
           >
             {selected.includes(option.value) && (
-              <Text style={styles.checkboxMark}>✓</Text>
+              <Text style={[styles.checkboxMark, { color: theme.onAccent }]}>✓</Text>
             )}
           </View>
           <Text style={[styles.checkLabel, { color: theme.textColor }]}>
@@ -319,7 +346,10 @@ const CheckboxGroup = ({ title, options, selected, onSelect, theme }) => {
 const RadioGroup = ({ title, options, selected, onSelect, theme }) => {
   return (
     <View style={styles.groupContainer}>
-      <Text style={[styles.groupTitle, { color: theme.textColor }]}>
+      <Text
+        style={[styles.groupTitle, { color: theme.textColor }]}
+        accessibilityRole="header"
+      >
         {title}
       </Text>
       {options.map(option => (
@@ -327,6 +357,8 @@ const RadioGroup = ({ title, options, selected, onSelect, theme }) => {
           key={option.value}
           style={styles.checkItem}
           onPress={() => onSelect(option.value)}
+          accessibilityRole="radio"
+          accessibilityState={{ checked: selected === option.value }}
         >
           <View
             style={[
@@ -355,18 +387,24 @@ const RadioGroup = ({ title, options, selected, onSelect, theme }) => {
 
 const ToggleCheckbox = ({ label, checked, onToggle, theme }) => {
   return (
-    <TouchableOpacity style={styles.checkItem} onPress={onToggle}>
+    <TouchableOpacity
+      style={styles.checkItem}
+      onPress={onToggle}
+      accessibilityRole="checkbox"
+      accessibilityState={{ checked }}
+      accessibilityLabel={label}
+    >
       <View
         style={[
           styles.checkbox,
           { borderColor: theme.placeholderColor },
           checked && {
-            backgroundColor: theme.primaryColor,
+            backgroundColor: theme.accentFill,
             borderColor: theme.primaryColor,
           },
         ]}
       >
-        {checked && <Text style={styles.checkboxMark}>✓</Text>}
+        {checked && <Text style={[styles.checkboxMark, { color: theme.onAccent }]}>✓</Text>}
       </View>
       <Text style={[styles.checkLabel, { color: theme.textColor }]}>
         {label}
@@ -383,6 +421,7 @@ const AdvancedSearchScreen = ({
   tagMode = { active: false, tagName: null },
 }) => {
   const { t } = useTranslation();
+  const { bottom: bottomInset, left, right } = useSafeAreaInsets();
 
   const sortOptions = [
     { label: t('screen_advancedSearch_sort_best_match'), value: '_score' },
@@ -497,7 +536,7 @@ const AdvancedSearchScreen = ({
     { label: t('screen_advancedSearch_completion_wip_only'), value: 'F' },
   ];
   const languageOptions = [
-    { label: 'Any', value: '' },
+    { label: t('screen_advancedSearch_language_any'), value: '' },
     { label: 'English', value: 'en' },
     { label: 'Español', value: 'es' },
     { label: 'Français', value: 'fr' },
@@ -692,12 +731,14 @@ const AdvancedSearchScreen = ({
   const [showAddModal, setShowAddModal] = useState(false);
   const [showPresetModal, setShowPresetModal] = useState(false);
 
-  const [presetName, setPresetName] = useState();
+  const [presetName, setPresetName] = useState('');
   const [presetExists, setPresetExists] = useState();
+  const trimmedPresetName = presetName.trim();
 
   useEffect(() => {
-    containsPreset(presetName).then(setPresetExists);
-  }, [presetName]);
+    containsPreset(trimmedPresetName).then(setPresetExists);
+    // Asked again when the dialog opens: the name may have been saved since.
+  }, [trimmedPresetName, showAddModal]);
 
   const [anyField, setAnyField] = useState(
     savedFilters['work_search[query]'] || '',
@@ -926,10 +967,6 @@ const AdvancedSearchScreen = ({
   ]);
 
   async function savePreset(name) {
-    if (!name.trim()) {
-      return;
-    }
-
     const newPreset = {
       name: name,
       timestamp: Date.now(),
@@ -1066,7 +1103,7 @@ const AdvancedSearchScreen = ({
     setSortBy(presetToLoad.preset.sortBy || '');
     setSortDirection(presetToLoad.preset.sortDirection || '');
 
-    setPresetName(presetToLoad.name);
+    setPresetName(presetToLoad.name || '');
   }
 
   function loadPreset(presetToLoad) {
@@ -1112,7 +1149,7 @@ const AdvancedSearchScreen = ({
     setSortBy(presetToLoad.preset.sortBy || '');
     setSortDirection(presetToLoad.preset.sortDirection || '');
 
-    setPresetName(presetToLoad.name);
+    setPresetName(presetToLoad.name || '');
   }
 
   const deletePreset = async index => {
@@ -1121,25 +1158,31 @@ const AdvancedSearchScreen = ({
   };
 
   return (
-    <SafeAreaView
+    // This panel opens under TopBar, which already clears the status bar, and
+    // covers the bottom navigation, so the list's end needs the inset, and the sides do
+    // when the phone is turned.
+    <View
       style={[
-        styles.safeArea,
-        { backgroundColor: currentTheme.backgroundColor },
+        styles.screen,
+        { backgroundColor: currentTheme.backgroundColor, paddingLeft: left, paddingRight: right },
       ]}
     >
       {/* Add preset modal */}
       <Modal
-        animationType="slide"
+        animationType="fade"
         transparent={true}
         visible={showAddModal}
         onRequestClose={() => setShowAddModal(!showAddModal)}
       >
-        <View style={styles.modal}>
+        <View
+          style={styles.modal}
+          onAccessibilityEscape={() => setShowAddModal(false)}
+        >
           <View
             style={[
               styles.modalBg,
               {
-                backgroundColor: currentTheme.backgroundColor,
+                backgroundColor: currentTheme.cardBackground,
                 borderColor: currentTheme.borderColor,
               },
             ]}
@@ -1152,10 +1195,15 @@ const AdvancedSearchScreen = ({
             >
               <Text
                 style={[styles.headerTitle, { color: currentTheme.textColor }]}
+                accessibilityRole="header"
               >
                 {t('screen_advancedSearch_save_preset_modal_title')}
               </Text>
-              <TouchableOpacity onPress={() => setShowAddModal(false)}>
+              <TouchableOpacity
+                onPress={() => setShowAddModal(false)}
+                accessibilityRole="button"
+                accessibilityLabel={t('general_close')}
+              >
                 <Icon
                   style={[styles.icon, { color: currentTheme.iconColor }]}
                   name={'close'}
@@ -1180,6 +1228,7 @@ const AdvancedSearchScreen = ({
                     'screen_advancedSearch_preset_name_placeholder',
                   )}
                   placeholderTextColor={currentTheme.placeholderColor}
+                  accessibilityLabel={t('screen_advancedSearch_preset_name_label')}
                   value={presetName}
                   onChangeText={setPresetName}
                 />
@@ -1187,14 +1236,17 @@ const AdvancedSearchScreen = ({
               <TouchableOpacity
                 style={[
                   styles.modalButton,
-                  { backgroundColor: currentTheme.primaryColor },
+                  { backgroundColor: currentTheme.accentFill },
+                  !trimmedPresetName && styles.disabledButton,
                 ]}
+                disabled={!trimmedPresetName}
                 onPress={() => {
-                  savePreset(presetName);
+                  savePreset(trimmedPresetName);
                   setShowAddModal(false);
                 }}
+                accessibilityRole="button"
               >
-                <Text style={styles.buttonText}>
+                <Text style={[styles.buttonText, { color: currentTheme.onAccent }]}>
                   {presetExists
                     ? t('screen_advancedSearch_update_button')
                     : t('screen_advancedSearch_add_button')}
@@ -1207,17 +1259,20 @@ const AdvancedSearchScreen = ({
 
       {/* Preset modal */}
       <Modal
-        animationType="slide"
+        animationType="fade"
         transparent={true}
         visible={showPresetModal}
         onRequestClose={() => setShowPresetModal(!showPresetModal)}
       >
-        <View style={styles.modal}>
+        <View
+          style={styles.modal}
+          onAccessibilityEscape={() => setShowPresetModal(false)}
+        >
           <View
             style={[
               styles.modalBg,
               {
-                backgroundColor: currentTheme.backgroundColor,
+                backgroundColor: currentTheme.cardBackground,
                 borderColor: currentTheme.borderColor,
               },
             ]}
@@ -1230,10 +1285,15 @@ const AdvancedSearchScreen = ({
             >
               <Text
                 style={[styles.headerTitle, { color: currentTheme.textColor }]}
+                accessibilityRole="header"
               >
                 {t('screen_advancedSearch_presets_button')}
               </Text>
-              <TouchableOpacity onPress={() => setShowPresetModal(false)}>
+              <TouchableOpacity
+                onPress={() => setShowPresetModal(false)}
+                accessibilityRole="button"
+                accessibilityLabel={t('general_close')}
+              >
                 <Icon
                   style={[styles.icon, { color: currentTheme.iconColor }]}
                   name={'close'}
@@ -1249,12 +1309,22 @@ const AdvancedSearchScreen = ({
                       loadPreset(presets[index]);
                       setShowPresetModal(false);
                     }}
+                    accessibilityRole="button"
+                    accessibilityLabel={p.name}
+                    accessibilityActions={[
+                      { name: 'delete', label: t('general_delete') },
+                    ]}
+                    onAccessibilityAction={event => {
+                      if (event.nativeEvent.actionName === 'delete') {
+                        deletePreset(index);
+                      }
+                    }}
                   >
                     <View
                       style={[
                         styles.modalPresetObject,
                         {
-                          backgroundColor: currentTheme.cardBackground,
+                          backgroundColor: currentTheme.inputBackground,
                           borderColor: currentTheme.borderColor,
                         },
                       ]}
@@ -1262,7 +1332,11 @@ const AdvancedSearchScreen = ({
                       <Text style={[{ color: currentTheme.textColor }]}>
                         {p.name}
                       </Text>
-                      <TouchableOpacity onPress={() => deletePreset(index)}>
+                      <TouchableOpacity
+                        onPress={() => deletePreset(index)}
+                        accessibilityRole="button"
+                        accessibilityLabel={`${t('general_delete')} ${p.name}`}
+                      >
                         <Icon
                           style={[
                             styles.iconDelete,
@@ -1288,24 +1362,27 @@ const AdvancedSearchScreen = ({
       <View
         style={[styles.header, { borderBottomColor: currentTheme.borderColor }]}
       >
-        <Text style={[styles.headerTitle, { color: currentTheme.textColor }]}>
+        <Text
+          style={[styles.headerTitle, { color: currentTheme.textColor }]}
+          accessibilityRole="header"
+        >
           {t('screen_advancedSearch_title')}
         </Text>
-        <TouchableOpacity onPress={() => setShowPresetModal(true)}>
+        <TouchableOpacity onPress={() => setShowPresetModal(true)} accessibilityRole="button">
           <Text
             style={[styles.closeButton, { color: currentTheme.primaryColor }]}
           >
             {t('screen_advancedSearch_presets_button')}
           </Text>
         </TouchableOpacity>
-        <TouchableOpacity onPress={() => setShowAddModal(true)}>
+        <TouchableOpacity onPress={() => setShowAddModal(true)} accessibilityRole="button">
           <Text
             style={[styles.closeButton, { color: currentTheme.primaryColor }]}
           >
             {t('screen_advancedSearch_save_button')}
           </Text>
         </TouchableOpacity>
-        <TouchableOpacity onPress={onClose}>
+        <TouchableOpacity onPress={onClose} accessibilityRole="button">
           <Text
             style={[styles.closeButton, { color: currentTheme.primaryColor }]}
           >
@@ -1316,7 +1393,11 @@ const AdvancedSearchScreen = ({
 
       <ScrollView
         style={styles.container}
-        contentContainerStyle={styles.contentContainer}
+        contentContainerStyle={[
+          styles.contentContainer,
+          { paddingBottom: 16 + bottomInset },
+        ]}
+        automaticallyAdjustKeyboardInsets
         keyboardShouldPersistTaps="handled"
       >
         {activeCanonicalTag ? (
@@ -1347,6 +1428,10 @@ const AdvancedSearchScreen = ({
             <TouchableOpacity
               onPress={() => setCanonicalTagDismissed(true)}
               style={styles.canonicalTagDismiss}
+              accessibilityRole="button"
+              accessibilityLabel={t('screen_advancedSearch_remove_canonical_tag', {
+                tag: activeCanonicalTag,
+              })}
             >
               <Icon
                 name="close"
@@ -1404,6 +1489,7 @@ const AdvancedSearchScreen = ({
               ]}
               placeholder={t('screen_advancedSearch_placeholder_any_field')}
               placeholderTextColor={currentTheme.placeholderColor}
+              accessibilityLabel={t('screen_advancedSearch_label_any_field')}
               value={anyField}
               onChangeText={setAnyField}
             />
@@ -1423,6 +1509,7 @@ const AdvancedSearchScreen = ({
               ]}
               placeholder={t('screen_advancedSearch_placeholder_title')}
               placeholderTextColor={currentTheme.placeholderColor}
+              accessibilityLabel={t('screen_advancedSearch_label_title')}
               value={title}
               onChangeText={setTitle}
             />
@@ -1442,6 +1529,7 @@ const AdvancedSearchScreen = ({
               ]}
               placeholder={t('screen_advancedSearch_placeholder_creator')}
               placeholderTextColor={currentTheme.placeholderColor}
+              accessibilityLabel={t('screen_advancedSearch_label_creator')}
               value={creator}
               onChangeText={setCreator}
             />
@@ -1461,6 +1549,7 @@ const AdvancedSearchScreen = ({
               ]}
               placeholder={t('screen_advancedSearch_placeholder_date')}
               placeholderTextColor={currentTheme.placeholderColor}
+              accessibilityLabel={t('screen_advancedSearch_label_date')}
               value={date}
               onChangeText={setDate}
             />
@@ -1502,6 +1591,7 @@ const AdvancedSearchScreen = ({
               ]}
               placeholder={t('screen_advancedSearch_placeholder_word_count')}
               placeholderTextColor={currentTheme.placeholderColor}
+              accessibilityLabel={t('screen_advancedSearch_label_word_count')}
               value={wordCount}
               onChangeText={setWordCount}
             />
@@ -1525,6 +1615,7 @@ const AdvancedSearchScreen = ({
                 onValueChange={itemValue => setLanguage(itemValue)}
                 style={{ color: currentTheme.textColor }}
                 dropdownIconColor={currentTheme.textColor}
+                accessibilityLabel={t('screen_advancedSearch_label_language')}
               >
                 {languageOptions.map(opt => (
                   <CustomDropdown.Item
@@ -1569,6 +1660,7 @@ const AdvancedSearchScreen = ({
                 onValueChange={itemValue => setRating(itemValue)}
                 style={{ color: currentTheme.textColor }}
                 dropdownIconColor={currentTheme.textColor}
+                accessibilityLabel={t('screen_advancedSearch_label_rating')}
               >
                 <CustomDropdown.Item
                   label={t('screen_advancedSearch_rating_any')}
@@ -1637,8 +1729,7 @@ const AdvancedSearchScreen = ({
               onItemsChange={setExcludedFandoms}
               theme={{
                 ...currentTheme,
-                primaryColor: currentTheme.warningBackground,
-                secondaryTextColor: currentTheme.warningTextColor,
+                primaryColor: currentTheme.warningTextColor,
               }}
               redText={true}
             />
@@ -1650,8 +1741,7 @@ const AdvancedSearchScreen = ({
               onItemsChange={setExcludedCharacters}
               theme={{
                 ...currentTheme,
-                primaryColor: currentTheme.warningBackground,
-                secondaryTextColor: currentTheme.warningTextColor,
+                primaryColor: currentTheme.warningTextColor,
               }}
               redText={true}
             />
@@ -1663,8 +1753,7 @@ const AdvancedSearchScreen = ({
               onItemsChange={setExcludedRelationships}
               theme={{
                 ...currentTheme,
-                primaryColor: currentTheme.warningBackground,
-                secondaryTextColor: currentTheme.warningTextColor,
+                primaryColor: currentTheme.warningTextColor,
               }}
               redText={true}
             />
@@ -1678,8 +1767,7 @@ const AdvancedSearchScreen = ({
               onItemsChange={setExcludedAdditionalTags}
               theme={{
                 ...currentTheme,
-                primaryColor: currentTheme.warningBackground,
-                secondaryTextColor: currentTheme.warningTextColor,
+                primaryColor: currentTheme.warningTextColor,
               }}
               redText={true}
             />
@@ -1719,9 +1807,10 @@ const AdvancedSearchScreen = ({
               ]}
               placeholder={t('screen_advancedSearch_placeholder_hits')}
               placeholderTextColor={currentTheme.placeholderColor}
+              accessibilityLabel={t('screen_advancedSearch_label_hits')}
               value={hits}
               onChangeText={setHits}
-              keyboardType="numeric"
+              keyboardType={COMPARISON_KEYBOARD}
             />
           </View>
           <View style={styles.inputGroup}>
@@ -1739,9 +1828,10 @@ const AdvancedSearchScreen = ({
               ]}
               placeholder={t('screen_advancedSearch_placeholder_kudos')}
               placeholderTextColor={currentTheme.placeholderColor}
+              accessibilityLabel={t('screen_advancedSearch_label_kudos')}
               value={kudos}
               onChangeText={setKudos}
-              keyboardType="numeric"
+              keyboardType={COMPARISON_KEYBOARD}
             />
           </View>
           <View style={styles.inputGroup}>
@@ -1759,9 +1849,10 @@ const AdvancedSearchScreen = ({
               ]}
               placeholder={t('screen_advancedSearch_placeholder_comments')}
               placeholderTextColor={currentTheme.placeholderColor}
+              accessibilityLabel={t('screen_advancedSearch_label_comments')}
               value={comments}
               onChangeText={setComments}
-              keyboardType="numeric"
+              keyboardType={COMPARISON_KEYBOARD}
             />
           </View>
           <View style={styles.inputGroup}>
@@ -1779,9 +1870,10 @@ const AdvancedSearchScreen = ({
               ]}
               placeholder={t('screen_advancedSearch_placeholder_bookmarks')}
               placeholderTextColor={currentTheme.placeholderColor}
+              accessibilityLabel={t('screen_advancedSearch_label_bookmarks')}
               value={bookmarks}
               onChangeText={setBookmarks}
-              keyboardType="numeric"
+              keyboardType={COMPARISON_KEYBOARD}
             />
           </View>
         </FilterSection>
@@ -1810,6 +1902,7 @@ const AdvancedSearchScreen = ({
                 onValueChange={itemValue => setSortBy(itemValue)}
                 style={{ color: currentTheme.textColor }}
                 dropdownIconColor={currentTheme.textColor}
+                accessibilityLabel={t('screen_advancedSearch_label_sort_by')}
               >
                 {sortOptions.map(opt => (
                   <CustomDropdown.Item
@@ -1840,6 +1933,7 @@ const AdvancedSearchScreen = ({
                 onValueChange={itemValue => setSortDirection(itemValue)}
                 style={{ color: currentTheme.textColor }}
                 dropdownIconColor={currentTheme.textColor}
+                accessibilityLabel={t('screen_advancedSearch_label_sort_direction')}
               >
                 {sortDirectionOptions.map(opt => (
                   <CustomDropdown.Item
@@ -1855,50 +1949,51 @@ const AdvancedSearchScreen = ({
         <TouchableOpacity
           style={[
             styles.button,
-            { backgroundColor: currentTheme.primaryColor },
+            { backgroundColor: currentTheme.accentFill },
           ]}
           onPress={handleSearch}
+          accessibilityRole="button"
         >
-          <Text style={styles.buttonText}>
+          <Text style={[styles.buttonText, { color: currentTheme.onAccent }]}>
             {t('screen_advancedSearch_search_button')}
           </Text>
         </TouchableOpacity>
       </ScrollView>
-    </SafeAreaView>
+    </View>
   );
 };
 
 const styles = StyleSheet.create({
-  safeArea: { flex: 1 },
+  screen: { flex: 1 },
   header: {
     flexDirection: 'row',
     justifyContent: 'space-between',
     alignItems: 'center',
     paddingHorizontal: 16,
     paddingVertical: 12,
-    borderBottomWidth: 1,
+    borderBottomWidth: hairline,
   },
-  headerTitle: { fontSize: 20, fontWeight: 'bold' },
+  headerTitle: { fontSize: 20, fontWeight: '600' },
   closeButton: { fontSize: 16, fontWeight: '600' },
   container: { flex: 1 },
   contentContainer: { padding: 16 },
   inputGroup: { marginBottom: 16 },
   label: { fontSize: 16, fontWeight: '500', marginBottom: 8 },
   input: {
-    borderWidth: 1,
-    borderRadius: 8,
+    borderWidth: hairline,
+    borderRadius: radius.controlInner,
     paddingHorizontal: 12,
     paddingVertical: 10,
     fontSize: 16,
   },
   CustomDropdownContainer: {
-    borderWidth: 1,
-    borderRadius: 8,
+    borderWidth: hairline,
+    borderRadius: radius.controlInner,
     justifyContent: 'center',
   },
   sectionContainer: {
-    borderWidth: 1,
-    borderRadius: 8,
+    borderWidth: hairline,
+    borderRadius: radius.surface,
     marginBottom: 16,
     overflow: 'hidden',
   },
@@ -1908,13 +2003,13 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     padding: 12,
   },
-  sectionTitle: { fontSize: 18, fontWeight: 'bold' },
+  sectionTitle: { fontSize: 18, fontWeight: '600' },
   sectionToggle: { fontSize: 24, fontWeight: 'bold' },
   sectionContent: { padding: 12 },
   groupContainer: { marginBottom: 16 },
   groupTitle: {
     fontSize: 16,
-    fontWeight: 'bold',
+    fontWeight: '600',
     marginBottom: 8,
     marginTop: 8,
   },
@@ -1924,31 +2019,30 @@ const styles = StyleSheet.create({
     width: 24,
     height: 24,
     borderWidth: 2,
-    borderRadius: 4,
+    borderRadius: radius.cell,
     justifyContent: 'center',
     alignItems: 'center',
   },
-  checkboxMark: { color: 'white', fontWeight: 'bold' },
+  checkboxMark: { fontWeight: 'bold' },
   radio: {
     width: 24,
     height: 24,
-    borderRadius: 12,
+    borderRadius: radius.pill,
     borderWidth: 2,
     alignItems: 'center',
     justifyContent: 'center',
   },
-  radioInner: { width: 12, height: 12, borderRadius: 6 },
+  radioInner: { width: 12, height: 12, borderRadius: radius.pill },
   button: {
     padding: 15,
-    borderRadius: 8,
+    borderRadius: radius.controlInner,
     alignItems: 'center',
     marginTop: 20,
-    marginBottom: 100,
   },
-  buttonText: { color: 'white', fontSize: 18, fontWeight: 'bold' },
+  buttonText: { fontSize: 18, fontWeight: '600' },
   autocompleteContainer: {
-    borderWidth: 1,
-    borderRadius: 8,
+    borderWidth: hairline,
+    borderRadius: radius.controlInner,
     paddingHorizontal: 10,
     paddingVertical: 5,
     minHeight: 48,
@@ -1967,63 +2061,64 @@ const styles = StyleSheet.create({
   tag: {
     flexDirection: 'row',
     alignItems: 'center',
-    borderRadius: 15,
+    borderRadius: radius.pill,
     paddingVertical: 5,
     paddingHorizontal: 10,
     margin: 3,
   },
   tagText: {
-    color: 'white',
     fontSize: 14,
     marginRight: 6,
   },
   tagDelete: {
-    backgroundColor: 'rgba(255,255,255,0.2)',
-    borderRadius: 10,
+    borderRadius: radius.pill,
     width: 20,
     height: 20,
     justifyContent: 'center',
     alignItems: 'center',
   },
   tagDeleteText: {
-    color: 'white',
     fontWeight: 'bold',
     fontSize: 14,
     lineHeight: 18,
   },
   suggestionsContainer: {
     maxHeight: 150,
-    borderWidth: 1,
-    borderRadius: 8,
+    borderWidth: hairline,
+    borderRadius: radius.panel,
     marginTop: 4,
     zIndex: 10,
   },
   suggestionItem: {
     padding: 12,
-    borderBottomWidth: 1,
-    borderBottomColor: '#eee',
+    borderBottomWidth: hairline,
   },
   modal: {
     flex: 1,
+    backgroundColor: backdropColor,
     justifyContent: 'center',
     alignItems: 'center',
   },
   modalBg: {
-    borderRadius: 12,
+    borderRadius: radius.surface,
     width: '80%',
-    borderWidth: 1,
+    borderWidth: hairline,
+    ...dialogShadow,
   },
   modalContent: {
     padding: 16,
   },
+  disabledButton: {
+    opacity: 0.5,
+  },
   modalButton: {
     padding: 15,
-    borderRadius: 8,
+    borderRadius: radius.controlInner,
     alignItems: 'center',
   },
   modalPresetObject: {
-    borderRadius: 12,
-    borderWidth: 1,
+    borderRadius: radius.inset,
+    borderWidth: hairline,
     margin: 4,
     padding: 8,
     display: 'flex',
@@ -2040,8 +2135,8 @@ const styles = StyleSheet.create({
   canonicalTagBanner: {
     flexDirection: 'row',
     alignItems: 'center',
-    borderWidth: 1,
-    borderRadius: 6,
+    borderWidth: hairline,
+    borderRadius: radius.inset,
     paddingVertical: 8,
     paddingHorizontal: 10,
     marginBottom: 16,

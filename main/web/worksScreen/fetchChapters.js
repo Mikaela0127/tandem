@@ -38,7 +38,9 @@ function parseChapterElements(chapterElements, workId) {
     if (href) {
       const match = href.match(/\/chapters\/(\d+)/);
       if (match) {
-        chapterId = match[1];
+        // A number, as the database keeps it and as the work page's menu gives it: with
+        // text no stored chapter is found again, and saving the work a second time fails.
+        chapterId = parseInt(match[1], 10);
       }
     }
 

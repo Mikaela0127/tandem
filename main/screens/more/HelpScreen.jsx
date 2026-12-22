@@ -12,6 +12,7 @@ import { useTranslation } from 'react-i18next';
 import { useNavigation } from '@react-navigation/native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { projectLink } from '../../constant';
+import { hairline } from '../../utils/tokens';
 
 export default function HelpScreen({ route }) {
   const { setScreens, currentTheme } = route.params;
@@ -30,10 +31,14 @@ export default function HelpScreen({ route }) {
       ]}
     >
       <View style={styles.header}>
-        <TouchableOpacity onPress={onBack}>
+        <TouchableOpacity
+          onPress={onBack}
+          accessibilityRole="button"
+          accessibilityLabel={t('general_back')}
+        >
           <Icon name="arrow-back" size={24} color={currentTheme.textColor} />
         </TouchableOpacity>
-        <Text style={[styles.title, { color: currentTheme.textColor }]}>
+        <Text style={[styles.title, { color: currentTheme.textColor }]} accessibilityRole="header">
           {t('screen_help_title')}
         </Text>
       </View>
@@ -46,7 +51,7 @@ export default function HelpScreen({ route }) {
               { backgroundColor: currentTheme.borderColor },
             ]}
           />
-          <Text style={[styles.title, { color: currentTheme.textColor }]}>
+          <Text style={[styles.title, { color: currentTheme.textColor }]} accessibilityRole="header">
             {t('general_app_name')}
           </Text>
           <Text
@@ -83,6 +88,7 @@ function LinkButton({ url, label, theme }) {
         },
       ]}
       onPress={() => Linking.openURL(url)}
+      accessibilityRole="link"
     >
       <Icon name={"link"} size={20} color={theme.textColor} />
       <Text style={[styles.buttonText, { color: theme.textColor}]}>
@@ -110,7 +116,7 @@ const styles = StyleSheet.create({
   },
   title: {
     fontSize: 24,
-    fontWeight: 'bold',
+    fontWeight: '600',
     marginLeft: 16,
   },
   buttonText: {
@@ -125,7 +131,7 @@ const styles = StyleSheet.create({
     margin: 35,
   },
   separator: {
-    height: 1,
+    height: hairline,
     width: '100%',
     marginBottom: 20,
   }

@@ -64,6 +64,8 @@ export function CommentTranslation({ comment, theme, kept, children }) {
           onPress={onPress}
           disabled={busy}
           accessibilityRole="button"
+          // Android reads a busy control without a label as "busy" alone.
+          accessibilityLabel={t(label)}
           accessibilityState={{ busy }}
           hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
         >
@@ -76,8 +78,8 @@ export function CommentTranslation({ comment, theme, kept, children }) {
 }
 
 const styles = StyleSheet.create({
-  text: { textAlign: 'left', fontSize: 14 },
+  text: { textAlign: 'left', fontSize: 14, lineHeight: 20 },
   problem: { fontSize: 12, marginTop: 4 },
-  row: { flexDirection: 'row', alignItems: 'center', gap: 8, marginTop: 6, marginBottom: 6 },
+  row: { flexDirection: 'row', alignItems: 'center', gap: 8, marginTop: 4 },
   action: { fontSize: 13 },
 });

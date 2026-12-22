@@ -13,6 +13,7 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { useTranslation } from 'react-i18next';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import RuleEditModal from '../../components/WordReplacer/RuleEditModal';
+import { hairline, radius } from '../../utils/tokens';
 
 const STORAGE_KEY = 'WordReplaceRules';
 
@@ -157,7 +158,7 @@ export default function WordReplacer({ route }) {
     },
     title: {
       fontSize: 20,
-      fontWeight: 'bold',
+      fontWeight: '600',
       color: currentTheme?.textColor,
     },
     container: {
@@ -170,8 +171,8 @@ export default function WordReplacer({ route }) {
       paddingHorizontal: 12,
       paddingVertical: 10,
       marginBottom: 12,
-      borderWidth: 1,
-      borderRadius: 8,
+      borderWidth: hairline,
+      borderRadius: radius.inset,
       borderColor: currentTheme?.borderColor,
       backgroundColor: currentTheme?.cardBackground,
       gap: 12,
@@ -200,12 +201,12 @@ export default function WordReplacer({ route }) {
       paddingVertical: 12,
       paddingHorizontal: 16,
       marginVertical: 16,
-      borderRadius: 8,
-      backgroundColor: currentTheme?.primaryColor,
+      borderRadius: radius.controlInner,
+      backgroundColor: currentTheme?.accentFill,
       gap: 8,
     },
     addButtonText: {
-      color: 'white',
+      color: currentTheme?.onAccent,
       fontSize: 16,
       fontWeight: '600',
     },
@@ -226,10 +227,14 @@ export default function WordReplacer({ route }) {
     <SafeAreaView style={styles.safeArea}>
       <View style={styles.header}>
         <View style={styles.headerLeft}>
-          <TouchableOpacity onPress={onBack}>
+          <TouchableOpacity
+            onPress={onBack}
+            accessibilityRole="button"
+            accessibilityLabel={t('general_back')}
+          >
             <Icon name="arrow-back" size={24} color={currentTheme?.textColor} />
           </TouchableOpacity>
-          <Text style={styles.title}>{t('screen_word_replacer_title')}</Text>
+          <Text style={styles.title} accessibilityRole="header">{t('screen_word_replacer_title')}</Text>
         </View>
       </View>
 
@@ -254,14 +259,18 @@ export default function WordReplacer({ route }) {
               <TouchableOpacity
                 style={styles.iconButton}
                 onPress={() => startEditing(rule)}
+                accessibilityRole="button"
+                accessibilityLabel={`${t('general_edit')} ${rule.title}`}
               >
                 <Icon name="edit" size={24} color={currentTheme?.textColor} />
               </TouchableOpacity>
               <TouchableOpacity
                 style={styles.iconButton}
                 onPress={() => showDeleteConfirmation(rule)}
+                accessibilityRole="button"
+                accessibilityLabel={`${t('general_delete')} ${rule.title}`}
               >
-                <Icon name="delete" size={24} color="#ff6b6b" />
+                <Icon name="delete" size={24} color={currentTheme?.warningTextColor} />
               </TouchableOpacity>
             </View>
           ))
@@ -269,8 +278,12 @@ export default function WordReplacer({ route }) {
       </ScrollView>
 
       <View style={{ paddingHorizontal: 16, paddingBottom: 16 }}>
-        <TouchableOpacity style={styles.addButton} onPress={addRule}>
-          <Icon name="add" size={24} color="white" />
+        <TouchableOpacity
+          style={styles.addButton}
+          onPress={addRule}
+          accessibilityRole="button"
+        >
+          <Icon name="add" size={24} color={currentTheme?.onAccent} />
           <Text style={styles.addButtonText}>
             {t('screen_word_replacer_new_rule')}
           </Text>

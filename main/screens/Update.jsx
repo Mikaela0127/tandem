@@ -1,6 +1,5 @@
 import React, { useEffect, useState } from 'react';
 import {
-  DeviceEventEmitter,
   RefreshControl,
   ScrollView,
   StyleSheet,
@@ -11,9 +10,9 @@ import {
 import Icon from 'react-native-vector-icons/MaterialIcons';
 import UpdateBookCard from '../components/Update/UpdateBookCard';
 import { run } from '../web/updater';
-import Toast from 'react-native-toast-message';
 import { useTranslation } from 'react-i18next';
 import { useNavigation } from '@react-navigation/native';
+import { hairline, radius } from '../utils/tokens';
 
 const UpdateScreen = ({
   currentTheme,
@@ -42,23 +41,6 @@ const UpdateScreen = ({
   useEffect(() => {
     loadUpdates();
   }, [updateDAO]);
-
-  useEffect(() => {
-    const subscription = DeviceEventEmitter.addListener('doubleTap', id => {
-      console.log(
-        'Should open the download manager screen but not implemented rn',
-      );
-      Toast.show({
-        type: 'error',
-        text1: 'Not implemented yet !',
-        text2: 'Future download manager screen will be here.',
-      });
-    });
-
-    return () => {
-      subscription.remove();
-    };
-  }, []);
 
   const loadUpdates = async () => {
     try {
@@ -100,17 +82,9 @@ const UpdateScreen = ({
     const diffDays = Math.floor(diffMs / 86400000);
 
     if (diffMins < 1) return t('screen_update_time_now');
-    if (diffMins < 60)
-      return diffMins > 1
-        ? t('screen_update_time_minute_plural', { count: diffMins })
-        : t('screen_update_time_minute', { count: diffMins });
-    if (diffHours < 24)
-      return diffMins > 1
-        ? t('screen_update_time_hour_plural', { count: diffHours })
-        : t('screen_update_time_hour', { count: diffHours });
-    return diffDays > 1
-      ? t('screen_update_time_day_plural', { count: diffDays })
-      : t('screen_update_time_day', { count: diffDays });
+    if (diffMins < 60) return t('screen_update_time_minute', { count: diffMins });
+    if (diffHours < 24) return t('screen_update_time_hour', { count: diffHours });
+    return t('screen_update_time_day', { count: diffDays });
   };
 
   const groupUpdatesByDate = updatesList => {
@@ -166,7 +140,6 @@ const UpdateScreen = ({
     }
 
     navigation.push('Work', {
-      key: `update_$update.id}`,
       workId: update.workId,
       currentTheme: currentTheme,
       libraryDAO: libraryDAO,
@@ -235,6 +208,9 @@ const UpdateScreen = ({
           ]}
           onPress={handleManualUpdate}
           disabled={refreshing}
+          accessibilityRole="button"
+          accessibilityLabel={t('screen_work_refresh')}
+          accessibilityState={{ busy: refreshing }}
         >
           <Icon
             name="refresh"
@@ -288,6 +264,7 @@ const UpdateScreen = ({
                     styles.sectionTitle,
                     { color: currentTheme.textColor },
                   ]}
+                  accessibilityRole="header"
                 >
                   {t('screen_update_today')}
                 </Text>
@@ -311,6 +288,7 @@ const UpdateScreen = ({
                     styles.sectionTitle,
                     { color: currentTheme.textColor },
                   ]}
+                  accessibilityRole="header"
                 >
                   {t('screen_update_yesterday')}
                 </Text>
@@ -333,6 +311,7 @@ const UpdateScreen = ({
                     styles.sectionTitle,
                     { color: currentTheme.textColor },
                   ]}
+                  accessibilityRole="header"
                 >
                   {t('screen_update_earlier')}
                 </Text>
@@ -371,7 +350,7 @@ const styles = StyleSheet.create({
     justifyContent: 'space-between',
     paddingHorizontal: 16,
     paddingVertical: 12,
-    borderBottomWidth: 1,
+    borderBottomWidth: hairline,
   },
   headerLeft: {
     flex: 1,
@@ -382,7 +361,7 @@ const styles = StyleSheet.create({
   },
   refreshButton: {
     padding: 8,
-    borderRadius: 8,
+    borderRadius: radius.pill,
   },
   scrollView: {
     flex: 1,

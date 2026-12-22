@@ -29,6 +29,7 @@ import {
   types,
 } from '@react-native-documents/picker';
 import RNRestart from 'react-native-restart';
+import { hairline, radius } from '../../utils/tokens';
 
 export default function StorageScreen({ route }) {
   const { setScreens, currentTheme, databaseObj } = route.params;
@@ -105,6 +106,17 @@ export default function StorageScreen({ route }) {
     });
   }
 
+  function askDeleteDownloads() {
+    Alert.alert(
+      t('screen_storage_button_delete_downloaded'),
+      t('screen_storage_msg_delete_downloaded'),
+      [
+        { text: t('general_cancel'), style: 'cancel' },
+        { text: t('general_delete'), style: 'destructive', onPress: deleteDownloads },
+      ],
+    );
+  }
+
   async function deleteDownloads() {
     await deleteAllDownloads().then(res => {
       if (!res) {
@@ -116,8 +128,8 @@ export default function StorageScreen({ route }) {
       } else {
         Toast.show({
           type: 'error',
-          text1: t('screen_storage_button_delete_downloaded_failed_1'),
-          text2: t('screen_storage_button_delete_downloaded_failes_2', { error: res.message }),
+          text1: t('screen_storage_button_delete_downloaded_err_1'),
+          text2: t('screen_storage_button_delete_downloaded_err_2', { error: res.message }),
         });
       }
     }).finally(() => {
@@ -248,10 +260,14 @@ export default function StorageScreen({ route }) {
       ]}
     >
       <View style={styles.header}>
-        <TouchableOpacity onPress={onBack}>
+        <TouchableOpacity
+          onPress={onBack}
+          accessibilityRole="button"
+          accessibilityLabel={t('general_back')}
+        >
           <Icon name="arrow-back" size={24} color={currentTheme.textColor} />
         </TouchableOpacity>
-        <Text style={[styles.title, { color: currentTheme.textColor }]}>
+        <Text style={[styles.title, { color: currentTheme.textColor }]} accessibilityRole="header">
           {t('screen_storage_title')}
         </Text>
       </View>
@@ -266,6 +282,7 @@ export default function StorageScreen({ route }) {
             <Icon name="storage" size={20} color={currentTheme.iconColor} />
             <Text
               style={[styles.sectionTitle, { color: currentTheme.textColor }]}
+              accessibilityRole="header"
             >
               {t('screen_storage_section_storage')}
             </Text>
@@ -297,11 +314,12 @@ export default function StorageScreen({ route }) {
                 storageData.usedGB / storageData.totalGB
               }
               width={null}
-              color={currentTheme.primaryColor}
+              color={currentTheme.accentFill}
               backgroundColor={currentTheme.inputBackground}
               borderColor={currentTheme.borderColor}
               height={10}
-              borderRadius={20}
+              borderWidth={hairline}
+              borderRadius={radius.pill}
             />
             <Text
               style={[
@@ -325,26 +343,26 @@ export default function StorageScreen({ route }) {
             </Text>
           </View>
 
-          <TouchableOpacity onPress={clearCache}>
+          <TouchableOpacity onPress={clearCache} accessibilityRole="button">
             <Text
               style={[
                 styles.button,
                 {
-                  color: currentTheme.textColor,
-                  backgroundColor: currentTheme.primaryColor,
+                  color: currentTheme.primaryColor,
+                  backgroundColor: currentTheme.inputBackground,
                 },
               ]}
             >
               {t('screen_storage_button_clear_unused_cache')}
             </Text>
           </TouchableOpacity>
-          <TouchableOpacity onPress={deleteDownloads}>
+          <TouchableOpacity onPress={askDeleteDownloads} accessibilityRole="button">
             <Text
               style={[
                 styles.button,
                 {
-                  color: currentTheme.textColor,
-                  backgroundColor: currentTheme.primaryColor,
+                  color: currentTheme.warningTextColor,
+                  backgroundColor: currentTheme.inputBackground,
                 },
               ]}
             >
@@ -357,32 +375,34 @@ export default function StorageScreen({ route }) {
           <Icon name="sd-card" size={20} color={currentTheme.iconColor} />
           <Text
             style={[styles.sectionTitle, { color: currentTheme.textColor }]}
+            accessibilityRole="header"
           >
             {t('screen_storage_section_backups')}
           </Text>
         </View>
         <TouchableOpacity
           onPress={createBackup}
+          accessibilityRole="button"
         >
           <Text
             style={[
               styles.button,
               {
-                color: currentTheme.textColor,
-                backgroundColor: currentTheme.primaryColor,
+                color: currentTheme.onAccent,
+                backgroundColor: currentTheme.accentFill,
               },
             ]}
           >
             {t('screen_storage_button_create_backup')}
           </Text>
         </TouchableOpacity>
-        <TouchableOpacity onPress={onImportBackup}>
+        <TouchableOpacity onPress={onImportBackup} accessibilityRole="button">
           <Text
             style={[
               styles.button,
               {
-                color: currentTheme.textColor,
-                backgroundColor: currentTheme.primaryColor,
+                color: currentTheme.primaryColor,
+                backgroundColor: currentTheme.inputBackground,
               },
             ]}
           >
@@ -423,17 +443,12 @@ const styles = StyleSheet.create({
   },
   title: {
     fontSize: 24,
-    fontWeight: 'bold',
+    fontWeight: '600',
     marginLeft: 16,
   },
   content: {
     flex: 1,
     padding: 20,
-  },
-  section: {
-    marginBottom: 24,
-    paddingBottom: 24,
-    borderBottomWidth: 1,
   },
   sectionHeader: {
     flexDirection: 'row',
@@ -444,16 +459,6 @@ const styles = StyleSheet.create({
     fontSize: 18,
     fontWeight: '600',
     marginLeft: 12,
-  },
-  previewContainer: {
-    borderRadius: 8,
-    marginBottom: 20,
-    overflow: 'hidden',
-    borderWidth: 1,
-  },
-  settingItem: {
-    paddingVertical: 16,
-    borderBottomWidth: 1,
   },
   settingText: {
     fontSize: 16,
@@ -477,54 +482,20 @@ const styles = StyleSheet.create({
     textAlign: 'center',
     fontWeight: '600',
   },
-  themeContainer: {
-    flexDirection: 'row',
-    borderRadius: 8,
-    padding: 4,
-  },
-  themeButton: {
-    flex: 1,
-    paddingVertical: 8,
-    paddingHorizontal: 12,
-    borderRadius: 6,
-    alignItems: 'center',
-    marginHorizontal: 1,
-  },
-  themeButtonText: {
-    fontSize: 14,
-    fontWeight: '500',
-  },
-  viewModeContainer: {
-    flexDirection: 'row',
-    borderRadius: 8,
-    padding: 4,
-  },
-  viewModeButton: {
-    flex: 1,
-    paddingVertical: 8,
-    paddingHorizontal: 12,
-    borderRadius: 6,
-    alignItems: 'center',
-    marginHorizontal: 1,
-  },
-  viewModeButtonText: {
-    fontSize: 14,
-    fontWeight: '500',
-  },
   button: {
     padding: 15,
-    borderRadius: 8,
+    borderRadius: radius.controlInner,
     alignItems: 'center',
     marginBottom: 16
   },
   pane: {
-    borderWidth: 1,
-    borderRadius: 16,
+    borderWidth: hairline,
+    borderRadius: radius.surface,
     padding: 12,
     marginBottom: 24
   },
   pageSection: {
-    borderBottomWidth: 1,
+    borderBottomWidth: hairline,
     marginBottom: 16,
   },
   text: {

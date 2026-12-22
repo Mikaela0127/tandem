@@ -1,7 +1,9 @@
 import React from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { useTranslation } from 'react-i18next';
+import { daysAgo, formatDate, formatTime } from '../../utils/dates';
 import { useNavigation } from '@react-navigation/native';
+import { hairline, radius } from '../../utils/tokens';
 
 const HistoryItem = ({
   item,
@@ -18,7 +20,7 @@ const HistoryItem = ({
 }) => {
   const { t } = useTranslation();
 
-  const formatDate = timestamp => {
+  const formatReadTime = timestamp => {
     if (typeof timestamp !== 'number' || isNaN(timestamp)) {
       return t('general_not_applicable');
     }
@@ -28,27 +30,20 @@ const HistoryItem = ({
       return t('general_not_applicable');
     }
 
-    const now = new Date();
-    const diffInDays = Math.floor((now - date) / (1000 * 60 * 60 * 24));
+    const diffInDays = daysAgo(timestamp);
 
     if (diffInDays === 0) {
       return t('component_history_item_date_today', {
-        time: date.toLocaleTimeString([], {
-          hour: '2-digit',
-          minute: '2-digit',
-        }),
+        time: formatTime(date),
       });
     } else if (diffInDays === 1) {
       return t('component_history_item_date_yesterday', {
-        time: date.toLocaleTimeString([], {
-          hour: '2-digit',
-          minute: '2-digit',
-        }),
+        time: formatTime(date),
       });
     } else if (diffInDays < 7) {
       return t('component_history_item_date_day', { days: diffInDays });
     } else {
-      return date.toLocaleDateString();
+      return formatDate(date);
     }
   };
 
@@ -98,9 +93,10 @@ const HistoryItem = ({
   return (
     <Pressable
       onPress={handleClick}
+      accessibilityRole="button"
       style={({ pressed }) => [
         styles.historyItem,
-        { backgroundColor: currentTheme.cardBackground },
+        { backgroundColor: currentTheme.cardBackground, borderColor: currentTheme.borderColor },
         pressed && { opacity: 0.7 },
       ]}
     >
@@ -114,7 +110,7 @@ const HistoryItem = ({
         <Text
           style={[styles.readTime, { color: currentTheme.placeholderColor }]}
         >
-          {formatDate(item.date)}
+          {formatReadTime(item.date)}
         </Text>
       </View>
 
@@ -122,7 +118,7 @@ const HistoryItem = ({
         style={[styles.bookAuthor, { color: currentTheme.placeholderColor }]}
         numberOfLines={1}
       >
-        by {item.book_author || t('general_unknown_author')}
+        {t('screen_work_by_author', { author: item.book_author || t('general_unknown_author') })}
       </Text>
 
       {hasChapter ? (
@@ -141,19 +137,14 @@ const HistoryItem = ({
 const styles = StyleSheet.create({
   historyItem: {
     padding: 16,
-    borderRadius: 12,
+    borderRadius: radius.inset,
+    borderWidth: hairline,
     marginBottom: 8,
-    shadowColor: '#000',
-    shadowOffset: {
-      width: 0,
-      height: 2,
-    },
-    shadowOpacity: 0.1,
-    shadowRadius: 3.84,
-    elevation: 5,
   },
   itemHeader: {
     flexDirection: 'row',
+    // With large text the time goes under the title.
+    flexWrap: 'wrap',
     justifyContent: 'space-between',
     alignItems: 'flex-start',
     marginBottom: 4,
@@ -162,6 +153,7 @@ const styles = StyleSheet.create({
     fontSize: 16,
     fontWeight: '600',
     flex: 1,
+    minWidth: '55%',
     marginRight: 8,
   },
   readTime: {

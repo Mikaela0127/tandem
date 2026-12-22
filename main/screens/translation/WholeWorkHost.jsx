@@ -10,6 +10,7 @@ import { fetchChapterWithTheme } from '../../web/worksScreen/fetchChapter';
 import { applyWordReplaceRules } from '../../reader/wordRules';
 import { positionScript } from '../../reader/positionScript';
 import { TRANSLATION_SCRIPT_BODY, translationCommandJs } from '../../reader/translationScript';
+import { hiddenFromScreenReader } from '../../utils/accessibility';
 import { attachWholeWorkHost, wholeWorkJobs } from './wholeWorkJobs';
 
 const SEGMENT_TIMEOUT_MS = 30_000;
@@ -126,7 +127,7 @@ export default function WholeWorkHost({ workDAO, settingsDAO, theme }) {
 
   if (!page) return null;
   return (
-    <View style={styles.hidden} pointerEvents="none" importantForAccessibility="no-hide-descendants">
+    <View style={styles.hidden} pointerEvents="none" {...hiddenFromScreenReader(true)}>
       <WebView
         key={page.key}
         ref={webRef}

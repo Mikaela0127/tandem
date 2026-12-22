@@ -2,6 +2,9 @@ import React, { useEffect, useRef, useState } from 'react';
 import { Modal, Pressable, StyleSheet, Text, View } from 'react-native';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import WebView from 'react-native-webview';
+import { backdropColor, dialogShadow, hairline, radius } from '../utils/tokens';
+import { useTranslation } from 'react-i18next';
+import { hiddenFromScreenReader } from '../utils/accessibility';
 
 // --- Queue ---
 
@@ -59,7 +62,9 @@ export const ACCEPTED_TOS_KEY = 'accepted_tos';
 
 // --- Component ---
 
-export default function WebviewFetcher() {
+// `onChallenge` is told whether a bot check is shown, which covers the app.
+export default function WebviewFetcher({ theme, onChallenge }) {
+  const { t } = useTranslation();
   const [source, setSource] = useState(null);
   const [visible, setVisible] = useState(false);
   const [showCFWarning, setShowCFWarning] = useState(false);
@@ -83,6 +88,10 @@ export default function WebviewFetcher() {
     triggerNext = processNext;
     return () => { triggerNext = null; };
   }, []);
+
+  useEffect(() => {
+    onChallenge(visible);
+  }, [visible, onChallenge]);
 
   const onWarningDismiss = () => {
     setShowCFWarning(false);
@@ -158,24 +167,26 @@ export default function WebviewFetcher() {
         animationType="fade"
         onRequestClose={onWarningDismiss}
       >
-        <View style={styles.overlay}>
-          <View style={styles.modal}>
-            <Text style={styles.title}>AO3 anti-bot mode active</Text>
-            <Text style={styles.body}>
-              AO3 is currently blocking automated requests. Pages will load slower
-              until the restriction lifts (up to 8 hours).{'\n\n'}
-              Some features like kudos, bookmarks and read later may not work properly
-              during this time.
+        <View style={styles.overlay} onAccessibilityEscape={onWarningDismiss}>
+          <View style={[styles.modal, { backgroundColor: theme.cardBackground, borderColor: theme.borderColor }]}>
+            <Text style={[styles.title, { color: theme.textColor }]} accessibilityRole="header">{t('ao3_block_title')}</Text>
+            <Text style={[styles.body, { color: theme.secondaryTextColor }]}>
+              {t('ao3_block_body')}{'\n\n'}{t('ao3_block_features')}
             </Text>
-            <Pressable style={styles.button} onPress={onWarningDismiss}>
-              <Text style={styles.buttonText}>Got it</Text>
+            <Pressable style={[styles.button, { backgroundColor: theme.accentFill }]} onPress={onWarningDismiss} accessibilityRole="button">
+              <Text style={[styles.buttonText, { color: theme.onAccent }]}>{t('ao3_block_ok')}</Text>
             </Pressable>
           </View>
         </View>
       </Modal>
 
       {source && (
-        <View style={[styles.webviewBase, visible ? styles.visible : styles.hidden]}>
+        // It covers the app: while it loads unseen its page must stay silent.
+        <View
+          style={[styles.webviewBase, visible ? [styles.visible, { backgroundColor: theme.backgroundColor }] : styles.hidden]}
+          accessibilityViewIsModal={visible}
+          {...hiddenFromScreenReader(!visible)}
+        >
           <WebView
             ref={webViewRef}
             source={source}
@@ -203,7 +214,6 @@ const styles = StyleSheet.create({
     zIndex: 9999,
   },
   visible: {
-    backgroundColor: 'white',
     opacity: 1,
     pointerEvents: 'auto',
   },
@@ -215,14 +225,15 @@ const styles = StyleSheet.create({
   // Modal
   overlay: {
     flex: 1,
-    backgroundColor: 'rgba(0,0,0,0.5)',
+    backgroundColor: backdropColor,
     justifyContent: 'center',
     alignItems: 'center',
     padding: 24,
   },
   modal: {
-    backgroundColor: 'white',
-    borderRadius: 12,
+    borderRadius: radius.surface,
+    borderWidth: hairline,
+    ...dialogShadow,
     padding: 24,
     gap: 12,
     maxWidth: 360,
@@ -231,22 +242,18 @@ const styles = StyleSheet.create({
   title: {
     fontSize: 17,
     fontWeight: '600',
-    color: '#111',
   },
   body: {
     fontSize: 14,
     lineHeight: 20,
-    color: '#555',
   },
   button: {
     marginTop: 4,
-    backgroundColor: '#111',
-    borderRadius: 8,
+    borderRadius: radius.controlInner,
     paddingVertical: 12,
     alignItems: 'center',
   },
   buttonText: {
-    color: 'white',
     fontWeight: '600',
     fontSize: 15,
   },

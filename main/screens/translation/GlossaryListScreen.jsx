@@ -22,6 +22,7 @@ import Icon from 'react-native-vector-icons/MaterialIcons';
 import RNFS from 'react-native-fs';
 import { errorCodes, isErrorWithCode, keepLocalCopy, pick, types } from '@react-native-documents/picker';
 import { AppContext } from '../../app';
+import { switchColors } from '../../utils/tokens';
 import {
   fetchGlossaryText,
   fetchIndex,
@@ -181,7 +182,7 @@ export default function GlossaryListScreen() {
     });
 
   const secondary = { color: theme.secondaryTextColor };
-  const inputStyle = [styles.input, { color: theme.textColor, borderColor: theme.borderColor }];
+  const inputStyle = [styles.input, { backgroundColor: theme.inputBackground, color: theme.textColor, borderColor: theme.borderColor }];
   const card = [styles.card, { backgroundColor: theme.cardBackground, borderColor: theme.borderColor }];
 
   return (
@@ -207,6 +208,20 @@ export default function GlossaryListScreen() {
               style={card}
               onPress={() => navigation.push('GlossaryEdit', { id: g.id, ...params })}
               accessibilityRole="button"
+              accessibilityLabel={[
+                g.name,
+                scopeLabel(t, g, work && g.scopeKey === work.id ? work.title : null),
+                t('glossary_entries', { n: g.count }),
+                g.maintainer && t('glossary_shared_by', { maintainer: g.maintainer, version: g.version ?? '?' }),
+                g.used != null && t('glossary_names_used', { percent: g.used }),
+                t(g.enabled ? 'translation_settings_active' : 'glossary_not_in_use'),
+              ]
+                .filter(Boolean)
+                .join(', ')}
+              accessibilityActions={[{ name: 'toggle', label: t(g.enabled ? 'glossary_disable' : 'glossary_enabled') }]}
+              onAccessibilityAction={event => {
+                if (event.nativeEvent.actionName === 'toggle') toggle(g, !g.enabled);
+              }}
             >
               <View style={styles.row}>
                 <View style={local.grow}>
@@ -229,8 +244,8 @@ export default function GlossaryListScreen() {
                 <Switch
                   value={g.enabled}
                   onValueChange={v => toggle(g, v)}
-                  accessibilityLabel={t('glossary_enabled')}
-                  trackColor={{ true: theme.primaryColor }}
+                  accessibilityLabel={`${t('glossary_enabled')}, ${g.name}`}
+                  {...switchColors(theme)}
                 />
               </View>
             </TouchableOpacity>
@@ -257,6 +272,7 @@ export default function GlossaryListScreen() {
                 style={inputStyle}
                 value={pending.name}
                 onChangeText={name => setPending(p => ({ ...p, name }))}
+                accessibilityLabel={t('glossary_name')}
                 placeholderTextColor={theme.placeholderColor}
               />
               <Text style={[styles.small, local.gap, secondary]}>
@@ -289,6 +305,7 @@ export default function GlossaryListScreen() {
                   value={pending.scopeKey}
                   onChangeText={scopeKey => setPending(p => ({ ...p, scopeKey }))}
                   placeholder={t('glossary_fandom_placeholder')}
+                  accessibilityLabel={t('glossary_fandom_placeholder')}
                   placeholderTextColor={theme.placeholderColor}
                   autoCapitalize="none"
                 />
@@ -314,6 +331,7 @@ export default function GlossaryListScreen() {
                   value={link}
                   onChangeText={setLink}
                   placeholder="https://raw.githubusercontent.com/…"
+                  accessibilityLabel={t('glossary_import_link')}
                   placeholderTextColor={theme.placeholderColor}
                   autoCapitalize="none"
                   autoCorrect={false}
@@ -346,7 +364,11 @@ export default function GlossaryListScreen() {
                     </Text>
                   </TouchableOpacity>
                   {item.feedback ? (
-                    <TouchableOpacity onPress={() => openFeedback(item.feedback)} accessibilityRole="link">
+                    <TouchableOpacity
+                      onPress={() => openFeedback(item.feedback)}
+                      accessibilityRole="link"
+                      accessibilityLabel={`${t('glossary_feedback')}, ${item.name}`}
+                    >
                       <Text style={[styles.small, local.link, { color: theme.primaryColor }]}>{t('glossary_feedback')}</Text>
                     </TouchableOpacity>
                   ) : null}

@@ -345,7 +345,7 @@ class DatabaseManager {
       if (settingsCheck.rows.item(0).count === 0) {
         await this.db.executeSql(
           `INSERT INTO settings (id, theme, isIncognitoMode, viewMode, fontSize, useCustomSize, font, fontFamily, useCustomFont) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-          [1, 'light', 0, 'full', 1.0, 0, '', 'Helvetica', 0]
+          [1, 'system', 0, 'full', 1.0, 0, '', 'Helvetica', 0]
         );
       }
     } catch (error) {

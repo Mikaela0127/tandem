@@ -15,13 +15,17 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { WebView } from 'react-native-webview';
 import Icon from 'react-native-vector-icons/MaterialIcons';
 import Svg, { Circle } from 'react-native-svg';
-import Slider from '@react-native-community/slider';
+import AccessibleSlider from '../components/common/AccessibleSlider';
 import { CommentsScreen } from '../components/Reader/commentsScreen';
 import { getJsonSettings } from '../storage/jsonSettings';
 import Toast from 'react-native-toast-message';
+import { hairline, mono } from '../utils/tokens';
+import { useScreenReader } from '../utils/accessibility';
 import { useTranslation } from 'react-i18next';
+import { useNavigation } from '@react-navigation/native';
 import InAppBrowser from 'react-native-inappbrowser-reborn';
 import { positionScript } from '../reader/positionScript';
+import { pageThemeJs } from '../reader/pageTheme';
 import { normalizeAnchor } from '../storage/dao/ProgressDAO';
 // Tandem: bilingual translation (translation design 8).
 import { applyWordReplaceRules } from '../reader/wordRules';
@@ -29,6 +33,11 @@ import { useChapterTranslation } from './translation/useChapterTranslation';
 
 const PULL_THRESHOLD = 150;
 const PROGRESS_SAVE_DEBOUNCE = 1000;
+// Height of the bottom bar without the padding that lifts it over the home indicator.
+const BOTTOM_BAR_HEIGHT = 50;
+const HIT_SLOP = { top: 6, bottom: 6 };
+// The bars have a fixed width to share: with very large text, uncapped labels would be cut off.
+const BAR_MAX_FONT_SCALE = 1.4;
 
 const PullIndicator = ({ progress, theme }) => {
   const size = 60;
@@ -93,8 +102,14 @@ const ChapterReader = ({
                          workDAO,
                        }) => {
   const { t } = useTranslation();
+  const navigation = useNavigation();
 
-  const [barsVisible, setBarsVisible] = useState(false);
+  const [barsShown, setBarsShown] = useState(false);
+  // A screen reader cannot find the bars while they are hidden. The page starts under the
+  // top bar then, which would cover its first lines for good.
+  const screenReader = useScreenReader();
+  const barsVisible = barsShown || screenReader;
+  const [topBarHeight, setTopBarHeight] = useState(0);
   const [scrollProgress, setScrollProgress] = useState(0);
   const [pullDistance, setPullDistance] = useState(0);
   const [webViewReady, setWebViewReady] = useState(false);
@@ -127,6 +142,8 @@ const ChapterReader = ({
   chapterKeyRef.current = chapterKey;
   // The reader runs under the home indicator; its controls sit above it.
   const insets = useSafeAreaInsets();
+  const bottomBarPadding = Math.max(8, insets.bottom);
+  const bottomBarHeight = BOTTOM_BAR_HEIGHT + bottomBarPadding;
   // Tandem: translation button, progress line, menus and the bridge's messages.
   const translation = useChapterTranslation({
     webViewRef,
@@ -137,8 +154,8 @@ const ChapterReader = ({
     workDAO,
     theme: currentTheme,
     t,
-    barsVisible,
-    bottomInset: insets.bottom,
+    // The progress line: near the bottom edge while reading, over the bar while it shows.
+    lineBottom: barsVisible ? bottomBarHeight + 8 : insets.bottom + 16,
   });
 
   // Apply the word replacer rule
@@ -283,6 +300,12 @@ const ChapterReader = ({
     }
   }, []);
 
+  // A theme change recolours the open page. Also once a page is ready: the change can
+  // come while it loads.
+  useEffect(() => {
+    if (webViewReady) webViewRef.current?.injectJavaScript(pageThemeJs(currentTheme));
+  }, [currentTheme, webViewReady]);
+
   // Reset state when chapter changes
   useEffect(() => {
     setScrollProgress(0);
@@ -347,7 +370,7 @@ const ChapterReader = ({
         // iOS
         dismissButtonStyle: 'close',
         preferredBarTintColor: currentTheme.backgroundColor,
-        preferredControlTintColor: 'white',
+        preferredControlTintColor: currentTheme.primaryColor,
       }).catch((e) => {
         Toast.show({
           type: "error",
@@ -356,12 +379,12 @@ const ChapterReader = ({
         });
       });
     },
-    [currentTheme.backgroundColor, t],
+    [currentTheme.backgroundColor, currentTheme.primaryColor, t],
   );
 
   const toggleBars = useCallback(() => {
-    setBarsVisible(!barsVisible);
-  }, [barsVisible]);
+    setBarsShown(shown => !shown);
+  }, []);
 
   // Handle messages coming from the WebView
   const handleMessage = useCallback(
@@ -550,15 +573,13 @@ const ChapterReader = ({
     document.getElementsByTagName('head')[0].appendChild(meta);
 
     // Apply theme styles
-    document.body.style.backgroundColor = '${currentTheme.backgroundColor}';
-    document.body.style.color = '${currentTheme.textColor}';
+    ${pageThemeJs(currentTheme)}
     document.body.style.padding = '20px';
     document.body.style.paddingBottom = '120px';
     ${ jsonSettings && !jsonSettings.allowSelectingText &&
     "document.body.style.webkitUserSelect = 'none'; document.body.style.userSelect = 'none'"
     }
     document.body.style.webkitTapHighlightColor = 'transparent';
-    document.querySelectorAll('a').forEach(a => a.style.color = '${currentTheme.primaryColor}');
 
     // Handle scroll events and send progress to RN
     let scrollTimeout;
@@ -645,16 +666,31 @@ const ChapterReader = ({
       style={[
         styles.topBar,
         {
-          backgroundColor: `${currentTheme.backgroundColor}E6`,
+          backgroundColor: currentTheme.backgroundColor,
+          borderBottomColor: currentTheme.borderColor,
           opacity: fadeAnim,
         },
       ]}
       pointerEvents={barsVisible ? 'auto' : 'none'}
+      onLayout={({ nativeEvent }) => setTopBarHeight(nativeEvent.layout.height)}
     >
+      <View style={styles.topBarSide}>
+        <TouchableOpacity
+          style={styles.topBarButton}
+          hitSlop={HIT_SLOP}
+          onPress={() => navigation.goBack()}
+          accessibilityRole="button"
+          accessibilityLabel={t('general_back')}
+        >
+          <Icon name="arrow-back" size={22} color={currentTheme.iconColor} />
+        </TouchableOpacity>
+      </View>
       <View style={styles.titleContainer}>
         <Text
           style={[styles.workTitle, { color: currentTheme.textColor }]}
+          accessibilityRole="header"
           numberOfLines={1}
+          maxFontSizeMultiplier={BAR_MAX_FONT_SCALE}
         >
           {workTitle}
         </Text>
@@ -664,6 +700,7 @@ const ChapterReader = ({
             { color: currentTheme.secondaryTextColor },
           ]}
           numberOfLines={1}
+          maxFontSizeMultiplier={BAR_MAX_FONT_SCALE}
         >
           {chapterTitle}
         </Text>
@@ -678,91 +715,82 @@ const ChapterReader = ({
           </Text>
         )}
       </View>
-      <View style={styles.topBarAction}>{translation.button}</View>
+      <View style={[styles.topBarSide, styles.topBarActions]}>
+        <TouchableOpacity
+          style={styles.topBarButton}
+          hitSlop={HIT_SLOP}
+          onPress={() => setCommentsVisible(true)}
+          accessibilityRole="button"
+          accessibilityLabel={t('component_comments_title')}
+        >
+          <Icon name="chat-bubble-outline" size={22} color={currentTheme.iconColor} />
+        </TouchableOpacity>
+        {translation.button}
+      </View>
     </Animated.View>
+  );
+
+  const renderStep = (icon, label, enabled, onPress) => (
+    <TouchableOpacity
+      style={[styles.step, !enabled && styles.stepOff]}
+      onPress={onPress}
+      disabled={!enabled}
+      accessibilityRole="button"
+      accessibilityLabel={label}
+      accessibilityState={{ disabled: !enabled }}
+    >
+      <Icon name={icon} size={26} color={currentTheme.iconColor} />
+    </TouchableOpacity>
   );
 
   const renderBottomBar = () => (
     <Animated.View
       style={[
         styles.bottomBar,
-        { opacity: fadeAnim, paddingBottom: Math.max(20, insets.bottom + 10) },
+        {
+          opacity: fadeAnim,
+          paddingBottom: bottomBarPadding,
+          backgroundColor: currentTheme.backgroundColor,
+          borderTopColor: currentTheme.borderColor,
+        },
       ]}
       pointerEvents={barsVisible ? 'auto' : 'none'}
     >
-      {hasPreviousChapter && (
-        <TouchableOpacity
-          style={[
-            styles.navButton,
-            { backgroundColor: currentTheme.cardBackground },
-          ]}
-          onPress={handleBackButton}
-        >
-          <Icon name="chevron-left" size={24} color={currentTheme.iconColor} />
-        </TouchableOpacity>
-      )}
-
-      <View
-        style={[
-          styles.progressContainer,
-          {
-            backgroundColor: currentTheme.cardBackground,
-            marginLeft: hasPreviousChapter ? 15 : 0,
-            marginRight: hasNextChapter ? 15 : 0,
-          },
-        ]}
+      {renderStep('chevron-left', t('reader_previous_chapter'), hasPreviousChapter, handleBackButton)}
+      <Text
+        style={[styles.progressText, { color: currentTheme.textColor }]}
+        numberOfLines={1}
+        maxFontSizeMultiplier={BAR_MAX_FONT_SCALE}
       >
-        <View style={styles.progressInfo}>
-          <Text style={[styles.progressText, { color: currentTheme.textColor }]}>
-            {Math.round(scrollProgress * 100)}%
-          </Text>
-          <Text
-            style={[
-              styles.chapterInfo,
-              { color: currentTheme.secondaryTextColor },
-            ]}
-          >
-            {currentChapterIndex + 1} / {totalChapters}
-          </Text>
-        </View>
-        <Slider
-          style={styles.slider}
-          minimumValue={0}
-          maximumValue={1}
-          value={scrollProgress}
-          onValueChange={onSliderValueChange}
-          onSlidingComplete={onSliderSlidingComplete}
-          minimumTrackTintColor={currentTheme.primaryColor}
-          maximumTrackTintColor={currentTheme.inputBackground}
-          thumbTintColor={currentTheme.primaryColor}
-        />
-      </View>
-
-      {hasNextChapter && (
-        <TouchableOpacity
-          style={[
-            styles.navButton,
-            { backgroundColor: currentTheme.cardBackground },
-          ]}
-          onPress={handleForwardButton}
-        >
-          <Icon name="chevron-right" size={24} color={currentTheme.iconColor} />
-        </TouchableOpacity>
-      )}
-    </Animated.View>
-  );
-
-  const renderCommentsButton = () => (
-    <Animated.View style={{opacity: fadeAnim}} pointerEvents={barsVisible ? 'auto' : 'none'}>
-      <TouchableOpacity
-        style={[
-          styles.floatingButton,
-          { backgroundColor: currentTheme.cardBackground, bottom: 90 + insets.bottom },
-        ]}
-        onPress={() => setCommentsVisible(true)}
+        {Math.round(scrollProgress * 100)}%
+      </Text>
+      <AccessibleSlider
+        style={styles.slider}
+        minimumValue={0}
+        maximumValue={1}
+        value={scrollProgress}
+        onValueChange={onSliderValueChange}
+        onSlidingComplete={onSliderSlidingComplete}
+        minimumTrackTintColor={currentTheme.accentFill}
+        maximumTrackTintColor={currentTheme.borderColor}
+        thumbTintColor={currentTheme.accentFill}
+        accessibilityLabel={t('reader_progress')}
+        valueText={`${Math.round(scrollProgress * 100)}%`}
+        onStep={step => {
+          const value = Math.min(1, Math.max(0, scrollProgress + step * 0.05));
+          onSliderValueChange(value);
+          onSliderSlidingComplete(value);
+        }}
+      />
+      <Text
+        style={[styles.chapterInfo, { color: currentTheme.secondaryTextColor }]}
+        accessibilityLabel={t('reader_chapter_position', { number: currentChapterIndex + 1, total: totalChapters })}
+        numberOfLines={1}
+        maxFontSizeMultiplier={BAR_MAX_FONT_SCALE}
       >
-        <Icon name="comment" size={30} color={currentTheme.iconColor} />
-      </TouchableOpacity>
+        {currentChapterIndex + 1}/{totalChapters}
+      </Text>
+      {renderStep('chevron-right', t('screen_work_next_chapter'), hasNextChapter, handleForwardButton)}
     </Animated.View>
   );
 
@@ -773,7 +801,10 @@ const ChapterReader = ({
     const opacity = Math.min(1, pullDistance / (PULL_THRESHOLD * 0.5));
 
     return (
-      <View style={[styles.pullContainer, { opacity }]} pointerEvents="none">
+      <View
+        style={[styles.pullContainer, { opacity, bottom: barsVisible ? bottomBarHeight : insets.bottom }]}
+        pointerEvents="none"
+      >
         <PullIndicator progress={progress} theme={currentTheme} />
         <Text style={[styles.pullText, { color: currentTheme.textColor }]}>
           {progress < 1
@@ -803,6 +834,7 @@ const ChapterReader = ({
           allowFileAccess={true}
           source={{ html: modifiedHtmlContent || `<p>${t('reader_error_fallback')}</p>` }}
           style={styles.webView}
+          containerStyle={screenReader ? { marginTop: topBarHeight, marginBottom: bottomBarHeight } : undefined}
           injectedJavaScript={injectedJavaScript}
           onMessage={handleMessage}
           showsVerticalScrollIndicator={false}
@@ -823,7 +855,6 @@ const ChapterReader = ({
         {renderPullIndicator()}
         {renderTopBar()}
         {renderBottomBar()}
-        {renderCommentsButton()}
         {translation.overlay}
 
         <Modal
@@ -858,33 +889,44 @@ const styles = StyleSheet.create({
     top: 0,
     left: 0,
     right: 0,
+    flexDirection: 'row',
+    alignItems: 'center',
+    minHeight: 56,
     // The screen's SafeAreaView already clears the status bar.
-    paddingTop: Platform.OS === 'ios' ? 12 : 20,
-    paddingBottom: 10,
-    paddingHorizontal: 20,
-    borderBottomWidth: 1,
-    borderBottomColor: 'rgba(0,0,0,0.1)',
+    paddingTop: Platform.OS === 'ios' ? 6 : 14,
+    paddingBottom: 6,
+    paddingHorizontal: 8,
+    borderBottomWidth: hairline,
+  },
+  // Both sides have one width, so the title stays centred on the screen.
+  topBarSide: {
+    width: 80,
+    flexDirection: 'row',
+  },
+  topBarActions: {
+    justifyContent: 'flex-end',
+  },
+  topBarButton: {
+    width: 40,
+    height: 40,
+    alignItems: 'center',
+    justifyContent: 'center',
   },
   titleContainer: {
+    flex: 1,
     alignItems: 'center',
-    paddingHorizontal: 36,
-  },
-  topBarAction: {
-    position: 'absolute',
-    right: 8,
-    bottom: 10,
   },
   workTitle: {
-    fontSize: 18,
-    fontWeight: 'bold',
+    fontSize: 16,
+    fontWeight: '600',
   },
   chapterTitle: {
-    fontSize: 14,
+    fontSize: 13,
     marginTop: 2,
   },
   incognitoIndicator: {
     fontSize: 12,
-    marginTop: 4,
+    marginTop: 2,
     fontWeight: '500',
   },
   bottomBar: {
@@ -892,75 +934,42 @@ const styles = StyleSheet.create({
     bottom: 0,
     left: 0,
     right: 0,
-    paddingBottom: 20,
-    paddingTop: 15,
-    paddingHorizontal: 20,
     flexDirection: 'row',
     alignItems: 'center',
-    backgroundColor: 'rgba(0,0,0,0)',
+    paddingTop: 6,
+    paddingHorizontal: 8,
+    borderTopWidth: hairline,
   },
-  navButton: {
+  step: {
     width: 44,
-    height: 44,
-    borderRadius: 22,
-    justifyContent: 'center',
+    height: BOTTOM_BAR_HEIGHT - 6,
     alignItems: 'center',
-    shadowColor: '#000',
-    shadowOffset: { width: 0, height: 1 },
-    shadowOpacity: 0.2,
-    shadowRadius: 2,
-    elevation: 3,
-  },
-  floatingButton: {
-    position: 'absolute',
-    width: 50,
-    height: 50,
-    bottom: 90,
-    right: 20,
-    borderRadius: 15,
     justifyContent: 'center',
-    alignItems: 'center',
-    shadowColor: '#000',
-    shadowOffset: { width: 0, height: 1 },
-    shadowOpacity: 0.2,
-    shadowRadius: 2,
-    elevation: 3,
   },
-  progressContainer: {
-    flex: 1,
-    height: 60,
-    borderRadius: 30,
-    paddingHorizontal: 20,
-    justifyContent: 'center',
-    shadowColor: '#000',
-    shadowOffset: { width: 0, height: 1 },
-    shadowOpacity: 0.2,
-    shadowRadius: 2,
-    elevation: 3,
-  },
-  progressInfo: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'center',
-    marginBottom: 6,
+  stepOff: {
+    opacity: 0.3,
   },
   progressText: {
-    fontSize: 14,
+    ...mono,
+    minWidth: 36,
+    fontSize: 13,
     fontWeight: '600',
   },
   chapterInfo: {
+    ...mono,
     fontSize: 12,
   },
   slider: {
-    width: '100%',
-    height: 20,
+    flex: 1,
+    height: 32,
+    marginHorizontal: 8,
   },
   pullContainer: {
     position: 'absolute',
-    bottom: 0,
     left: 0,
     right: 0,
-    height: 120,
+    // Fits the page's own bottom padding, so it does not cover the last lines.
+    height: 92,
     justifyContent: 'center',
     alignItems: 'center',
   },

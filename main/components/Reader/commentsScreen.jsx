@@ -16,6 +16,7 @@ import { CommentTranslation } from './CommentTranslation';
 import Icon from 'react-native-vector-icons/MaterialIcons';
 import { useTranslation } from 'react-i18next';
 import { useNavigation } from '@react-navigation/native';
+import { hairline, radius } from '../../utils/tokens';
 
 export const CommentsScreen = ({
   setCommentsVisible,
@@ -79,6 +80,20 @@ export const CommentsScreen = ({
     else setMinusList(p => [...p, commentId]);
   };
 
+  // A comment is not one element for the screen reader, which would hide the buttons and
+  // replies inside it, so its tap is an action of its author's name.
+  const foldAction = comment => ({
+    accessibilityActions: [
+      {
+        name: 'fold',
+        label: t(minusList.includes(comment.id) ? 'component_comments_expand' : 'component_comments_collapse'),
+      },
+    ],
+    onAccessibilityAction: event => {
+      if (event.nativeEvent.actionName === 'fold') handlePress(comment);
+    },
+  });
+
   const renderItem = ({ item }) => {
     return renderComment(item);
   };
@@ -88,18 +103,18 @@ export const CommentsScreen = ({
       key={comment.id}
       activeOpacity={0.4}
       onPress={() => handlePress(comment)}
+      accessible={false}
+      importantForAccessibility="no"
       style={[
         styles.commentContainer,
-        minusList.includes(comment.id) && { maxHeight: 59 },
-        { borderColor: currentTheme.borderColor },
-        depth > 0 && { marginLeft: 10 },
+        depth > 0 && [styles.reply, { borderColor: currentTheme.borderColor }],
       ]}
     >
       {comment.isBanner ? (
         <View
           style={[
             styles.specialCommentContainer,
-            { backgroundColor: currentTheme.cardBackground },
+            { backgroundColor: currentTheme.cardBackground, borderColor: currentTheme.borderColor },
           ]}
         >
           <HtmlTextRenderer
@@ -115,7 +130,7 @@ export const CommentsScreen = ({
         <View
           style={[
             styles.specialCommentContainer,
-            { backgroundColor: currentTheme.cardBackground },
+            { backgroundColor: currentTheme.cardBackground, borderColor: currentTheme.borderColor },
           ]}
         >
           <Text
@@ -131,20 +146,23 @@ export const CommentsScreen = ({
         <View
           style={[
             styles.innerCommentContainer,
-            { backgroundColor: currentTheme.cardBackground },
+            { backgroundColor: currentTheme.cardBackground, borderColor: currentTheme.borderColor },
           ]}
         >
           {renderAuthorPic(comment.authorImg)}
           <View style={styles.commentTextContainer}>
             {comment.authorIsDeleted ? (
-              <Text
-                style={[
-                  styles.commentAuthor,
-                  { color: currentTheme.warningTextColor },
-                ]}
-              >
-                {t('component_comments_author_deleted')}
-              </Text>
+              // On iOS a Text cannot carry the action.
+              <View accessible accessibilityRole="text" {...foldAction(comment)}>
+                <Text
+                  style={[
+                    styles.commentAuthor,
+                    { color: currentTheme.warningTextColor },
+                  ]}
+                >
+                  {t('component_comments_author_deleted')}
+                </Text>
+              </View>
             ) : (
               <TouchableOpacity
                 activeOpacity={0}
@@ -165,6 +183,8 @@ export const CommentsScreen = ({
                       })
                     : null;
                 }}
+                accessibilityRole={comment.username ? 'button' : 'text'}
+                {...foldAction(comment)}
               >
                 <Text
                   style={[
@@ -172,7 +192,7 @@ export const CommentsScreen = ({
                     { color: currentTheme.textColor },
                     comment.username
                       ? {
-                          borderBottomWidth: 1,
+                          borderBottomWidth: hairline,
                           borderBottomColor: currentTheme.textColor,
                         }
                       : {},
@@ -232,24 +252,44 @@ export const CommentsScreen = ({
           </View>
         </View>
       )}
-      <View>
-        {comment.children.map(child => renderComment(child, depth + 1))}
-      </View>
+      {/* A reduced comment hides its replies too. */}
+      {comment.children.length > 0 && !minusList.includes(comment.id) ? (
+        <View style={styles.replies}>
+          {comment.children.map(child => renderComment(child, depth + 1))}
+        </View>
+      ) : null}
     </TouchableOpacity>
+  );
+
+  const header = (
+    <View style={styles.header}>
+      <TouchableOpacity
+        onPress={() => setCommentsVisible(false)}
+        accessibilityRole="button"
+        accessibilityLabel={t('general_back')}
+      >
+        <Icon name="arrow-back" size={24} color={currentTheme.textColor} />
+      </TouchableOpacity>
+      <Text style={[styles.title, { color: currentTheme.textColor }]} accessibilityRole="header">
+        {t('component_comments_title')}
+      </Text>
+    </View>
   );
 
   if (loading) {
     return (
       <SafeAreaView
+        onAccessibilityEscape={() => setCommentsVisible(false)}
         style={[
           styles.container,
           { backgroundColor: currentTheme.backgroundColor },
         ]}
       >
+        {header}
         <View style={styles.loadingContainer}>
           <ActivityIndicator size="large" color={currentTheme.primaryColor} />
           <Text style={[styles.loadingText, { color: currentTheme.textColor }]}>
-            Loading comments...
+            {t('component_comments_loading')}
           </Text>
         </View>
       </SafeAreaView>
@@ -259,11 +299,13 @@ export const CommentsScreen = ({
   if (!comments || comments.length < 1) {
     return (
       <SafeAreaView
+        onAccessibilityEscape={() => setCommentsVisible(false)}
         style={[
           styles.container,
           { backgroundColor: currentTheme.backgroundColor },
         ]}
       >
+        {header}
         <View style={styles.loadingContainer}>
           <Text style={[styles.loadingText, { color: currentTheme.textColor }]}>
             {t('component_comments_none')}
@@ -275,19 +317,13 @@ export const CommentsScreen = ({
 
   return (
     <SafeAreaView
+      onAccessibilityEscape={() => setCommentsVisible(false)}
       style={[
         styles.container,
         { backgroundColor: currentTheme.backgroundColor },
       ]}
     >
-      <View style={styles.header}>
-        <TouchableOpacity onPress={() => setCommentsVisible(false)}>
-          <Icon name="arrow-back" size={24} color={currentTheme.textColor} />
-        </TouchableOpacity>
-        <Text style={[styles.title, { color: currentTheme.textColor }]}>
-          {t('component_comments_title')}
-        </Text>
-      </View>
+      {header}
       <FlatList
         onEndReached={() => cannotNext || setPage(p => p + 1)}
         onEndReachedThreshold={0.5}
@@ -322,7 +358,7 @@ const styles = StyleSheet.create({
   },
   title: {
     fontSize: 24,
-    fontWeight: 'bold',
+    fontWeight: '600',
     marginLeft: 16,
   },
   loadingContainer: {
@@ -346,61 +382,61 @@ const styles = StyleSheet.create({
     left: 0,
     flex: 1,
     justifyContent: 'center',
-    gap: 10,
+    gap: 12,
+    paddingHorizontal: 16,
   },
   commentContainer: {
     flex: 1,
-    gap: 5,
-    borderLeftWidth: 1,
-    marginLeft: 10,
-    overflow: 'hidden',
+    gap: 8,
   },
-  commentGradient: {
-    position: 'relative',
-    top: 25,
-    right: 0,
-    height: 20,
-    width: '100%',
+  replies: {
+    gap: 8,
+  },
+  // A thin line down the left joins replies to the comment they answer. The step stays
+  // small: AO3 threads can go many levels deep.
+  reply: {
+    borderLeftWidth: hairline,
+    marginLeft: 4,
+    paddingLeft: 8,
   },
   deletedCommentText: {
-    fontSize: 16,
+    fontSize: 14,
   },
   specialCommentContainer: {
-    borderRadius: 14,
+    borderRadius: radius.surface,
+    borderWidth: hairline,
     flex: 1,
-    width: 'fit-content',
     justifyContent: 'center',
     alignItems: 'center',
-    paddingVertical: 4,
-    marginHorizontal: 10,
+    padding: 12,
   },
   innerCommentContainer: {
-    gap: 10,
-    borderRadius: 22,
+    gap: 12,
+    borderRadius: radius.surface,
+    borderWidth: hairline,
     flex: 1,
-    width: 'fit-content',
     justifyContent: 'flex-start',
-    marginHorizontal: 10,
     flexDirection: 'row',
-    paddingLeft: 2,
+    padding: 12,
   },
   commentPic: {
-    width: 50,
-    height: 50,
-    borderRadius: 20,
-    marginVertical: 2,
+    width: 36,
+    height: 36,
+    borderRadius: radius.pill,
   },
   commentTextContainer: {
     flex: 1,
     alignItems: 'flex-start',
+    gap: 4,
   },
   commentAuthor: {
     textAlign: 'left',
-    fontSize: 16,
-    fontWeight: 'bold',
+    fontSize: 15,
+    fontWeight: '600',
   },
   commentContent: {
     textAlign: 'left',
     fontSize: 14,
+    lineHeight: 20,
   }
 });
