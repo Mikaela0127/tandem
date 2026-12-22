@@ -3,6 +3,7 @@ import { Image, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
 import Icon from 'react-native-vector-icons/MaterialIcons';
 import { useTranslation } from 'react-i18next';
 import { ResultAttribution, ResultTitle, showsResult, useResultTranslation } from '../../screens/translation/resultTranslation';
+import { hairline, radius } from '../../utils/tokens';
 
 const imageMappings = {
   rating: {
@@ -80,14 +81,14 @@ const UpdateBookCard = ({ work, theme, onPress }) => {
       onPress={onPress}
       activeOpacity={0.7}
     >
-      <View style={[styles.content, {backgroundColor: theme.inputBackground}]}>
+      <View style={[styles.content, {backgroundColor: theme.cardBackground}]}>
         <View
           style={[
             styles.imageGrid,
             {
               width: gridSize,
               height: gridSize,
-              borderRadius: 4,
+              borderRadius: radius.cell,
               overflow: 'hidden',
             },
           ]}
@@ -161,8 +162,8 @@ const styles = StyleSheet.create({
     padding: 12,
     marginHorizontal: 16,
     marginBottom: 8,
-    borderRadius: 8,
-    borderWidth: 1,
+    borderRadius: radius.surface,
+    borderWidth: hairline,
   },
   content: {
     flexDirection: 'row',
@@ -173,7 +174,7 @@ const styles = StyleSheet.create({
   },
   imageGrid: {
     marginRight: 12,
-    borderRadius: 4,
+    borderRadius: radius.cell,
     overflow: 'hidden',
   },
   imageRow: {

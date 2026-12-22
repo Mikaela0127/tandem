@@ -383,7 +383,7 @@ const styles = StyleSheet.create({
   },
   refreshButton: {
     padding: 8,
-    borderRadius: radius.controlInner,
+    borderRadius: radius.pill,
   },
   scrollView: {
     flex: 1,

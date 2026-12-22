@@ -18,6 +18,7 @@ import { deleteDownloaded, isDownloaded } from '../../downloads/Downloader';
 import Toast from 'react-native-toast-message';
 import { processQueue } from '../../downloads/DownloadManager';
 import { useTranslation } from 'react-i18next';
+import { hairline, radius } from '../../utils/tokens';
 
 const imageMappings = {
   rating: {
@@ -173,9 +174,9 @@ const UpdateBookCard = ({ update, workDAO, theme, onPress }) => {
 
   const renderDownloadIcon = () => {
     if (isInQueue) return <ActivityIndicator size="small" color={theme.primaryColor} />;
-    if (isDownloadedFile && showDelete) return <Icon name="delete" size={24} color={theme.warningBackground} />;
+    if (isDownloadedFile && showDelete) return <Icon name="delete" size={24} color={theme.warningTextColor} />;
     if (isDownloadedFile) return <Icon name="check-circle" size={24} color={theme.primaryColor} />;
-    if (hasFailed) return <Icon name="error-outline" size={24} color="#ef4444" />;
+    if (hasFailed) return <Icon name="error-outline" size={24} color={theme.warningTextColor} />;
     return <Icon name="download" size={24} color={theme.secondaryTextColor} />;
   };
 
@@ -233,7 +234,7 @@ const UpdateBookCard = ({ update, workDAO, theme, onPress }) => {
             {
               width: gridSize,
               height: gridSize,
-              borderRadius: 4,
+              borderRadius: radius.icon,
               overflow: 'hidden',
             },
           ]}
@@ -303,8 +304,8 @@ const styles = StyleSheet.create({
     padding: 12,
     marginHorizontal: 16,
     marginBottom: 8,
-    borderRadius: 8,
-    borderWidth: 1,
+    borderRadius: radius.surface,
+    borderWidth: hairline,
   },
   content: {
     flexDirection: 'row',
@@ -312,7 +313,7 @@ const styles = StyleSheet.create({
   },
   imageGrid: {
     marginRight: 12,
-    borderRadius: 4,
+    borderRadius: radius.icon,
     overflow: 'hidden',
   },
   imageRow: {

@@ -39,7 +39,7 @@ function SearchItem({ value, onPress, currentTheme, translation }) {
       style={[
         styles.item,
         {
-          backgroundColor: currentTheme.inputBackground,
+          backgroundColor: currentTheme.cardBackground,
           borderColor: currentTheme.borderColor,
         },
       ]}
@@ -73,7 +73,7 @@ function PresetItem({ value, onPress, currentTheme }) {
       style={[
         styles.item,
         {
-          backgroundColor: currentTheme.inputBackground,
+          backgroundColor: currentTheme.cardBackground,
           borderColor: currentTheme.borderColor,
         },
       ]}
@@ -107,7 +107,7 @@ function CategoryItem({ value, onPress, currentTheme }) {
       style={[
         styles.item,
         {
-          backgroundColor: currentTheme.inputBackground,
+          backgroundColor: currentTheme.cardBackground,
           borderColor: currentTheme.borderColor,
         },
       ]}
