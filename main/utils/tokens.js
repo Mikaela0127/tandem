@@ -24,6 +24,23 @@ export const controlShadow = {
   elevation: 1,
 };
 
+// Dialogs, sheets and menus: the shadow, and the dimmed page behind them.
+export const dialogShadow = {
+  shadowColor: '#0b1020',
+  shadowOffset: { width: 0, height: 8 },
+  shadowOpacity: 0.22,
+  shadowRadius: 24,
+  elevation: 12,
+};
+export const backdropColor = 'rgba(11, 16, 32, 0.45)';
+
+// Props of every system switch: <Switch {...switchColors(theme)} />.
+export const switchColors = theme => ({
+  trackColor: { false: theme.switchOff, true: theme.accentFill },
+  thumbColor: '#ffffff',
+  ios_backgroundColor: theme.switchOff,
+});
+
 // Numbers and small labels. Names and sentences keep the system sans-serif.
 export const mono = {
   fontFamily: Platform.select({ ios: 'ui-monospace', default: 'monospace' }),

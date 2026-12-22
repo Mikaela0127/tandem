@@ -15,6 +15,8 @@ export const themes = {
     accentFill: '#f0a43c',
     onAccent: '#1b2640',
     controlSelected: '#fffdfa',
+    // Track of a switch that is off, 3:1 on the background and cards.
+    switchOff: '#8a8f9d',
     iconColor: '#5c6172',
     tagBackground: '#f1eadf',
     tagTextColor: '#1b2640',
@@ -22,7 +24,7 @@ export const themes = {
     warningTextColor: '#9a3b3b',
     warningMessageBackground: '#fcecd2',
     warningMessageTextColor: '#8a4f00',
-    successColor: '#16a34a',
+    successColor: '#1a7a3a',
     tagSelectedBackground: '#bbf7d0',
     tagSelectedTextColor: '#15803d',
     tagExcludedBackground: '#fecaca',
@@ -49,6 +51,8 @@ export const themes = {
     accentFill: '#f0a43c',
     onAccent: '#1b2640',
     controlSelected: '#3b4a69',
+    // Track of a switch that is off, 3:1 on the background and cards.
+    switchOff: '#6b7894',
     iconColor: '#a8adbd',
     tagBackground: '#243049',
     tagTextColor: '#f3ece1',
@@ -83,6 +87,8 @@ export const themes = {
     accentFill: '#f0a43c',
     onAccent: '#1b2640',
     controlSelected: '#313b54',
+    // Track of a switch that is off, 3:1 on the background and cards.
+    switchOff: '#5f6a86',
     iconColor: '#a8adbd',
     tagBackground: '#1a2030',
     tagTextColor: '#f3ece1',
