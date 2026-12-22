@@ -1,4 +1,5 @@
 import { Work } from '../models/work';
+import { savedWarningStatus } from '../../utils/warningStatus';
 
 export class WorkDAO {
   constructor(db) {
@@ -74,6 +75,7 @@ export class WorkDAO {
     const workData = results.rows.item(0);
     workData.tags = await this.getTagsForWork(id);
     workData.warnings = await this.getWarningsForWork(id);
+    workData.warningStatus = savedWarningStatus(workData.warningStatus, workData.warnings);
 
     return new Work({
       ...workData,
@@ -89,6 +91,7 @@ export class WorkDAO {
       const workData = results.rows.item(i);
       workData.tags = await this.getTagsForWork(workData.id);
       workData.warnings = await this.getWarningsForWork(workData.id);
+      workData.warningStatus = savedWarningStatus(workData.warningStatus, workData.warnings);
 
       works.push(
         new Work({
@@ -184,6 +187,7 @@ export class WorkDAO {
       const workData = results.rows.item(i);
       workData.tags = await this.getTagsForWork(workData.id);
       workData.warnings = await this.getWarningsForWork(workData.id);
+      workData.warningStatus = savedWarningStatus(workData.warningStatus, workData.warnings);
 
       works.push(
         new Work({

@@ -34,7 +34,7 @@ if (Platform.OS === 'android') {
   );
 }
 
-const getMergedIconName = work => {
+export const getMergedIconName = work => {
   let r = 'nr';
   switch (work.rating) {
     case 'General Audiences':
@@ -65,7 +65,7 @@ const getMergedIconName = work => {
   else if (cat === 'Gen') c = 'gen';
 
   let w = 'none';
-  const warn = work.warnings || '';
+  const warn = (work.warnings || []).join(', ');
   if (work.warningStatus === 'Yes' || warn.includes('WarningGiven')) w = 'warn';
   else if (warn.includes('Creator Chose')) w = 'cntua';
   else if (warn.includes('No Archive')) w = 'none';
