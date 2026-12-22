@@ -1,0 +1,71 @@
+// What a work's page stores for AO3's four-square icons: warning status and category.
+jest.mock('../../main/web/requestManager', () => ({ __esModule: true, default: jest.fn() }));
+jest.mock('../../main/storage/jsonSettings', () => ({ getJsonSettings: jest.fn(async () => ({})) }));
+jest.mock('../../main/downloads/DownloadManager', () => ({ processQueue: jest.fn() }));
+jest.mock('../../main/web/download/exportWork', () => ({ rememberDownloadLinks: jest.fn() }));
+
+import getUrl from '../../main/web/requestManager';
+import { fetchWorkFromWorkID } from '../../main/web/worksScreen/fetchWork';
+
+const NONE = 'No Archive Warnings Apply';
+const OPT_OUT = 'Creator Chose Not To Use Archive Warnings';
+
+const tagRow = (type, label, tags) => tags.length === 0 ? '' : `
+<dt class="${type} tags">${label}:</dt>
+<dd class="${type} tags"><ul class="commas">${tags.map(tag => `<li><a class="tag" href="/tags/x/works">${tag}</a></li>`).join('')}</ul></dd>`;
+
+const page = ({ warnings = [NONE], categories = ['Gen'] }) => `<html><body>
+<dl class="work meta group">
+${tagRow('rating', 'Rating', ['Mature'])}
+${tagRow('warning', 'Archive Warning', warnings)}
+${tagRow('category', 'Category', categories)}
+${tagRow('fandom', 'Fandom', ['Some Fandom'])}
+<dt class="language">Language:</dt><dd class="language">English</dd>
+<dt class="stats">Stats:</dt><dd class="stats"><dl class="stats">
+<dt class="published">Published:</dt><dd class="published">2026-01-02</dd>
+<dt class="words">Words:</dt><dd class="words">1,234</dd>
+<dt class="chapters">Chapters:</dt><dd class="chapters">1/1</dd>
+</dl></dd>
+</dl>
+<div id="workskin"><h2 class="title heading">A Title</h2><h3 class="byline heading"><a rel="author" href="/users/a">a</a></h3></div>
+</body></html>`;
+
+describe('fetchWorkFromWorkID', () => {
+  let workDAO;
+  let chapterDAO;
+  beforeEach(() => {
+    jest.spyOn(console, 'log').mockImplementation(() => {});
+    jest.spyOn(console, 'error').mockImplementation(() => {});
+    workDAO = { get: jest.fn(async () => null), add: jest.fn(async () => {}) };
+    chapterDAO = { syncChaptersForWork: jest.fn(async () => {}) };
+  });
+  afterEach(() => jest.restoreAllMocks());
+
+  async function stored(tags) {
+    getUrl.mockResolvedValue(page(tags));
+    await fetchWorkFromWorkID('7', workDAO, chapterDAO, true);
+    expect(workDAO.add).toHaveBeenCalledTimes(1);
+    return workDAO.add.mock.calls[0][0];
+  }
+
+  it.each([
+    ['a real warning', ['Major Character Death'], 'Yes'],
+    ['several real warnings', ['Major Character Death', 'Graphic Depictions Of Violence'], 'Yes'],
+    ['a real warning next to the opt-out', [OPT_OUT, 'Major Character Death'], 'Yes'],
+    ['no warnings', [NONE], 'No'],
+    ['the opt-out', [OPT_OUT], OPT_OUT],
+    ['the opt-out with "no warnings"', [OPT_OUT, NONE], OPT_OUT],
+  ])('stores the warning status of a work with %s', async (_, warnings, status) => {
+    const work = await stored({ warnings });
+    expect(work.warningStatus).toBe(status);
+    expect(work.warnings).toEqual(warnings);
+  });
+
+  it.each([
+    ['one category', ['M/M'], 'M/M'],
+    ['several categories', ['F/M', 'M/M'], 'F/M, M/M'],
+    ['no category', [], 'None'],
+  ])('stores %s', async (_, categories, category) => {
+    expect((await stored({ categories })).category).toBe(category);
+  });
+});

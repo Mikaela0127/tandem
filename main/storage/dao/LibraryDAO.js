@@ -1,4 +1,5 @@
 import { Work } from '../models/work';
+import { savedWarningStatus } from '../../utils/warningStatus';
 
 export class LibraryDAO {
   constructor(db) {
@@ -22,13 +23,13 @@ export class LibraryDAO {
       chapterCount: row.chapterCount,
       rating: row.rating,
       category: row.category,
-      warningStatus: row.warningStatus,
       isCompleted: row.isCompleted ? Boolean(row.isCompleted) : null,
     };
 
     // Get tags and warnings for this work
     workData.tags = await this.getTagsForWork(row.id);
     workData.warnings = await this.getWarningsForWork(row.id);
+    workData.warningStatus = savedWarningStatus(row.warningStatus, workData.warnings);
 
     const libraryData = {
       dateAdded: row.dateAdded,

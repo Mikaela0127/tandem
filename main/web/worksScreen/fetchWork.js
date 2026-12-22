@@ -5,6 +5,7 @@ import { workPageProblem } from './workPageCheck';
 import { processQueue } from '../../downloads/DownloadManager';
 import getUrl from '../requestManager';
 import { rememberDownloadLinks } from '../download/exportWork';
+import { warningStatusOf } from '../../utils/warningStatus';
 
 let DomParser = require('react-native-html-parser').DOMParser;
 
@@ -91,10 +92,9 @@ function extractWorkMetadata(doc) {
         }
       }
     } else if (dtClass === "category tags") {
-      const categoryLink = ddElement.getElementsByTagName("a")?.[0];
-      if (categoryLink) {
-        result.category = getElementText(categoryLink);
-      }
+      // Every category, written as in AO3's listings ("F/M, M/M").
+      const categoryLinks = Array.from(ddElement.getElementsByTagName("a"));
+      result.category = categoryLinks.map(getElementText).filter(Boolean).join(', ') || null;
     } else if (dtClass === "language") {
       result.language = getElementText(ddElement);
     } else if (
@@ -328,14 +328,6 @@ export async function fetchWorkFromWorkID(workId, workDAO, chapterDAO, force = f
     const chapterInfo = parseChapters(metadata.chapters);
     const isCompleted = metadata.completed !== null;
 
-    const warningStatus = metadata.warnings.some(w =>
-      w.includes('Choose Not To Use Archive Warnings'),
-    )
-      ? 'Choose Not To Use Archive Warnings'
-      : metadata.warnings.length > 0
-      ? 'Yes'
-      : 'No';
-
     const work = new Work({
       id: workId,
       title: content.title || 'Unknown Title',
@@ -355,7 +347,7 @@ export async function fetchWorkFromWorkID(workId, workDAO, chapterDAO, force = f
       chapterCount: chapterInfo.total || "?",
       rating: metadata.rating || 'Not Rated',
       category: metadata.category || 'None',
-      warningStatus: warningStatus,
+      warningStatus: warningStatusOf(metadata.warnings),
       isCompleted: isCompleted ? 1 : 0,
     });
 
