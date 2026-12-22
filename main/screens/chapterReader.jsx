@@ -21,6 +21,7 @@ import { getJsonSettings } from '../storage/jsonSettings';
 import Toast from 'react-native-toast-message';
 import { hairline, mono } from '../utils/tokens';
 import { useTranslation } from 'react-i18next';
+import { useNavigation } from '@react-navigation/native';
 import InAppBrowser from 'react-native-inappbrowser-reborn';
 import { positionScript } from '../reader/positionScript';
 import { normalizeAnchor } from '../storage/dao/ProgressDAO';
@@ -94,6 +95,7 @@ const ChapterReader = ({
                          workDAO,
                        }) => {
   const { t } = useTranslation();
+  const navigation = useNavigation();
 
   const [barsVisible, setBarsVisible] = useState(false);
   const [scrollProgress, setScrollProgress] = useState(0);
@@ -646,13 +648,21 @@ const ChapterReader = ({
       style={[
         styles.topBar,
         {
-          backgroundColor: `${currentTheme.backgroundColor}F7`,
+          backgroundColor: currentTheme.backgroundColor,
           borderBottomColor: currentTheme.borderColor,
           opacity: fadeAnim,
         },
       ]}
       pointerEvents={barsVisible ? 'auto' : 'none'}
     >
+      <TouchableOpacity
+        style={demo.back}
+        onPress={() => navigation.goBack()}
+        accessibilityRole="button"
+        accessibilityLabel={t('general_back')}
+      >
+        <Icon name="arrow-back" size={22} color={currentTheme.iconColor} />
+      </TouchableOpacity>
       <View style={styles.titleContainer}>
         <Text
           style={[styles.workTitle, { color: currentTheme.textColor }]}
@@ -680,91 +690,55 @@ const ChapterReader = ({
           </Text>
         )}
       </View>
-      <View style={styles.topBarAction}>{translation.button}</View>
+      <View style={[styles.topBarAction, demo.topActions]}>
+        <TouchableOpacity
+          style={demo.topIcon}
+          onPress={() => setCommentsVisible(true)}
+          accessibilityRole="button"
+          accessibilityLabel="Comments"
+        >
+          <Icon name="chat-bubble-outline" size={21} color={currentTheme.iconColor} />
+        </TouchableOpacity>
+        {translation.button}
+      </View>
     </Animated.View>
   );
 
   const renderBottomBar = () => (
     <Animated.View
       style={[
-        styles.bottomBar,
-        { opacity: fadeAnim, paddingBottom: Math.max(20, insets.bottom + 10) },
+        demo.bottom,
+        {
+          opacity: fadeAnim,
+          paddingBottom: Math.max(8, insets.bottom),
+          backgroundColor: currentTheme.backgroundColor,
+          borderTopColor: currentTheme.borderColor,
+        },
       ]}
       pointerEvents={barsVisible ? 'auto' : 'none'}
     >
-      {hasPreviousChapter && (
-        <TouchableOpacity
-          style={[
-            styles.navButton,
-            { backgroundColor: currentTheme.cardBackground, borderColor: currentTheme.borderColor },
-          ]}
-          onPress={handleBackButton}
-        >
-          <Icon name="chevron-left" size={24} color={currentTheme.iconColor} />
-        </TouchableOpacity>
-      )}
-
-      <View
-        style={[
-          styles.progressContainer,
-          {
-            backgroundColor: currentTheme.cardBackground,
-            borderColor: currentTheme.borderColor,
-            marginLeft: hasPreviousChapter ? 15 : 0,
-            marginRight: hasNextChapter ? 15 : 0,
-          },
-        ]}
-      >
-        <View style={styles.progressInfo}>
-          <Text style={[styles.progressText, { color: currentTheme.textColor }]}>
-            {Math.round(scrollProgress * 100)}%
-          </Text>
-          <Text
-            style={[
-              styles.chapterInfo,
-              { color: currentTheme.secondaryTextColor },
-            ]}
-          >
-            {currentChapterIndex + 1} / {totalChapters}
-          </Text>
-        </View>
-        <Slider
-          style={styles.slider}
-          minimumValue={0}
-          maximumValue={1}
-          value={scrollProgress}
-          onValueChange={onSliderValueChange}
-          onSlidingComplete={onSliderSlidingComplete}
-          minimumTrackTintColor={currentTheme.accentFill}
-          maximumTrackTintColor={currentTheme.inputBackground}
-          thumbTintColor={currentTheme.accentFill}
-        />
-      </View>
-
-      {hasNextChapter && (
-        <TouchableOpacity
-          style={[
-            styles.navButton,
-            { backgroundColor: currentTheme.cardBackground, borderColor: currentTheme.borderColor },
-          ]}
-          onPress={handleForwardButton}
-        >
-          <Icon name="chevron-right" size={24} color={currentTheme.iconColor} />
-        </TouchableOpacity>
-      )}
-    </Animated.View>
-  );
-
-  const renderCommentsButton = () => (
-    <Animated.View style={{opacity: fadeAnim}} pointerEvents={barsVisible ? 'auto' : 'none'}>
-      <TouchableOpacity
-        style={[
-          styles.floatingButton,
-          { backgroundColor: currentTheme.cardBackground, borderColor: currentTheme.borderColor, bottom: 90 + insets.bottom },
-        ]}
-        onPress={() => setCommentsVisible(true)}
-      >
-        <Icon name="comment" size={30} color={currentTheme.iconColor} />
+      <TouchableOpacity style={demo.step} onPress={handleBackButton} disabled={!hasPreviousChapter}>
+        <Icon name="chevron-left" size={26} color={currentTheme.iconColor} style={!hasPreviousChapter && demo.off} />
+      </TouchableOpacity>
+      <Text style={[styles.progressText, demo.percent, { color: currentTheme.textColor }]}>
+        {Math.round(scrollProgress * 100)}%
+      </Text>
+      <Slider
+        style={demo.slider}
+        minimumValue={0}
+        maximumValue={1}
+        value={scrollProgress}
+        onValueChange={onSliderValueChange}
+        onSlidingComplete={onSliderSlidingComplete}
+        minimumTrackTintColor={currentTheme.accentFill}
+        maximumTrackTintColor={currentTheme.inputBackground}
+        thumbTintColor={currentTheme.accentFill}
+      />
+      <Text style={[styles.chapterInfo, { color: currentTheme.secondaryTextColor }]}>
+        {currentChapterIndex + 1}/{totalChapters}
+      </Text>
+      <TouchableOpacity style={demo.step} onPress={handleForwardButton} disabled={!hasNextChapter}>
+        <Icon name="chevron-right" size={26} color={currentTheme.iconColor} style={!hasNextChapter && demo.off} />
       </TouchableOpacity>
     </Animated.View>
   );
@@ -826,7 +800,6 @@ const ChapterReader = ({
         {renderPullIndicator()}
         {renderTopBar()}
         {renderBottomBar()}
-        {renderCommentsButton()}
         {translation.overlay}
 
         <Modal
@@ -844,6 +817,27 @@ const ChapterReader = ({
     </GestureHandlerRootView>
   );
 };
+
+const demo = StyleSheet.create({
+  back: { position: 'absolute', left: 8, bottom: 6, width: 40, height: 40, alignItems: 'center', justifyContent: 'center', zIndex: 1 },
+  topActions: { flexDirection: 'row', alignItems: 'center', bottom: 6 },
+  topIcon: { width: 36, height: 40, alignItems: 'center', justifyContent: 'center' },
+  bottom: {
+    position: 'absolute',
+    bottom: 0,
+    left: 0,
+    right: 0,
+    flexDirection: 'row',
+    alignItems: 'center',
+    paddingTop: 6,
+    paddingHorizontal: 8,
+    borderTopWidth: hairline,
+  },
+  step: { width: 44, height: 44, alignItems: 'center', justifyContent: 'center' },
+  percent: { width: 40 },
+  slider: { flex: 1, height: 32, marginHorizontal: 8 },
+  off: { opacity: 0.3 },
+});
 
 const styles = StyleSheet.create({
   root: {
@@ -869,7 +863,7 @@ const styles = StyleSheet.create({
   },
   titleContainer: {
     alignItems: 'center',
-    paddingHorizontal: 36,
+    paddingHorizontal: 64,
   },
   topBarAction: {
     position: 'absolute',

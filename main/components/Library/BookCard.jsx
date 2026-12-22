@@ -155,6 +155,120 @@ const BookCard = ({ book, viewMode, theme, onUpdate, setScreens, libraryDAO, wor
     }
   }
 
+  // Demo: how far the reader is, one query per card. The real version joins it in LibraryDAO.
+  const [reading, setReading] = useState(null);
+  useEffect(() => {
+    let live = true;
+    (async () => {
+      const chapters = await chapterDAO?.getChaptersForWork(book.id);
+      if (!chapters?.length) return;
+      for (let n = chapters.length - 1; n >= 0; n--) {
+        const progress = await progressDAO.get(book.id, chapters[n].id);
+        if (progress > 0) {
+          if (live) setReading({ number: n + 1, total: chapters.length, progress });
+          return;
+        }
+      }
+    })().catch(() => undefined);
+    return () => {
+      live = false;
+    };
+  }, [book.id, chapterDAO, progressDAO]);
+
+  if (isFull) {
+    const tone = RATING_TONES[book.rating] ?? RATING_TONES.default;
+    const tags = (book.tags ?? []).map(tag => (typeof tag === 'string' ? tag : tag.name));
+    const warnings = (book.warnings ?? []).map(w => (typeof w === 'string' ? w : w.name));
+    // An archive warning must never disappear from the card.
+    const warning = warnings.some(w => w && !/^(No Archive Warnings|Creator Chose Not)/.test(w))
+      ? '有警告'
+      : warnings.some(w => /^Creator Chose Not/.test(w))
+      ? '作者未標警告'
+      : null;
+    const facts = [
+      book.category,
+      book.isCompleted || (book.chapterCount && String(book.chapterCount) === String(book.currentChapter)) ? '已完結' : '連載中',
+      book.language,
+    ].filter(Boolean);
+    const numbers = [
+      `${book.words?.toLocaleString() ?? '?'} 字`,
+      `${book.currentChapter}/${book.chapterCount || '?'} 章`,
+      `${book.likes?.toLocaleString() ?? '?'} 讚`,
+    ].join(' · ');
+    return (
+      <TouchableOpacity
+        onPress={handleClick}
+        onLongPress={() => setIsQuickActionsOpen(true)}
+        activeOpacity={0.7}
+        style={[styles.card, { backgroundColor: theme.cardBackground, borderColor: theme.borderColor }]}
+      >
+        <Text style={[demo.title, { color: theme.textColor }]}>{translated.title || book.title}</Text>
+        <Text style={[demo.author, { color: theme.secondaryTextColor }]}>{book.author}</Text>
+        <View style={demo.facts}>
+          <View style={[demo.rating, { backgroundColor: tone.fill }]}>
+            <Text style={[demo.ratingText, { color: tone.ink }]}>{tone.letter}</Text>
+          </View>
+          <Text style={[demo.factText, { color: theme.secondaryTextColor }]}>{facts.join(' · ')}</Text>
+          {warning ? <Text style={[demo.factText, { color: theme.warningTextColor }]}>{` · ${warning}`}</Text> : null}
+        </View>
+        {book.description ? (
+          <Text style={[demo.summary, { color: theme.textColor }]} numberOfLines={3}>
+            {translated.summary || book.description}
+          </Text>
+        ) : null}
+        <TouchableOpacity style={demo.tags} onPress={() => setIsMainModalOpen(true)}>
+          {tags.slice(0, 3).map(tag => (
+            <Text key={tag} style={[demo.tag, { backgroundColor: theme.tagBackground, color: theme.tagTextColor }]}>
+              {tag}
+            </Text>
+          ))}
+          {tags.length > 3 ? (
+            <Text style={[demo.tag, { backgroundColor: theme.tagBackground, color: theme.secondaryTextColor }]}>
+              +{tags.length - 3}
+            </Text>
+          ) : null}
+        </TouchableOpacity>
+        <View style={demo.numbers}>
+          <Text style={[demo.number, { color: theme.secondaryTextColor }]}>{numbers}</Text>
+          <Text style={[demo.number, { color: theme.secondaryTextColor }]}>{String(book.lastUpdated).slice(0, 5)}</Text>
+        </View>
+        {reading ? (
+          <View style={[demo.reading, { borderTopColor: theme.borderColor }]}>
+            <Text style={[demo.readingText, { color: theme.primaryColor }]}>讀到第 {reading.number} 章</Text>
+            <View style={[demo.track, { backgroundColor: theme.inputBackground }]}>
+              <View
+                style={[
+                  demo.bar,
+                  {
+                    backgroundColor: theme.accentFill,
+                    width: `${(100 * (reading.number - 1 + reading.progress)) / reading.total}%`,
+                  },
+                ]}
+              />
+            </View>
+            <Text style={[demo.number, { color: theme.secondaryTextColor }]}>{Math.round(reading.progress * 100)}%</Text>
+          </View>
+        ) : null}
+        <QuickActionsModal
+          isOpen={isQuickActionsOpen}
+          onClose={() => setIsQuickActionsOpen(false)}
+          work={book}
+          theme={theme}
+          libraryDAO={libraryDAO}
+          workDAO={workDAO}
+        />
+        <BookDetailsModal
+          book={book}
+          isOpen={isMainModalOpen}
+          onClose={() => setIsMainModalOpen(false)}
+          mode="full"
+          theme={theme}
+          openTagSearch={openTagSearch}
+        />
+      </TouchableOpacity>
+    );
+  }
+
   return (
     <TouchableOpacity
       onPress={handleClick}
@@ -513,6 +627,33 @@ const BookCard = ({ book, viewMode, theme, onUpdate, setScreens, libraryDAO, wor
     </TouchableOpacity>
   );
 };
+
+// AO3's own rating colours, softened; the letter carries the meaning too.
+const RATING_TONES = {
+  'General Audiences': { letter: 'G', fill: '#cfe3b4', ink: '#2f4a12' },
+  'Teen And Up Audiences': { letter: 'T', fill: '#f6e08a', ink: '#4d3d00' },
+  Mature: { letter: 'M', fill: '#f7c79a', ink: '#5e2f05' },
+  Explicit: { letter: 'E', fill: '#efb0ab', ink: '#6b1914' },
+  default: { letter: '–', fill: '#d9d9de', ink: '#3c4150' },
+};
+
+const demo = StyleSheet.create({
+  title: { fontSize: 18, lineHeight: 24, fontWeight: '600' },
+  author: { fontSize: 14, marginTop: 2 },
+  facts: { flexDirection: 'row', alignItems: 'center', marginTop: 10 },
+  rating: { width: 22, height: 22, borderRadius: radius.cell, alignItems: 'center', justifyContent: 'center', marginRight: 8 },
+  ratingText: { fontSize: 13, fontWeight: '700' },
+  factText: { fontSize: 13 },
+  summary: { fontSize: 14, lineHeight: 21, marginTop: 10 },
+  tags: { flexDirection: 'row', flexWrap: 'wrap', gap: 6, marginTop: 12 },
+  tag: { fontSize: 12, paddingHorizontal: 10, paddingVertical: 4, borderRadius: 12, overflow: 'hidden' },
+  numbers: { flexDirection: 'row', justifyContent: 'space-between', marginTop: 12 },
+  number: { ...mono, fontSize: 11.5 },
+  reading: { flexDirection: 'row', alignItems: 'center', gap: 10, marginTop: 12, paddingTop: 12, borderTopWidth: hairline },
+  readingText: { fontSize: 13, fontWeight: '600' },
+  track: { flex: 1, height: 6, borderRadius: 3, overflow: 'hidden' },
+  bar: { height: 6, borderRadius: 3 },
+});
 
 const styles = StyleSheet.create({
   card: {

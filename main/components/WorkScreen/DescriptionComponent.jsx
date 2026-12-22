@@ -13,7 +13,7 @@ import HtmlTextRenderer from '../common/HtmlTextRenderer';
 import { LinearGradient } from 'react-native-linear-gradient';
 import Icon from 'react-native-vector-icons/MaterialIcons';
 
-const COLLAPSED_HEIGHT = 90;
+const COLLAPSED_HEIGHT = 110;
 
 // `translation`: the summary's translation, shown in its place with a switch back to
 // the original; null when there is none.
@@ -136,7 +136,7 @@ export const WorkDescription = React.memo(({ work, currentTheme, jsonSettings, t
         <TouchableOpacity style={styles.expandButton} onPress={toggleDescription}>
           <Icon
             name={isExpanded ? 'keyboard-arrow-up' : 'keyboard-arrow-down'}
-            size={32}
+            size={24}
             color={currentTheme.primaryColor}
           />
         </TouchableOpacity>
@@ -159,15 +159,13 @@ export const WorkDescription = React.memo(({ work, currentTheme, jsonSettings, t
 
 const styles = StyleSheet.create({
   descriptionContainer: {
-    marginTop: 10,
-    paddingHorizontal: 16,
     position: 'relative',
   },
   hiddenMeasurer: {
     position: 'absolute',
     top: 0,
-    left: 16,
-    right: 16,
+    left: 0,
+    right: 0,
     opacity: 0,
     zIndex: -10,
   },
@@ -180,8 +178,8 @@ const styles = StyleSheet.create({
     paddingBottom: 10,
   },
   description: {
-    fontSize: 14,
-    lineHeight: 20,
+    fontSize: 15,
+    lineHeight: 22,
   },
   toggle: { fontSize: 13, marginTop: 4 },
   descriptionGradient: {
@@ -194,7 +192,7 @@ const styles = StyleSheet.create({
   },
   expandButton: {
     alignSelf: 'center',
-    paddingVertical: 4,
+    paddingVertical: 0,
     width: '100%',
     alignItems: 'center',
     zIndex: 10,

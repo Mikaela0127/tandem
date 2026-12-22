@@ -464,7 +464,7 @@ export function useChapterTranslation({ webViewRef, workId, chapterID, chapterKe
 
   // Near the bottom edge while reading; above CO3's comments button (bottom 90,
   // 50 high) and the bottom bar while those are shown. Both clear the home indicator.
-  const lineBottom = (barsVisible ? 152 : 16) + bottomInset;
+  const lineBottom = (barsVisible ? 62 : 16) + bottomInset;
 
   const overlay = (
     <>
@@ -629,7 +629,7 @@ export function useChapterTranslation({ webViewRef, workId, chapterID, chapterKe
 }
 
 const styles = StyleSheet.create({
-  topButton: { padding: 8, marginLeft: 8 },
+  topButton: { padding: 8 },
   line: {
     position: 'absolute',
     left: 16,
@@ -638,7 +638,7 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     paddingHorizontal: 14,
     paddingVertical: 10,
-    borderRadius: 12,
+    borderRadius: 14,
     borderWidth: StyleSheet.hairlineWidth,
   },
   lineText: { flex: 1, fontSize: 14 },

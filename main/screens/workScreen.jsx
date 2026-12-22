@@ -49,7 +49,7 @@ import { WorkDescription } from '../components/WorkScreen/DescriptionComponent';
 import { exportWork } from '../web/download/exportWork';
 import { RateLimitedError } from '../web/ao3Pace';
 import { noticeUnlessShown, showPauseNotice } from '../web/pauseNotice';
-import { controlShadow, hairline, mono, radius } from '../utils/tokens';
+import { hairline, mono, radius } from '../utils/tokens';
 import { useTranslation } from 'react-i18next';
 import { StackActions, useFocusEffect, useNavigation } from '@react-navigation/native';
 import { WholeWorkDialog, WholeWorkStrip, useWholeWork } from './translation/WholeWorkPanel';
@@ -281,9 +281,9 @@ const ChapterItem = React.memo(
       if (isDownloadedFile)
         return (
           <Icon
-            name="check-circle"
-            size={24}
-            color={currentTheme.primaryColor}
+            name="download-done"
+            size={20}
+            color={currentTheme.secondaryTextColor}
           />
         );
       if (hasFailed)
@@ -351,10 +351,10 @@ const ChapterItem = React.memo(
             <Text
               style={[
                 styles.progressRight,
-                { color: currentTheme.secondaryTextColor },
+                { color: isRead ? currentTheme.secondaryTextColor : currentTheme.primaryColor },
               ]}
             >
-              {progressText}
+              {isRead ? '已讀' : progressText}
             </Text>
           )}
 
@@ -367,12 +367,6 @@ const ChapterItem = React.memo(
             {renderDownloadIcon()}
           </TouchableOpacity>
 
-          <Icon
-            name="chevron-right"
-            size={20}
-            color={currentTheme.iconColor}
-            style={styles.chevron}
-          />
         </View>
       </TouchableOpacity>
     );
@@ -1190,6 +1184,17 @@ const ChapterInfoScreen = ({ route }) => {
             },
           ]}
         >
+          <TouchableOpacity
+            style={styles.menuItem}
+            onPress={() => {
+              setMenuVisible(false);
+              handleOpenWebView();
+            }}
+          >
+            <Icon name="open-in-browser" size={20} color={currentTheme.textColor} />
+            <Text style={[styles.menuItemText, { color: currentTheme.textColor }]}>{t('screen_work_open_in_web')}</Text>
+          </TouchableOpacity>
+          <View style={[styles.menuDivider, { backgroundColor: currentTheme.borderColor }]} />
           <TouchableOpacity style={styles.menuItem} onPress={handleBookmark}>
             <Icon
               name="bookmark-add"
@@ -1456,88 +1461,48 @@ const ChapterInfoScreen = ({ route }) => {
     </Modal>
   );
 
-  const renderActionButtons = () => (
-    <View style={styles.actionButtonsContainer}>
+  const nextUp = chapters.findIndex(c => !(chapterProgress[c.id] >= 0.97));
+  const renderActionButtons = () => {
+    const at = nextUp < 0 ? chapters.length - 1 : nextUp;
+    const progress = chapterProgress[chapters[at]?.id];
+    const started = chapters.some(c => chapterProgress[c.id] > 0);
+    const round = (name, label, onPress, color) => (
       <TouchableOpacity
-        style={styles.actionButton}
-        onPress={handleAddToLibrary}
+        onPress={onPress}
+        accessibilityRole="button"
+        accessibilityLabel={label}
+        style={[demo.round, { backgroundColor: currentTheme.buttonBackground }]}
       >
-        <Icon
-          name={inLibrary ? 'bookmark' : 'bookmark-border'}
-          size={48}
-          color={inLibrary ? currentTheme.primaryColor : currentTheme.iconColor}
-        />
-        <Text
-          style={[
-            styles.actionButtonText,
-            {
-              color: inLibrary
-                ? currentTheme.primaryColor
-                : currentTheme.textColor,
-            },
-          ]}
-        >
-          {inLibrary
-            ? t('screen_work_in_library')
-            : t('screen_work_add_to_library')}
-        </Text>
+        <Icon name={name} size={22} color={color} />
       </TouchableOpacity>
-
-      <TouchableOpacity
-        style={[
-          styles.actionButton,
-          likeLoading && styles.actionButtonDisabled,
-        ]}
-        onPress={handleLike}
-        disabled={likeLoading}
-      >
-        {likeLoading ? (
-          <ActivityIndicator
-            size={24}
-            color={currentTheme.primaryColor}
-            style={{ height: 48 }}
-          />
-        ) : (
-          <Icon
-            name={liked ? 'favorite' : 'favorite-border'}
-            size={48}
-            color={liked ? '#ef4444' : currentTheme.iconColor}
-          />
+    );
+    return (
+      <View style={demo.actions}>
+        <TouchableOpacity
+          accessibilityRole="button"
+          onPress={() => continueReading()}
+          style={[demo.read, { backgroundColor: currentTheme.accentFill }]}
+        >
+          {isLoadingContinue ? (
+            <ActivityIndicator size="small" color={currentTheme.onAccent} />
+          ) : (
+            <Text style={[demo.readText, { color: currentTheme.onAccent }]}>
+              {started ? `繼續第 ${at + 1} 章` : '開始閱讀'}
+              {progress > 0 ? <Text style={demo.readPercent}>{`  ${Math.round(progress * 100)}%`}</Text> : null}
+            </Text>
+          )}
+        </TouchableOpacity>
+        {round(
+          inLibrary ? 'bookmark' : 'bookmark-border',
+          inLibrary ? t('screen_work_in_library') : t('screen_work_add_to_library'),
+          handleAddToLibrary,
+          inLibrary ? currentTheme.primaryColor : currentTheme.iconColor,
         )}
-        <Text
-          style={[
-            styles.actionButtonText,
-            { color: liked ? '#ef4444' : currentTheme.textColor },
-            likeLoading && { color: currentTheme.secondaryTextColor },
-          ]}
-        >
-          {likeLoading
-            ? t('screen_work_sending')
-            : liked
-            ? t('screen_work_liked')
-            : t('screen_work_like')}
-        </Text>
-      </TouchableOpacity>
-
-      <TouchableOpacity style={styles.actionButton} onPress={handleMoreInfo}>
-        <Icon name="info-outline" size={48} color={currentTheme.iconColor} />
-        <Text
-          style={[styles.actionButtonText, { color: currentTheme.textColor }]}
-        >
-          {t('screen_work_more_info')}
-        </Text>
-      </TouchableOpacity>
-
-      <TouchableOpacity style={styles.actionButton} onPress={handleOpenWebView}>
-        <Icon name="open-in-browser" size={48} color={currentTheme.iconColor} />
-        <Text
-          style={[styles.actionButtonText, { color: currentTheme.textColor }]}
-        >
-          {t('screen_work_open_in_web')}
-        </Text>
-      </TouchableOpacity>
-    </View>
-  );
+        {round(liked ? 'favorite' : 'favorite-border', t('screen_work_like'), handleLike, liked ? '#d8504a' : currentTheme.iconColor)}
+        {round('info-outline', t('screen_work_more_info'), handleMoreInfo, currentTheme.iconColor)}
+      </View>
+    );
+  };
 
   const renderChapterItem = useCallback(
     ({ item }) => (
@@ -1601,6 +1566,13 @@ const ChapterInfoScreen = ({ route }) => {
           </Text>
         </TouchableOpacity>
 
+        <Text style={[demo.facts, { color: currentTheme.secondaryTextColor }]}>
+          {[
+            `${work?.words?.toLocaleString() ?? '?'} 字`,
+            `${work?.currentChapter ?? '?'}/${work?.chapterCount || '?'} 章`,
+            work?.isCompleted ? '已完結' : '連載中',
+          ].join(' · ')}
+        </Text>
         {renderActionButtons()}
         <WorkDescription
           work={work}
@@ -1670,6 +1642,8 @@ const ChapterInfoScreen = ({ route }) => {
       pageTranslation.summary,
       pageMadeBy,
       chaptersMadeBy,
+      chapterProgress,
+      isLoadingContinue,
     ],
   );
 
@@ -1945,7 +1919,7 @@ const ChapterInfoScreen = ({ route }) => {
           style={[styles.headerTitle, { color: currentTheme.textColor }]}
           numberOfLines={1}
         >
-          {work.title}
+          {''}
         </Text>
         <TouchableOpacity
           onPress={() => setDownloadMenuVisible(true)}
@@ -2018,22 +1992,18 @@ const ChapterInfoScreen = ({ route }) => {
         title={t('screen_category_new_category')}
       />
 
-      <TouchableOpacity
-        style={[
-          styles.readButtonFab,
-          { backgroundColor: currentTheme.accentFill },
-        ]}
-        onPress={() => continueReading()}
-      >
-        {isLoadingContinue ? (
-          <ActivityIndicator size="large" color={currentTheme.onAccent} />
-        ) : (
-          <Icon name="play-arrow" size={24} color={currentTheme.onAccent} />
-        )}
-      </TouchableOpacity>
     </SafeAreaView>
   );
 };
+
+const demo = StyleSheet.create({
+  facts: { ...mono, fontSize: 12, marginBottom: 18 },
+  actions: { flexDirection: 'row', alignItems: 'center', gap: 8, marginBottom: 16 },
+  read: { flex: 1, height: 44, borderRadius: radius.controlInner, alignItems: 'center', justifyContent: 'center' },
+  readText: { fontSize: 16, fontWeight: '600' },
+  readPercent: { ...mono, fontSize: 13, fontWeight: '400' },
+  round: { width: 44, height: 44, borderRadius: 22, alignItems: 'center', justifyContent: 'center' },
+});
 
 const styles = StyleSheet.create({
   container: {
@@ -2065,8 +2035,8 @@ const styles = StyleSheet.create({
     marginBottom: 4,
   },
   workAuthor: {
-    fontSize: 16,
-    marginBottom: 20,
+    fontSize: 15,
+    marginBottom: 6,
   },
   actionButtonsContainer: {
     flexDirection: 'row',
@@ -2153,9 +2123,8 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     justifyContent: 'space-between',
     alignItems: 'center',
-    paddingHorizontal: 16,
     paddingVertical: 12,
-    borderBottomWidth: 1,
+    borderBottomWidth: hairline,
   },
   sectionTitle: {
     fontSize: 18,
@@ -2265,7 +2234,6 @@ const styles = StyleSheet.create({
     borderRadius: 28,
     justifyContent: 'center',
     alignItems: 'center',
-    ...controlShadow,
   },
   floatingButton: {
     flexDirection: 'row',
