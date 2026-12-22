@@ -21,7 +21,7 @@ import {
 } from '../storage/jsonSearches';
 import Icon from 'react-native-vector-icons/MaterialIcons';
 import { useTranslation } from 'react-i18next';
-import { SafeAreaView } from 'react-native-safe-area-context';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { backdropColor, dialogShadow, hairline, radius } from '../utils/tokens';
 
 const AO3_BASE_URL = 'https://archiveofourown.org/autocomplete';
@@ -390,6 +390,7 @@ const AdvancedSearchScreen = ({
   tagMode = { active: false, tagName: null },
 }) => {
   const { t } = useTranslation();
+  const { bottom: bottomInset } = useSafeAreaInsets();
 
   const sortOptions = [
     { label: t('screen_advancedSearch_sort_best_match'), value: '_score' },
@@ -1128,9 +1129,11 @@ const AdvancedSearchScreen = ({
   };
 
   return (
-    <SafeAreaView
+    // This panel opens under TopBar, which already clears the status bar, and
+    // covers the bottom navigation, so only the list's end needs the inset.
+    <View
       style={[
-        styles.safeArea,
+        styles.screen,
         { backgroundColor: currentTheme.backgroundColor },
       ]}
     >
@@ -1323,7 +1326,11 @@ const AdvancedSearchScreen = ({
 
       <ScrollView
         style={styles.container}
-        contentContainerStyle={styles.contentContainer}
+        contentContainerStyle={[
+          styles.contentContainer,
+          { paddingBottom: 16 + bottomInset },
+        ]}
+        automaticallyAdjustKeyboardInsets
         keyboardShouldPersistTaps="handled"
       >
         {activeCanonicalTag ? (
@@ -1867,12 +1874,12 @@ const AdvancedSearchScreen = ({
           </Text>
         </TouchableOpacity>
       </ScrollView>
-    </SafeAreaView>
+    </View>
   );
 };
 
 const styles = StyleSheet.create({
-  safeArea: { flex: 1 },
+  screen: { flex: 1 },
   header: {
     flexDirection: 'row',
     justifyContent: 'space-between',
@@ -1946,7 +1953,6 @@ const styles = StyleSheet.create({
     borderRadius: radius.controlInner,
     alignItems: 'center',
     marginTop: 20,
-    marginBottom: 100,
   },
   buttonText: { fontSize: 18, fontWeight: '600' },
   autocompleteContainer: {
