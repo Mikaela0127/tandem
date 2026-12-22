@@ -25,19 +25,12 @@ const HistoryHeader = ({
         <Text
           style={[styles.subtitle, { color: currentTheme.placeholderColor }]}
         >
-          {isFilterActive
-            ? totalCount > 1
-              ? t('component_history_header_count_filtered_plural', {
-                  totalCount: totalCount,
-                })
-              : t('component_history_header_count_filtered', {
-                  totalCount: totalCount,
-                })
-            : totalCount > 1
-            ? t('component_history_header_count_plural', {
-                totalCount: totalCount,
-              })
-            : t('component_history_header_count', { totalCount: totalCount })}
+          {t(
+            isFilterActive
+              ? 'component_history_header_count_filtered'
+              : 'component_history_header_count',
+            { count: totalCount, totalCount },
+          )}
         </Text>
       </View>
 
@@ -84,8 +77,10 @@ const HistoryHeader = ({
 const styles = StyleSheet.create({
     header: {
         flexDirection: 'row',
+        flexWrap: 'wrap',
         justifyContent: 'space-between',
         alignItems: 'flex-start',
+        gap: 8,
         marginBottom: 20,
     },
     headerButtons: {

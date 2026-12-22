@@ -9,6 +9,7 @@ import React, {
 import {
   ActivityIndicator,
   Alert,
+  Appearance,
   BackHandler,
   DeviceEventEmitter,
   Image,
@@ -25,6 +26,7 @@ import {
   View,
 } from 'react-native';
 import AsyncStorage from '@react-native-async-storage/async-storage';
+import i18n from 'i18next';
 import Icon from 'react-native-vector-icons/MaterialIcons';
 
 import SideMenu from './components/app/SideMenu';
@@ -33,8 +35,9 @@ import { HistoryDAO } from './storage/dao/HistoryDAO';
 import { WorkDAO } from './storage/dao/WorkDAO';
 import { SettingsDAO } from './storage/dao/SettingsDAO';
 
-import { AUTOMATIC, themeFor } from './utils/themeChoice';
+import { AUTOMATIC, schemeFor, themeFor } from './utils/themeChoice';
 import { withLiveTheme } from './utils/withLiveTheme';
+import { useTextScale } from './utils/windowSize';
 import { STORAGE_KEYS } from './utils/constants';
 import { hairline, radius } from './utils/tokens';
 import { hiddenFromScreenReader, TAB_ROLE } from './utils/accessibility';
@@ -107,14 +110,14 @@ export const navigationRef = createNavigationContainerRef();
 // Screens that read the theme from their route params.
 const themed = {
   Work: withLiveTheme(ChapterInfoScreen),
-  Reader: withLiveTheme(ReaderWrapper),
+  Reader: withLiveTheme(ReaderWrapper, { keepsState: true }),
   User: withLiveTheme(UserInfoScreen),
   UserWork: withLiveTheme(UserWorkScreen),
   Storage: withLiveTheme(StorageScreen),
   Statistics: withLiveTheme(StatsScreen),
   ReadLater: withLiveTheme(ReadLaterScreen),
   Preferences: withLiveTheme(PreferencesScreen),
-  Account: withLiveTheme(LoginScreen),
+  Account: withLiveTheme(LoginScreen, { keepsState: true }),
   KudosHistory: withLiveTheme(KudoHistoryScreen),
   Help: withLiveTheme(HelpScreen),
   Debug: withLiveTheme(DebugScreen),
@@ -122,6 +125,11 @@ const themed = {
   Bookmarks: withLiveTheme(BookmarksScreen),
   About: withLiveTheme(AboutScreen),
   WordReplacer: withLiveTheme(WordReplacer),
+  // These read the theme themselves; the setup and the glossary editor hold typed text.
+  TranslationSettings: withLiveTheme(TranslationSettingsScreen),
+  TranslationUsage: withLiveTheme(TranslationUsageScreen),
+  TranslationStorage: withLiveTheme(TranslationStorageScreen),
+  GlossaryList: withLiveTheme(GlossaryListScreen),
 };
 
 const AppWrapper = () => {
@@ -233,6 +241,11 @@ const AppWrapper = () => {
 
   //TODO: Make the app not load till it get that theme to avoid flash bangs
   const currentTheme = themeFor(theme, systemScheme);
+
+  // The keyboard, alerts and menus of iOS follow the app's theme, not the phone's.
+  useEffect(() => {
+    if (Platform.OS === 'ios') Appearance.setColorScheme(schemeFor(theme));
+  }, [theme]);
 
   return (
     <View style={wrapperStyle}>
@@ -346,7 +359,7 @@ const AppWrapper = () => {
                     />
                     <Stack.Screen
                       name={'TranslationSettings'}
-                      component={TranslationSettingsScreen}
+                      component={themed.TranslationSettings}
                     />
                     <Stack.Screen
                       name={'TranslationSetup'}
@@ -354,15 +367,15 @@ const AppWrapper = () => {
                     />
                     <Stack.Screen
                       name={'TranslationUsage'}
-                      component={TranslationUsageScreen}
+                      component={themed.TranslationUsage}
                     />
                     <Stack.Screen
                       name={'TranslationStorage'}
-                      component={TranslationStorageScreen}
+                      component={themed.TranslationStorage}
                     />
                     <Stack.Screen
                       name={'GlossaryList'}
-                      component={GlossaryListScreen}
+                      component={themed.GlossaryList}
                     />
                     <Stack.Screen
                       name={'GlossaryEdit'}
@@ -601,6 +614,8 @@ const App = () => {
   // The search panel of Browse lies over the bottom navigation.
   const [navigationCovered, setNavigationCovered] = useState(false);
   const insets = useSafeAreaInsets();
+  const textScale = useTextScale();
+
   const { t } = useTranslation();
   const hasAddedInitialScreen = useRef(false);
 
@@ -837,7 +852,7 @@ const App = () => {
       setBooks(booksData);
     } catch (error) {
       console.error('Error initializing app:', error);
-      Alert.alert('Error', 'Failed to initialize app');
+      Alert.alert(i18n.t('general_error'), i18n.t('app_init_failed'));
     } finally {
       setLoading(false);
     }
@@ -1066,7 +1081,7 @@ const App = () => {
     >
       {/* A plain View: TopBar and BottomNavigation pad themselves by the safe
           area, so a SafeAreaView here doubled both gaps on iOS. */}
-      <View style={styles.container}>
+      <View key={textScale} style={styles.container}>
         <StatusBar
           barStyle={currentTheme.name === 'light' ? 'dark-content' : 'light-content'}
           backgroundColor={currentTheme.headerBackground}

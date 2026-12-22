@@ -16,6 +16,7 @@ import LoadingSpinner from '../../components/History/Spinner';
 import { getUsername } from '../../storage/Credentials';
 import EmptyState from '../../components/History/Empty';
 import { useTranslation } from 'react-i18next';
+import { formatDate } from '../../utils/dates';
 import { useNavigation } from '@react-navigation/native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import InAppBrowser from 'react-native-inappbrowser-reborn';
@@ -66,7 +67,7 @@ export default function BookmarksScreen({ route }) {
       warnings: work.warnings,
       description: work.description,
       lastUpdated: work.updated
-        ? new Date(work.updated).toLocaleDateString()
+        ? formatDate(work.updated)
         : t('general_unknown'),
       likes: work.kudos,
       bookmarks: work.bookmarks,

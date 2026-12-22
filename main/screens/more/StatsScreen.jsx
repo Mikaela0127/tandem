@@ -124,7 +124,7 @@ function AuthorList({ authors, currentTheme, accent, setScreens, workDAO, librar
             </Text>
             <View style={[styles.countBadge, { backgroundColor: accent + '22' }]}>
               <Text style={[styles.countText, { color: accent }]}>
-                {(item.author_count && item.author_count === 1) ? t("screen_stats_work_count", { count: item.author_count }) : t("screen_stats_work_count_plural", { count: item.author_count })}
+                {t('screen_stats_work_count', { count: item.author_count })}
               </Text>
             </View>
           </TouchableOpacity>
@@ -184,12 +184,7 @@ function TagList({ tags, currentTheme, accent, openTagSearch }) {
                 openTagSearch(tag.tag_name);
               }}
               accessibilityRole="button"
-              accessibilityLabel={`${tag.tag_name}, ${t(
-                tag.usage_count === 1
-                  ? 'screen_stats_work_count'
-                  : 'screen_stats_work_count_plural',
-                { count: tag.usage_count },
-              )}`}
+              accessibilityLabel={`${tag.tag_name}, ${t('screen_stats_work_count', { count: tag.usage_count })}`}
             >
               <Text style={[styles.tagText, { color: accent }]}>
                 {tag.tag_name}

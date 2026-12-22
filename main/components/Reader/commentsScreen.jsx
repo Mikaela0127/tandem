@@ -261,6 +261,21 @@ export const CommentsScreen = ({
     </TouchableOpacity>
   );
 
+  const header = (
+    <View style={styles.header}>
+      <TouchableOpacity
+        onPress={() => setCommentsVisible(false)}
+        accessibilityRole="button"
+        accessibilityLabel={t('general_back')}
+      >
+        <Icon name="arrow-back" size={24} color={currentTheme.textColor} />
+      </TouchableOpacity>
+      <Text style={[styles.title, { color: currentTheme.textColor }]} accessibilityRole="header">
+        {t('component_comments_title')}
+      </Text>
+    </View>
+  );
+
   if (loading) {
     return (
       <SafeAreaView
@@ -270,10 +285,11 @@ export const CommentsScreen = ({
           { backgroundColor: currentTheme.backgroundColor },
         ]}
       >
+        {header}
         <View style={styles.loadingContainer}>
           <ActivityIndicator size="large" color={currentTheme.primaryColor} />
           <Text style={[styles.loadingText, { color: currentTheme.textColor }]}>
-            Loading comments...
+            {t('component_comments_loading')}
           </Text>
         </View>
       </SafeAreaView>
@@ -289,6 +305,7 @@ export const CommentsScreen = ({
           { backgroundColor: currentTheme.backgroundColor },
         ]}
       >
+        {header}
         <View style={styles.loadingContainer}>
           <Text style={[styles.loadingText, { color: currentTheme.textColor }]}>
             {t('component_comments_none')}
@@ -306,18 +323,7 @@ export const CommentsScreen = ({
         { backgroundColor: currentTheme.backgroundColor },
       ]}
     >
-      <View style={styles.header}>
-        <TouchableOpacity
-          onPress={() => setCommentsVisible(false)}
-          accessibilityRole="button"
-          accessibilityLabel={t('general_back')}
-        >
-          <Icon name="arrow-back" size={24} color={currentTheme.textColor} />
-        </TouchableOpacity>
-        <Text style={[styles.title, { color: currentTheme.textColor }]} accessibilityRole="header">
-          {t('component_comments_title')}
-        </Text>
-      </View>
+      {header}
       <FlatList
         onEndReached={() => cannotNext || setPage(p => p + 1)}
         onEndReachedThreshold={0.5}

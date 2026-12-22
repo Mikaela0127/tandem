@@ -12,6 +12,7 @@ import {
 import { Calendar } from 'react-native-calendars';
 import Icon from 'react-native-vector-icons/MaterialIcons';
 import { useTranslation } from 'react-i18next';
+import { setCalendarLanguage } from './calendarLanguage';
 import { backdropColor, dialogShadow, hairline, radius } from '../../utils/tokens';
 
 const { width: screenWidth, height: screenHeight } = Dimensions.get('window');
@@ -34,7 +35,8 @@ const CalendarModal = ({
         if (!visible) monthRef.current = undefined;
     }, [visible]);
 
-    const { t } = useTranslation();
+    const { t, i18n } = useTranslation();
+    const monthFormat = setCalendarLanguage(i18n.language, t('screen_update_today'));
 
     const handleCalendarDayPress = (day) => {
         const dateString = day.dateString;
@@ -102,6 +104,16 @@ const CalendarModal = ({
             }
         });
 
+        // Read aloud after the date; without it the package adds its own English.
+        Object.values(marked).forEach(day => {
+            day.accessibilityLabel = [
+                day.selected && t('component_calendar_day_selected'),
+                day.startingDay && t('component_calendar_day_start'),
+                day.endingDay && t('component_calendar_day_end'),
+                day.marked && t('component_calendar_day_read'),
+            ].filter(Boolean).join(', ');
+        });
+
         return marked;
     };
 
@@ -149,7 +161,8 @@ const CalendarModal = ({
                           </Text>
 
                           <Calendar
-                            key={currentTheme.name}
+                            key={`${currentTheme.name} ${i18n.language}`}
+                            monthFormat={monthFormat}
                             current={monthRef.current}
                             onMonthChange={month => {
                               monthRef.current = month.dateString;

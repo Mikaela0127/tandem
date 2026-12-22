@@ -1,6 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import {
-  Dimensions,
+  KeyboardAvoidingView,
   Modal,
   ScrollView,
   StyleSheet,
@@ -19,8 +19,6 @@ import {
   hairline,
   radius,
 } from '../../utils/tokens';
-
-const { width: screenWidth, height: screenHeight } = Dimensions.get('window');
 
 const RuleEditModal = ({ visible, currentTheme, rule, onClose, onSave }) => {
   const { t } = useTranslation();
@@ -62,7 +60,11 @@ const RuleEditModal = ({ visible, currentTheme, rule, onClose, onSave }) => {
   return (
     <Modal visible={visible} transparent={true} onRequestClose={onClose}>
       <TouchableWithoutFeedback onPress={handleModalOverlayPress} accessible={false} importantForAccessibility="no">
-        <View style={styles.modalOverlay} onAccessibilityEscape={onClose}>
+        <KeyboardAvoidingView
+          behavior="padding"
+          style={styles.modalOverlay}
+          onAccessibilityEscape={onClose}
+        >
           <TouchableWithoutFeedback onPress={() => {}} accessible={false} importantForAccessibility="no">
             <View
               style={[
@@ -71,6 +73,7 @@ const RuleEditModal = ({ visible, currentTheme, rule, onClose, onSave }) => {
               ]}
             >
               <ScrollView
+                keyboardShouldPersistTaps="handled"
                 style={[
                   styles.modalContainer,
                   {
@@ -290,7 +293,7 @@ const RuleEditModal = ({ visible, currentTheme, rule, onClose, onSave }) => {
               </ScrollView>
             </View>
           </TouchableWithoutFeedback>
-        </View>
+        </KeyboardAvoidingView>
       </TouchableWithoutFeedback>
     </Modal>
   );
@@ -301,16 +304,17 @@ const styles = StyleSheet.create({
     flex: 1,
     backgroundColor: backdropColor,
     justifyContent: 'center',
-    alignItems: 'center',
   },
+  // As high as its content, within what the keyboard leaves.
   basContainer: {
-    width: screenWidth - 32,
+    marginHorizontal: 16,
+    marginVertical: 60,
+    flexShrink: 1,
     borderRadius: radius.surface,
     ...dialogShadow,
   },
   modalContainer: {
-    width: screenWidth - 32,
-    maxHeight: screenHeight * 0.9,
+    flexGrow: 0,
     borderRadius: radius.surface,
     borderWidth: hairline,
     padding: 16,

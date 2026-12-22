@@ -23,6 +23,7 @@ import { getJsonSettings } from '../storage/jsonSettings';
 import { getAllPresets, getTempPreset } from '../storage/jsonSearches';
 import Icon from 'react-native-vector-icons/MaterialIcons';
 import { useTranslation } from 'react-i18next';
+import { formatDate } from '../utils/dates';
 import { hairline, radius } from '../utils/tokens';
 import { hiddenFromScreenReader } from '../utils/accessibility';
 
@@ -184,7 +185,7 @@ const BrowseScreen = ({
         console.error('Error loading worksScreen:', err);
         if (reset) {
           setError({
-            message: err.message || 'Failed to load worksScreen',
+            message: err.message || t('screen_browse_error'),
             status: err.response?.status || 'Unknown',
             statusText: err.response?.statusText || 'Network Error',
           });
@@ -275,7 +276,7 @@ const BrowseScreen = ({
       } catch (err) {
         console.error('Error applying preset:', err);
         setError({
-          message: `Failed to apply preset: ${err.message}`,
+          message: t('screen_browse_preset_failed', { error: err.message }),
           status: 'Error',
           statusText: 'Preset Error',
         });
@@ -448,12 +449,12 @@ const BrowseScreen = ({
 
   const handleClearFilters = () => {
     Alert.alert(
-      'Clear Filters',
-      'Are you sure you want to clear all filters?',
+      t('screen_browse_clear_filters_title'),
+      t('screen_browse_clear_filters_message'),
       [
         { text: t('general_cancel'), style: 'cancel' },
         {
-          text: 'Clear',
+          text: t('component_book_details_modal_clear'),
           onPress: () => {
             setTagMode({ active: false, tagName: null });
             setAppliedFilters({});
@@ -478,8 +479,8 @@ const BrowseScreen = ({
       description: work.description,
       descriptionHTML: work.descriptionHTML,
       lastUpdated: work.updated
-        ? new Date(work.updated).toLocaleDateString()
-        : 'Unknown',
+        ? formatDate(work.updated)
+        : t('general_unknown'),
       likes: work.kudos,
       bookmarks: work.bookmarks,
       words: work.words,
@@ -493,9 +494,7 @@ const BrowseScreen = ({
   const getFilterSummary = () => {
     if (!hasFilters) return '';
     const filterCount = Object.keys(appliedFilters).length;
-    return filterCount >= 1
-      ? t('screen_browse_filter_summary_plural', { count: filterCount })
-      : t('screen_browse_filter_summary', { count: filterCount });
+    return t('screen_browse_filter_summary', { count: filterCount });
   };
 
   const renderHeader = () => (

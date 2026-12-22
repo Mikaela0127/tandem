@@ -340,12 +340,18 @@ export default function GlobalSearchScreen({ currentTheme, searchTerm, setActive
       if (live) set(value);
     };
     // Errors for an older term are not shown either.
-    const failed = text1 => e => {
+    const failed = section => e => {
       if (!live) return;
       // During a pause AO3 asked for, the requests fail at once; the pause notice
       // says so (shown already when one of them started the pause).
       if (e instanceof RateLimitedError) noticeUnlessShown(e);
-      else Toast.show({ type: "error", text1, text2: e.message, position: "bottom", bottomOffset: 100 });
+      else Toast.show({
+        type: "error",
+        text1: t('global_search_failed', { section: t(section) }),
+        text2: e.message,
+        position: "bottom",
+        bottomOffset: 100,
+      });
     };
     setSearching(!!searchTerm.trim());
     // An emptied field is no search: back to the start page without the wait.
@@ -370,7 +376,7 @@ export default function GlobalSearchScreen({ currentTheme, searchTerm, setActive
         sources.push(
           fetchFilteredWorks({"work_search[query]": term, "work_search[sort_column]": "hits"})
             .then(keep(setWorksResultResult))
-            .catch(failed("Error fetching works")),
+            .catch(failed('global_search_section_works')),
         );
       } else {
         setWorksResultResult([]);
@@ -378,19 +384,19 @@ export default function GlobalSearchScreen({ currentTheme, searchTerm, setActive
       sources.push(
         autoComplete.fetchAutocompleteSuggestions('tag', term)
           .then(keep(setTags))
-          .catch(failed("Error fetching tags")),
+          .catch(failed('global_search_section_all_tags')),
         autoComplete.fetchFandomSuggestions(term)
           .then(keep(setFandoms))
-          .catch(failed("Error fetching fandoms")),
+          .catch(failed('global_search_section_fandoms')),
         autoComplete.fetchRelationshipSuggestions(term)
           .then(keep(setShips))
-          .catch(failed("Error fetching ships")),
+          .catch(failed('global_search_section_relationships')),
         autoComplete.fetchCharacterSuggestions(term)
           .then(keep(setChars))
-          .catch(failed("Error fetching characters")),
+          .catch(failed('global_search_section_characters')),
         autoComplete.fetchFreeformSuggestions(term)
           .then(keep(setFreeform))
-          .catch(failed("Error fetching freeforms")),
+          .catch(failed('global_search_section_freeform')),
       );
       Promise.allSettled(sources).then(keep(() => setSearching(false)));
     }, 700);

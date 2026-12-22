@@ -249,7 +249,7 @@ export default function CategoryScreen({ route }) {
         {categories.length === 0 ? (
           <View style={styles.emptyState}>
             <Text style={styles.emptyText}>
-              No categories yet. Tap the button below to add one.
+              {t('screen_category_empty')}
             </Text>
           </View>
         ) : (
@@ -261,7 +261,7 @@ export default function CategoryScreen({ route }) {
                     style={styles.categoryInput}
                     value={editValue}
                     onChangeText={setEditValue}
-                    placeholder="Category name"
+                    placeholder={t('screen_category_name')}
                     placeholderTextColor={currentTheme?.placeholderColor}
                     autoFocus
                     accessibilityLabel={t('screen_category_name')}

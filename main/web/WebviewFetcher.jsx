@@ -3,6 +3,7 @@ import { Modal, Pressable, StyleSheet, Text, View } from 'react-native';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import WebView from 'react-native-webview';
 import { backdropColor, dialogShadow, hairline, radius } from '../utils/tokens';
+import { useTranslation } from 'react-i18next';
 import { hiddenFromScreenReader } from '../utils/accessibility';
 
 // --- Queue ---
@@ -63,6 +64,7 @@ export const ACCEPTED_TOS_KEY = 'accepted_tos';
 
 // `onChallenge` is told whether a bot check is shown, which covers the app.
 export default function WebviewFetcher({ theme, onChallenge }) {
+  const { t } = useTranslation();
   const [source, setSource] = useState(null);
   const [visible, setVisible] = useState(false);
   const [showCFWarning, setShowCFWarning] = useState(false);
@@ -167,15 +169,12 @@ export default function WebviewFetcher({ theme, onChallenge }) {
       >
         <View style={styles.overlay} onAccessibilityEscape={onWarningDismiss}>
           <View style={[styles.modal, { backgroundColor: theme.cardBackground, borderColor: theme.borderColor }]}>
-            <Text style={[styles.title, { color: theme.textColor }]} accessibilityRole="header">AO3 anti-bot mode active</Text>
+            <Text style={[styles.title, { color: theme.textColor }]} accessibilityRole="header">{t('ao3_block_title')}</Text>
             <Text style={[styles.body, { color: theme.secondaryTextColor }]}>
-              AO3 is currently blocking automated requests. Pages will load slower
-              until the restriction lifts (up to 8 hours).{'\n\n'}
-              Some features like kudos, bookmarks and read later may not work properly
-              during this time.
+              {t('ao3_block_body')}{'\n\n'}{t('ao3_block_features')}
             </Text>
             <Pressable style={[styles.button, { backgroundColor: theme.accentFill }]} onPress={onWarningDismiss} accessibilityRole="button">
-              <Text style={[styles.buttonText, { color: theme.onAccent }]}>Got it</Text>
+              <Text style={[styles.buttonText, { color: theme.onAccent }]}>{t('ao3_block_ok')}</Text>
             </Pressable>
           </View>
         </View>

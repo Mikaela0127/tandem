@@ -536,7 +536,7 @@ const AdvancedSearchScreen = ({
     { label: t('screen_advancedSearch_completion_wip_only'), value: 'F' },
   ];
   const languageOptions = [
-    { label: 'Any', value: '' },
+    { label: t('screen_advancedSearch_language_any'), value: '' },
     { label: 'English', value: 'en' },
     { label: 'Español', value: 'es' },
     { label: 'Français', value: 'fr' },

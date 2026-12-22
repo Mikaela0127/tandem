@@ -4,6 +4,18 @@ import { act, create } from 'react-test-renderer';
 import { withLiveTheme } from '../../main/utils/withLiveTheme';
 import { AppContext } from '../../main/app';
 
+let mockTextScale = 1;
+const mockListeners = new Set();
+jest.mock('react-native', () => ({
+  Dimensions: {
+    get: () => ({ width: 400 }),
+    addEventListener: (_, listener) => {
+      mockListeners.add(listener);
+      return { remove: () => mockListeners.delete(listener) };
+    },
+  },
+  PixelRatio: { getFontScale: () => mockTextScale },
+}));
 jest.mock('../../main/app', () => ({ AppContext: require('react').createContext({}) }));
 
 describe('withLiveTheme', () => {
@@ -46,5 +58,31 @@ describe('withLiveTheme', () => {
       );
     });
     expect(params.openTagSearch).toBe(openTagSearch);
+  });
+
+  it('opens a screen anew when the text size changes, unless it keeps its state', () => {
+    const opened = [];
+    const page = name => () => {
+      React.useEffect(() => {
+        opened.push(name);
+      }, []);
+      return null;
+    };
+    const Work = withLiveTheme(page('work'));
+    const Reader = withLiveTheme(page('reader'), { keepsState: true });
+    const route = { key: 'a', params: {} };
+    act(() => {
+      create(
+        <AppContext.Provider value={{}}>
+          <Work route={route} />
+          <Reader route={route} />
+        </AppContext.Provider>,
+      );
+    });
+    act(() => {
+      mockTextScale = 2;
+      mockListeners.forEach(listener => listener());
+    });
+    expect(opened).toEqual(['work', 'reader', 'work']);
   });
 });

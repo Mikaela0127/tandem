@@ -16,6 +16,10 @@ export function themeFor(choice, scheme) {
   return themes[choice] ?? themes.light;
 }
 
+/** What the system's own controls should use: 'unspecified' follows the phone. */
+export const schemeFor = choice =>
+  isAutomatic(choice) ? 'unspecified' : themeFor(choice) === themes.light ? 'light' : 'dark';
+
 /** The option of the theme control that shows as selected. */
 export const themeOption = choice => (isAutomatic(choice) ? AUTOMATIC : themes[choice] ? choice : 'light');
 

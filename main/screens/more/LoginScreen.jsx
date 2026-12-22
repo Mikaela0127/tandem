@@ -100,7 +100,7 @@ const LoginScreen = ({ route }) => {
       });
     } catch (error) {
       console.error('Error retrieving session info:', error);
-      showAlert('Error', 'Failed to retrieve session information');
+      showAlert(t('general_error'), t('screen_account_session_failed'));
     }
   };
 
@@ -114,7 +114,7 @@ const LoginScreen = ({ route }) => {
 
   const handleLogin = async () => {
     if (!username || !password) {
-      showAlert('Error', 'Please enter both username and password');
+      showAlert(t('general_error'), t('screen_account_enter_both'));
       return;
     }
 
@@ -220,14 +220,14 @@ const LoginScreen = ({ route }) => {
             <Icon name="arrow-back" size={24} color={currentTheme.textColor} />
           </TouchableOpacity>
           <Text style={[styles.title_top, { color: currentTheme.textColor }]} accessibilityRole="header">
-            Account
+            {t('screen_account_title')}
           </Text>
         </View>
 
         <ScrollView contentContainerStyle={styles.scrollContainer}>
           <View style={styles.content}>
             <Text style={[styles.title, { color: currentTheme.textColor }]} accessibilityRole="header">
-              Account Status
+              {t('screen_account_status')}
             </Text>
 
             <View
@@ -282,7 +282,7 @@ const LoginScreen = ({ route }) => {
               disabled={isLoading}
               accessibilityRole="button"
               // The spinner takes the place of the text.
-              accessibilityLabel="Logout"
+              accessibilityLabel={t('screen_account_logout')}
               accessibilityState={{ busy: isLoading }}
             >
               {isLoading ? (
@@ -294,7 +294,7 @@ const LoginScreen = ({ route }) => {
                     { color: currentTheme.onAccent },
                   ]}
                 >
-                  Logout
+                  {t('screen_account_logout')}
                 </Text>
               )}
             </TouchableOpacity>
@@ -383,7 +383,7 @@ const LoginScreen = ({ route }) => {
                     { color: currentTheme.onAccent },
                   ]}
                 >
-                  Close
+                  {t('general_close')}
                 </Text>
               </TouchableOpacity>
             </View>

@@ -2,6 +2,7 @@ import notifee, { AndroidImportance } from 'react-native-notify-kit';
 import { getDownloadQueue, popNextDownload } from './DownloadQueue';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { DeviceEventEmitter } from 'react-native';
+import i18n from 'i18next';
 import { downloadChapter, isDownloaded } from './Downloader';
 
 const FAILED_LIST_KEY = 'failedDownloads';
@@ -68,7 +69,7 @@ export async function processQueue() {
 
     await notifee.createChannel({
       id: CHANNEL_ID,
-      name: 'Downloads',
+      name: i18n.t('notification_downloads_channel'),
       importance: AndroidImportance.LOW,
     });
 
@@ -83,8 +84,8 @@ export async function processQueue() {
 
       await notifee.displayNotification({
         id: NOTIFICATION_ID,
-        title: 'Downloading Chapters',
-        body: `Processing item ${processed + 1} of ${initialTotal}`,
+        title: i18n.t('notification_downloading'),
+        body: i18n.t('notification_downloading_item', { n: processed + 1, total: initialTotal }),
         android: {
           channelId: CHANNEL_ID,
           ongoing: true,
@@ -120,8 +121,8 @@ export async function processQueue() {
     if (failedCount > 0 || successCount > 0) {
       await notifee.displayNotification({
         id: 'download_summary', // Different ID so it doesn't get cancelled
-        title: failedCount > 0 ? 'Download Finished with Errors' : 'Downloads Complete',
-        body: `${successCount} succeeded, ${failedCount} failed.`,
+        title: i18n.t(failedCount > 0 ? 'notification_downloads_done_errors' : 'notification_downloads_done'),
+        body: i18n.t('notification_downloads_result', { done: successCount, failed: failedCount }),
         android: { channelId: CHANNEL_ID },
       });
     }

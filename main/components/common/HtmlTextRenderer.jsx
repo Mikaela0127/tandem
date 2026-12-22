@@ -1,14 +1,14 @@
 import React, { useMemo } from 'react';
-import { useWindowDimensions } from 'react-native';
 import RenderHtml from 'react-native-render-html';
 import { radius } from '../../utils/tokens';
+import { useWindowWidth } from '../../utils/windowSize';
 
 export default function HtmlTextRenderer({
   html,
   currentTheme,
   extraTagsStyles = {},
 }) {
-  const { width } = useWindowDimensions();
+  const width = useWindowWidth();
 
   const tagsStyles = useMemo(
     () => ({

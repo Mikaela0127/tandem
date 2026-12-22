@@ -1,4 +1,4 @@
-import { choiceFor, isAutomatic, themeFor, themeOption } from '../../main/utils/themeChoice';
+import { choiceFor, isAutomatic, schemeFor, themeFor, themeOption } from '../../main/utils/themeChoice';
 import { themes } from '../../main/utils/themes';
 
 describe('theme choice', () => {
@@ -7,6 +7,12 @@ describe('theme choice', () => {
     expect(themeFor('system', 'dark')).toBe(themes.dark);
     expect(themeFor('system_black', 'light')).toBe(themes.light);
     expect(themeFor('system_black', 'dark')).toBe(themes.black);
+  });
+
+  it('gives the system controls the same mode', () => {
+    expect(['system', 'system_black', 'light', 'dark', 'black'].map(schemeFor)).toEqual([
+      'unspecified', 'unspecified', 'light', 'dark', 'dark',
+    ]);
   });
 
   it('keeps a fixed theme in both modes', () => {

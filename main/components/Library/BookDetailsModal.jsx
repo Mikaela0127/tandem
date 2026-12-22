@@ -566,7 +566,7 @@ const BookDetailsModal = ({
                           { color: theme.primaryColor },
                         ]}
                       >
-                        {t('component_book_details_modal_clear', 'Clear')}
+                        {t('component_book_details_modal_clear')}
                       </Text>
                     </TouchableOpacity>
                     <TouchableOpacity
@@ -584,7 +584,7 @@ const BookDetailsModal = ({
                           { color: theme.onAccent },
                         ]}
                       >
-                        {t('component_book_details_modal_apply', 'Apply')}
+                        {t('component_book_details_modal_apply')}
                       </Text>
                     </TouchableOpacity>
                   </View>

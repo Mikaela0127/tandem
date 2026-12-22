@@ -11,6 +11,7 @@ import {
   FlatList,
   Linking,
   Modal,
+  PixelRatio,
   Platform,
   Pressable,
   RefreshControl,
@@ -18,7 +19,6 @@ import {
   StyleSheet,
   Text,
   TouchableOpacity,
-  useWindowDimensions,
   View,
 } from 'react-native';
 import Icon from 'react-native-vector-icons/MaterialIcons';
@@ -56,6 +56,8 @@ import { isWorkComplete } from '../utils/workStatus';
 import { chaptersText, wordsText } from '../utils/workFacts';
 import { onProgressSaved } from '../storage/dao/ProgressDAO';
 import { useTranslation } from 'react-i18next';
+import { formatDate } from '../utils/dates';
+import { useWindowWidth } from '../utils/windowSize';
 import { StackActions, useFocusEffect, useNavigation } from '@react-navigation/native';
 import { WholeWorkDialog, WholeWorkStrip, useWholeWork } from './translation/WholeWorkPanel';
 import {
@@ -74,13 +76,6 @@ import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context'
 import InAppBrowser from 'react-native-inappbrowser-reborn';
 
 const NATIVE_DOWNLOAD_FORMATS = ['azw3', 'epub', 'mobi', 'pdf', 'html'];
-
-// Every chapter row has the same height, so the list can place rows it has not drawn.
-// Larger text makes it grow by what the lines of text need.
-const rowHeight = (showDate, fontScale) => {
-  const larger = Math.max(0, fontScale - 1);
-  return Math.round(showDate ? 72 + 36 * larger : 56 + 20 * larger);
-};
 
 // A chapter's translated title with its original, or null while the original is shown
 // alone. `translate`: null, or how to ask for it (chapterTranslate in ChapterInfoScreen).
@@ -154,13 +149,7 @@ const ChapterItem = React.memo(
       ? `${(chapter.progress * 100).toFixed(0)}%`
       : '';
 
-    let dateLine = '';
-    if (dateText) {
-      const date = new Date(parseInt(dateText, 10));
-      const month = String(date.getMonth() + 1).padStart(2, '0');
-      const day = String(date.getDate()).padStart(2, '0');
-      dateLine = `${month}/${day}/${date.getFullYear()}`;
-    }
+    const dateLine = dateText ? formatDate(parseInt(dateText, 10)) : '';
 
     useEffect(() => {
       isMounted.current = true;
@@ -362,7 +351,7 @@ const ChapterItem = React.memo(
           {
             borderBottomColor: currentTheme.borderColor,
             borderBottomWidth: hairline,
-            height: rowHeight(showDate, fontScale),
+            minHeight: showDate ? 72 : 56,
           },
         ]}
         onPress={onPress}
@@ -490,15 +479,13 @@ export const ReaderWrapper = ({ route }) => {
         settingsDAO,
       });
 
-      if (!jsonSettings) {
-        jsonSettings = await getJsonSettings(chapterData);
-      }
+      const { downloadWhileReading } = jsonSettings ?? (await getJsonSettings());
 
       if (
-        jsonSettings?.downloadWhileReading &&
+        downloadWhileReading &&
         (await libraryDAO.isInLibrary(chapterData.workId))
       ) {
-        for (let i = 0; i < jsonSettings?.downloadWhileReading; i++) {
+        for (let i = 0; i < downloadWhileReading; i++) {
           const index = chapterData.chapterIndex + 2 + i;
           if (chapterList.length <= index) break;
           await addToDownloadQueue({
@@ -519,6 +506,8 @@ export const ReaderWrapper = ({ route }) => {
     currentTheme,
     historyDAO,
     settingsDAO,
+    jsonSettings,
+    libraryDAO,
   ]);
 
   const handlePreviousChapter = useCallback(async () => {
@@ -711,7 +700,8 @@ const ChapterInfoScreen = ({ route }) => {
     revisionRef.current = results.revision;
   }, [results.revision]);
   useEffect(() => setChaptersFailed(false), [translating, asked]);
-  const { width, fontScale } = useWindowDimensions();
+  const width = useWindowWidth();
+  const fontScale = PixelRatio.getFontScale();
   const { bottom: bottomInset } = useSafeAreaInsets();
   // AO3's own "Chapter N" follows the rest of the page: not where nothing can be sent.
   const numbered = asked > 0 || titleDone;
@@ -912,7 +902,7 @@ const ChapterInfoScreen = ({ route }) => {
         progressDAO.getProgressList(workId),
       ]);
 
-      if (!workData) throw new Error('Could not fetch work data');
+      if (!workData) throw new Error(t('screen_work_toast_error_loading_work'));
 
       setWork(workData);
       setChapters(workData.chapters);
@@ -1024,7 +1014,7 @@ const ChapterInfoScreen = ({ route }) => {
       }
     } catch (err) {
       console.error('Error loading work data:', err);
-      setError(err.message || 'Failed to load work data');
+      setError(err.message || t('screen_work_toast_error_loading_work'));
     } finally {
       setLoading(false);
     }
@@ -1225,7 +1215,7 @@ const ChapterInfoScreen = ({ route }) => {
       description: work.description,
       descriptionHTML: work.descriptionHTML,
       lastUpdated: work.updated
-        ? new Date(work.updated).toLocaleDateString()
+        ? formatDate(work.updated)
         : t('general_unknown'),
       likes: work.kudos,
       bookmarks: work.bookmarks,
@@ -1697,14 +1687,6 @@ const ChapterInfoScreen = ({ route }) => {
     [currentTheme, handleChapterPress, chapterProgress, showDate, workId, wholeWork.translated, chapterTranslate, fontScale],
   );
 
-  const getItemLayout = useCallback(
-    (data, index) => {
-      const itemHeight = rowHeight(showDate, fontScale);
-      return { length: itemHeight, offset: itemHeight * index, index };
-    },
-    [showDate, fontScale],
-  );
-
   const ListHeaderComponent = useMemo(
     () => (
       <View style={styles.workInfo}>
@@ -2118,7 +2100,6 @@ const ChapterInfoScreen = ({ route }) => {
         // far from the screen are not mounted, so not asked for.
         maxToRenderPerBatch={20}
         windowSize={7}
-        getItemLayout={getItemLayout}
         contentContainerStyle={{ paddingBottom: 16 + bottomInset }}
         showsVerticalScrollIndicator={false}
         refreshControl={
@@ -2145,7 +2126,7 @@ const ChapterInfoScreen = ({ route }) => {
         onSelect={handleCategorySelect}
         onCancel={() => setShowCategoryModal(false)}
         theme={currentTheme}
-        title={t('screen_category_new_category')}
+        title={t('component_quick_actions_add_collection')}
       />
 
     </SafeAreaView>
@@ -2227,6 +2208,7 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     paddingHorizontal: 16,
+    paddingVertical: 8,
     justifyContent: 'space-between',
   },
   chapterContent: {

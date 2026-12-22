@@ -16,6 +16,7 @@ import BookCard from '../components/Library/BookCard';
 import CategorySelectionModal from '../components/WorkScreen/CategorySelectionModal.jsx';
 import { getJsonSettings } from '../storage/jsonSettings';
 import { useTranslation } from 'react-i18next';
+import { formatDate } from '../utils/dates';
 import { useNavigation } from '@react-navigation/native';
 import { backdropColor, dialogShadow, hairline, radius } from '../utils/tokens';
 
@@ -232,7 +233,7 @@ const LibraryScreen = ({
     } catch (err) {
       console.error('Error loading works:', err);
       setError({
-        message: err.message || 'Failed to load library',
+        message: err.message || t('screen_library_loading_failed'),
         details: err.toString()
       });
     } finally {
@@ -276,7 +277,7 @@ const LibraryScreen = ({
       warnings: work.warnings,
       description: work.description,
       descriptionHTML: work.descriptionHTML,
-      lastUpdated: work.updated ? new Date(work.updated).toLocaleDateString() : 'Unknown',
+      lastUpdated: work.updated ? formatDate(work.updated) : t('general_unknown'),
       likes: work.kudos,
       bookmarks: work.bookmarks,
       words: work.words,
@@ -286,8 +287,7 @@ const LibraryScreen = ({
       chapterCount: work.chapterCount,
       dateAdded: library.dateAdded,
       collection: library.collection,
-      readIndex: library.readIndex,
-      lastRead: library.readIndex ? new Date(library.readIndex).toLocaleDateString() : 'Never'
+      readIndex: library.readIndex
     };
   };
 
@@ -323,34 +323,12 @@ const LibraryScreen = ({
   const renderHeader = () => (
     <View style={styles.headerContainer}>
       <View style={styles.titleContainer}>
-        <View>
-          <Text
-            style={[styles.title, { color: currentTheme.textColor }]}
-            accessibilityRole="header"
-          >
-            {t('screen_library_title')}
-          </Text>
-          <View style={styles.subtitleContainer}>
-            <Text
-              style={[
-                styles.subtitle,
-                { color: currentTheme.placeholderColor },
-              ]}
-            >
-              {totalCount <= 1
-                ? t('screen_library_subtitle', { count: totalCount })
-                : t('screen_library_subtitle_plural', { count: totalCount })}
-              {selectedCollection &&
-                t('screen_library_subtitle_collection', {
-                  collection: selectedCollection,
-                })}
-              {isSearching &&
-                t('screen_library_subtitle_match_filter', {
-                  query: searchTerm,
-                })}
-            </Text>
-          </View>
-        </View>
+        <Text
+          style={[styles.title, { color: currentTheme.textColor }]}
+          accessibilityRole="header"
+        >
+          {t('screen_library_title')}
+        </Text>
         <TouchableOpacity
           style={[
             styles.sortButton,
@@ -371,6 +349,17 @@ const LibraryScreen = ({
           </Text>
         </TouchableOpacity>
       </View>
+      <Text style={[styles.subtitle, { color: currentTheme.placeholderColor }]}>
+        {t('screen_library_subtitle', { count: totalCount })}
+        {selectedCollection &&
+          t('screen_library_subtitle_collection', {
+            collection: selectedCollection,
+          })}
+        {isSearching &&
+          t('screen_library_subtitle_match_filter', {
+            query: searchTerm,
+          })}
+      </Text>
 
       {allCollections.length > 1 && (
         <View style={styles.collectionsContainer}>
@@ -405,7 +394,7 @@ const LibraryScreen = ({
                   },
                 ]}
               >
-                All
+                {t('screen_library_all')}
               </Text>
             </TouchableOpacity>
 
@@ -758,21 +747,21 @@ const styles = StyleSheet.create({
   headerContainer: {
     marginBottom: 20,
   },
+  // The sort button moves under the title where both do not fit on one line.
   titleContainer: {
     flexDirection: 'row',
+    flexWrap: 'wrap',
     justifyContent: 'space-between',
-    alignItems: 'flex-start',
-    marginBottom: 16,
+    alignItems: 'center',
+    gap: 8,
   },
   title: {
     fontSize: 26,
     fontWeight: '600',
   },
-  subtitleContainer: {
-    marginTop: 4,
-  },
   subtitle: {
     fontSize: 14,
+    marginBottom: 16,
   },
   sortButton: {
     flexDirection: 'row',

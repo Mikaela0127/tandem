@@ -18,7 +18,7 @@ export const handleLogin = async (username, password) => {
   const t = i18n.t;
 
   if (!username || !password) {
-    throw 'Please enter both username and password';
+    throw t('screen_account_enter_both');
   }
 
   try {
@@ -41,7 +41,7 @@ export const handleLogin = async (username, password) => {
         text2: t('screen_account_login_success'),
       });
     } else {
-      throw t('screen_account_login_failed_invalid_server_error');
+      throw t('screen_account_login_failed_invalid_creds_or_server_error');
     }
   } catch (error) {
     console.error('Login error:', error);

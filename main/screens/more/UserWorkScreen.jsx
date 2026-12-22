@@ -16,6 +16,7 @@ import { getUsername } from '../../storage/Credentials';
 import { fetchUserWorks } from '../../web/user/userWorks';
 import EmptyState from '../../components/History/Empty';
 import { useTranslation } from 'react-i18next';
+import { formatDate } from '../../utils/dates';
 import { useNavigation } from '@react-navigation/native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import InAppBrowser from 'react-native-inappbrowser-reborn';
@@ -65,8 +66,8 @@ export default function UserWorkScreen({ route }) {
       warnings: work.warnings,
       description: work.description,
       lastUpdated: work.updated
-        ? new Date(work.updated).toLocaleDateString()
-        : 'Unknown',
+        ? formatDate(work.updated)
+        : t('general_unknown'),
       likes: work.kudos,
       bookmarks: work.bookmarks,
       words: work.words,
@@ -169,7 +170,9 @@ export default function UserWorkScreen({ route }) {
         <Icon name="arrow-back" size={24} color={currentTheme.textColor} />
       </TouchableOpacity>
       <Text style={[styles.title, { color: currentTheme.textColor }]} accessibilityRole="header">
-        {username ? username + "'s " : ''}Works
+        {username
+          ? t('screen_user_works_title_username', { username })
+          : t('screen_user_works_title')}
       </Text>
 
       <TouchableOpacity
@@ -225,7 +228,7 @@ export default function UserWorkScreen({ route }) {
             { color: currentTheme.placeholderColor },
           ]}
         >
-          Loading more...
+          {t('component_list_loading_more')}
         </Text>
       </View>
     );
@@ -233,7 +236,7 @@ export default function UserWorkScreen({ route }) {
 
   if (loading) {
     return (
-      <LoadingSpinner currentTheme={currentTheme} message="Loading works..." />
+      <LoadingSpinner currentTheme={currentTheme} message={t('screen_browse_loading')} />
     );
   }
 
@@ -250,8 +253,8 @@ export default function UserWorkScreen({ route }) {
         {bookmarks.length === 0 ? (
           <EmptyState
             currentTheme={currentTheme}
-            textLine1={'No works.'}
-            textLine2={"It seems like this user doesn't have any works."}
+            textLine1={t('screen_user_works_empty')}
+            textLine2={t('screen_user_works_empty_sub')}
           />
         ) : (
           <FlatList
