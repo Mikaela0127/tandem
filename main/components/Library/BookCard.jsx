@@ -175,21 +175,195 @@ const BookCard = ({ book, viewMode, theme, onUpdate, setScreens, libraryDAO, wor
     };
   }, [book.id, chapterDAO, progressDAO]);
 
+  // AO3's four-square of rating, category, warnings and status, with title and author.
+  const header = (
+    <View style={[styles.imageSection, isSmall && styles.smallImageSection]}>
+      {/* Status image grid */}
+      {badgeColor && (
+        <View
+          style={[
+            styles.statusBadge,
+            { backgroundColor: badgeColor },
+          ]}
+        />
+      )}
+      <View
+        style={[
+          styles.imageGrid,
+          {
+            width: gridSize,
+            height: gridSize,
+            marginRight: 16,
+            borderRadius: radius.icon,
+            overflow: 'hidden',
+          },
+        ]}
+      >
+        <View style={styles.imageRow}>
+          <Image
+            source={images[0]}
+            style={[
+              styles.statusImage,
+              {
+                width: imageSize,
+                height: imageSize,
+                marginRight: -1,
+                marginBottom: -1,
+              },
+            ]}
+          />
+          <Image
+            source={images[1]}
+            style={[
+              styles.statusImage,
+              {
+                width: imageSize,
+                height: imageSize,
+                marginBottom: -1,
+              },
+            ]}
+          />
+        </View>
+        <View style={styles.imageRow}>
+          <Image
+            source={images[2]}
+            style={[
+              styles.statusImage,
+              {
+                width: imageSize,
+                height: imageSize,
+                marginRight: -1,
+              },
+            ]}
+          />
+          <Image
+            source={images[3]}
+            style={[
+              styles.statusImage,
+              {
+                width: imageSize,
+                height: imageSize,
+              },
+            ]}
+          />
+        </View>
+      </View>
+      <View style={styles.titleSection}>
+        <ResultTitle
+          original={book.title}
+          translation={translated.title}
+          style={[
+            styles.title,
+            { color: theme.textColor },
+            isSmall && styles.smallTitle,
+          ]}
+        />
+        <TouchableOpacity
+          onPress={() => {
+            navigation.push('User', {
+              currentTheme: theme,
+              username: book.author,
+              onBack: () => navigation.goBack(),
+              setScreens: setScreens,
+              workDAO: workDAO,
+              libraryDAO: libraryDAO,
+              historyDAO: historyDAO,
+              settingsDAO: settingsDAO,
+              progressDAO: progressDAO,
+              kudoHistoryDAO: kudoHistoryDAO,
+              chapterDAO: chapterDAO,
+            });
+          }}
+        >
+          <Text
+            style={[
+              styles.author,
+              { color: theme.secondaryTextColor },
+              isSmall && styles.smallAuthor,
+            ]}
+          >
+            {t('screen_work_by_author', { author: book.author })}
+            {isFull && book.language ? ` · ${book.language}` : ''}
+          </Text>
+        </TouchableOpacity>
+      </View>
+    </View>
+  );
+
+  const summary = (
+    <>
+      {summaryTranslated && !showOriginalSummary && (
+        <Text
+          style={[styles.description, { color: theme.textColor }]}
+          numberOfLines={jsonSettings?.showFullDescription ? 0 : 3}
+        >
+          {translated.summary}
+        </Text>
+      )}
+      {showDescriptionInCard &&
+        (!summaryTranslated || showOriginalSummary) &&
+        book.description &&
+        (jsonSettings ? (
+          jsonSettings.showFullDescription && jsonSettings.preferHtml ? (
+            <HtmlTextRenderer
+              currentTheme={theme}
+              html={book.descriptionHTML}
+              extraTagsStyles={{
+                p: {
+                  fontSize: 14,
+                  paddingBottom: 12,
+                },
+                span: {
+                  fontSize: 14,
+                  paddingBottom: 12,
+                },
+                a: {
+                  fontSize: 14,
+                  paddingBottom: 12,
+                  color: theme.primaryColor,
+                  textDecorationLine: 'underline',
+                },
+              }}
+            />
+          ) : (
+            <Text
+              style={[styles.description, { color: theme.textColor }]}
+              numberOfLines={
+                jsonSettings
+                  ? jsonSettings.showFullDescription
+                    ? 0
+                    : 3
+                  : 3
+              }
+            >
+              {book.description}
+            </Text>
+          )
+        ) : (
+          <Text
+            style={[styles.description, { color: theme.textColor }]}
+            numberOfLines={
+              jsonSettings ? (jsonSettings.showFullDescription ? 0 : 3) : 3
+            }
+          >
+            {book.description}
+          </Text>
+        ))}
+      {summaryTranslated && (
+        <TouchableOpacity onPress={() => setShowOriginalSummary(v => !v)} accessibilityRole="button">
+          <Text style={[styles.summaryToggle, { color: theme.primaryColor }]}>
+            {showOriginalSummary ? t('translation_results_show_translation') : t('translation_results_show_original')}
+          </Text>
+        </TouchableOpacity>
+      )}
+      {(showsResult(book.title, translated.title) || summaryTranslated) && (
+        <ResultAttribution madeBy={translated.madeBy} style={{ color: theme.secondaryTextColor }} />
+      )}
+    </>
+  );
+
   if (isFull) {
-    const tone = RATING_TONES[book.rating] ?? RATING_TONES.default;
     const tags = (book.tags ?? []).map(tag => (typeof tag === 'string' ? tag : tag.name));
-    const warnings = (book.warnings ?? []).map(w => (typeof w === 'string' ? w : w.name));
-    // An archive warning must never disappear from the card.
-    const warning = warnings.some(w => w && !/^(No Archive Warnings|Creator Chose Not)/.test(w))
-      ? '有警告'
-      : warnings.some(w => /^Creator Chose Not/.test(w))
-      ? '作者未標警告'
-      : null;
-    const facts = [
-      book.category,
-      book.isCompleted || (book.chapterCount && String(book.chapterCount) === String(book.currentChapter)) ? '已完結' : '連載中',
-      book.language,
-    ].filter(Boolean);
     const numbers = [
       `${book.words?.toLocaleString() ?? '?'} 字`,
       `${book.currentChapter}/${book.chapterCount || '?'} 章`,
@@ -202,21 +376,12 @@ const BookCard = ({ book, viewMode, theme, onUpdate, setScreens, libraryDAO, wor
         activeOpacity={0.7}
         style={[styles.card, { backgroundColor: theme.cardBackground, borderColor: theme.borderColor }]}
       >
-        <Text style={[demo.title, { color: theme.textColor }]}>{translated.title || book.title}</Text>
-        <Text style={[demo.author, { color: theme.secondaryTextColor }]}>{book.author}</Text>
-        <View style={demo.facts}>
-          <View style={[demo.rating, { backgroundColor: tone.fill }]}>
-            <Text style={[demo.ratingText, { color: tone.ink }]}>{tone.letter}</Text>
-          </View>
-          <Text style={[demo.factText, { color: theme.secondaryTextColor }]}>{facts.join(' · ')}</Text>
-          {warning ? <Text style={[demo.factText, { color: theme.warningTextColor }]}>{` · ${warning}`}</Text> : null}
-        </View>
-        {book.description ? (
-          <Text style={[demo.summary, { color: theme.textColor }]} numberOfLines={3}>
-            {translated.summary || book.description}
-          </Text>
-        ) : null}
+        {header}
+        {summary}
         <TouchableOpacity style={demo.tags} onPress={() => setIsMainModalOpen(true)}>
+          {tags.length === 0 ? (
+            <Text style={[demo.tag, { backgroundColor: theme.tagBackground, color: theme.tagTextColor }]}>{buttonText}</Text>
+          ) : null}
           {tags.slice(0, 3).map(tag => (
             <Text key={tag} style={[demo.tag, { backgroundColor: theme.tagBackground, color: theme.tagTextColor }]}>
               {tag}
@@ -229,12 +394,14 @@ const BookCard = ({ book, viewMode, theme, onUpdate, setScreens, libraryDAO, wor
           ) : null}
         </TouchableOpacity>
         <View style={demo.numbers}>
-          <Text style={[demo.number, { color: theme.secondaryTextColor }]}>{numbers}</Text>
-          <Text style={[demo.number, { color: theme.secondaryTextColor }]}>{String(book.lastUpdated).slice(0, 5)}</Text>
+          <Text style={[demo.number, demo.numbersText, { color: theme.secondaryTextColor }]}>{numbers}</Text>
+          {showDate ? (
+            <Text style={[demo.number, { color: theme.secondaryTextColor }]}>{book.lastUpdated}</Text>
+          ) : null}
         </View>
         {reading ? (
           <View style={[demo.reading, { borderTopColor: theme.borderColor }]}>
-            <Text style={[demo.readingText, { color: theme.primaryColor }]}>讀到第 {reading.number} 章</Text>
+            <Text style={[demo.readingText, { color: theme.primaryColor }]}>讀到第 {reading.number} 章 {Math.round(reading.progress * 100)}%</Text>
             <View style={[demo.track, { backgroundColor: theme.inputBackground }]}>
               <View
                 style={[
@@ -246,7 +413,6 @@ const BookCard = ({ book, viewMode, theme, onUpdate, setScreens, libraryDAO, wor
                 ]}
               />
             </View>
-            <Text style={[demo.number, { color: theme.secondaryTextColor }]}>{Math.round(reading.progress * 100)}%</Text>
           </View>
         ) : null}
         <QuickActionsModal
@@ -262,6 +428,18 @@ const BookCard = ({ book, viewMode, theme, onUpdate, setScreens, libraryDAO, wor
           isOpen={isMainModalOpen}
           onClose={() => setIsMainModalOpen(false)}
           mode="full"
+          theme={theme}
+          onShowAllTags={() => {
+            setIsMainModalOpen(false);
+            setIsAllTagsModalOpen(true);
+          }}
+          openTagSearch={openTagSearch}
+        />
+        <BookDetailsModal
+          book={book}
+          isOpen={isAllTagsModalOpen}
+          onClose={() => setIsAllTagsModalOpen(false)}
+          mode="allTags"
           theme={theme}
           openTagSearch={openTagSearch}
         />
@@ -285,117 +463,7 @@ const BookCard = ({ book, viewMode, theme, onUpdate, setScreens, libraryDAO, wor
         isSmall && styles.smallCard,
       ]}
     >
-      <View style={[styles.imageSection, isSmall && styles.smallImageSection]}>
-        {/* Status image grid */}
-        {badgeColor && (
-          <View
-            style={[
-              styles.statusBadge,
-              { backgroundColor: badgeColor },
-            ]}
-          />
-        )}
-        <View
-          style={[
-            styles.imageGrid,
-            {
-              width: gridSize,
-              height: gridSize,
-              marginRight: 16,
-              borderRadius: radius.icon,
-              overflow: 'hidden',
-            },
-          ]}
-        >
-          <View style={styles.imageRow}>
-            <Image
-              source={images[0]}
-              style={[
-                styles.statusImage,
-                {
-                  width: imageSize,
-                  height: imageSize,
-                  marginRight: -1,
-                  marginBottom: -1,
-                },
-              ]}
-            />
-            <Image
-              source={images[1]}
-              style={[
-                styles.statusImage,
-                {
-                  width: imageSize,
-                  height: imageSize,
-                  marginBottom: -1,
-                },
-              ]}
-            />
-          </View>
-          <View style={styles.imageRow}>
-            <Image
-              source={images[2]}
-              style={[
-                styles.statusImage,
-                {
-                  width: imageSize,
-                  height: imageSize,
-                  marginRight: -1,
-                },
-              ]}
-            />
-            <Image
-              source={images[3]}
-              style={[
-                styles.statusImage,
-                {
-                  width: imageSize,
-                  height: imageSize,
-                },
-              ]}
-            />
-          </View>
-        </View>
-
-        <View style={styles.titleSection}>
-          <ResultTitle
-            original={book.title}
-            translation={translated.title}
-            style={[
-              styles.title,
-              { color: theme.textColor },
-              isSmall && styles.smallTitle,
-            ]}
-          />
-          <TouchableOpacity
-            onPress={() => {
-              navigation.push('User', {
-                currentTheme: theme,
-                username: book.author,
-                onBack: () => navigation.goBack(),
-                setScreens: setScreens,
-                workDAO: workDAO,
-                libraryDAO: libraryDAO,
-                historyDAO: historyDAO,
-                settingsDAO: settingsDAO,
-                progressDAO: progressDAO,
-                kudoHistoryDAO: kudoHistoryDAO,
-                chapterDAO: chapterDAO,
-              });
-            }}
-          >
-            <Text
-              style={[
-                styles.author,
-                { color: theme.secondaryTextColor },
-                isSmall && styles.smallAuthor,
-              ]}
-            >
-              {t('screen_work_by_author', { author: book.author })}
-            </Text>
-          </TouchableOpacity>
-        </View>
-      </View>
+      {header}
 
       {!isSmall && (
         <View style={styles.contentSection}>
@@ -414,76 +482,7 @@ const BookCard = ({ book, viewMode, theme, onUpdate, setScreens, libraryDAO, wor
               </TouchableOpacity>
             )}
 
-          {summaryTranslated && !showOriginalSummary && (
-            <Text
-              style={[styles.description, { color: theme.textColor }]}
-              numberOfLines={jsonSettings?.showFullDescription ? 0 : 3}
-            >
-              {translated.summary}
-            </Text>
-          )}
-
-          {showDescriptionInCard &&
-            (!summaryTranslated || showOriginalSummary) &&
-            book.description &&
-            (jsonSettings ? (
-              jsonSettings.showFullDescription && jsonSettings.preferHtml ? (
-                <HtmlTextRenderer
-                  currentTheme={theme}
-                  html={book.descriptionHTML}
-                  extraTagsStyles={{
-                    p: {
-                      fontSize: 14,
-                      paddingBottom: 12,
-                    },
-                    span: {
-                      fontSize: 14,
-                      paddingBottom: 12,
-                    },
-                    a: {
-                      fontSize: 14,
-                      paddingBottom: 12,
-                      color: theme.primaryColor,
-                      textDecorationLine: 'underline',
-                    },
-                  }}
-                />
-              ) : (
-                <Text
-                  style={[styles.description, { color: theme.textColor }]}
-                  numberOfLines={
-                    jsonSettings
-                      ? jsonSettings.showFullDescription
-                        ? 0
-                        : 3
-                      : 3
-                  }
-                >
-                  {book.description}
-                </Text>
-              )
-            ) : (
-              <Text
-                style={[styles.description, { color: theme.textColor }]}
-                numberOfLines={
-                  jsonSettings ? (jsonSettings.showFullDescription ? 0 : 3) : 3
-                }
-              >
-                {book.description}
-              </Text>
-            ))}
-
-          {summaryTranslated && (
-            <TouchableOpacity onPress={() => setShowOriginalSummary(v => !v)} accessibilityRole="button">
-              <Text style={[styles.summaryToggle, { color: theme.primaryColor }]}>
-                {showOriginalSummary ? t('translation_results_show_translation') : t('translation_results_show_original')}
-              </Text>
-            </TouchableOpacity>
-          )}
-
-          {(showsResult(book.title, translated.title) || summaryTranslated) && (
-            <ResultAttribution madeBy={translated.madeBy} style={{ color: theme.secondaryTextColor }} />
-          )}
+          {summary}
 
           {showMetadataInCard && (
             <View style={styles.metadata}>
@@ -628,26 +627,11 @@ const BookCard = ({ book, viewMode, theme, onUpdate, setScreens, libraryDAO, wor
   );
 };
 
-// AO3's own rating colours, softened; the letter carries the meaning too.
-const RATING_TONES = {
-  'General Audiences': { letter: 'G', fill: '#cfe3b4', ink: '#2f4a12' },
-  'Teen And Up Audiences': { letter: 'T', fill: '#f6e08a', ink: '#4d3d00' },
-  Mature: { letter: 'M', fill: '#f7c79a', ink: '#5e2f05' },
-  Explicit: { letter: 'E', fill: '#efb0ab', ink: '#6b1914' },
-  default: { letter: '–', fill: '#d9d9de', ink: '#3c4150' },
-};
-
 const demo = StyleSheet.create({
-  title: { fontSize: 18, lineHeight: 24, fontWeight: '600' },
-  author: { fontSize: 14, marginTop: 2 },
-  facts: { flexDirection: 'row', alignItems: 'center', marginTop: 10 },
-  rating: { width: 22, height: 22, borderRadius: radius.cell, alignItems: 'center', justifyContent: 'center', marginRight: 8 },
-  ratingText: { fontSize: 13, fontWeight: '700' },
-  factText: { fontSize: 13 },
-  summary: { fontSize: 14, lineHeight: 21, marginTop: 10 },
-  tags: { flexDirection: 'row', flexWrap: 'wrap', gap: 6, marginTop: 12 },
+  tags: { flexDirection: 'row', flexWrap: 'wrap', gap: 6 },
   tag: { fontSize: 12, paddingHorizontal: 10, paddingVertical: 4, borderRadius: 12, overflow: 'hidden' },
-  numbers: { flexDirection: 'row', justifyContent: 'space-between', marginTop: 12 },
+  numbers: { flexDirection: 'row', justifyContent: 'space-between', gap: 12, marginTop: 12 },
+  numbersText: { flex: 1 },
   number: { ...mono, fontSize: 11.5 },
   reading: { flexDirection: 'row', alignItems: 'center', gap: 10, marginTop: 12, paddingTop: 12, borderTopWidth: hairline },
   readingText: { fontSize: 13, fontWeight: '600' },
