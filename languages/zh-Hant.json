@@ -931,5 +931,20 @@
   "translation_ask_language": "這裡選擇的服務商只能讀英文，而這部作品沒有標為英文。",
   "component_comments_translate": "翻譯此評論",
   "reader_previous_chapter": "上一章",
-  "reader_progress": "本章閱讀位置"
+  "reader_progress": "本章閱讀位置",
+  "screen_work_start_reading": "開始閱讀",
+  "screen_work_continue": "繼續閱讀",
+  "screen_work_continue_chapter": "繼續第 {{number}} 章",
+  "screen_work_read_again": "重新閱讀",
+  "screen_work_reread_last_chapter": "重看最後一章",
+  "screen_work_chapter_read": "已讀",
+  "screen_work_facts_words": "{{words}} 字",
+  "screen_work_facts_chapters": "{{posted}}/{{total}} 章",
+  "screen_work_facts_chapters_one": "{{posted}}/{{total}} 章",
+  "screen_work_complete": "已完結",
+  "screen_work_in_progress": "連載中",
+  "screen_work_download": "下載",
+  "screen_work_more": "更多",
+  "screen_work_summary_more": "展開全部簡介",
+  "screen_work_summary_less": "收起簡介"
 }

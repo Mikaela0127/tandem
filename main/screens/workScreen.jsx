@@ -11,6 +11,7 @@ import {
   FlatList,
   Linking,
   Modal,
+  Platform,
   Pressable,
   RefreshControl,
   StatusBar,
@@ -50,6 +51,9 @@ import { exportWork } from '../web/download/exportWork';
 import { RateLimitedError } from '../web/ao3Pace';
 import { noticeUnlessShown, showPauseNotice } from '../web/pauseNotice';
 import { backdropColor, dialogShadow, hairline, mono, radius } from '../utils/tokens';
+import { nextUp, READ_AT } from '../utils/readingProgress';
+import { isWorkComplete } from '../utils/workStatus';
+import { onProgressSaved } from '../storage/dao/ProgressDAO';
 import { useTranslation } from 'react-i18next';
 import { StackActions, useFocusEffect, useNavigation } from '@react-navigation/native';
 import { WholeWorkDialog, WholeWorkStrip, useWholeWork } from './translation/WholeWorkPanel';
@@ -65,13 +69,17 @@ import {
 import { loadReaderPrefs } from '../translation/readerPrefs';
 import { loadTranslationSettings } from '../translation/configStore';
 import { fitsWithOriginal, numberedChapterTitle, splitChapterName } from '../translation/chapterName';
-import { SafeAreaView } from 'react-native-safe-area-context';
+import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 import InAppBrowser from 'react-native-inappbrowser-reborn';
 
 const NATIVE_DOWNLOAD_FORMATS = ['azw3', 'epub', 'mobi', 'pdf', 'html'];
 
-const ITEM_HEIGHT_COMPACT = 56;
-const ITEM_HEIGHT_EXPANDED = 72;
+// Every chapter row has the same height, so the list can place rows it has not drawn.
+// Larger text makes it grow by what the lines of text need.
+const rowHeight = (showDate, fontScale) => {
+  const larger = Math.max(0, fontScale - 1);
+  return Math.round(showDate ? 72 + 36 * larger : 56 + 20 * larger);
+};
 
 // A chapter's title in its one-line row: the translation with the original after it, or
 // the translation alone when both do not fit. `translate`: null, or how to ask for it
@@ -120,7 +128,7 @@ const ChapterTitle = ({ name, translate, reservedWidth, style }) => {
 };
 
 const ChapterItem = React.memo(
-  ({ chapter, index, currentTheme, onPress, showDate, translated, translate }) => {
+  ({ chapter, index, currentTheme, onPress, showDate, translated, translate, fontScale }) => {
     const { t } = useTranslation();
     const [isInQueue, setIsInQueue] = useState(false);
     const [hasFailed, setHasFailed] = useState(false);
@@ -130,23 +138,20 @@ const ChapterItem = React.memo(
 
     const hasProgress =
       chapter.progress !== undefined && chapter.progress !== null;
-    const isRead = hasProgress && chapter.progress >= 0.98;
+    const isRead = hasProgress && chapter.progress >= READ_AT;
 
     const dateText = chapter.date || '';
     const progressText = hasProgress
       ? `${(chapter.progress * 100).toFixed(0)}%`
       : '';
 
-    const subtitleParts = [];
+    let dateLine = '';
     if (dateText) {
       const date = new Date(parseInt(dateText, 10));
       const month = String(date.getMonth() + 1).padStart(2, '0');
       const day = String(date.getDate()).padStart(2, '0');
-      const year = date.getFullYear();
-      subtitleParts.push(`${month}/${day}/${year}`);
+      dateLine = `${month}/${day}/${date.getFullYear()}`;
     }
-    if (showDate && hasProgress) subtitleParts.push(progressText);
-    const subtitleToRender = subtitleParts.join(' | ');
 
     useEffect(() => {
       isMounted.current = true;
@@ -304,7 +309,7 @@ const ChapterItem = React.memo(
           {
             borderBottomColor: currentTheme.borderColor,
             borderBottomWidth: hairline,
-            height: showDate ? ITEM_HEIGHT_EXPANDED : ITEM_HEIGHT_COMPACT,
+            height: rowHeight(showDate, fontScale),
           },
         ]}
         onPress={onPress}
@@ -314,7 +319,7 @@ const ChapterItem = React.memo(
             name={chapter.name || `Chapter ${index + 1}`}
             translate={translate}
             // The row's padding and icons, the "translated" mark and the progress.
-            reservedWidth={104 + (translated ? 22 : 0) + (!showDate && hasProgress ? 43 : 0)}
+            reservedWidth={80 + (translated ? 22 : 0) + (hasProgress ? 8 + 35 * fontScale : 0)}
             style={[
               styles.chapterTitle,
               {
@@ -332,7 +337,7 @@ const ChapterItem = React.memo(
                 { color: currentTheme.secondaryTextColor },
               ]}
             >
-              {subtitleToRender || ' '}
+              {dateLine || ' '}
             </Text>
           )}
         </View>
@@ -347,14 +352,14 @@ const ChapterItem = React.memo(
               accessibilityLabel={t('whole_work_chapter_translated')}
             />
           ) : null}
-          {!showDate && hasProgress && (
+          {hasProgress && (
             <Text
               style={[
                 styles.progressRight,
                 { color: isRead ? currentTheme.secondaryTextColor : currentTheme.primaryColor },
               ]}
             >
-              {isRead ? '已讀' : progressText}
+              {isRead ? t('screen_work_chapter_read') : progressText}
             </Text>
           )}
 
@@ -646,6 +651,7 @@ const ChapterInfoScreen = ({ route }) => {
   }, [results.revision]);
   useEffect(() => setChaptersFailed(false), [translating, asked]);
   const { width, fontScale } = useWindowDimensions();
+  const { bottom: bottomInset } = useSafeAreaInsets();
   // AO3's own "Chapter N" follows the rest of the page: not where nothing can be sent.
   const numbered = asked > 0 || titleDone;
   const chapterTranslate = useMemo(
@@ -694,6 +700,25 @@ const ChapterInfoScreen = ({ route }) => {
     setScreenMode('on');
   };
   const [chapterProgress, setChapterProgress] = useState({});
+  // Positions the reader saves while it covers this page wait until the page is back.
+  const savedProgressRef = useRef({});
+  const applySavedProgress = useCallback(() => {
+    const saved = savedProgressRef.current;
+    if (!Object.keys(saved).length) return;
+    savedProgressRef.current = {};
+    setChapterProgress(p => ({ ...p, ...saved }));
+  }, []);
+  useFocusEffect(applySavedProgress);
+  useEffect(
+    () =>
+      onProgressSaved(save => {
+        if (String(save.workId) !== String(workId)) return;
+        savedProgressRef.current[save.chapterID] = save.progress;
+        if (navigation.isFocused()) applySavedProgress();
+      }),
+    [workId, navigation, applySavedProgress],
+  );
+  const upNext = useMemo(() => nextUp(chapters, chapterProgress), [chapters, chapterProgress]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
   const [isDescriptionExpanded, setIsDescriptionExpanded] = useState(false);
@@ -835,7 +860,8 @@ const ChapterInfoScreen = ({ route }) => {
         acc[item.chapterID] = item.progress;
         return acc;
       }, {});
-      setChapterProgress(progressMap);
+      // Positions saved while this loaded are newer than the list.
+      setChapterProgress(p => ({ ...progressMap, ...p }));
 
       const hasLoadChapterIndex = typeof loadChapter === 'number';
       const chapterUrlMatch = url ? url.match(/\/chapters\/(\d+)/) : null;
@@ -1016,6 +1042,19 @@ const ChapterInfoScreen = ({ route }) => {
     });
     }, [workId]);
 
+  // iOS cannot present the browser over a menu that is closing, so it waits for that.
+  const openWebAfterMenuRef = useRef(false);
+  const handleOpenWebFromMenu = () => {
+    setMenuVisible(false);
+    if (Platform.OS === 'ios') openWebAfterMenuRef.current = true;
+    else handleOpenWebView();
+  };
+  const handleMenuDismissed = () => {
+    if (!openWebAfterMenuRef.current) return;
+    openWebAfterMenuRef.current = false;
+    handleOpenWebView();
+  };
+
   const handleBookmark = async () => {
     setMenuVisible(false);
     const choice = await askBookmarkVisibility();
@@ -1169,6 +1208,7 @@ const ChapterInfoScreen = ({ route }) => {
       transparent={true}
       visible={menuVisible}
       onRequestClose={() => setMenuVisible(false)}
+      onDismiss={handleMenuDismissed}
       animationType="fade"
     >
       <Pressable
@@ -1186,13 +1226,12 @@ const ChapterInfoScreen = ({ route }) => {
         >
           <TouchableOpacity
             style={styles.menuItem}
-            onPress={() => {
-              setMenuVisible(false);
-              handleOpenWebView();
-            }}
+            onPress={handleOpenWebFromMenu}
           >
             <Icon name="open-in-browser" size={20} color={currentTheme.textColor} />
-            <Text style={[styles.menuItemText, { color: currentTheme.textColor }]}>{t('screen_work_open_in_web')}</Text>
+            <Text style={[styles.menuItemText, { color: currentTheme.textColor }]}>
+              {t('screen_work_open_in_web')}
+            </Text>
           </TouchableOpacity>
           <View style={[styles.menuDivider, { backgroundColor: currentTheme.borderColor }]} />
           <TouchableOpacity style={styles.menuItem} onPress={handleBookmark}>
@@ -1344,9 +1383,9 @@ const ChapterInfoScreen = ({ route }) => {
           />
 
           <TouchableOpacity style={styles.menuItem} onPress={deleteAllChapters}>
-            <Icon name="delete" size={20} color={currentTheme.textColor} />
+            <Icon name="delete" size={20} color={currentTheme.warningTextColor} />
             <Text
-              style={[styles.menuItemText, { color: currentTheme.textColor }]}
+              style={[styles.menuItemText, { color: currentTheme.warningTextColor }]}
             >
               {t('screen_work_delete_all')}
             </Text>
@@ -1442,14 +1481,14 @@ const ChapterInfoScreen = ({ route }) => {
             <TouchableOpacity
               style={[
                 styles.nativeCancelButton,
-                { borderColor: currentTheme.borderColor },
+                { backgroundColor: currentTheme.inputBackground },
               ]}
               onPress={() => setNativeDownloadModalVisible(false)}
             >
               <Text
                 style={[
                   styles.nativeCancelText,
-                  { color: currentTheme.secondaryTextColor },
+                  { color: currentTheme.primaryColor },
                 ]}
               >
                 {t('general_cancel')}
@@ -1461,47 +1500,98 @@ const ChapterInfoScreen = ({ route }) => {
     </Modal>
   );
 
-  const nextUp = chapters.findIndex(c => !(chapterProgress[c.id] >= 0.97));
+  const readLabel = () => {
+    if (!upNext?.started) return t('screen_work_start_reading');
+    const oneChapter = chapters.length === 1;
+    if (upNext.finished) return t(oneChapter ? 'screen_work_read_again' : 'screen_work_reread_last_chapter');
+    return oneChapter
+      ? t('screen_work_continue')
+      : t('screen_work_continue_chapter', { number: upNext.index + 1 });
+  };
+
+  const renderRoundButton = ({ icon, label, onPress, color, selected, busy = false }) => (
+    <TouchableOpacity
+      onPress={onPress}
+      disabled={busy}
+      accessibilityRole="button"
+      accessibilityLabel={label}
+      accessibilityState={{ selected, busy, disabled: busy }}
+      style={[styles.roundButton, { backgroundColor: currentTheme.buttonBackground }]}
+    >
+      {busy ? (
+        <ActivityIndicator size="small" color={currentTheme.primaryColor} />
+      ) : (
+        <Icon name={icon} size={22} color={color} />
+      )}
+    </TouchableOpacity>
+  );
+
   const renderActionButtons = () => {
-    const at = nextUp < 0 ? chapters.length - 1 : nextUp;
-    const progress = chapterProgress[chapters[at]?.id];
-    const started = chapters.some(c => chapterProgress[c.id] > 0);
-    const round = (name, label, onPress, color) => (
-      <TouchableOpacity
-        onPress={onPress}
-        accessibilityRole="button"
-        accessibilityLabel={label}
-        style={[demo.round, { backgroundColor: currentTheme.buttonBackground }]}
-      >
-        <Icon name={name} size={22} color={color} />
-      </TouchableOpacity>
-    );
+    const label = readLabel();
+    const percent = upNext && !upNext.finished ? Math.round(upNext.progress * 100) : 0;
+    const disabled = !upNext || isLoadingContinue;
     return (
-      <View style={demo.actions}>
+      <View style={styles.actions}>
         <TouchableOpacity
+          onPress={continueReading}
+          disabled={disabled}
           accessibilityRole="button"
-          onPress={() => continueReading()}
-          style={[demo.read, { backgroundColor: currentTheme.accentFill }]}
+          accessibilityLabel={percent > 0 ? `${label}, ${percent}%` : label}
+          accessibilityState={{ busy: isLoadingContinue, disabled }}
+          style={[styles.readButton, { backgroundColor: currentTheme.accentFill }, !upNext && styles.disabled]}
         >
           {isLoadingContinue ? (
             <ActivityIndicator size="small" color={currentTheme.onAccent} />
           ) : (
-            <Text style={[demo.readText, { color: currentTheme.onAccent }]}>
-              {started ? `繼續第 ${at + 1} 章` : '開始閱讀'}
-              {progress > 0 ? <Text style={demo.readPercent}>{`  ${Math.round(progress * 100)}%`}</Text> : null}
+            <Text
+              numberOfLines={1}
+              adjustsFontSizeToFit
+              minimumFontScale={0.6}
+              style={[styles.readButtonText, { color: currentTheme.onAccent }]}
+            >
+              {label}
+              {percent > 0 ? <Text style={styles.readButtonPercent}>{`  ${percent}%`}</Text> : null}
             </Text>
           )}
         </TouchableOpacity>
-        {round(
-          inLibrary ? 'bookmark' : 'bookmark-border',
-          inLibrary ? t('screen_work_in_library') : t('screen_work_add_to_library'),
-          handleAddToLibrary,
-          inLibrary ? currentTheme.primaryColor : currentTheme.iconColor,
-        )}
-        {round(liked ? 'favorite' : 'favorite-border', t('screen_work_like'), handleLike, liked ? '#d8504a' : currentTheme.iconColor)}
-        {round('info-outline', t('screen_work_more_info'), handleMoreInfo, currentTheme.iconColor)}
+        {renderRoundButton({
+          icon: inLibrary ? 'bookmark' : 'bookmark-border',
+          label: t(inLibrary ? 'screen_work_in_library' : 'screen_work_add_to_library'),
+          onPress: handleAddToLibrary,
+          color: inLibrary ? currentTheme.primaryColor : currentTheme.iconColor,
+          selected: inLibrary,
+        })}
+        {renderRoundButton({
+          icon: liked ? 'favorite' : 'favorite-border',
+          label: t(likeLoading ? 'screen_work_sending' : liked ? 'screen_work_liked' : 'screen_work_like'),
+          onPress: handleLike,
+          color: liked ? currentTheme.likedColor : currentTheme.iconColor,
+          selected: liked,
+          busy: likeLoading,
+        })}
+        {renderRoundButton({
+          icon: 'info-outline',
+          label: t('screen_work_more_info'),
+          onPress: handleMoreInfo,
+          color: currentTheme.iconColor,
+        })}
       </View>
     );
+  };
+
+  // Words, chapters and state of the work, in one line. AO3 leaves some of them open.
+  const factsLine = () => {
+    const words = Number(work?.words) > 0 ? Number(work.words).toLocaleString() : '?';
+    const total = Number(work?.chapterCount) || '?';
+    return [
+      t('screen_work_facts_words', { words }),
+      t('screen_work_facts_chapters', {
+        posted: work?.currentChapter ?? '?',
+        total,
+        count: total === 1 ? 1 : 2,
+      }),
+      t(isWorkComplete(work) ? 'screen_work_complete' : 'screen_work_in_progress'),
+    ].join(' · ');
   };
 
   const renderChapterItem = useCallback(
@@ -1518,17 +1608,18 @@ const ChapterInfoScreen = ({ route }) => {
         showDate={showDate}
         translated={wholeWork.translated.has(String(item.id))}
         translate={chapterTranslate}
+        fontScale={fontScale}
       />
     ),
-    [currentTheme, handleChapterPress, chapterProgress, showDate, workId, wholeWork.translated, chapterTranslate],
+    [currentTheme, handleChapterPress, chapterProgress, showDate, workId, wholeWork.translated, chapterTranslate, fontScale],
   );
 
   const getItemLayout = useCallback(
     (data, index) => {
-      const itemHeight = showDate ? ITEM_HEIGHT_EXPANDED : ITEM_HEIGHT_COMPACT;
+      const itemHeight = rowHeight(showDate, fontScale);
       return { length: itemHeight, offset: itemHeight * index, index };
     },
-    [showDate],
+    [showDate, fontScale],
   );
 
   const ListHeaderComponent = useMemo(
@@ -1566,13 +1657,7 @@ const ChapterInfoScreen = ({ route }) => {
           </Text>
         </TouchableOpacity>
 
-        <Text style={[demo.facts, { color: currentTheme.secondaryTextColor }]}>
-          {[
-            `${work?.words?.toLocaleString() ?? '?'} 字`,
-            `${work?.currentChapter ?? '?'}/${work?.chapterCount || '?'} 章`,
-            work?.isCompleted ? '已完結' : '連載中',
-          ].join(' · ')}
-        </Text>
+        <Text style={[styles.facts, { color: currentTheme.secondaryTextColor }]}>{factsLine()}</Text>
         {renderActionButtons()}
         <WorkDescription
           work={work}
@@ -1583,7 +1668,7 @@ const ChapterInfoScreen = ({ route }) => {
         {translating ? (
           <ResultAttribution
             madeBy={[...pageMadeBy.split('\n'), ...chaptersMadeBy]}
-            style={[styles.pageAttribution, { color: currentTheme.secondaryTextColor }]}
+            style={{ color: currentTheme.secondaryTextColor }}
           />
         ) : null}
 
@@ -1642,7 +1727,7 @@ const ChapterInfoScreen = ({ route }) => {
       pageTranslation.summary,
       pageMadeBy,
       chaptersMadeBy,
-      chapterProgress,
+      upNext,
       isLoadingContinue,
     ],
   );
@@ -1726,16 +1811,6 @@ const ChapterInfoScreen = ({ route }) => {
     );
   }
 
-  async function getContinueChapter() {
-    for (let i = 0; i < chapters.length; i++) {
-      let chapter = chapters[i];
-      let progress = await progressDAO.get(workId, chapter.id);
-      if (progress < 0.97) {
-        return [chapter, i];
-      }
-    }
-  }
-
   async function downloadNextChapters(nb) {
     setDownloadMenuVisible(false);
     let startIndex = 0;
@@ -1743,12 +1818,11 @@ const ChapterInfoScreen = ({ route }) => {
     if (nb === -2) {
       startIndex = 0;
     } else {
-      const result = await getContinueChapter();
-      if (!result) {
+      if (!upNext || upNext.finished) {
         console.log('Book is finished or fully read.');
         return;
       }
-      startIndex = result[1];
+      startIndex = upNext.index;
     }
 
     const chapToDl = [];
@@ -1842,22 +1916,13 @@ const ChapterInfoScreen = ({ route }) => {
     }
   };
 
-  const continueReading = async function () {
+  // A declaration: the list header, built above the early returns, uses it.
+  async function continueReading() {
+    if (!upNext) return;
     setIsLoadingContinue(true);
-
-    const result = await getContinueChapter();
-
-    if (result) {
-      const [chapter, toLoad] = result;
-      await handleChapterPress(chapter, toLoad);
-      setIsLoadingContinue(false);
-      return;
-    }
-
-    let lastChapter = chapters[chapters.length - 1];
-    await handleChapterPress(lastChapter, chapters.length - 1);
+    await handleChapterPress(upNext.chapter, upNext.index);
     setIsLoadingContinue(false);
-  };
+  }
 
   const handleRefresh = async () => {
     try {
@@ -1894,6 +1959,7 @@ const ChapterInfoScreen = ({ route }) => {
 
   return (
     <SafeAreaView
+      edges={['top', 'left', 'right']}
       style={[
         styles.container,
         { backgroundColor: currentTheme.backgroundColor },
@@ -1912,22 +1978,23 @@ const ChapterInfoScreen = ({ route }) => {
         <TouchableOpacity
           onPress={() => navigation.goBack()}
           style={styles.backButton}
+          accessibilityRole="button"
+          accessibilityLabel={t('general_back')}
         >
           <Icon name="arrow-back" size={24} color={currentTheme.iconColor} />
         </TouchableOpacity>
-        <Text
-          style={[styles.headerTitle, { color: currentTheme.textColor }]}
-          numberOfLines={1}
-        >
-          {''}
-        </Text>
+        <View style={styles.headerSpace} />
         <TouchableOpacity
+          accessibilityRole="button"
+          accessibilityLabel={t('screen_work_download')}
           onPress={() => setDownloadMenuVisible(true)}
           style={styles.menuButton}
         >
           <Icon name="download" size={24} color={currentTheme.iconColor} />
         </TouchableOpacity>
         <TouchableOpacity
+          accessibilityRole="button"
+          accessibilityLabel={t('screen_work_more')}
           onPress={() => setMenuVisible(true)}
           style={styles.menuButton}
         >
@@ -1963,7 +2030,7 @@ const ChapterInfoScreen = ({ route }) => {
         maxToRenderPerBatch={20}
         windowSize={7}
         getItemLayout={getItemLayout}
-        contentContainerStyle={styles.chaptersListContentContainer}
+        contentContainerStyle={{ paddingBottom: 16 + bottomInset }}
         showsVerticalScrollIndicator={false}
         refreshControl={
           <RefreshControl
@@ -1996,15 +2063,6 @@ const ChapterInfoScreen = ({ route }) => {
   );
 };
 
-const demo = StyleSheet.create({
-  facts: { ...mono, fontSize: 12, marginBottom: 18 },
-  actions: { flexDirection: 'row', alignItems: 'center', gap: 8, marginBottom: 16 },
-  read: { flex: 1, height: 44, borderRadius: radius.controlInner, alignItems: 'center', justifyContent: 'center' },
-  readText: { fontSize: 16, fontWeight: '600' },
-  readPercent: { ...mono, fontSize: 13, fontWeight: '400' },
-  round: { width: 44, height: 44, borderRadius: radius.pill, alignItems: 'center', justifyContent: 'center' },
-});
-
 const styles = StyleSheet.create({
   container: {
     flex: 1,
@@ -2020,11 +2078,7 @@ const styles = StyleSheet.create({
     padding: 8,
     marginRight: 8,
   },
-  headerTitle: {
-    fontSize: 18,
-    fontWeight: '600',
-    flex: 1,
-  },
+  headerSpace: { flex: 1 },
   workInfo: {
     padding: 16,
     paddingBottom: 0,
@@ -2038,91 +2092,32 @@ const styles = StyleSheet.create({
     fontSize: 15,
     marginBottom: 6,
   },
-  actionButtonsContainer: {
-    flexDirection: 'row',
-    justifyContent: 'space-evenly',
-    alignItems: 'center',
-    marginBottom: 20,
-    paddingHorizontal: 8,
-    minHeight: 80,
-  },
-  actionButton: {
+  facts: { ...mono, fontSize: 12, marginBottom: 18 },
+  actions: { flexDirection: 'row', alignItems: 'center', gap: 8, marginBottom: 16 },
+  readButton: {
+    flex: 1,
+    height: 44,
+    paddingHorizontal: 12,
+    borderRadius: radius.controlInner,
     alignItems: 'center',
     justifyContent: 'center',
-    paddingVertical: 8,
-    paddingHorizontal: 0,
-    minWidth: 80,
-    flex: 1,
   },
-  actionButtonDisabled: {
-    opacity: 0.6,
-  },
-  actionButtonText: {
-    fontSize: 12,
-    marginTop: 6,
-    textAlign: 'center',
-    lineHeight: 14,
-  },
-  descriptionContainer: {
-    marginTop: 10,
-    paddingHorizontal: 16,
-    position: 'relative',
-  },
-  hiddenMeasurer: {
-    position: 'absolute',
-    top: 0,
-    left: 16,
-    right: 16,
-    opacity: 0,
-    zIndex: -10,
-  },
-  descriptionWrapper: {
-    width: '100%',
-    overflow: 'hidden',
-    position: 'relative',
-  },
-  contentPadding: {
-    paddingBottom: 10,
-  },
-  innerContent: {
-    position: 'absolute',
-    top: 0,
-    left: 0,
-    width: '100%',
-  },
-  measureHelper: {
-    position: 'absolute',
-    top: 0,
-    left: 0,
-    right: 0,
-    opacity: 0,
-  },
-  description: {
-    fontSize: 14,
-    lineHeight: 20,
-  },
-  descriptionGradient: {
-    position: 'absolute',
-    bottom: 0,
-    left: 0,
-    right: 0,
-    height: 60,
-    zIndex: 2,
-  },
-  expandButton: {
-    alignSelf: 'center',
-    paddingVertical: 4,
-    width: '100%',
+  readButtonText: { fontSize: 16, fontWeight: '600' },
+  readButtonPercent: { ...mono, fontSize: 13, fontWeight: '400' },
+  disabled: { opacity: 0.5 },
+  roundButton: {
+    width: 44,
+    height: 44,
+    borderRadius: radius.pill,
     alignItems: 'center',
-    zIndex: 10,
-  },
-  chaptersListContentContainer: {
-    paddingBottom: 16,
+    justifyContent: 'center',
   },
   sectionHeader: {
     flexDirection: 'row',
+    flexWrap: 'wrap',
     justifyContent: 'space-between',
     alignItems: 'center',
+    columnGap: 12,
     paddingVertical: 12,
     borderBottomWidth: hairline,
   },
@@ -2132,13 +2127,12 @@ const styles = StyleSheet.create({
   },
   translatedMark: { marginRight: 6 },
   chapterOriginal: { fontSize: 12, fontWeight: 'normal', opacity: 0.7 },
-  pageAttribution: { paddingHorizontal: 16 },
   chapterCount: {
     ...mono,
     fontSize: 13,
   },
-  chapterHeaderRight: { flexDirection: 'row', alignItems: 'center' },
-  orderButton: { flexDirection: 'row', alignItems: 'center', marginLeft: 12, paddingVertical: 4 },
+  chapterHeaderRight: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', columnGap: 12 },
+  orderButton: { flexDirection: 'row', alignItems: 'center', paddingVertical: 4 },
   orderText: { fontSize: 14, marginLeft: 2 },
   chapterItem: {
     flexDirection: 'row',
@@ -2150,11 +2144,6 @@ const styles = StyleSheet.create({
     flex: 1,
     justifyContent: 'center',
     marginRight: 8,
-  },
-  rightProgressContainer: {
-    justifyContent: 'center',
-    alignItems: 'flex-end',
-    marginRight: 4,
   },
   progressRight: {
     ...mono,
@@ -2202,10 +2191,6 @@ const styles = StyleSheet.create({
     fontSize: 16,
     fontWeight: '600',
   },
-  floatingButton: {
-    flexDirection: 'row',
-    display: 'flex',
-  },
   menuButton: {
     padding: 8,
   },
@@ -2219,7 +2204,9 @@ const styles = StyleSheet.create({
     right: 16,
     borderRadius: radius.panel,
     borderWidth: hairline,
-    width: 180,
+    // As wide as its longest line.
+    minWidth: 180,
+    maxWidth: '80%',
     ...dialogShadow,
   },
   menuItem: {
@@ -2228,18 +2215,13 @@ const styles = StyleSheet.create({
     padding: 14,
   },
   menuItemText: {
+    flexShrink: 1,
     fontSize: 16,
     marginLeft: 12,
   },
   menuDivider: {
     height: hairline,
     width: '100%',
-  },
-  downloadContainer: {
-    width: 40,
-    height: 40,
-    justifyContent: 'center',
-    alignItems: 'center',
   },
   rightActionContainer: {
     flexDirection: 'row',
@@ -2251,9 +2233,6 @@ const styles = StyleSheet.create({
     width: 32,
     alignItems: 'center',
     justifyContent: 'center',
-  },
-  chevron: {
-    marginLeft: 4,
   },
   nativeModalOverlay: {
     flex: 1,
@@ -2300,11 +2279,10 @@ const styles = StyleSheet.create({
     paddingVertical: 10,
     alignItems: 'center',
     borderRadius: radius.controlInner,
-    borderWidth: 1,
   },
   nativeCancelText: {
     fontSize: 15,
-    fontWeight: '500',
+    fontWeight: '600',
   },
   title: {
     fontSize: 24,

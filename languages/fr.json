@@ -615,5 +615,20 @@
   "screen_work_chapter_order_oldest": "Premier chapitre d’abord",
   "screen_work_chapter_order_change": "Changer l’ordre des chapitres",
   "reader_previous_chapter": "Chapitre précédent",
-  "reader_progress": "Position dans le chapitre"
+  "reader_progress": "Position dans le chapitre",
+  "screen_work_start_reading": "Commencer la lecture",
+  "screen_work_continue": "Continuer la lecture",
+  "screen_work_continue_chapter": "Continuer le chapitre {{number}}",
+  "screen_work_read_again": "Relire",
+  "screen_work_reread_last_chapter": "Relire le dernier chapitre",
+  "screen_work_chapter_read": "Lu",
+  "screen_work_facts_words": "{{words}} mots",
+  "screen_work_facts_chapters": "{{posted}}/{{total}} chapitres",
+  "screen_work_facts_chapters_one": "{{posted}}/{{total}} chapitre",
+  "screen_work_complete": "Terminée",
+  "screen_work_in_progress": "En cours",
+  "screen_work_download": "Télécharger",
+  "screen_work_more": "Plus",
+  "screen_work_summary_more": "Afficher tout le résumé",
+  "screen_work_summary_less": "Réduire le résumé"
 }

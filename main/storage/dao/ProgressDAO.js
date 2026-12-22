@@ -7,6 +7,22 @@ export function normalizeAnchor(anchor) {
   return { seg, offset: Math.max(0, Math.min(1, offset)) };
 }
 
+// Screens under the reader show progress too, and the reader may save after it has
+// closed (the save is debounced), so they are told of each save instead of reading
+// again when they come back.
+const saveListeners = new Set();
+
+/**
+ * Calls `listener({ workId, chapterID, progress })` after each saved position.
+ * @returns {() => void} removes the listener
+ */
+export function onProgressSaved(listener) {
+  saveListeners.add(listener);
+  return () => {
+    saveListeners.delete(listener);
+  };
+}
+
 export class ProgressDAO {
   constructor(db) {
     this.db = db;
@@ -35,6 +51,7 @@ export class ProgressDAO {
         validAnchor ? validAnchor.offset : null,
       ]
     );
+    saveListeners.forEach(listener => listener({ workId, chapterID, progress: validProgress }));
   }
 
   /**

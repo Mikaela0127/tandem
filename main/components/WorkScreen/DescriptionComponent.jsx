@@ -59,14 +59,16 @@ export const WorkDescription = React.memo(({ work, currentTheme, jsonSettings, t
   }, [isExpanded, fullHeight, animatedHeight]);
 
   const animatedStyle = useAnimatedStyle(() => ({
-    height: animatedHeight.value,
+    // A summary shorter than the closed height takes only its own.
+    height: fullHeight > 0 ? Math.min(animatedHeight.value, fullHeight) : animatedHeight.value,
     overflow: 'hidden',
   }));
 
   const gradientStyle = useAnimatedStyle(() => {
     const opacity = interpolate(
       animatedHeight.value,
-      [COLLAPSED_HEIGHT, COLLAPSED_HEIGHT + 30],
+      // Gone when open, also when that adds only a line.
+      [COLLAPSED_HEIGHT, Math.max(COLLAPSED_HEIGHT + 1, Math.min(COLLAPSED_HEIGHT + 30, fullHeight))],
       [1, 0],
       Extrapolation.CLAMP
     );
@@ -133,7 +135,12 @@ export const WorkDescription = React.memo(({ work, currentTheme, jsonSettings, t
       </Animated.View>
 
       {isActuallyTall && (
-        <TouchableOpacity style={styles.expandButton} onPress={toggleDescription}>
+        <TouchableOpacity
+          style={styles.expandButton}
+          onPress={toggleDescription}
+          accessibilityRole="button"
+          accessibilityLabel={t(isExpanded ? 'screen_work_summary_less' : 'screen_work_summary_more')}
+        >
           <Icon
             name={isExpanded ? 'keyboard-arrow-up' : 'keyboard-arrow-down'}
             size={24}

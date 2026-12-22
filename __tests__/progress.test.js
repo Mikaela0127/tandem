@@ -1,5 +1,5 @@
 import { from6to7 } from '../main/storage/dbMigration';
-import { ProgressDAO, normalizeAnchor } from '../main/storage/dao/ProgressDAO';
+import { ProgressDAO, normalizeAnchor, onProgressSaved } from '../main/storage/dao/ProgressDAO';
 
 function fakeDb(columns, rows = []) {
   const executed = [];
@@ -81,5 +81,27 @@ describe('ProgressDAO', () => {
     expect(await oldRow.getPosition('w1', 7)).toEqual({ progress: 0.4, anchor: null });
     const none = new ProgressDAO(fakeDb([], []));
     expect(await none.getPosition('w1', 7)).toEqual({ progress: 0, anchor: null });
+  });
+});
+
+describe('onProgressSaved', () => {
+  test('tells of each save once it is stored, until removed', async () => {
+    const db = fakeDb([]);
+    const seen = [];
+    const remove = onProgressSaved(save => seen.push([save, db.executed.length]));
+    await new ProgressDAO(db).set('5', 12, 1.2);
+    expect(seen).toEqual([[{ workId: '5', chapterID: 12, progress: 1 }, 1]]);
+    remove();
+    await new ProgressDAO(db).set('5', 12, 0.5);
+    expect(seen).toHaveLength(1);
+  });
+
+  test('stays silent when the save fails', async () => {
+    const listener = jest.fn();
+    const remove = onProgressSaved(listener);
+    const db = { executeSql: () => Promise.reject(new Error('disk full')) };
+    await expect(new ProgressDAO(db).set('5', 12, 0.5)).rejects.toThrow('disk full');
+    expect(listener).not.toHaveBeenCalled();
+    remove();
   });
 });

@@ -9,6 +9,7 @@ import {
 } from 'react-native';
 import Icon from 'react-native-vector-icons/MaterialIcons';
 import { useTranslation } from 'react-i18next';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { backdropColor, dialogShadow, hairline, radius } from '../../utils/tokens';
 
 const CategorySelectionModal = ({
@@ -20,6 +21,7 @@ const CategorySelectionModal = ({
   title,
 }) => {
   const { t } = useTranslation();
+  const { bottom } = useSafeAreaInsets();
 
   return (
     <Modal
@@ -70,7 +72,12 @@ const CategorySelectionModal = ({
             ))}
           </ScrollView>
 
-          <View style={[styles.footer, { borderTopColor: theme.borderColor }]}>
+          <View
+            style={[
+              styles.footer,
+              { borderTopColor: theme.borderColor, paddingBottom: Math.max(12, bottom) },
+            ]}
+          >
             <TouchableOpacity
               style={[
                 styles.cancelButton,
@@ -79,7 +86,7 @@ const CategorySelectionModal = ({
               onPress={onCancel}
             >
               <Text
-                style={[styles.cancelButtonText, { color: theme.textColor }]}
+                style={[styles.cancelButtonText, { color: theme.primaryColor }]}
               >
                 {t('general_cancel')}
               </Text>

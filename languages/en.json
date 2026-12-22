@@ -956,5 +956,20 @@
   "translation_ask_language": "The provider chosen for this reads only English, and this work is not listed as English.",
   "component_comments_translate": "Translate this comment",
   "reader_previous_chapter": "Previous chapter",
-  "reader_progress": "Position in the chapter"
+  "reader_progress": "Position in the chapter",
+  "screen_work_start_reading": "Start reading",
+  "screen_work_continue": "Continue reading",
+  "screen_work_continue_chapter": "Continue chapter {{number}}",
+  "screen_work_read_again": "Read again",
+  "screen_work_reread_last_chapter": "Reread last chapter",
+  "screen_work_chapter_read": "Read",
+  "screen_work_facts_words": "{{words}} words",
+  "screen_work_facts_chapters": "{{posted}}/{{total}} chapters",
+  "screen_work_facts_chapters_one": "{{posted}}/{{total}} chapter",
+  "screen_work_complete": "Complete",
+  "screen_work_in_progress": "In progress",
+  "screen_work_download": "Download",
+  "screen_work_more": "More",
+  "screen_work_summary_more": "Show full summary",
+  "screen_work_summary_less": "Show less of the summary"
 }

@@ -931,5 +931,20 @@
   "translation_ask_language": "選択中のプロバイダーは英語だけを読めますが、この作品は英語として登録されていません。",
   "component_comments_translate": "このコメントを翻訳",
   "reader_previous_chapter": "前の章",
-  "reader_progress": "章内の位置"
+  "reader_progress": "章内の位置",
+  "screen_work_start_reading": "読み始める",
+  "screen_work_continue": "続きを読む",
+  "screen_work_continue_chapter": "第{{number}}章の続きを読む",
+  "screen_work_read_again": "もう一度読む",
+  "screen_work_reread_last_chapter": "最後の章を読み直す",
+  "screen_work_chapter_read": "既読",
+  "screen_work_facts_words": "{{words}}語",
+  "screen_work_facts_chapters": "{{posted}}/{{total}}章",
+  "screen_work_facts_chapters_one": "{{posted}}/{{total}}章",
+  "screen_work_complete": "完結",
+  "screen_work_in_progress": "連載中",
+  "screen_work_download": "ダウンロード",
+  "screen_work_more": "その他",
+  "screen_work_summary_more": "あらすじをすべて表示",
+  "screen_work_summary_less": "あらすじを折りたたむ"
 }
