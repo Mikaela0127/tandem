@@ -87,8 +87,6 @@
   "screen_history_clear_text": "모든 읽기 기록을 삭제하시겠습니까?",
   "screen_history_clear_button": "삭제",
   "screen_history_loading": "기록 불러오는 중...",
-  "screen_more_title": "더보기",
-  "screen_more_subtitle": "추가 설정 및 기능",
   "screen_more_nav_preference": "환경설정",
   "screen_more_nav_account": "계정",
   "screen_more_nav_kudos": "Kudos 기록",
@@ -955,5 +953,6 @@
   "component_card_finished": "완독",
   "component_card_up_to_date": "최신 챕터까지 읽음",
   "screen_preferences_label_theme_system": "자동",
-  "screen_preferences_setting_black_at_night": "다크 모드에서 블랙 사용"
+  "screen_preferences_setting_black_at_night": "다크 모드에서 블랙 사용",
+  "screen_more_group_reading": "읽기와 라이브러리"
 }

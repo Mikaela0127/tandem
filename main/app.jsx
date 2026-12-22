@@ -498,7 +498,11 @@ const BottomNavigation = ({
                   : currentTheme.iconColor
               }
             />
+            {/* One line at any text size, so the bar never covers the page's end. */}
             <Text
+              numberOfLines={1}
+              adjustsFontSizeToFit
+              maxFontSizeMultiplier={1.3}
               style={[
                 styles.navItemLabel,
                 {
@@ -1174,6 +1178,7 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
     paddingVertical: 8,
+    paddingHorizontal: 4,
   },
   navItemContent: {
     alignItems: 'center',

@@ -97,8 +97,6 @@
   "screen_history_clear_button": "Clear",
   "screen_history_loading": "Loading history...",
 
-  "screen_more_title": "More Options",
-  "screen_more_subtitle": "Additional settings and features",
   "screen_more_nav_preference": "Preferences",
   "screen_more_nav_account": "Account",
   "screen_more_nav_kudos": "Kudos history",
@@ -980,5 +978,6 @@
   "component_card_finished": "Finished",
   "component_card_up_to_date": "Up to date",
   "screen_preferences_label_theme_system": "Auto",
-  "screen_preferences_setting_black_at_night": "Use black in dark mode"
+  "screen_preferences_setting_black_at_night": "Use black in dark mode",
+  "screen_more_group_reading": "Reading and library"
 }

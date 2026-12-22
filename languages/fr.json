@@ -97,8 +97,6 @@
   "screen_history_clear_button": "Vider",
   "screen_history_loading": "Chargement de l'historique...",
 
-  "screen_more_title": "Plus d'options",
-  "screen_more_subtitle": "Paramètres et fonctionnalités additionnels",
   "screen_more_nav_preference": "Préférences",
   "screen_more_nav_account": "Compte",
   "screen_more_nav_kudos": "Historique des likes",
@@ -639,5 +637,7 @@
   "component_card_finished": "Terminé",
   "component_card_up_to_date": "À jour",
   "screen_preferences_label_theme_system": "Auto",
-  "screen_preferences_setting_black_at_night": "Noir en mode sombre"
+  "screen_preferences_setting_black_at_night": "Noir en mode sombre",
+  "screen_more_group_reading": "Lecture et bibliothèque",
+  "screen_more_nav_translation": "Traduction"
 }

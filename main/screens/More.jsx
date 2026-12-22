@@ -1,6 +1,5 @@
-import React, { useEffect, useRef } from 'react';
+import React, { useEffect } from 'react';
 import {
-  Animated,
   DeviceEventEmitter,
   ScrollView,
   StyleSheet,
@@ -13,6 +12,37 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useTranslation } from 'react-i18next';
 import { useNavigation } from '@react-navigation/native';
 import { hairline, radius } from '../utils/tokens';
+
+// Grouped by topic. The two names need no translation.
+const GROUPS = [
+  {
+    title: 'AO3',
+    items: [
+      { screen: 'Account', label: 'screen_more_nav_account', icon: 'account-circle' },
+      { screen: 'Bookmarks', label: 'screen_more_nav_bookmarks', icon: 'bookmarks' },
+      { screen: 'ReadLater', label: 'screen_more_nav_later', icon: 'watch-later' },
+      { screen: 'KudosHistory', label: 'screen_more_nav_kudos', icon: 'favorite' },
+    ],
+  },
+  {
+    titleKey: 'screen_more_group_reading',
+    items: [
+      { screen: 'Translation', label: 'screen_more_nav_translation', icon: 'translate' },
+      { screen: 'Word Replacer', label: 'screen_more_nav_word-replacer', icon: 'find-replace' },
+      { screen: 'Categories', label: 'screen_more_nav_categories', icon: 'category' },
+      { screen: 'Statistics', label: 'screen_more_nav_stats', icon: 'bar-chart' },
+    ],
+  },
+  {
+    title: 'Tandem',
+    items: [
+      { screen: 'Preferences', label: 'screen_more_nav_preference', icon: 'settings' },
+      { screen: 'Data and Storage', label: 'screen_more_nav_data', icon: 'storage' },
+      { screen: 'Help', label: 'screen_more_nav_help', icon: 'help' },
+      { screen: 'About', label: 'screen_more_nav_about', icon: 'info' },
+    ],
+  },
+];
 
 const MoreScreen = ({
   currentTheme,
@@ -38,17 +68,8 @@ const MoreScreen = ({
   const navigation = useNavigation();
 
   const insets = useSafeAreaInsets();
-  const fadeAnim = useRef(new Animated.Value(0)).current;
 
   const { t } = useTranslation();
-
-  useEffect(() => {
-    Animated.timing(fadeAnim, {
-      toValue: 1,
-      duration: 500,
-      useNativeDriver: true,
-    }).start();
-  }, [fadeAnim]);
 
   useEffect(() => {
     const subscription = DeviceEventEmitter.addListener('doubleTap', id => {
@@ -210,141 +231,64 @@ const MoreScreen = ({
     console.log(`${screenName} pressed`);
   };
 
-  const menuItems = [
-    {
-      name: t('screen_more_nav_preference'),
-      icon: 'settings',
-      handler: () => handlePress('Preferences'),
-    },
-    {
-      name: t('screen_more_nav_translation'),
-      icon: 'translate',
-      handler: () => handlePress('Translation'),
-    },
-    {
-      name: t('screen_more_nav_account'),
-      icon: 'account-circle',
-      handler: () => handlePress('Account'),
-    },
-    {
-      name: t('screen_more_nav_kudos'),
-      icon: 'favorite',
-      handler: () => handlePress('KudosHistory'),
-    },
-    {
-      name: t('screen_more_nav_bookmarks'),
-      icon: 'bookmarks',
-      handler: () => handlePress('Bookmarks'),
-    },
-    {
-      name: t('screen_more_nav_later'),
-      icon: 'watch-later',
-      handler: () => handlePress('ReadLater'),
-    },
-    {
-      name: t('screen_more_nav_categories'),
-      icon: 'category',
-      handler: () => handlePress('Categories'),
-    },
-    {
-      name: t('screen_more_nav_stats'),
-      icon: 'bar-chart',
-      handler: () => handlePress('Statistics'),
-    },
-    {
-      name: t('screen_more_nav_data'),
-      icon: 'storage',
-      handler: () => handlePress('Data and Storage'),
-    },
-    {
-      name: t('screen_more_nav_word-replacer'),
-      icon: 'find-replace',
-      handler: () => handlePress('Word Replacer'),
-    },
-    {
-      name: t('screen_more_nav_about'),
-      icon: 'info',
-      handler: () => handlePress('About'),
-    },
-    {
-      name: t('screen_more_nav_help'),
-      icon: 'help',
-      handler: () => handlePress('Help'),
-    },
-  ];
-
   return (
     <ScrollView
       style={[
         styles.mainContent,
         { backgroundColor: currentTheme.backgroundColor },
       ]}
-      contentContainerStyle={{
-        paddingBottom: insets.bottom,
-      }}
+      contentContainerStyle={[
+        styles.contentContainer,
+        // The bottom navigation lies over the end of the list.
+        { paddingBottom: 96 + insets.bottom },
+      ]}
     >
-      <View style={styles.contentContainer}>
-        <Text style={[styles.title, { color: currentTheme.textColor }]}>
-          {t('screen_more_title')}
-        </Text>
-        <Text
-          style={[styles.subtitle, { color: currentTheme.placeholderColor }]}
-        >
-          {t('screen_more_subtitle')}
-        </Text>
-
-        <View style={styles.menuContainer}>
-          {menuItems.map((item, index) => (
-            <Animated.View
-              key={item.name}
-              style={[
-                {
-                  opacity: fadeAnim,
-                  transform: [
-                    {
-                      translateX: fadeAnim.interpolate({
-                        inputRange: [0, 1],
-                        outputRange: [-20, 0],
-                      }),
-                    },
-                  ],
-                },
-              ]}
-            >
+      {GROUPS.map(group => (
+        <View key={group.titleKey ?? group.title} style={styles.group}>
+          <Text
+            style={[styles.groupTitle, { color: currentTheme.secondaryTextColor }]}
+            accessibilityRole="header"
+          >
+            {group.title ?? t(group.titleKey)}
+          </Text>
+          <View
+            style={[
+              styles.card,
+              {
+                backgroundColor: currentTheme.cardBackground,
+                borderColor: currentTheme.borderColor,
+              },
+            ]}
+          >
+            {group.items.map((item, index) => (
               <TouchableOpacity
+                key={item.screen}
                 style={[
                   styles.menuItem,
-                  {
-                    backgroundColor: currentTheme.cardBackground,
-                    borderBottomColor: currentTheme.borderColor,
+                  index > 0 && {
+                    borderTopWidth: hairline,
+                    borderTopColor: currentTheme.borderColor,
                   },
-                  index === menuItems.length - 1 && styles.lastItem,
                 ]}
-                onPress={item.handler}
+                onPress={() => handlePress(item.screen)}
                 activeOpacity={0.7}
+                accessibilityRole="button"
+                accessibilityLabel={t(item.label)}
               >
-                <View style={styles.iconContainer}>
-                  <Icon
-                    name={item.icon}
-                    size={24}
-                    color={currentTheme.primaryColor}
-                  />
-                </View>
-                <Text
-                  style={[styles.menuText, { color: currentTheme.textColor }]}
-                >
-                  {item.name}
+                <Icon name={item.icon} size={22} color={currentTheme.iconColor} />
+                <Text style={[styles.menuText, { color: currentTheme.textColor }]}>
+                  {t(item.label)}
                 </Text>
                 <Icon
                   name="chevron-right"
-                  size={24}
+                  size={22}
                   color={currentTheme.placeholderColor}
                 />
               </TouchableOpacity>
-            </Animated.View>
-          ))}
+            ))}
+          </View>
         </View>
-      </View>
+      ))}
     </ScrollView>
   );
 };
@@ -352,45 +296,35 @@ const MoreScreen = ({
 const styles = StyleSheet.create({
   mainContent: {
     flex: 1,
-    margin: 16,
   },
   contentContainer: {
     padding: 16,
-    paddingBottom: 80,
   },
-  title: {
-    fontSize: 24,
+  group: {
+    marginBottom: 20,
+  },
+  groupTitle: {
+    fontSize: 13,
     fontWeight: '600',
     marginBottom: 8,
+    marginLeft: 16,
   },
-  subtitle: {
-    fontSize: 16,
-    marginBottom: 24,
-  },
-  menuContainer: {
+  card: {
     borderRadius: radius.surface,
+    borderWidth: hairline,
     overflow: 'hidden',
-    marginHorizontal: -16,
   },
   menuItem: {
     flexDirection: 'row',
     alignItems: 'center',
-    paddingVertical: 16,
+    paddingVertical: 13,
     paddingHorizontal: 16,
-    borderBottomWidth: hairline,
-  },
-  lastItem: {
-    borderBottomWidth: 0,
-  },
-  iconContainer: {
-    width: 40,
-    alignItems: 'center',
-    marginRight: 16,
   },
   menuText: {
     flex: 1,
-    fontSize: 18,
+    fontSize: 16,
     fontWeight: '500',
+    marginHorizontal: 14,
   },
 });
 

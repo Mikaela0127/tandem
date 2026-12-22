@@ -87,8 +87,6 @@
   "screen_history_clear_text": "確定要清除所有閱讀歷史嗎?",
   "screen_history_clear_button": "清除",
   "screen_history_loading": "載入歷史中...",
-  "screen_more_title": "更多選項",
-  "screen_more_subtitle": "其他設定和功能",
   "screen_more_nav_preference": "偏好設定",
   "screen_more_nav_account": "帳戶",
   "screen_more_nav_kudos": "按讚歷史",
@@ -955,5 +953,6 @@
   "component_card_finished": "已讀完",
   "component_card_up_to_date": "已讀到最新一章",
   "screen_preferences_label_theme_system": "自動",
-  "screen_preferences_setting_black_at_night": "深色時使用純黑"
+  "screen_preferences_setting_black_at_night": "深色時使用純黑",
+  "screen_more_group_reading": "閱讀與文庫"
 }

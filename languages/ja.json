@@ -87,8 +87,6 @@
   "screen_history_clear_text": "閲覧履歴をすべて消去してもよろしいですか？",
   "screen_history_clear_button": "消去",
   "screen_history_loading": "履歴を読み込み中...",
-  "screen_more_title": "その他",
-  "screen_more_subtitle": "追加の設定と機能",
   "screen_more_nav_preference": "環境設定",
   "screen_more_nav_account": "アカウント",
   "screen_more_nav_kudos": "Kudos履歴",
@@ -955,5 +953,6 @@
   "component_card_finished": "読了",
   "component_card_up_to_date": "最新の章まで読了",
   "screen_preferences_label_theme_system": "自動",
-  "screen_preferences_setting_black_at_night": "ダーク時はブラックを使う"
+  "screen_preferences_setting_black_at_night": "ダーク時はブラックを使う",
+  "screen_more_group_reading": "読書とライブラリ"
 }

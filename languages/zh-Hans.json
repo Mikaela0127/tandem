@@ -97,8 +97,6 @@
   "screen_history_clear_button": "清除",
   "screen_history_loading": "加载历史中...",
 
-  "screen_more_title": "更多选项",
-  "screen_more_subtitle": "其他设置和功能",
   "screen_more_nav_preference": "偏好设置",
   "screen_more_nav_account": "账户",
   "screen_more_nav_kudos": "点赞历史",
@@ -1013,5 +1011,6 @@
   "component_card_finished": "已读完",
   "component_card_up_to_date": "已读到最新一章",
   "screen_preferences_label_theme_system": "自动",
-  "screen_preferences_setting_black_at_night": "深色时使用纯黑"
+  "screen_preferences_setting_black_at_night": "深色时使用纯黑",
+  "screen_more_group_reading": "阅读与文库"
 }
