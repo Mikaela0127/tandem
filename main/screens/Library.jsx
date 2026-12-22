@@ -105,7 +105,7 @@ const LibraryScreen = ({
 
   useEffect(() => {
     const subscription = DeviceEventEmitter.addListener('doubleTap', (id) => {
-      navigation.push("ReadLaterScreen", {
+      navigation.push("ReadLater", {
         setScreens: setScreens,
         currentTheme: currentTheme,
         workDAO: workDAO,

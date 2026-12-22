@@ -167,7 +167,6 @@ const UpdateScreen = ({
     }
 
     navigation.push('Work', {
-      key: `update_$update.id}`,
       workId: update.workId,
       currentTheme: currentTheme,
       libraryDAO: libraryDAO,

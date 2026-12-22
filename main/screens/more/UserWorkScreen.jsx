@@ -42,6 +42,7 @@ export default function UserWorkScreen({ route }) {
     settingsDAO,
     progressDAO,
     kudoHistoryDAO,
+    openTagSearch,
     username,
     chapterDAO,
     pseud,
@@ -136,10 +137,6 @@ export default function UserWorkScreen({ route }) {
 
   const onBack = () => {
     navigation.goBack();
-  };
-
-  const openTagSearch = tag => {
-    console.log('Search for tag:', tag);
   };
 
   const renderWork = ({ item, index }) => (

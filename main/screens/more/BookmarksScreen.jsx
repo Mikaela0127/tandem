@@ -31,6 +31,7 @@ export default function BookmarksScreen({ route }) {
     settingsDAO,
     progressDAO,
     kudoHistoryDAO,
+    openTagSearch,
     username,
     chapterDAO,
     pseud,
@@ -149,10 +150,6 @@ export default function BookmarksScreen({ route }) {
 
   const onBack = () => {
     navigation.goBack();
-  };
-
-  const openTagSearch = tag => {
-    console.log('Search for tag:', tag);
   };
 
   const renderBookmark = ({ item, index }) => (

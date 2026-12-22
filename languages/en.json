@@ -1009,5 +1009,6 @@
   "screen_preferences_label_font": "Font",
   "screen_preferences_label_font_size": "Font size",
   "general_expanded": "Expanded",
-  "general_collapsed": "Collapsed"
+  "general_collapsed": "Collapsed",
+  "screen_storage_msg_delete_downloaded": "Every downloaded chapter is removed from this device. Your library and reading progress stay."
 }

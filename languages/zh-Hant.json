@@ -984,5 +984,6 @@
   "screen_preferences_label_font": "字型",
   "screen_preferences_label_font_size": "字型大小",
   "general_expanded": "已展開",
-  "general_collapsed": "已摺疊"
+  "general_collapsed": "已摺疊",
+  "screen_storage_msg_delete_downloaded": "將從此裝置移除所有已下載的章節。文庫和閱讀進度會保留。"
 }

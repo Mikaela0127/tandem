@@ -20,6 +20,9 @@ export async function getJsonPresets() {
   }
 }
 
+// Names used to be saved with the space a keyboard leaves at the end.
+const sameName = (a, b) => a.trim() === b.trim();
+
 export async function searchJsonPreset(term) {
   const jsonPresets = await getJsonPresets();
   console.log("res:", jsonPresets);
@@ -31,7 +34,7 @@ export async function pushJsonPreset(jsonObject) {
   try {
     const settings = await getJsonPresets();
     const existingIndex = settings.presets.findIndex(
-      preset => preset.name === jsonObject.name
+      preset => sameName(preset.name, jsonObject.name)
     );
     if (existingIndex !== -1) {
       settings.presets[existingIndex] = jsonObject;
@@ -58,7 +61,7 @@ export async function getAllPresets() {
 export async function containsPreset(name) {
   try {
     const settings = await getJsonPresets();
-    return settings.presets.some(preset => preset.name === name);
+    return settings.presets.some(preset => sameName(preset.name, name));
   } catch (error) {
     console.error('Error checking preset:', error);
     return false;

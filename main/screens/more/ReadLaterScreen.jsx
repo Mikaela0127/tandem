@@ -31,6 +31,7 @@ export default function ReadLaterScreen({ route }) {
     settingsDAO,
     progressDAO,
     kudoHistoryDAO,
+    openTagSearch,
     screens,
     chapterDAO,
   } = route.params;
@@ -140,10 +141,6 @@ export default function ReadLaterScreen({ route }) {
 
   const onBack = () => {
     navigation.goBack();
-  };
-
-  const openTagSearch = tag => {
-    console.log('Search for tag:', tag);
   };
 
   const renderEntry = ({ item, index }) => (

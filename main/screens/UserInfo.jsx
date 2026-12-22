@@ -121,7 +121,7 @@ export default function UserInfoScreen({ route }) {
                 styles.retryButton,
                 { backgroundColor: currentTheme.accentFill },
               ]}
-              onPress={loadUserInfo}
+              onPress={() => loadUserInfo(properUsername, properPseud)}
               accessibilityRole="button"
             >
               <Text style={[styles.retryButtonText, { color: currentTheme.onAccent }]}>{t('general_retry')}</Text>
@@ -200,6 +200,7 @@ export default function UserInfoScreen({ route }) {
                             workDAO: workDAO,
                             libraryDAO: libraryDAO,
                             historyDAO: historyDAO,
+                            settingsDAO: settingsDAO,
                             chapterDAO: chapterDAO,
                             progressDAO: progressDAO,
                             kudoHistoryDAO: kudoHistoryDAO,

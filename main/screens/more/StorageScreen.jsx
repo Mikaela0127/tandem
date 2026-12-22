@@ -106,6 +106,17 @@ export default function StorageScreen({ route }) {
     });
   }
 
+  function askDeleteDownloads() {
+    Alert.alert(
+      t('screen_storage_button_delete_downloaded'),
+      t('screen_storage_msg_delete_downloaded'),
+      [
+        { text: t('general_cancel'), style: 'cancel' },
+        { text: t('general_delete'), style: 'destructive', onPress: deleteDownloads },
+      ],
+    );
+  }
+
   async function deleteDownloads() {
     await deleteAllDownloads().then(res => {
       if (!res) {
@@ -117,8 +128,8 @@ export default function StorageScreen({ route }) {
       } else {
         Toast.show({
           type: 'error',
-          text1: t('screen_storage_button_delete_downloaded_failed_1'),
-          text2: t('screen_storage_button_delete_downloaded_failes_2', { error: res.message }),
+          text1: t('screen_storage_button_delete_downloaded_err_1'),
+          text2: t('screen_storage_button_delete_downloaded_err_2', { error: res.message }),
         });
       }
     }).finally(() => {
@@ -345,7 +356,7 @@ export default function StorageScreen({ route }) {
               {t('screen_storage_button_clear_unused_cache')}
             </Text>
           </TouchableOpacity>
-          <TouchableOpacity onPress={deleteDownloads} accessibilityRole="button">
+          <TouchableOpacity onPress={askDeleteDownloads} accessibilityRole="button">
             <Text
               style={[
                 styles.button,

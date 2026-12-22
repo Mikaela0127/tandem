@@ -669,5 +669,6 @@
   "screen_preferences_label_font": "Police",
   "screen_preferences_label_font_size": "Taille de la police",
   "general_expanded": "Développé",
-  "general_collapsed": "Réduit"
+  "general_collapsed": "Réduit",
+  "screen_storage_msg_delete_downloaded": "Tous les chapitres téléchargés seront supprimés de cet appareil. Votre bibliothèque et votre progression sont conservées."
 }

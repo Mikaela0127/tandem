@@ -1232,6 +1232,8 @@ const ChapterInfoScreen = ({ route }) => {
       words: work.words,
       views: work.hits,
       language: work.language,
+      currentChapter: work.currentChapter,
+      chapterCount: work.chapterCount,
     }),
     [],
   );
@@ -2012,6 +2014,8 @@ const ChapterInfoScreen = ({ route }) => {
   }
 
   const handleRefresh = async () => {
+    // The menu would come back with the page when it has loaded.
+    setMenuVisible(false);
     try {
       setLoading(true);
       const newWork = await fetchWorkFromWorkID(
@@ -2027,7 +2031,6 @@ const ChapterInfoScreen = ({ route }) => {
           text2: t('screen_work_toast_error_loading_work'),
         });
         setLoading(false);
-        setMenuVisible(false);
         return;
       }
       setWork(newWork);
@@ -2040,7 +2043,6 @@ const ChapterInfoScreen = ({ route }) => {
         text2: t('screen_work_toast_error_loading_work'),
       });
       setLoading(false);
-      setMenuVisible(false);
     }
   };
 

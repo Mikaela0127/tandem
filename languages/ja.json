@@ -984,5 +984,6 @@
   "screen_preferences_label_font": "フォント",
   "screen_preferences_label_font_size": "フォントサイズ",
   "general_expanded": "展開中",
-  "general_collapsed": "折りたたみ中"
+  "general_collapsed": "折りたたみ中",
+  "screen_storage_msg_delete_downloaded": "ダウンロードした章をすべてこの端末から削除します。ライブラリと読書の進み具合は残ります。"
 }

@@ -30,4 +30,21 @@ describe('withLiveTheme', () => {
     expect(draws).toHaveLength(2);
     expect(draws[1]).toEqual({ workId: 7, currentTheme: 'dark' });
   });
+
+  it('gives every screen the tag search, whoever opened it', () => {
+    const openTagSearch = () => {};
+    let params;
+    const Screen = withLiveTheme(({ route }) => {
+      params = route.params;
+      return null;
+    });
+    act(() => {
+      create(
+        <AppContext.Provider value={{ currentTheme: 'light', openTagSearch }}>
+          <Screen route={{ key: 'a', params: { workId: 7 } }} />
+        </AppContext.Provider>,
+      );
+    });
+    expect(params.openTagSearch).toBe(openTagSearch);
+  });
 });

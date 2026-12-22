@@ -984,5 +984,6 @@
   "screen_preferences_label_font": "글꼴",
   "screen_preferences_label_font_size": "글꼴 크기",
   "general_expanded": "펼쳐짐",
-  "general_collapsed": "접힘"
+  "general_collapsed": "접힘",
+  "screen_storage_msg_delete_downloaded": "다운로드한 모든 챕터를 이 기기에서 삭제합니다. 라이브러리와 읽기 진행 상황은 유지됩니다."
 }

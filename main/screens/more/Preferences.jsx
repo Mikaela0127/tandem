@@ -186,11 +186,13 @@ const PreferencesScreen = ({ route }) => {
       const tempFontFamily = picked.name
         .replace(/\.(?=.*\.)/g, '')
         .split('.')[0]
-        .replace(/[^a-zA-Z0-9_-]/g, '');
+        // Letters of every script stay, for the name shown here; the reader page gives
+        // a name that is not plain ASCII one of its own.
+        .replace(/[\s!-,./:-@[-^`{-~]/g, '');
 
       setFont(dest.localUri);
       setFontFamily(tempFontFamily);
-      saveDbSettings({ tempFontFamily, font: dest.localUri });
+      saveDbSettings({ fontFamily: tempFontFamily, font: dest.localUri });
     });
   };
 
@@ -324,7 +326,7 @@ const PreferencesScreen = ({ route }) => {
         body {
           font-family: ${
             useCustomFont
-              ? fontFamily
+              ? `'${fontFamily}'`
               : "-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif"
           };
           line-height: 1.6;

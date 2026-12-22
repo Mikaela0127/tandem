@@ -1,5 +1,6 @@
 import React, {
   createContext,
+  useCallback,
   useContext,
   useEffect,
   useRef,
@@ -195,7 +196,8 @@ const AppWrapper = () => {
     setActiveScreen('browse');
   };
 
-  const openTagSearch = async tag => {
+  // Uses only setters and the navigation ref, so one function serves every render.
+  const openTagSearch = useCallback(async tag => {
     let isCanonical = false;
     try {
       const info = await checkTagCanonical(tag);
@@ -227,7 +229,7 @@ const AppWrapper = () => {
     await setTempPreset({ timestamp: Date.now(), preset });
 
     openSearch();
-  };
+  }, []);
 
   //TODO: Make the app not load till it get that theme to avoid flash bangs
   const currentTheme = themeFor(theme, systemScheme);

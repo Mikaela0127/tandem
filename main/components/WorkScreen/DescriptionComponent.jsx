@@ -79,8 +79,6 @@ export const WorkDescription = React.memo(({ work, currentTheme, jsonSettings, t
     };
   });
 
-  if (!work?.description) return null;
-
   const renderedContent = useMemo(() => {
     return (
       <View style={styles.contentPadding}>
@@ -89,17 +87,19 @@ export const WorkDescription = React.memo(({ work, currentTheme, jsonSettings, t
         ) : jsonSettings?.preferHtml ? (
           <HtmlTextRenderer
             currentTheme={currentTheme}
-            html={work.descriptionHTML}
+            html={work?.descriptionHTML}
             extraTagsStyles={HTML_TAG_STYLES}
           />
         ) : (
           <Text style={[styles.description, { color: currentTheme.textColor }]}>
-            {work.description}
+            {work?.description}
           </Text>
         )}
       </View>
     );
-  }, [work.descriptionHTML, work.description, currentTheme, jsonSettings?.preferHtml, translated]);
+  }, [work?.descriptionHTML, work?.description, currentTheme, jsonSettings?.preferHtml, translated]);
+
+  if (!work?.description) return null;
 
   const isActuallyTall = fullHeight > COLLAPSED_HEIGHT;
 

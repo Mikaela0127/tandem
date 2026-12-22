@@ -3,6 +3,7 @@ import {
   ActivityIndicator,
   DeviceEventEmitter,
   Modal,
+  Platform,
   ScrollView,
   StyleSheet,
   Text,
@@ -251,6 +252,9 @@ const AutocompleteInput = ({
     </View>
   );
 };
+
+// These fields take ">1000" or "<500": the number pads have no such signs.
+const COMPARISON_KEYBOARD = Platform.OS === 'ios' ? 'numbers-and-punctuation' : 'default';
 
 const FilterSection = ({ title, children, theme, defaultOpen = false }) => {
   const { t } = useTranslation();
@@ -727,12 +731,14 @@ const AdvancedSearchScreen = ({
   const [showAddModal, setShowAddModal] = useState(false);
   const [showPresetModal, setShowPresetModal] = useState(false);
 
-  const [presetName, setPresetName] = useState();
+  const [presetName, setPresetName] = useState('');
   const [presetExists, setPresetExists] = useState();
+  const trimmedPresetName = presetName.trim();
 
   useEffect(() => {
-    containsPreset(presetName).then(setPresetExists);
-  }, [presetName]);
+    containsPreset(trimmedPresetName).then(setPresetExists);
+    // Asked again when the dialog opens: the name may have been saved since.
+  }, [trimmedPresetName, showAddModal]);
 
   const [anyField, setAnyField] = useState(
     savedFilters['work_search[query]'] || '',
@@ -961,10 +967,6 @@ const AdvancedSearchScreen = ({
   ]);
 
   async function savePreset(name) {
-    if (!name.trim()) {
-      return;
-    }
-
     const newPreset = {
       name: name,
       timestamp: Date.now(),
@@ -1101,7 +1103,7 @@ const AdvancedSearchScreen = ({
     setSortBy(presetToLoad.preset.sortBy || '');
     setSortDirection(presetToLoad.preset.sortDirection || '');
 
-    setPresetName(presetToLoad.name);
+    setPresetName(presetToLoad.name || '');
   }
 
   function loadPreset(presetToLoad) {
@@ -1147,7 +1149,7 @@ const AdvancedSearchScreen = ({
     setSortBy(presetToLoad.preset.sortBy || '');
     setSortDirection(presetToLoad.preset.sortDirection || '');
 
-    setPresetName(presetToLoad.name);
+    setPresetName(presetToLoad.name || '');
   }
 
   const deletePreset = async index => {
@@ -1234,9 +1236,11 @@ const AdvancedSearchScreen = ({
                 style={[
                   styles.modalButton,
                   { backgroundColor: currentTheme.accentFill },
+                  !trimmedPresetName && styles.disabledButton,
                 ]}
+                disabled={!trimmedPresetName}
                 onPress={() => {
-                  savePreset(presetName);
+                  savePreset(trimmedPresetName);
                   setShowAddModal(false);
                 }}
                 accessibilityRole="button"
@@ -1805,7 +1809,7 @@ const AdvancedSearchScreen = ({
               accessibilityLabel={t('screen_advancedSearch_label_hits')}
               value={hits}
               onChangeText={setHits}
-              keyboardType="numeric"
+              keyboardType={COMPARISON_KEYBOARD}
             />
           </View>
           <View style={styles.inputGroup}>
@@ -1826,7 +1830,7 @@ const AdvancedSearchScreen = ({
               accessibilityLabel={t('screen_advancedSearch_label_kudos')}
               value={kudos}
               onChangeText={setKudos}
-              keyboardType="numeric"
+              keyboardType={COMPARISON_KEYBOARD}
             />
           </View>
           <View style={styles.inputGroup}>
@@ -1847,7 +1851,7 @@ const AdvancedSearchScreen = ({
               accessibilityLabel={t('screen_advancedSearch_label_comments')}
               value={comments}
               onChangeText={setComments}
-              keyboardType="numeric"
+              keyboardType={COMPARISON_KEYBOARD}
             />
           </View>
           <View style={styles.inputGroup}>
@@ -1868,7 +1872,7 @@ const AdvancedSearchScreen = ({
               accessibilityLabel={t('screen_advancedSearch_label_bookmarks')}
               value={bookmarks}
               onChangeText={setBookmarks}
-              keyboardType="numeric"
+              keyboardType={COMPARISON_KEYBOARD}
             />
           </View>
         </FilterSection>
@@ -2102,6 +2106,9 @@ const styles = StyleSheet.create({
   },
   modalContent: {
     padding: 16,
+  },
+  disabledButton: {
+    opacity: 0.5,
   },
   modalButton: {
     padding: 15,

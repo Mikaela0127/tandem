@@ -1,4 +1,5 @@
 import {
+  ActivityIndicator,
   ScrollView,
   StyleSheet,
   Text,
@@ -297,11 +298,25 @@ function EmptyState({ currentTheme, t }) {
   );
 }
 
+function Searching({ currentTheme, t }) {
+  return (
+    <ActivityIndicator
+      style={styles.searching}
+      size="large"
+      color={currentTheme.primaryColor}
+      accessibilityLabel={t('general_loading')}
+    />
+  );
+}
+
 export default function GlobalSearchScreen({ currentTheme, searchTerm, setActiveScreen, libraryDAO, setScreens, settingsDAO, workDAO, historyDAO, progressDAO, kudoHistoryDAO, chapterDAO, openTagSearch, setSelectedPreset, setSelectedCollection }) {
   const { t } = useTranslation();
   const [debouncedSearchTerm, setDebouncedSearchTerm] = useState(searchTerm);
 
-  const [categoriesResults, setCategoriesResults] = useState();
+  // Until every source has answered, an empty page means "not yet", not "nothing".
+  const [searching, setSearching] = useState(!!searchTerm.trim());
+
+  const [categoriesResults, setCategoriesResults] = useState([]);
   const [presetResults, setPresetResults] = useState([]);
   const [libraryResults, setLibraryResults] = useState([]);
   const [worksResult, setWorksResultResult] = useState([]);
@@ -310,29 +325,12 @@ export default function GlobalSearchScreen({ currentTheme, searchTerm, setActive
   const [ships, setShips] = useState([]);
   const [chars, setChars] = useState([]);
   const [freeform, setFreeform] = useState([]);
-  const [categories, setCategories] = useState([]);
-
-  async function loadCategories() {
-    try {
-      const res = await AsyncStorage.getItem('Categories');
-      if (res) {
-        setCategories(JSON.parse(res));
-      } else {
-        setCategories(['default']);
-      }
-    } catch (error) {
-      console.error('Error loading categories:', error);
-    }
-  }
-
-  useEffect(() => {
-    loadCategories();
-  }, []);
 
   async function searchCategories(term) {
-    return categories.filter(s => s.toLowerCase().includes(term.toLowerCase()))
+    const stored = await AsyncStorage.getItem('Categories');
+    const categories = stored ? JSON.parse(stored) : ['default'];
+    return categories.filter(s => s.toLowerCase().includes(term.toLowerCase()));
   }
-
 
   useEffect(() => {
     // Answers to an older term (the reader kept typing) are dropped, so they never
@@ -349,41 +347,52 @@ export default function GlobalSearchScreen({ currentTheme, searchTerm, setActive
       if (e instanceof RateLimitedError) noticeUnlessShown(e);
       else Toast.show({ type: "error", text1, text2: e.message, position: "bottom", bottomOffset: 100 });
     };
+    setSearching(!!searchTerm.trim());
+    // An emptied field is no search: back to the start page without the wait.
+    if (!searchTerm.trim()) setDebouncedSearchTerm('');
     const timer = setTimeout(() => {
       const term = searchTerm.trim();
       setDebouncedSearchTerm(term);
 
       if (!term) {
+        setCategoriesResults([]); setPresetResults([]); setLibraryResults([]); setWorksResultResult([]);
         setTags([]); setFandoms([]); setShips([]); setChars([]); setFreeform([]);
         return;
       }
 
-      searchCategories(term).then(keep(setCategoriesResults))
-      searchJsonPreset(term).then(keep(setPresetResults))
-      libraryDAO.search(term).then(keep(setLibraryResults))
+      const sources = [
+        searchCategories(term).then(keep(setCategoriesResults)),
+        searchJsonPreset(term).then(keep(setPresetResults)),
+        libraryDAO.search(term).then(keep(setLibraryResults)),
+      ];
       // AO3's search runs from two characters on, like its tag suggestions below.
       if (term.length >= 2) {
-        fetchFilteredWorks({"work_search[query]": term, "work_search[sort_column]": "hits"})
-          .then(keep(setWorksResultResult))
-          .catch(failed("Error fetching works"))
+        sources.push(
+          fetchFilteredWorks({"work_search[query]": term, "work_search[sort_column]": "hits"})
+            .then(keep(setWorksResultResult))
+            .catch(failed("Error fetching works")),
+        );
       } else {
         setWorksResultResult([]);
       }
-      autoComplete.fetchAutocompleteSuggestions('tag', term)
-        .then(keep(setTags))
-        .catch(failed("Error fetching tags"));
-      autoComplete.fetchFandomSuggestions(term)
-        .then(keep(setFandoms))
-        .catch(failed("Error fetching fandoms"));
-      autoComplete.fetchRelationshipSuggestions(term)
-        .then(keep(setShips))
-        .catch(failed("Error fetching ships"));
-      autoComplete.fetchCharacterSuggestions(term)
-        .then(keep(setChars))
-        .catch(failed("Error fetching characters"));
-      autoComplete.fetchFreeformSuggestions(term)
-        .then(keep(setFreeform))
-        .catch(failed("Error fetching freeforms"));
+      sources.push(
+        autoComplete.fetchAutocompleteSuggestions('tag', term)
+          .then(keep(setTags))
+          .catch(failed("Error fetching tags")),
+        autoComplete.fetchFandomSuggestions(term)
+          .then(keep(setFandoms))
+          .catch(failed("Error fetching fandoms")),
+        autoComplete.fetchRelationshipSuggestions(term)
+          .then(keep(setShips))
+          .catch(failed("Error fetching ships")),
+        autoComplete.fetchCharacterSuggestions(term)
+          .then(keep(setChars))
+          .catch(failed("Error fetching characters")),
+        autoComplete.fetchFreeformSuggestions(term)
+          .then(keep(setFreeform))
+          .catch(failed("Error fetching freeforms")),
+      );
+      Promise.allSettled(sources).then(keep(() => setSearching(false)));
     }, 700);
 
     return () => {
@@ -393,6 +402,7 @@ export default function GlobalSearchScreen({ currentTheme, searchTerm, setActive
   }, [libraryDAO, searchTerm]);
 
   const hasResults =
+    categoriesResults.length > 0 ||
     (worksResult?.works?.length ?? 0) > 0 ||
     libraryResults.length > 0 ||
     presetResults.length > 0 ||
@@ -430,6 +440,8 @@ export default function GlobalSearchScreen({ currentTheme, searchTerm, setActive
 
       {!debouncedSearchTerm ? (
         <EmptyState currentTheme={currentTheme} t={t} />
+      ) : !hasResults && searching ? (
+        <Searching currentTheme={currentTheme} t={t} />
       ) : !hasResults ? (
         <View style={styles.emptyState}>
           <Icon name="magnify-close" size={48} color={currentTheme.iconColor} style={{ opacity: 0.4 }} />
@@ -522,9 +534,13 @@ export default function GlobalSearchScreen({ currentTheme, searchTerm, setActive
             openTagSearch={openTagSearch}
           />
 
-          <Text style={{color: currentTheme.placeholderColor}}>
-            {t('global_search_end')}
-          </Text>
+          {searching ? (
+            <Searching currentTheme={currentTheme} t={t} />
+          ) : (
+            <Text style={{color: currentTheme.placeholderColor}}>
+              {t('global_search_end')}
+            </Text>
+          )}
         </>
       )}
     </ScrollView>
@@ -613,6 +629,9 @@ const styles = StyleSheet.create({
     height: hairline,
   },
 
+  searching: {
+    paddingVertical: 32,
+  },
   emptyState: {
     alignItems: 'center',
     justifyContent: 'center',
