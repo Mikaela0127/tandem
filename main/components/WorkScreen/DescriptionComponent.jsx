@@ -140,6 +140,7 @@ export const WorkDescription = React.memo(({ work, currentTheme, jsonSettings, t
         <TouchableOpacity
           style={styles.expandButton}
           onPress={toggleDescription}
+          hitSlop={{ top: 16, bottom: 4 }}
           accessibilityRole="button"
           accessibilityLabel={t(isExpanded ? 'screen_work_summary_less' : 'screen_work_summary_more')}
         >

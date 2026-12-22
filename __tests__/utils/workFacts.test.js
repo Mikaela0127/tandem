@@ -8,7 +8,7 @@ test('numbers from the database and from a listing', () => {
   expect(wordsText({ words: 0 }, t)).toBe('screen_work_facts_words ?');
   expect(chaptersText({ currentChapter: 1, chapterCount: 1 }, t)).toBe('screen_work_facts_chapters 1 1 1');
   expect(chaptersText({ currentChapter: 7, chapterCount: '?' }, t)).toBe('screen_work_facts_chapters 7 ? 2');
-  expect(kudosText(0, t)).toBe('component_card_kudos 0 2');
+  expect(kudosText(0, t)).toBe('component_card_kudos 0 0');
   expect(kudosText(1, t)).toBe('component_card_kudos 1 1');
   expect(kudosText('?', t)).toBe('component_card_kudos ? 2');
 });

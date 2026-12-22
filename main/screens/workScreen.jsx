@@ -1617,15 +1617,19 @@ const ChapterInfoScreen = ({ route }) => {
           accessibilityRole="button"
           accessibilityLabel={percent > 0 ? `${label}, ${percent}%` : label}
           accessibilityState={{ busy: isLoadingContinue, disabled }}
-          style={[styles.readButton, { backgroundColor: currentTheme.accentFill }, !upNext && styles.disabled]}
+          style={[
+            styles.readButton,
+            // With large text it takes a row of its own.
+            fontScale > 1.3 && styles.readButtonWide,
+            { backgroundColor: currentTheme.accentFill },
+            !upNext && styles.disabled,
+          ]}
         >
           {isLoadingContinue ? (
             <ActivityIndicator size="small" color={currentTheme.onAccent} />
           ) : (
             <Text
-              numberOfLines={1}
-              adjustsFontSizeToFit
-              minimumFontScale={0.6}
+              numberOfLines={2}
               style={[styles.readButtonText, { color: currentTheme.onAccent }]}
             >
               {label}
@@ -2163,16 +2167,18 @@ const styles = StyleSheet.create({
     marginBottom: 6,
   },
   facts: { ...mono, fontSize: 12, marginBottom: 18 },
-  actions: { flexDirection: 'row', alignItems: 'center', gap: 8, marginBottom: 16 },
+  actions: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: 8, marginBottom: 16 },
   readButton: {
     flex: 1,
-    height: 44,
+    minHeight: 44,
     paddingHorizontal: 12,
+    paddingVertical: 2,
     borderRadius: radius.controlInner,
     alignItems: 'center',
     justifyContent: 'center',
   },
-  readButtonText: { fontSize: 16, fontWeight: '600' },
+  readButtonWide: { minWidth: '100%', paddingVertical: 8 },
+  readButtonText: { fontSize: 16, fontWeight: '600', textAlign: 'center' },
   readButtonPercent: { ...mono, fontSize: 13, fontWeight: '400' },
   disabled: { opacity: 0.5 },
   roundButton: {

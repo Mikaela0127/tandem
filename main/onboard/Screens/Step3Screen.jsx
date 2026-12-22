@@ -171,10 +171,10 @@ const styles = StyleSheet.create({
     flexGrow: 1,
     borderRadius: radius.surface,
     overflow: 'hidden',
-    height: 120,
+    minHeight: 120,
     justifyContent: 'space-between',
   },
-  previews: { flex: 1, flexDirection: 'row' },
+  previews: { flexGrow: 1, minHeight: 54, flexDirection: 'row' },
   previewStrips: {
     flex: 1,
     padding: 10,

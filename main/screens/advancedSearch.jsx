@@ -421,7 +421,7 @@ const AdvancedSearchScreen = ({
   tagMode = { active: false, tagName: null },
 }) => {
   const { t } = useTranslation();
-  const { bottom: bottomInset } = useSafeAreaInsets();
+  const { bottom: bottomInset, left, right } = useSafeAreaInsets();
 
   const sortOptions = [
     { label: t('screen_advancedSearch_sort_best_match'), value: '_score' },
@@ -1159,11 +1159,12 @@ const AdvancedSearchScreen = ({
 
   return (
     // This panel opens under TopBar, which already clears the status bar, and
-    // covers the bottom navigation, so only the list's end needs the inset.
+    // covers the bottom navigation, so the list's end needs the inset, and the sides do
+    // when the phone is turned.
     <View
       style={[
         styles.screen,
-        { backgroundColor: currentTheme.backgroundColor },
+        { backgroundColor: currentTheme.backgroundColor, paddingLeft: left, paddingRight: right },
       ]}
     >
       {/* Add preset modal */}

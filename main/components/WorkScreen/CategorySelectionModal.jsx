@@ -1,6 +1,7 @@
 import React from 'react';
 import {
   Modal,
+  Platform,
   ScrollView,
   StyleSheet,
   Text,
@@ -22,6 +23,8 @@ const CategorySelectionModal = ({
 }) => {
   const { t } = useTranslation();
   const { bottom } = useSafeAreaInsets();
+  // On Android the dialog's own window already ends above the navigation bar.
+  const paddingBottom = Platform.OS === 'ios' ? Math.max(12, bottom) : 12;
 
   return (
     <Modal
@@ -82,7 +85,7 @@ const CategorySelectionModal = ({
           <View
             style={[
               styles.footer,
-              { borderTopColor: theme.borderColor, paddingBottom: Math.max(12, bottom) },
+              { borderTopColor: theme.borderColor, paddingBottom },
             ]}
           >
             <TouchableOpacity

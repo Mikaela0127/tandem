@@ -13,6 +13,7 @@ import {
 import Icon from 'react-native-vector-icons/MaterialIcons';
 import MCIcon from 'react-native-vector-icons/MaterialCommunityIcons';
 import { useTranslation } from 'react-i18next';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import {
   backdropColor,
   dialogShadow,
@@ -22,6 +23,7 @@ import {
 
 const RuleEditModal = ({ visible, currentTheme, rule, onClose, onSave }) => {
   const { t } = useTranslation();
+  const { top } = useSafeAreaInsets();
 
   const [title, setTitle] = useState('');
   const [match, setMatch] = useState('');
@@ -69,7 +71,7 @@ const RuleEditModal = ({ visible, currentTheme, rule, onClose, onSave }) => {
             <View
               style={[
                 styles.basContainer,
-                { backgroundColor: currentTheme?.cardBackground },
+                { backgroundColor: currentTheme?.cardBackground, marginVertical: Math.max(16, top) },
               ]}
             >
               <ScrollView
@@ -308,7 +310,6 @@ const styles = StyleSheet.create({
   // As high as its content, within what the keyboard leaves.
   basContainer: {
     marginHorizontal: 16,
-    marginVertical: 60,
     flexShrink: 1,
     borderRadius: radius.surface,
     ...dialogShadow,

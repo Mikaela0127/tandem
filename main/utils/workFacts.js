@@ -16,7 +16,7 @@ export function chaptersText(work, t) {
 }
 
 export function kudosText(kudos, t) {
-  return t('component_card_kudos', { kudos: amount(kudos), count: kudos === 1 ? 1 : 2 });
+  return t('component_card_kudos', { kudos: amount(kudos), count: typeof kudos === 'number' ? kudos : 2 });
 }
 
 // The reader's place (ProgressDAO.readingIn, which knows only the stored chapters) in a

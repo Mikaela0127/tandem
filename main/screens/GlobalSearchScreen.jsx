@@ -340,8 +340,9 @@ export default function GlobalSearchScreen({ currentTheme, searchTerm, setActive
       if (live) set(value);
     };
     // Errors for an older term are not shown either.
-    const failed = section => e => {
+    const failed = (section, set) => e => {
       if (!live) return;
+      set([]); // not the results of the term before
       // During a pause AO3 asked for, the requests fail at once; the pause notice
       // says so (shown already when one of them started the pause).
       if (e instanceof RateLimitedError) noticeUnlessShown(e);
@@ -355,16 +356,15 @@ export default function GlobalSearchScreen({ currentTheme, searchTerm, setActive
     };
     setSearching(!!searchTerm.trim());
     // An emptied field is no search: back to the start page without the wait.
-    if (!searchTerm.trim()) setDebouncedSearchTerm('');
+    if (!searchTerm.trim()) {
+      setDebouncedSearchTerm('');
+      setCategoriesResults([]); setPresetResults([]); setLibraryResults([]); setWorksResultResult([]);
+      setTags([]); setFandoms([]); setShips([]); setChars([]); setFreeform([]);
+      return undefined;
+    }
     const timer = setTimeout(() => {
       const term = searchTerm.trim();
       setDebouncedSearchTerm(term);
-
-      if (!term) {
-        setCategoriesResults([]); setPresetResults([]); setLibraryResults([]); setWorksResultResult([]);
-        setTags([]); setFandoms([]); setShips([]); setChars([]); setFreeform([]);
-        return;
-      }
 
       const sources = [
         searchCategories(term).then(keep(setCategoriesResults)),
@@ -376,7 +376,7 @@ export default function GlobalSearchScreen({ currentTheme, searchTerm, setActive
         sources.push(
           fetchFilteredWorks({"work_search[query]": term, "work_search[sort_column]": "hits"})
             .then(keep(setWorksResultResult))
-            .catch(failed('global_search_section_works')),
+            .catch(failed('global_search_section_works', setWorksResultResult)),
         );
       } else {
         setWorksResultResult([]);
@@ -384,19 +384,19 @@ export default function GlobalSearchScreen({ currentTheme, searchTerm, setActive
       sources.push(
         autoComplete.fetchAutocompleteSuggestions('tag', term)
           .then(keep(setTags))
-          .catch(failed('global_search_section_all_tags')),
+          .catch(failed('global_search_section_all_tags', setTags)),
         autoComplete.fetchFandomSuggestions(term)
           .then(keep(setFandoms))
-          .catch(failed('global_search_section_fandoms')),
+          .catch(failed('global_search_section_fandoms', setFandoms)),
         autoComplete.fetchRelationshipSuggestions(term)
           .then(keep(setShips))
-          .catch(failed('global_search_section_relationships')),
+          .catch(failed('global_search_section_relationships', setShips)),
         autoComplete.fetchCharacterSuggestions(term)
           .then(keep(setChars))
-          .catch(failed('global_search_section_characters')),
+          .catch(failed('global_search_section_characters', setChars)),
         autoComplete.fetchFreeformSuggestions(term)
           .then(keep(setFreeform))
-          .catch(failed('global_search_section_freeform')),
+          .catch(failed('global_search_section_freeform', setFreeform)),
       );
       Promise.allSettled(sources).then(keep(() => setSearching(false)));
     }, 700);

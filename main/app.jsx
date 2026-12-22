@@ -121,10 +121,10 @@ const themed = {
   KudosHistory: withLiveTheme(KudoHistoryScreen),
   Help: withLiveTheme(HelpScreen),
   Debug: withLiveTheme(DebugScreen),
-  Categories: withLiveTheme(CategoryScreen),
+  Categories: withLiveTheme(CategoryScreen, { keepsState: true }),
   Bookmarks: withLiveTheme(BookmarksScreen),
   About: withLiveTheme(AboutScreen),
-  WordReplacer: withLiveTheme(WordReplacer),
+  WordReplacer: withLiveTheme(WordReplacer, { keepsState: true }),
   // These read the theme themselves; the setup and the glossary editor hold typed text.
   TranslationSettings: withLiveTheme(TranslationSettingsScreen),
   TranslationUsage: withLiveTheme(TranslationUsageScreen),
@@ -461,6 +461,7 @@ const TopBar = ({
           { backgroundColor: currentTheme.buttonBackground },
         ]}
         onPress={() => setIsSideMenuOpen(true)}
+        hitSlop={5}
         accessibilityRole="button"
         accessibilityLabel={t('component_side_menu_title')}
       >

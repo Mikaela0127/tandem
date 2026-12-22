@@ -98,3 +98,15 @@ test('goes back to the start page at once when the field is emptied', async () =
   expect(texts(tree)).toContain('global_search_start_searching');
   expect(texts(tree)).not.toContain('global_search_no_results');
 });
+
+test('a failed source does not keep the results of the term before', async () => {
+  const cards = () => tree.root.findAllByType('SmallBookCard').length;
+  fetchFilteredWorks.mockResolvedValueOnce({ works: [{ id: '1', title: 'Harry' }] });
+  await search('harry');
+  await pass(700);
+  expect(cards()).toBe(1);
+  fetchFilteredWorks.mockRejectedValueOnce(new Error('offline'));
+  await search('hermione');
+  await pass(700);
+  expect(cards()).toBe(0);
+});

@@ -668,7 +668,14 @@ const styles = StyleSheet.create({
   estimateNote: { fontSize: 13, lineHeight: 18, marginTop: 4 },
   // The gap stays wider than both hit slops together, so declining never lands on the
   // action that spends money.
-  lineActions: { flexDirection: 'row', justifyContent: 'flex-end', marginTop: 8, gap: 24 },
+  lineActions: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    justifyContent: 'flex-end',
+    marginTop: 8,
+    columnGap: 24,
+    rowGap: 28,
+  },
   lineActionInPair: { marginLeft: 0 },
   backdrop: { flex: 1, backgroundColor: backdropColor, justifyContent: 'flex-end' },
   sheet: {
