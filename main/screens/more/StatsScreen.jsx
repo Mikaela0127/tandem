@@ -77,7 +77,7 @@ function AuthorList({ authors, currentTheme, accent, setScreens, workDAO, librar
         <View style={[styles.iconBadge, { backgroundColor: accent + '22' }]}>
           <Icon name="person" size={22} color={accent} />
         </View>
-        <Text style={[styles.wideCardLabel, { color: currentTheme.secondaryTextColor }]}>
+        <Text style={[styles.wideCardLabel, { color: currentTheme.secondaryTextColor }]} accessibilityRole="header">
           {t("screen_stats_favorite_author")}
         </Text>
       </View>
@@ -111,6 +111,7 @@ function AuthorList({ authors, currentTheme, accent, setScreens, workDAO, librar
                 chapterDAO: chapterDAO,
               })
             }}
+            accessibilityRole="button"
           >
             <Text style={[styles.rankText, { color: currentTheme.secondaryTextColor }]}>
               {i + 1}
@@ -161,6 +162,7 @@ function TagList({ tags, currentTheme, accent, openTagSearch }) {
             styles.wideCardLabel,
             { color: currentTheme.secondaryTextColor },
           ]}
+          accessibilityRole="header"
         >
           {t("screen_stats_preferred_tags")}
         </Text>
@@ -181,6 +183,13 @@ function TagList({ tags, currentTheme, accent, openTagSearch }) {
               onPress={() => {
                 openTagSearch(tag.tag_name);
               }}
+              accessibilityRole="button"
+              accessibilityLabel={`${tag.tag_name}, ${t(
+                tag.usage_count === 1
+                  ? 'screen_stats_work_count'
+                  : 'screen_stats_work_count_plural',
+                { count: tag.usage_count },
+              )}`}
             >
               <Text style={[styles.tagText, { color: accent }]}>
                 {tag.tag_name}
@@ -234,15 +243,20 @@ export default function StatsScreen({ route }) {
   return (
     <SafeAreaView style={[styles.container, { backgroundColor: currentTheme.backgroundColor }]}>
       <View style={[styles.header, { borderBottomColor: currentTheme.borderColor }]}>
-        <TouchableOpacity onPress={onBack} style={styles.backButton}>
+        <TouchableOpacity
+          onPress={onBack}
+          style={styles.backButton}
+          accessibilityRole="button"
+          accessibilityLabel={t('general_back')}
+        >
           <Icon name="arrow-back" size={24} color={currentTheme.textColor} />
         </TouchableOpacity>
-        <Text style={[styles.title, { color: currentTheme.textColor }]}>{t("screen_stats_title")}</Text>
+        <Text style={[styles.title, { color: currentTheme.textColor }]} accessibilityRole="header">{t("screen_stats_title")}</Text>
       </View>
 
       <ScrollView contentContainerStyle={styles.content} showsVerticalScrollIndicator={false}>
 
-        <Text style={[styles.sectionLabel, { color: currentTheme.secondaryTextColor }]}>
+        <Text style={[styles.sectionLabel, { color: currentTheme.secondaryTextColor }]} accessibilityRole="header">
           {t("screen_stats_reading_activity")}
         </Text>
         <View style={styles.cardRow}>
@@ -262,7 +276,7 @@ export default function StatsScreen({ route }) {
           />
         </View>
 
-        <Text style={[styles.sectionLabel, { color: currentTheme.secondaryTextColor }]}>
+        <Text style={[styles.sectionLabel, { color: currentTheme.secondaryTextColor }]} accessibilityRole="header">
           {t("screen_stats_your_preference")}
         </Text>
 

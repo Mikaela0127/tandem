@@ -273,17 +273,26 @@ export default function TranslationSettingsScreen() {
                           await setActiveConfig(config.id);
                           forgetRuntime(config.id); // chosen again: a stopped queue starts afresh
                         })
-                      }>
+                      }
+                      accessibilityRole="button"
+                      accessibilityLabel={`${t('translation_settings_use')} ${name}`}
+                    >
                       <Text style={{ color: theme.primaryColor, fontSize: 15 }}>{t('translation_settings_use')}</Text>
                     </TouchableOpacity>
                   ) : null}
                   <TouchableOpacity
                     style={{ marginRight: 20 }}
                     onPress={() => navigation.push('TranslationSetup', { configId: config.id })}
+                    accessibilityRole="button"
+                    accessibilityLabel={`${t('translation_settings_edit')} ${name}`}
                   >
                     <Text style={{ color: theme.primaryColor, fontSize: 15 }}>{t('translation_settings_edit')}</Text>
                   </TouchableOpacity>
-                  <TouchableOpacity onPress={() => confirmRemove(config, name)}>
+                  <TouchableOpacity
+                    onPress={() => confirmRemove(config, name)}
+                    accessibilityRole="button"
+                    accessibilityLabel={`${t('translation_settings_remove')} ${name}`}
+                  >
                     <Text style={{ color: theme.warningTextColor ?? theme.primaryColor, fontSize: 15 }}>
                       {t('translation_settings_remove')}
                     </Text>

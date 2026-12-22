@@ -47,7 +47,10 @@ export default function Step3({ currentTheme, setScreen, theme, setTheme }) {
         showsVerticalScrollIndicator={false}
         bounces={true}
       >
-        <Text style={[styles.heading, { color: currentTheme.textColor }]}>
+        <Text
+          style={[styles.heading, { color: currentTheme.textColor }]}
+          accessibilityRole="header"
+        >
           {t('onboard_step3_title')}
         </Text>
         <Text style={[styles.subheading, { color: currentTheme.secondaryTextColor }]}>
@@ -118,6 +121,8 @@ export default function Step3({ currentTheme, setScreen, theme, setTheme }) {
           style={[styles.backButton, { borderColor: currentTheme.borderColor }]}
           onPress={() => setScreen(prev => prev - 1)}
           activeOpacity={0.7}
+          accessibilityRole="button"
+          accessibilityLabel={t('general_back')}
         >
           <Icon name="arrow-back" size={20} color={currentTheme.textColor} />
         </TouchableOpacity>
@@ -126,6 +131,7 @@ export default function Step3({ currentTheme, setScreen, theme, setTheme }) {
           style={[styles.nextButton, { backgroundColor: currentTheme.accentFill }]}
           onPress={() => setScreen(prev => prev + 1)}
           activeOpacity={0.85}
+          accessibilityRole="button"
         >
           <Text style={[styles.nextButtonText, { color: currentTheme.onAccent }]}>{t('onboard_step3_button')}</Text>
         </TouchableOpacity>

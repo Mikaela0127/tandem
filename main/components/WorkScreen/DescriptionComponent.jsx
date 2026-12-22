@@ -12,6 +12,7 @@ import { StyleSheet, Text, TouchableOpacity, View } from 'react-native';
 import HtmlTextRenderer from '../common/HtmlTextRenderer';
 import { LinearGradient } from 'react-native-linear-gradient';
 import Icon from 'react-native-vector-icons/MaterialIcons';
+import { hiddenFromScreenReader } from '../../utils/accessibility';
 
 const COLLAPSED_HEIGHT = 110;
 
@@ -107,6 +108,7 @@ export const WorkDescription = React.memo(({ work, currentTheme, jsonSettings, t
       <View
         style={styles.hiddenMeasurer}
         pointerEvents="none"
+        {...hiddenFromScreenReader(true)}
         onLayout={(e) => {
           const h = e.nativeEvent.layout.height;
           if (h > 0 && Math.abs(h - fullHeight) > 1) {

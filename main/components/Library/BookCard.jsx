@@ -95,6 +95,65 @@ const BookCard = ({ book, reading: loadedReading, viewMode, theme, onUpdate, set
     }
   }
 
+  function openAuthor() {
+    navigation.push('User', {
+      currentTheme: theme,
+      username: book.author,
+      onBack: () => navigation.goBack(),
+      setScreens: setScreens,
+      workDAO: workDAO,
+      libraryDAO: libraryDAO,
+      historyDAO: historyDAO,
+      settingsDAO: settingsDAO,
+      progressDAO: progressDAO,
+      kudoHistoryDAO: kudoHistoryDAO,
+      chapterDAO: chapterDAO,
+    });
+  }
+
+  // The card is one element for VoiceOver, which reads its text and offers the buttons in
+  // it as actions. accessibilityElementsHidden (iOS only) keeps the captions of those
+  // buttons out of that text; TalkBack still stops at each button.
+  const accessibilityActions = [
+    { name: 'details', label: t('screen_work_more_info') },
+    { name: 'quickActions', label: t('component_book_card_quick_actions') },
+    { name: 'author', label: `${t('screen_user_profile_title')}: ${book.author}` },
+    ...(summaryTranslated
+      ? [
+          {
+            name: 'toggleOriginal',
+            label: showOriginalSummary
+              ? t('translation_results_show_translation')
+              : t('translation_results_show_original'),
+          },
+        ]
+      : []),
+  ];
+
+  function handleAccessibilityAction(event) {
+    switch (event.nativeEvent.actionName) {
+      case 'details':
+        setIsMainModalOpen(true);
+        break;
+      case 'quickActions':
+        setIsQuickActionsOpen(true);
+        break;
+      case 'author':
+        openAuthor();
+        break;
+      case 'toggleOriginal':
+        setShowOriginalSummary(v => !v);
+        break;
+    }
+  }
+
+  // The badge says it by colour alone. The larger cards also have the reading row, which
+  // says it better.
+  const badgeText = () => {
+    if (!reading) return t('component_book_card_opened');
+    return isSmall ? readingText(reading, isWorkComplete(book), t) : '';
+  };
+
   // AO3's four-square of rating, category, warnings and status, with title and author.
   const header = (
     <View style={[styles.imageSection, isSmall && styles.smallImageSection]}>
@@ -104,6 +163,7 @@ const BookCard = ({ book, reading: loadedReading, viewMode, theme, onUpdate, set
             styles.statusBadge,
             { backgroundColor: badgeColor },
           ]}
+          accessibilityLabel={badgeText()}
         />
       )}
       <FourSquare work={book} size={isSmall ? 50 : 75} theme={theme} style={styles.fourSquare} />
@@ -117,23 +177,7 @@ const BookCard = ({ book, reading: loadedReading, viewMode, theme, onUpdate, set
             isSmall && styles.smallTitle,
           ]}
         />
-        <TouchableOpacity
-          onPress={() => {
-            navigation.push('User', {
-              currentTheme: theme,
-              username: book.author,
-              onBack: () => navigation.goBack(),
-              setScreens: setScreens,
-              workDAO: workDAO,
-              libraryDAO: libraryDAO,
-              historyDAO: historyDAO,
-              settingsDAO: settingsDAO,
-              progressDAO: progressDAO,
-              kudoHistoryDAO: kudoHistoryDAO,
-              chapterDAO: chapterDAO,
-            });
-          }}
-        >
+        <TouchableOpacity onPress={openAuthor} accessibilityRole="button">
           <Text
             style={[
               styles.author,
@@ -178,7 +222,11 @@ const BookCard = ({ book, reading: loadedReading, viewMode, theme, onUpdate, set
         </Text>
       )}
       {summaryTranslated && (
-        <TouchableOpacity onPress={() => setShowOriginalSummary(v => !v)} accessibilityRole="button">
+        <TouchableOpacity
+          onPress={() => setShowOriginalSummary(v => !v)}
+          accessibilityRole="button"
+          accessibilityElementsHidden
+        >
           <Text style={[styles.summaryToggle, { color: theme.primaryColor }]}>
             {showOriginalSummary ? t('translation_results_show_translation') : t('translation_results_show_original')}
           </Text>
@@ -199,13 +247,24 @@ const BookCard = ({ book, reading: loadedReading, viewMode, theme, onUpdate, set
       {text}
     </Text>
   );
+  const tagsCaption = t(isMed ? 'component_book_card_show_more_button_med' : 'component_book_card_show_more_button');
+  // The same as the chips say, with "+2" in words.
+  const tagsLabel = [
+    ...tags.slice(0, TAGS_SHOWN),
+    tags.length > TAGS_SHOWN && t('component_book_card_more_tags', { number: tags.length - TAGS_SHOWN }),
+  ]
+    .filter(Boolean)
+    .join(', ');
   const tagRow = (
-    <TouchableOpacity style={styles.tags} onPress={() => setIsMainModalOpen(true)}>
+    <TouchableOpacity
+      style={styles.tags}
+      onPress={() => setIsMainModalOpen(true)}
+      accessibilityRole="button"
+      accessibilityLabel={tagsLabel || tagsCaption}
+      accessibilityElementsHidden={tags.length === 0}
+    >
       {tags.length === 0
-        ? chip(
-            t(isMed ? 'component_book_card_show_more_button_med' : 'component_book_card_show_more_button'),
-            theme.tagTextColor,
-          )
+        ? chip(tagsCaption, theme.tagTextColor)
         : tags.slice(0, TAGS_SHOWN).map((tag, i) => chip(tag, theme.tagTextColor, i))}
       {tags.length > TAGS_SHOWN && chip(`+${tags.length - TAGS_SHOWN}`, theme.secondaryTextColor)}
     </TouchableOpacity>
@@ -256,6 +315,9 @@ const BookCard = ({ book, reading: loadedReading, viewMode, theme, onUpdate, set
       onPress={handleClick}
       onLongPress={() => setIsQuickActionsOpen(true)}
       activeOpacity={0.7}
+      accessibilityRole="button"
+      accessibilityActions={accessibilityActions}
+      onAccessibilityAction={handleAccessibilityAction}
       style={[
         styles.card,
         { backgroundColor: theme.cardBackground, borderColor: theme.borderColor },
@@ -268,6 +330,9 @@ const BookCard = ({ book, reading: loadedReading, viewMode, theme, onUpdate, set
         <TouchableOpacity
           style={[styles.infoButton, { backgroundColor: theme.buttonBackground }]}
           onPress={() => setIsMainModalOpen(true)}
+          accessibilityRole="button"
+          accessibilityLabel={`${t('screen_work_more_info')} ${book.title}`}
+          accessibilityElementsHidden
         >
           <Icon name="info-outline" size={20} color={theme.iconColor} />
         </TouchableOpacity>

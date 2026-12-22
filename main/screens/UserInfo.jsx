@@ -90,14 +90,19 @@ export default function UserInfoScreen({ route }) {
               { borderBottomColor: currentTheme.borderColor },
             ]}
           >
-            <TouchableOpacity onPress={onBack} style={styles.backButton}>
+            <TouchableOpacity
+              onPress={onBack}
+              style={styles.backButton}
+              accessibilityRole="button"
+              accessibilityLabel={t('general_back')}
+            >
               <Icon
                 name="arrow-back"
                 size={24}
                 color={currentTheme.textColor}
               />
             </TouchableOpacity>
-            <Text style={[styles.title, { color: currentTheme.textColor }]}>
+            <Text style={[styles.title, { color: currentTheme.textColor }]} accessibilityRole="header">
               {t('general_error')}
             </Text>
           </View>
@@ -117,6 +122,7 @@ export default function UserInfoScreen({ route }) {
                 { backgroundColor: currentTheme.accentFill },
               ]}
               onPress={loadUserInfo}
+              accessibilityRole="button"
             >
               <Text style={[styles.retryButtonText, { color: currentTheme.onAccent }]}>{t('general_retry')}</Text>
             </TouchableOpacity>
@@ -136,10 +142,14 @@ export default function UserInfoScreen({ route }) {
     return (
       <SafeAreaView>
         <View style={[styles.header, { borderBottomColor: currentTheme.borderColor }]}>
-          <TouchableOpacity onPress={onBack}>
+          <TouchableOpacity
+            onPress={onBack}
+            accessibilityRole="button"
+            accessibilityLabel={t('general_back')}
+          >
             <Icon name="arrow-back" size={24} color={currentTheme.textColor} />
           </TouchableOpacity>
-          <Text style={[styles.title, { color: currentTheme.textColor }]}>
+          <Text style={[styles.title, { color: currentTheme.textColor }]} accessibilityRole="header">
             {t('screen_user_profile_title')}
           </Text>
         </View>
@@ -195,6 +205,7 @@ export default function UserInfoScreen({ route }) {
                             kudoHistoryDAO: kudoHistoryDAO,
                           });
                         }}
+                        accessibilityRole="button"
                       >
                         <Text
                           style={[
@@ -218,6 +229,7 @@ export default function UserInfoScreen({ route }) {
                         styles.subTitle,
                         { color: currentTheme.textColor },
                       ]}
+                      accessibilityRole="header"
                     >
                       {t('screen_user_profile_bio')}
                     </Text>
@@ -249,6 +261,7 @@ export default function UserInfoScreen({ route }) {
                     pseud: properPseud,
                   });
                 }}
+                accessibilityRole="button"
               >
                 <Text
                   style={[
@@ -285,6 +298,7 @@ export default function UserInfoScreen({ route }) {
                     pseud: properPseud,
                   });
                 }}
+                accessibilityRole="button"
               >
                 <Text
                   style={[

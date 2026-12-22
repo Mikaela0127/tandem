@@ -4,6 +4,9 @@ import { hairline, radius } from '../../utils/tokens';
 // BaseToast brings its own radius and shadow.
 const toastShape = { borderRadius: radius.inset, shadowOpacity: 0, elevation: 0 };
 
+// TalkBack reads a toast when it appears; the live region does nothing on iOS.
+const announced = { accessibilityRole: 'alert', accessibilityLiveRegion: 'polite' };
+
 export default function CustomToast({ currentTheme }) {
   return (
     <Toast
@@ -13,6 +16,7 @@ export default function CustomToast({ currentTheme }) {
         success: props => (
           <BaseToast
             {...props}
+            touchableContainerProps={announced}
             style={{
               backgroundColor: currentTheme.cardBackground,
               borderLeftColor: currentTheme.successColor,
@@ -30,6 +34,7 @@ export default function CustomToast({ currentTheme }) {
         error: props => (
           <ErrorToast
             {...props}
+            touchableContainerProps={announced}
             style={{
               backgroundColor: currentTheme.cardBackground,
               borderLeftColor: currentTheme.warningTextColor,

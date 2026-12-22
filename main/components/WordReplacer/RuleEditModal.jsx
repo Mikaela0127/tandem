@@ -61,9 +61,9 @@ const RuleEditModal = ({ visible, currentTheme, rule, onClose, onSave }) => {
 
   return (
     <Modal visible={visible} transparent={true} onRequestClose={onClose}>
-      <TouchableWithoutFeedback onPress={handleModalOverlayPress}>
-        <View style={styles.modalOverlay}>
-          <TouchableWithoutFeedback onPress={() => {}}>
+      <TouchableWithoutFeedback onPress={handleModalOverlayPress} accessible={false} importantForAccessibility="no">
+        <View style={styles.modalOverlay} onAccessibilityEscape={onClose}>
+          <TouchableWithoutFeedback onPress={() => {}} accessible={false} importantForAccessibility="no">
             <View
               style={[
                 styles.basContainer,
@@ -85,12 +85,15 @@ const RuleEditModal = ({ visible, currentTheme, rule, onClose, onSave }) => {
                       styles.modalTitle,
                       { color: currentTheme?.textColor },
                     ]}
+                    accessibilityRole="header"
                   >
                     {t('component_rule_edit_header')}
                   </Text>
                   <TouchableOpacity
                     style={styles.closeButton}
                     onPress={onClose}
+                    accessibilityRole="button"
+                    accessibilityLabel={t('general_close')}
                   >
                     <Icon
                       name="close"
@@ -112,6 +115,8 @@ const RuleEditModal = ({ visible, currentTheme, rule, onClose, onSave }) => {
                       },
                     ]}
                     onPress={() => setCaseSensitive(!caseSensitive)}
+                    accessibilityRole="checkbox"
+                    accessibilityState={{ checked: caseSensitive }}
                     accessibilityLabel={t('component_rule_edit_case_sensitive')}
                   >
                     <MCIcon
@@ -145,6 +150,8 @@ const RuleEditModal = ({ visible, currentTheme, rule, onClose, onSave }) => {
                       },
                     ]}
                     onPress={() => setUseRegex(!useRegex)}
+                    accessibilityRole="checkbox"
+                    accessibilityState={{ checked: useRegex }}
                     accessibilityLabel={t('component_rule_edit_regex')}
                   >
                     <MCIcon
@@ -186,6 +193,7 @@ const RuleEditModal = ({ visible, currentTheme, rule, onClose, onSave }) => {
                   ]}
                   value={title}
                   onChangeText={setTitle}
+                  accessibilityLabel={t('component_rule_edit_title_label')}
                   placeholder={t('component_rule_edit_title_placeholder')}
                   placeholderTextColor={currentTheme?.placeholderColor}
                   autoFocus
@@ -210,6 +218,7 @@ const RuleEditModal = ({ visible, currentTheme, rule, onClose, onSave }) => {
                   ]}
                   value={match}
                   onChangeText={setMatch}
+                  accessibilityLabel={t('component_rule_edit_match_label')}
                   placeholder={t('component_rule_edit_match_placeholder')}
                   placeholderTextColor={currentTheme?.placeholderColor}
                   autoCapitalize="none"
@@ -235,6 +244,7 @@ const RuleEditModal = ({ visible, currentTheme, rule, onClose, onSave }) => {
                   ]}
                   value={replace}
                   onChangeText={setReplace}
+                  accessibilityLabel={t('component_rule_edit_replace_label')}
                   placeholder={t('component_rule_edit_replace_placeholder')}
                   placeholderTextColor={currentTheme?.placeholderColor}
                   autoCapitalize="none"
@@ -248,6 +258,7 @@ const RuleEditModal = ({ visible, currentTheme, rule, onClose, onSave }) => {
                       { borderColor: currentTheme?.placeholderColor },
                     ]}
                     onPress={onClose}
+                    accessibilityRole="button"
                   >
                     <Text
                       style={[
@@ -269,6 +280,7 @@ const RuleEditModal = ({ visible, currentTheme, rule, onClose, onSave }) => {
                       },
                     ]}
                     onPress={handleSave}
+                    accessibilityRole="button"
                   >
                     <Text style={[styles.modalButtonText, { color: currentTheme?.onAccent }]}>
                       {t('general_save')}

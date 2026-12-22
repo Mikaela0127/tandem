@@ -321,10 +321,14 @@ const KudoHistoryScreen = ({ route }) => {
       ]}
     >
       <View style={styles.header}>
-        <TouchableOpacity onPress={onBack}>
+        <TouchableOpacity
+          onPress={onBack}
+          accessibilityRole="button"
+          accessibilityLabel={t('general_back')}
+        >
           <Icon name="arrow-back" size={24} color={currentTheme.textColor} />
         </TouchableOpacity>
-        <Text style={[styles.title, { color: currentTheme.textColor }]}>
+        <Text style={[styles.title, { color: currentTheme.textColor }]} accessibilityRole="header">
           {t('screen_kudos_history_title')}
         </Text>
       </View>
@@ -393,6 +397,8 @@ const KudoHistoryScreen = ({ route }) => {
           { backgroundColor: currentTheme.accentFill },
         ]}
         onPress={() => setShowCalendar(true)}
+        accessibilityRole="button"
+        accessibilityLabel={t('component_calendar_title')}
       >
         <Icon name="calendar-today" size={24} color={currentTheme.onAccent} />
       </TouchableOpacity>

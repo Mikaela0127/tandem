@@ -212,17 +212,21 @@ const LoginScreen = ({ route }) => {
         ]}
       >
         <View style={styles.header}>
-          <TouchableOpacity onPress={onBack}>
+          <TouchableOpacity
+            onPress={onBack}
+            accessibilityRole="button"
+            accessibilityLabel={t('general_back')}
+          >
             <Icon name="arrow-back" size={24} color={currentTheme.textColor} />
           </TouchableOpacity>
-          <Text style={[styles.title_top, { color: currentTheme.textColor }]}>
+          <Text style={[styles.title_top, { color: currentTheme.textColor }]} accessibilityRole="header">
             Account
           </Text>
         </View>
 
         <ScrollView contentContainerStyle={styles.scrollContainer}>
           <View style={styles.content}>
-            <Text style={[styles.title, { color: currentTheme.textColor }]}>
+            <Text style={[styles.title, { color: currentTheme.textColor }]} accessibilityRole="header">
               Account Status
             </Text>
 
@@ -257,6 +261,7 @@ const LoginScreen = ({ route }) => {
                 },
               ]}
               onPress={showSessionInfo}
+              accessibilityRole="button"
             >
               <Text
                 style={[
@@ -275,6 +280,10 @@ const LoginScreen = ({ route }) => {
               ]}
               onPress={handleLogout}
               disabled={isLoading}
+              accessibilityRole="button"
+              // The spinner takes the place of the text.
+              accessibilityLabel="Logout"
+              accessibilityState={{ busy: isLoading }}
             >
               {isLoading ? (
                 <ActivityIndicator color={currentTheme.onAccent} />
@@ -298,7 +307,7 @@ const LoginScreen = ({ route }) => {
           visible={sessionInfo.visible}
           onRequestClose={hideSessionInfo}
         >
-          <View style={styles.modalContainer}>
+          <View style={styles.modalContainer} onAccessibilityEscape={hideSessionInfo}>
             <View
               style={[
                 styles.modalContent,
@@ -310,6 +319,7 @@ const LoginScreen = ({ route }) => {
             >
               <Text
                 style={[styles.modalTitle, { color: currentTheme.textColor }]}
+                accessibilityRole="header"
               >
                 {t('screen_account_current_session')}
               </Text>
@@ -365,6 +375,7 @@ const LoginScreen = ({ route }) => {
                   { backgroundColor: currentTheme.accentFill },
                 ]}
                 onPress={hideSessionInfo}
+                accessibilityRole="button"
               >
                 <Text
                   style={[
@@ -402,16 +413,20 @@ const LoginScreen = ({ route }) => {
       ]}
     >
       <View style={styles.header}>
-        <TouchableOpacity onPress={onBack}>
+        <TouchableOpacity
+          onPress={onBack}
+          accessibilityRole="button"
+          accessibilityLabel={t('general_back')}
+        >
           <Icon name="arrow-back" size={24} color={currentTheme.textColor} />
         </TouchableOpacity>
-        <Text style={[styles.title_top, { color: currentTheme.textColor }]}>
+        <Text style={[styles.title_top, { color: currentTheme.textColor }]} accessibilityRole="header">
           {t('screen_account_title')}
         </Text>
       </View>
       <ScrollView contentContainerStyle={styles.scrollContainer}>
         <View style={styles.content}>
-          <Text style={[styles.title, { color: currentTheme.textColor }]}>
+          <Text style={[styles.title, { color: currentTheme.textColor }]} accessibilityRole="header">
             {t('screen_account_text')}
           </Text>
           <Text style={[styles.privacyNote, { color: currentTheme.secondaryTextColor }]}>
@@ -437,6 +452,7 @@ const LoginScreen = ({ route }) => {
                 autoCapitalize="none"
                 autoCorrect={false}
                 textContentType="username"
+                accessibilityLabel={t('screen_account_username')}
               />
             </View>
 
@@ -457,6 +473,7 @@ const LoginScreen = ({ route }) => {
                 onChangeText={setPassword}
                 secureTextEntry
                 textContentType="password"
+                accessibilityLabel={t('screen_account_password')}
               />
             </View>
 
@@ -464,6 +481,8 @@ const LoginScreen = ({ route }) => {
               <TouchableOpacity
                 style={styles.rememberButton}
                 onPress={() => setRememberPassword(!rememberPassword)}
+                accessibilityRole="checkbox"
+                accessibilityState={{ checked: rememberPassword }}
               >
                 <Icon
                   name={
@@ -484,6 +503,10 @@ const LoginScreen = ({ route }) => {
               <TouchableOpacity
                 onPress={showRememberPasswordInfo}
                 style={styles.infoButton}
+                accessibilityRole="button"
+                accessibilityLabel={`${t('screen_work_more_info')}, ${t(
+                  'screen_account_remember_password',
+                )}`}
               >
                 <Icon
                   name="info-outline"
@@ -500,6 +523,9 @@ const LoginScreen = ({ route }) => {
               ]}
               onPress={handleLogin}
               disabled={isLoading}
+              accessibilityRole="button"
+              accessibilityLabel={isLoading ? t('screen_account_login_loading') : t('screen_account_login')}
+              accessibilityState={{ busy: isLoading }}
             >
               <Text
                 style={[
@@ -517,6 +543,7 @@ const LoginScreen = ({ route }) => {
               <TouchableOpacity
                 onPress={openForgotPassword}
                 style={styles.footerButton}
+                accessibilityRole="link"
               >
                 <Text
                   style={[
@@ -531,6 +558,7 @@ const LoginScreen = ({ route }) => {
               <TouchableOpacity
                 onPress={openGetInvited}
                 style={styles.footerButton}
+                accessibilityRole="link"
               >
                 <Text
                   style={[

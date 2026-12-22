@@ -169,10 +169,14 @@ export default function ReadLaterScreen({ route }) {
 
   const renderHeader = () => (
     <View style={styles.header}>
-      <TouchableOpacity onPress={onBack}>
+      <TouchableOpacity
+        onPress={onBack}
+        accessibilityRole="button"
+        accessibilityLabel={t('general_back')}
+      >
         <Icon name="arrow-back" size={24} color={currentTheme.textColor} />
       </TouchableOpacity>
-      <Text style={[styles.title, { color: currentTheme.textColor }]}>
+      <Text style={[styles.title, { color: currentTheme.textColor }]} accessibilityRole="header">
         {t('screen_read_later_title')}
       </Text>
 
@@ -197,6 +201,8 @@ export default function ReadLaterScreen({ route }) {
             );
           })
         }
+        accessibilityRole="link"
+        accessibilityLabel={t('general_open_on_ao3')}
       >
         <Icon name="link" size={24} color={currentTheme.textColor} />
       </TouchableOpacity>
@@ -237,7 +243,7 @@ export default function ReadLaterScreen({ route }) {
             },
           ]}
         >
-          <Text style={[styles.errorTitle, { color: currentTheme.textColor }]}>
+          <Text style={[styles.errorTitle, { color: currentTheme.textColor }]} accessibilityRole="header">
             {t('screen_read_later_error')}
           </Text>
           <Text
@@ -254,6 +260,7 @@ export default function ReadLaterScreen({ route }) {
               { backgroundColor: currentTheme.accentFill },
             ]}
             onPress={() => loadInitialEntries()}
+            accessibilityRole="button"
           >
             <Text style={[styles.retryButtonText, { color: currentTheme.onAccent }]}>{t('general_retry')}</Text>
           </TouchableOpacity>

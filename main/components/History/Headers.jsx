@@ -18,7 +18,7 @@ const HistoryHeader = ({
     <View style={styles.header}>
       <View>
         {isKudosHistory ? null : (
-          <Text style={[styles.title, { color: currentTheme.textColor }]}>
+          <Text style={[styles.title, { color: currentTheme.textColor }]} accessibilityRole="header">
             {t('screen_history_title')}
           </Text>
         )}
@@ -49,6 +49,7 @@ const HistoryHeader = ({
               { backgroundColor: currentTheme.accentFill },
             ]}
             onPress={onClearFilter}
+            accessibilityRole="button"
           >
             <Text style={[styles.clearFilterText, { color: currentTheme.onAccent }]}>
               {t('component_history_header_clear_filter')}
@@ -63,6 +64,7 @@ const HistoryHeader = ({
               { borderColor: currentTheme.primaryColor },
             ]}
             onPress={onClearHistory}
+            accessibilityRole="button"
           >
             <Text
               style={[

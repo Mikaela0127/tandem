@@ -236,6 +236,9 @@ const UpdateScreen = ({
           ]}
           onPress={handleManualUpdate}
           disabled={refreshing}
+          accessibilityRole="button"
+          accessibilityLabel={t('screen_work_refresh')}
+          accessibilityState={{ busy: refreshing }}
         >
           <Icon
             name="refresh"
@@ -289,6 +292,7 @@ const UpdateScreen = ({
                     styles.sectionTitle,
                     { color: currentTheme.textColor },
                   ]}
+                  accessibilityRole="header"
                 >
                   {t('screen_update_today')}
                 </Text>
@@ -312,6 +316,7 @@ const UpdateScreen = ({
                     styles.sectionTitle,
                     { color: currentTheme.textColor },
                   ]}
+                  accessibilityRole="header"
                 >
                   {t('screen_update_yesterday')}
                 </Text>
@@ -334,6 +339,7 @@ const UpdateScreen = ({
                     styles.sectionTitle,
                     { color: currentTheme.textColor },
                   ]}
+                  accessibilityRole="header"
                 >
                   {t('screen_update_earlier')}
                 </Text>

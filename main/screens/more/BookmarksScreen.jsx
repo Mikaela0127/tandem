@@ -177,10 +177,14 @@ export default function BookmarksScreen({ route }) {
 
   const renderHeader = () => (
     <View style={styles.header}>
-      <TouchableOpacity onPress={onBack}>
+      <TouchableOpacity
+        onPress={onBack}
+        accessibilityRole="button"
+        accessibilityLabel={t('general_back')}
+      >
         <Icon name="arrow-back" size={24} color={currentTheme.textColor} />
       </TouchableOpacity>
-      <Text style={[styles.title, { color: currentTheme.textColor }]}>
+      <Text style={[styles.title, { color: currentTheme.textColor }]} accessibilityRole="header">
         {username
           ? t('screen_bookmarks_title_username', { username: username })
           : t('screen_bookmarks_title')}
@@ -220,6 +224,8 @@ export default function BookmarksScreen({ route }) {
               );
             });
         }}
+        accessibilityRole="link"
+        accessibilityLabel={t('general_open_on_ao3')}
       >
         <Icon name="link" size={24} color={currentTheme.textColor} />
       </TouchableOpacity>
@@ -243,7 +249,7 @@ export default function BookmarksScreen({ route }) {
             },
           ]}
         >
-          <Text style={[styles.errorTitle, { color: currentTheme.textColor }]}>
+          <Text style={[styles.errorTitle, { color: currentTheme.textColor }]} accessibilityRole="header">
             {t('screen_bookmarks_error')}
           </Text>
           <Text
@@ -260,6 +266,7 @@ export default function BookmarksScreen({ route }) {
               { backgroundColor: currentTheme.accentFill },
             ]}
             onPress={() => loadInitialBookmarks()}
+            accessibilityRole="button"
           >
             <Text style={[styles.retryButtonText, { color: currentTheme.onAccent }]}>{t('general_retry')}</Text>
           </TouchableOpacity>

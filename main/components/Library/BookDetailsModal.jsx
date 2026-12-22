@@ -158,6 +158,18 @@ const BookDetailsModal = ({
     openSearch();
   }
 
+  // In the sheet of all tags the colour of a tag says whether the search takes it.
+  function tagLabel(tag) {
+    if (mode !== 'allTags') return undefined;
+    const state =
+      selected[tag] === 'include'
+        ? t('component_book_details_modal_tag_included')
+        : selected[tag] === 'exclude'
+        ? t('component_book_details_modal_tag_excluded')
+        : null;
+    return [...new Set([tagTranslations.get(tag), tag, state])].filter(Boolean).join(', ');
+  }
+
   const hasSelectedTags = Object.values(selected).some(
     value => value === 'include' || value === 'exclude',
   );
@@ -171,7 +183,7 @@ const BookDetailsModal = ({
     >
       {isOpen && (
         <SafeAreaView style={styles.overlay}>
-          <Pressable style={styles.backdrop} onPress={onClose} />
+          <Pressable style={styles.backdrop} onPress={onClose} accessible={false} importantForAccessibility="no" />
 
           <View style={styles.modalContainerWrapper} pointerEvents="box-none">
             <View style={[styles.modalContainer, { backgroundColor: theme.cardBackground }]}>
@@ -180,6 +192,7 @@ const BookDetailsModal = ({
                   styles.modal,
                   { backgroundColor: theme.cardBackground, borderColor: theme.borderColor },
                 ]}
+                onAccessibilityEscape={onClose}
               >
                 <View
                   style={[
@@ -190,12 +203,15 @@ const BookDetailsModal = ({
                   <Text
                     style={[styles.title, { color: theme.textColor }]}
                     numberOfLines={2}
+                    accessibilityRole="header"
                   >
                     {modalTitle}
                   </Text>
                   <TouchableOpacity
                     onPress={onClose}
                     style={styles.closeButton}
+                    accessibilityRole="button"
+                    accessibilityLabel={t('general_close')}
                   >
                     <Icon name="close" size={24} color={theme.iconColor} />
                   </TouchableOpacity>
@@ -222,6 +238,7 @@ const BookDetailsModal = ({
                               styles.sectionTitle,
                               { color: theme.textColor },
                             ]}
+                            accessibilityRole="header"
                           >
                             {t('component_book_details_modal_tags')}
                           </Text>
@@ -251,6 +268,16 @@ const BookDetailsModal = ({
                                 }}
                                 onLongPress={() => tagLongedPressed(tag)}
                                 activeOpacity={0.7}
+                                accessibilityRole="button"
+                                accessibilityLabel={tagLabel(tag)}
+                                accessibilityActions={
+                                  mode === 'allTags'
+                                    ? [{ name: 'select', label: t('component_book_details_modal_tag_select') }]
+                                    : undefined
+                                }
+                                onAccessibilityAction={event => {
+                                  if (event.nativeEvent.actionName === 'select') tagLongedPressed(tag);
+                                }}
                               >
                                 <TagText
                                   tag={tag}
@@ -278,6 +305,7 @@ const BookDetailsModal = ({
                                     { borderColor: theme.primaryColor },
                                   ]}
                                   onPress={onShowAllTags}
+                                  accessibilityRole="button"
                                 >
                                   <Text
                                     style={[
@@ -320,6 +348,7 @@ const BookDetailsModal = ({
                               styles.sectionTitle,
                               { color: theme.textColor },
                             ]}
+                            accessibilityRole="header"
                           >
                             {t('component_book_details_modal_warnings')}
                           </Text>
@@ -379,6 +408,7 @@ const BookDetailsModal = ({
                               styles.sectionTitle,
                               { color: theme.textColor },
                             ]}
+                            accessibilityRole="header"
                           >
                             {t('component_book_details_modal_desc')}
                           </Text>
@@ -528,6 +558,7 @@ const BookDetailsModal = ({
                         { borderColor: theme.primaryColor },
                       ]}
                       onPress={() => setSelected({})}
+                      accessibilityRole="button"
                     >
                       <Text
                         style={[
@@ -545,6 +576,7 @@ const BookDetailsModal = ({
                         { backgroundColor: theme.accentFill },
                       ]}
                       onPress={() => applyTag()}
+                      accessibilityRole="button"
                     >
                       <Text
                         style={[

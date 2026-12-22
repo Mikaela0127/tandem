@@ -249,10 +249,14 @@ export default function StorageScreen({ route }) {
       ]}
     >
       <View style={styles.header}>
-        <TouchableOpacity onPress={onBack}>
+        <TouchableOpacity
+          onPress={onBack}
+          accessibilityRole="button"
+          accessibilityLabel={t('general_back')}
+        >
           <Icon name="arrow-back" size={24} color={currentTheme.textColor} />
         </TouchableOpacity>
-        <Text style={[styles.title, { color: currentTheme.textColor }]}>
+        <Text style={[styles.title, { color: currentTheme.textColor }]} accessibilityRole="header">
           {t('screen_storage_title')}
         </Text>
       </View>
@@ -267,6 +271,7 @@ export default function StorageScreen({ route }) {
             <Icon name="storage" size={20} color={currentTheme.iconColor} />
             <Text
               style={[styles.sectionTitle, { color: currentTheme.textColor }]}
+              accessibilityRole="header"
             >
               {t('screen_storage_section_storage')}
             </Text>
@@ -327,7 +332,7 @@ export default function StorageScreen({ route }) {
             </Text>
           </View>
 
-          <TouchableOpacity onPress={clearCache}>
+          <TouchableOpacity onPress={clearCache} accessibilityRole="button">
             <Text
               style={[
                 styles.button,
@@ -340,7 +345,7 @@ export default function StorageScreen({ route }) {
               {t('screen_storage_button_clear_unused_cache')}
             </Text>
           </TouchableOpacity>
-          <TouchableOpacity onPress={deleteDownloads}>
+          <TouchableOpacity onPress={deleteDownloads} accessibilityRole="button">
             <Text
               style={[
                 styles.button,
@@ -359,12 +364,14 @@ export default function StorageScreen({ route }) {
           <Icon name="sd-card" size={20} color={currentTheme.iconColor} />
           <Text
             style={[styles.sectionTitle, { color: currentTheme.textColor }]}
+            accessibilityRole="header"
           >
             {t('screen_storage_section_backups')}
           </Text>
         </View>
         <TouchableOpacity
           onPress={createBackup}
+          accessibilityRole="button"
         >
           <Text
             style={[
@@ -378,7 +385,7 @@ export default function StorageScreen({ route }) {
             {t('screen_storage_button_create_backup')}
           </Text>
         </TouchableOpacity>
-        <TouchableOpacity onPress={onImportBackup}>
+        <TouchableOpacity onPress={onImportBackup} accessibilityRole="button">
           <Text
             style={[
               styles.button,

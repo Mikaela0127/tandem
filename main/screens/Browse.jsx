@@ -24,6 +24,7 @@ import { getAllPresets, getTempPreset } from '../storage/jsonSearches';
 import Icon from 'react-native-vector-icons/MaterialIcons';
 import { useTranslation } from 'react-i18next';
 import { hairline, radius } from '../utils/tokens';
+import { hiddenFromScreenReader } from '../utils/accessibility';
 
 const FilterIcon = ({ color, size }) => (
   <Icon name={'filter-list'} style={{ color: color }} size={size} />
@@ -52,6 +53,7 @@ const BrowseScreen = ({
   setSelectedPreset,
   applyTempPreset,
   setApplyTempPreset,
+  onSearchPanel,
 }) => {
   const insets = useSafeAreaInsets();
 
@@ -68,13 +70,20 @@ const BrowseScreen = ({
     new Animated.Value(Dimensions.get('window').height),
   ).current;
 
+  // Set when the slide ends: before it, two renders of the whole screen would delay it.
+  const [searchOpen, setSearchOpen] = useState(false);
+  useEffect(() => {
+    onSearchPanel(searchOpen);
+    return () => onSearchPanel(false);
+  }, [searchOpen, onSearchPanel]);
+
   const openSearch = () => {
     setSearchMounted(true);
     Animated.timing(slideAnim, {
       toValue: 0,
       duration: 260,
       useNativeDriver: true,
-    }).start();
+    }).start(({ finished }) => finished && setSearchOpen(true));
   };
 
   useEffect(() => {
@@ -97,7 +106,7 @@ const BrowseScreen = ({
       toValue: Dimensions.get('window').height,
       duration: 220,
       useNativeDriver: true,
-    }).start();
+    }).start(({ finished }) => finished && setSearchOpen(false));
   };
 
   const [currentPage, setCurrentPage] = useState(1);
@@ -492,7 +501,7 @@ const BrowseScreen = ({
   const renderHeader = () => (
     <View style={styles.headerContainer}>
       <View>
-        <Text style={[styles.title, { color: currentTheme.textColor }]}>
+        <Text style={[styles.title, { color: currentTheme.textColor }]} accessibilityRole="header">
           {t('screen_browse_title')}
         </Text>
         <View style={styles.subtitleContainer}>
@@ -624,6 +633,7 @@ const BrowseScreen = ({
               { backgroundColor: currentTheme.accentFill },
             ]}
             onPress={() => loadWorks(true)}
+            accessibilityRole="button"
           >
             <Text style={[styles.retryButtonText, { color: currentTheme.onAccent }]}>{t('general_retry')}</Text>
           </TouchableOpacity>
@@ -634,70 +644,79 @@ const BrowseScreen = ({
 
   return (
     <View style={{ flex: 1, backgroundColor: currentTheme.backgroundColor }}>
-      {loading ? (
-        renderLoading()
-      ) : error ? (
-        rennderError()
-      ) : (
-        <FlatList
-          data={works}
-          renderItem={renderItem}
-          keyExtractor={item => item.id}
-          contentContainerStyle={styles.contentContainer}
-          ListHeaderComponent={renderHeader}
-          ListFooterComponent={renderFooter}
-          onEndReached={handleLoadMore}
-          onEndReachedThreshold={0.5}
-          initialNumToRender={3}
-          maxToRenderPerBatch={5}
-          removeClippedSubviews={true}
-          updateCellsBatchingPeriod={50}
-          windowSize={5}
-          showsVerticalScrollIndicator={false}
-          refreshControl={
-            <RefreshControl
-              refreshing={refreshing}
-              onRefresh={handleRefresh}
-              colors={[currentTheme.primaryColor]}
-              tintColor={currentTheme.primaryColor}
-            />
-          }
-        />
-      )}
+      {/* Not collapsable: a view that is dropped and put back would rebuild the list. */}
+      <View style={styles.page} collapsable={false} {...hiddenFromScreenReader(searchOpen)}>
+        {loading ? (
+          renderLoading()
+        ) : error ? (
+          rennderError()
+        ) : (
+          <FlatList
+            data={works}
+            renderItem={renderItem}
+            keyExtractor={item => item.id}
+            contentContainerStyle={styles.contentContainer}
+            ListHeaderComponent={renderHeader}
+            ListFooterComponent={renderFooter}
+            onEndReached={handleLoadMore}
+            onEndReachedThreshold={0.5}
+            initialNumToRender={3}
+            maxToRenderPerBatch={5}
+            removeClippedSubviews={true}
+            updateCellsBatchingPeriod={50}
+            windowSize={5}
+            showsVerticalScrollIndicator={false}
+            refreshControl={
+              <RefreshControl
+                refreshing={refreshing}
+                onRefresh={handleRefresh}
+                colors={[currentTheme.primaryColor]}
+                tintColor={currentTheme.primaryColor}
+              />
+            }
+          />
+        )}
 
-      {/* Filter FAB */}
-      <TouchableOpacity
-        style={[
-          styles.fab,
-          {
-            backgroundColor: currentTheme.accentFill,
-            bottom: 100 + insets.bottom,
-          },
-        ]}
-        onPress={() => openSearch()}
-      >
-        <FilterIcon color={currentTheme.onAccent} size={24} />
-      </TouchableOpacity>
-
-      {/* Clear Filters FAB */}
-      {hasFilters && (
+        {/* Filter FAB */}
         <TouchableOpacity
           style={[
-            styles.clearFab,
+            styles.fab,
             {
-              backgroundColor: currentTheme.warningBackground,
-              borderColor: currentTheme.warningTextColor,
-              bottom: 170 + insets.bottom,
+              backgroundColor: currentTheme.accentFill,
+              bottom: 100 + insets.bottom,
             },
           ]}
-          onPress={handleClearFilters}
+          onPress={() => openSearch()}
+          accessibilityRole="button"
+          accessibilityLabel={t('screen_advancedSearch_title')}
         >
-          <ClearIcon color={currentTheme.warningTextColor} size={20} />
+          <FilterIcon color={currentTheme.onAccent} size={24} />
         </TouchableOpacity>
-      )}
+
+        {/* Clear Filters FAB */}
+        {hasFilters && (
+          <TouchableOpacity
+            style={[
+              styles.clearFab,
+              {
+                backgroundColor: currentTheme.warningBackground,
+                borderColor: currentTheme.warningTextColor,
+                bottom: 170 + insets.bottom,
+              },
+            ]}
+            onPress={handleClearFilters}
+            accessibilityRole="button"
+            accessibilityLabel={t('component_history_header_clear_filter')}
+          >
+            <ClearIcon color={currentTheme.warningTextColor} size={20} />
+          </TouchableOpacity>
+        )}
+      </View>
 
       {searchMounted && (
         <Animated.View
+          {...hiddenFromScreenReader(!searchOpen)}
+          onAccessibilityEscape={closeSearch}
           style={[
             StyleSheet.absoluteFill,
             { transform: [{ translateY: slideAnim }], zIndex: 100 },
@@ -717,6 +736,9 @@ const BrowseScreen = ({
 };
 
 const styles = StyleSheet.create({
+  page: {
+    flex: 1,
+  },
   contentContainer: {
     padding: 16,
     paddingBottom: 150,

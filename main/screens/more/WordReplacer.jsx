@@ -227,10 +227,14 @@ export default function WordReplacer({ route }) {
     <SafeAreaView style={styles.safeArea}>
       <View style={styles.header}>
         <View style={styles.headerLeft}>
-          <TouchableOpacity onPress={onBack}>
+          <TouchableOpacity
+            onPress={onBack}
+            accessibilityRole="button"
+            accessibilityLabel={t('general_back')}
+          >
             <Icon name="arrow-back" size={24} color={currentTheme?.textColor} />
           </TouchableOpacity>
-          <Text style={styles.title}>{t('screen_word_replacer_title')}</Text>
+          <Text style={styles.title} accessibilityRole="header">{t('screen_word_replacer_title')}</Text>
         </View>
       </View>
 
@@ -255,12 +259,16 @@ export default function WordReplacer({ route }) {
               <TouchableOpacity
                 style={styles.iconButton}
                 onPress={() => startEditing(rule)}
+                accessibilityRole="button"
+                accessibilityLabel={`${t('general_edit')} ${rule.title}`}
               >
                 <Icon name="edit" size={24} color={currentTheme?.textColor} />
               </TouchableOpacity>
               <TouchableOpacity
                 style={styles.iconButton}
                 onPress={() => showDeleteConfirmation(rule)}
+                accessibilityRole="button"
+                accessibilityLabel={`${t('general_delete')} ${rule.title}`}
               >
                 <Icon name="delete" size={24} color={currentTheme?.warningTextColor} />
               </TouchableOpacity>
@@ -270,7 +278,11 @@ export default function WordReplacer({ route }) {
       </ScrollView>
 
       <View style={{ paddingHorizontal: 16, paddingBottom: 16 }}>
-        <TouchableOpacity style={styles.addButton} onPress={addRule}>
+        <TouchableOpacity
+          style={styles.addButton}
+          onPress={addRule}
+          accessibilityRole="button"
+        >
           <Icon name="add" size={24} color={currentTheme?.onAccent} />
           <Text style={styles.addButtonText}>
             {t('screen_word_replacer_new_rule')}

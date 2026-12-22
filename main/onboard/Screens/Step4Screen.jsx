@@ -35,7 +35,10 @@ export default function Step4({ currentTheme, setScreen, onFinish }) {
           <Icon name="volunteer-activism" size={36} color={currentTheme.primaryColor} />
         </View>
 
-        <Text style={[styles.heading, { color: currentTheme.textColor }]}>
+        <Text
+          style={[styles.heading, { color: currentTheme.textColor }]}
+          accessibilityRole="header"
+        >
           {t('onboard_step4_title')}
         </Text>
         <Text style={[styles.subheading, { color: currentTheme.secondaryTextColor }]}>
@@ -62,6 +65,7 @@ export default function Step4({ currentTheme, setScreen, onFinish }) {
                   style={[styles.ctaButton, { backgroundColor: currentTheme.inputBackground }]}
                   onPress={() => Linking.openURL(item.url)}
                   activeOpacity={0.85}
+                  accessibilityRole="link"
                 >
                   <Icon name="open-in-new" size={14} color={currentTheme.primaryColor} />
                   <Text style={[styles.ctaText, { color: currentTheme.primaryColor }]}>{t(item.ctaKey)}</Text>
@@ -77,6 +81,8 @@ export default function Step4({ currentTheme, setScreen, onFinish }) {
           style={[styles.backButton, { borderColor: currentTheme.borderColor }]}
           onPress={() => setScreen(prev => prev - 1)}
           activeOpacity={0.7}
+          accessibilityRole="button"
+          accessibilityLabel={t('general_back')}
         >
           <Icon name="arrow-back" size={20} color={currentTheme.textColor} />
         </TouchableOpacity>
@@ -85,6 +91,7 @@ export default function Step4({ currentTheme, setScreen, onFinish }) {
           style={[styles.nextButton, { backgroundColor: currentTheme.accentFill }]}
           onPress={onFinish}
           activeOpacity={0.85}
+          accessibilityRole="button"
         >
           <Text style={[styles.nextButtonText, { color: currentTheme.onAccent }]}>{t('onboard_step4_button')}</Text>
           <Icon name="arrow-forward" size={18} color={currentTheme.onAccent} />

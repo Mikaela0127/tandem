@@ -15,6 +15,7 @@ import LoadingSpinner from '../../components/History/Spinner';
 import { getUsername } from '../../storage/Credentials';
 import { fetchUserWorks } from '../../web/user/userWorks';
 import EmptyState from '../../components/History/Empty';
+import { useTranslation } from 'react-i18next';
 import { useNavigation } from '@react-navigation/native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import InAppBrowser from 'react-native-inappbrowser-reborn';
@@ -27,6 +28,8 @@ export default function UserWorkScreen({ route }) {
   const [hasMore, setHasMore] = useState(true);
   const [currentPage, setCurrentPage] = useState(1);
   const [viewMode, setViewMode] = useState('med');
+
+  const { t } = useTranslation();
 
   const PAGE_SIZE = 20;
 
@@ -161,10 +164,14 @@ export default function UserWorkScreen({ route }) {
 
   const renderHeader = () => (
     <View style={styles.header}>
-      <TouchableOpacity onPress={onBack}>
+      <TouchableOpacity
+        onPress={onBack}
+        accessibilityRole="button"
+        accessibilityLabel={t('general_back')}
+      >
         <Icon name="arrow-back" size={24} color={currentTheme.textColor} />
       </TouchableOpacity>
-      <Text style={[styles.title, { color: currentTheme.textColor }]}>
+      <Text style={[styles.title, { color: currentTheme.textColor }]} accessibilityRole="header">
         {username ? username + "'s " : ''}Works
       </Text>
 
@@ -202,6 +209,8 @@ export default function UserWorkScreen({ route }) {
               );
             });
         }}
+        accessibilityRole="link"
+        accessibilityLabel={t('general_open_on_ao3')}
       >
         <Icon name="link" size={24} color={currentTheme.textColor} />
       </TouchableOpacity>

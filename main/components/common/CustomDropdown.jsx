@@ -10,6 +10,7 @@ import {
   View,
 } from 'react-native';
 import { backdropColor, dialogShadow, hairline, radius } from '../../utils/tokens';
+import { hiddenFromScreenReader } from '../../utils/accessibility';
 
 const { width: screenWidth, height: screenHeight } = Dimensions.get('window');
 
@@ -21,7 +22,8 @@ const CustomDropdown = ({
                           theme,
                           placeholder = 'Select an option',
                           maxHeight = 300,
-                          disabled = false
+                          disabled = false,
+                          accessibilityLabel
                         }) => {
   const [isVisible, setIsVisible] = useState(false);
   const [dropdownLayout, setDropdownLayout] = useState({ x: 0, y: 0, width: 0, height: 0 });
@@ -103,6 +105,11 @@ const CustomDropdown = ({
         ]}
         onPress={handlePress}
         activeOpacity={0.7}
+        accessibilityRole="button"
+        accessibilityLabel={accessibilityLabel}
+        // Without a label the button reads its text, which is this value.
+        accessibilityValue={accessibilityLabel ? { text: displayText } : undefined}
+        accessibilityState={{ disabled }}
       >
         {selectedOption?.image ? <Image source={selectedOption.image} style={styles.optionImage} /> : null}
         <Text
@@ -117,7 +124,7 @@ const CustomDropdown = ({
         >
           {displayText}
         </Text>
-        <View style={styles.iconContainer}>
+        <View style={styles.iconContainer} {...hiddenFromScreenReader(true)}>
           <Text style={[styles.dropdownIcon, { color: theme?.textColor || '#666' }]}>
             {isVisible ? '▲' : '▼'}
           </Text>
@@ -134,15 +141,20 @@ const CustomDropdown = ({
           style={styles.modalOverlay}
           activeOpacity={1}
           onPress={handleClose}
+          accessible={false}
+          importantForAccessibility="no"
         >
-          <View style={[
-            styles.modalContent,
-            {
-              backgroundColor: theme?.cardBackground || '#fff',
-              borderColor: theme?.borderColor || '#ddd',
-            },
-            getModalStyle()
-          ]}>
+          <View
+            style={[
+              styles.modalContent,
+              {
+                backgroundColor: theme?.cardBackground || '#fff',
+                borderColor: theme?.borderColor || '#ddd',
+              },
+              getModalStyle()
+            ]}
+            onAccessibilityEscape={handleClose}
+          >
             <ScrollView
               style={styles.list}
               showsVerticalScrollIndicator={true}
@@ -162,6 +174,8 @@ const CustomDropdown = ({
                     { borderBottomColor: theme?.borderColor || '#eee' }
                   ]}
                   onPress={() => handleOptionPress(option.value)}
+                  accessibilityRole="radio"
+                  accessibilityState={{ checked: selectedValue === option.value }}
                 >
                   {option.image ? <Image source={option.image} style={styles.optionImage} /> : null}
                   <Text
@@ -177,7 +191,12 @@ const CustomDropdown = ({
                     {option.label}
                   </Text>
                   {selectedValue === option.value && (
-                    <Text style={[styles.checkmark, { color: theme?.primaryColor || '#007AFF' }]}>✓</Text>
+                    <Text
+                      style={[styles.checkmark, { color: theme?.primaryColor || '#007AFF' }]}
+                      {...hiddenFromScreenReader(true)}
+                    >
+                      ✓
+                    </Text>
                   )}
                 </TouchableOpacity>
               ))}

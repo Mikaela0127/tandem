@@ -57,3 +57,33 @@ export function fourSquareSymbols(work) {
     status: statusSymbol(work),
   };
 }
+
+const RATING_TEXT = {
+  general: 'screen_advancedSearch_rating_general_audiences',
+  teen: 'screen_advancedSearch_rating_teen_and_up',
+  mature: 'screen_advancedSearch_rating_mature',
+  explicit: 'screen_advancedSearch_rating_explicit',
+  unknown: 'screen_advancedSearch_rating_not_rated',
+};
+
+const WARNING_TEXT = {
+  yes: 'four_square_warnings_yes',
+  unspecified: 'screen_advancedSearch_warning_creator_chose_not_to_use',
+  external: 'four_square_external_work',
+  unknown: 'four_square_warnings_unknown',
+};
+
+const STATUS_TEXT = { complete: 'screen_work_complete', inProgress: 'screen_work_in_progress' };
+
+/** The four-square in words, for a screen reader. */
+export function fourSquareText(work, t) {
+  const { rating, category, warnings, status } = fourSquareSymbols(work);
+  return [
+    t(RATING_TEXT[rating]),
+    category && category !== 'unknown' ? t(`screen_advancedSearch_category_${category}`) : null,
+    t(warnings === null ? 'screen_advancedSearch_warning_no_archive_warnings' : WARNING_TEXT[warnings]),
+    status === 'unknown' ? null : t(STATUS_TEXT[status]),
+  ]
+    .filter(Boolean)
+    .join(', ');
+}

@@ -16,9 +16,14 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { projectLink } from '../constant';
 import { hairline, radius } from '../utils/tokens';
 
-function ErrButton({ currentTheme, onClick, title }) {
+function ErrButton({ currentTheme, onClick, title, accessibilityRole = 'button' }) {
   return (
-    <TouchableOpacity activeOpacity={0.5} onPress={onClick} style={{ flex: 1 }}>
+    <TouchableOpacity
+      activeOpacity={0.5}
+      onPress={onClick}
+      style={{ flex: 1 }}
+      accessibilityRole={accessibilityRole}
+    >
       <View
         style={[
           styles.errButton,
@@ -69,7 +74,10 @@ class JSErrorScreenInner extends React.Component {
               { backgroundColor: currentTheme.warningBackground },
             ]}
           >
-            <Text style={[styles.header1, { color: currentTheme.textColor }]}>
+            <Text
+              style={[styles.header1, { color: currentTheme.textColor }]}
+              accessibilityRole="header"
+            >
               {t('screen_js_error_h1')}
             </Text>
             <Text style={[styles.header2, { color: currentTheme.textColor }]}>
@@ -105,6 +113,7 @@ class JSErrorScreenInner extends React.Component {
                 <ErrButton
                   currentTheme={currentTheme}
                   title={t('screen_js_error_github')}
+                  accessibilityRole="link"
                   onClick={() => {
                     Linking.openURL(projectLink('/issues'));
                   }}

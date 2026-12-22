@@ -120,16 +120,21 @@ const CalendarModal = ({
             transparent={true}
             onRequestClose={onClose}
         >
-            <TouchableWithoutFeedback onPress={handleModalOverlayPress}>
-                <View style={styles.modalOverlay}>
-                    <TouchableWithoutFeedback onPress={() => {}}>
+            <TouchableWithoutFeedback onPress={handleModalOverlayPress} accessible={false} importantForAccessibility="no">
+                <View style={styles.modalOverlay} onAccessibilityEscape={onClose}>
+                    <TouchableWithoutFeedback onPress={() => {}} accessible={false} importantForAccessibility="no">
                       <View style={[styles.basContainer, { backgroundColor: currentTheme.cardBackground }]}>
                         <ScrollView style={[styles.modalContainer, { backgroundColor: currentTheme.cardBackground, borderColor: currentTheme.borderColor }]}>
                           <View style={styles.modalHeader}>
-                            <Text style={[styles.modalTitle, { color: currentTheme.textColor }]}>
+                            <Text style={[styles.modalTitle, { color: currentTheme.textColor }]} accessibilityRole="header">
                               {t("component_calendar_title")}
                             </Text>
-                            <TouchableOpacity style={styles.closeButton} onPress={onClose}>
+                            <TouchableOpacity
+                              style={styles.closeButton}
+                              onPress={onClose}
+                              accessibilityRole="button"
+                              accessibilityLabel={t('general_close')}
+                            >
                               <Icon name="close" size={24} color={currentTheme.placeholderColor} />
                             </TouchableOpacity>
                           </View>
@@ -179,6 +184,7 @@ const CalendarModal = ({
                             <TouchableOpacity
                               style={[styles.modalButton, { borderColor: currentTheme.placeholderColor }]}
                               onPress={handleClearSelection}
+                              accessibilityRole="button"
                             >
                               <Text style={[styles.modalButtonText, { color: currentTheme.placeholderColor }]}>
                                 {t("component_calendar_clear")}
@@ -195,6 +201,7 @@ const CalendarModal = ({
                                 }
                               ]}
                               onPress={onApplyFilter}
+                              accessibilityRole="button"
                             >
                               <Text style={[styles.modalButtonText, { color: currentTheme.onAccent }]}>
                                 {dateRange.start ? t("component_calendar_apply") : t("component_calendar_show_all")}

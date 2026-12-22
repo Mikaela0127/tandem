@@ -101,20 +101,24 @@ const UpdateBookCard = ({ update, workDAO, theme, onPress }) => {
     };
   }, [update.chapterID, update.workId])
 
+  const deleteDownload = async () => {
+    try {
+      setIsInQueue(true);
+      await deleteDownloaded(update.workId, update.chapterID);
+      setIsDownloadedFile(false);
+      setShowDelete(false);
+    } catch (error) {
+      Toast.show({ type: "error", text1: t("component_update_bookcard_deletion_failed"), text2: error.message });
+    } finally {
+      if (isMounted.current) setIsInQueue(false);
+    }
+  };
+
   const handleDownloadPress = async () => {
     if (isInQueue) return;
     if (isDownloadedFile) {
       if (showDelete) {
-        try {
-          setIsInQueue(true);
-          await deleteDownloaded(update.workId, update.chapterID);
-          setIsDownloadedFile(false);
-          setShowDelete(false);
-        } catch (error) {
-          Toast.show({ type: "error", text1: t("component_update_bookcard_deletion_failed"), text2: error.message });
-        } finally {
-          if (isMounted.current) setIsInQueue(false);
-        }
+        await deleteDownload();
       } else {
         setShowDelete(true);
         setTimeout(() => {
@@ -138,6 +142,22 @@ const UpdateBookCard = ({ update, workDAO, theme, onPress }) => {
     processQueue();
   };
 
+  // What the icon below shows.
+  const downloadLabel = () => {
+    if (isInQueue) return t('general_download_queued');
+    if (isDownloadedFile && showDelete) return t('general_delete_download');
+    if (isDownloadedFile) return t('general_downloaded');
+    if (hasFailed) return t('general_download_failed');
+    return t('screen_work_download');
+  };
+
+  // Picked by name from a menu, so deleting does without the button's second tap.
+  const actions = isInQueue
+    ? []
+    : isDownloadedFile
+    ? [{ name: 'delete', label: t('general_delete_download') }]
+    : [{ name: 'download', label: hasFailed ? t('general_download_failed') : t('screen_work_download') }];
+
   const renderDownloadIcon = () => {
     if (isInQueue) return <ActivityIndicator size="small" color={theme.primaryColor} />;
     if (isDownloadedFile && showDelete) return <Icon name="delete" size={24} color={theme.warningTextColor} />;
@@ -159,6 +179,13 @@ const UpdateBookCard = ({ update, workDAO, theme, onPress }) => {
     <TouchableOpacity
       onPress={onPress}
       activeOpacity={0.7}
+      accessibilityRole="button"
+      accessibilityActions={actions}
+      onAccessibilityAction={event => {
+        if (isInQueue) return;
+        if (event.nativeEvent.actionName === 'download') handleDownloadPress();
+        if (event.nativeEvent.actionName === 'delete') deleteDownload();
+      }}
       style={[
         styles.card,
         {
@@ -183,7 +210,15 @@ const UpdateBookCard = ({ update, workDAO, theme, onPress }) => {
           </Text>
         </View>
 
-        <TouchableOpacity onPress={handleDownloadPress} style={{ right: 8}}>
+        <TouchableOpacity
+          onPress={handleDownloadPress}
+          style={{ right: 8}}
+          accessibilityRole="button"
+          accessibilityLabel={downloadLabel()}
+          // iOS adds this label to the card's text: only a state belongs there.
+          accessibilityElementsHidden={!isInQueue && (isDownloadedFile ? showDelete : !hasFailed)}
+          accessibilityState={{ busy: isInQueue }}
+        >
           {renderDownloadIcon()}
         </TouchableOpacity>
       </View>

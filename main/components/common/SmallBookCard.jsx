@@ -22,6 +22,7 @@ const UpdateBookCard = ({ work, theme, onPress }) => {
     <TouchableOpacity
       onPress={onPress}
       activeOpacity={0.7}
+      accessibilityRole="button"
     >
       <View style={[styles.content, {backgroundColor: theme.cardBackground}]}>
         <FourSquare work={work} size={30} theme={theme} borderRadius={radius.cell} style={styles.fourSquare} />

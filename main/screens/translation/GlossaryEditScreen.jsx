@@ -214,6 +214,7 @@ export default function GlossaryEditScreen() {
             value={form.name}
             onChangeText={name => setForm(f => ({ ...f, name }))}
             placeholder={t('glossary_default_name')}
+            accessibilityLabel={t('glossary_name')}
             placeholderTextColor={theme.placeholderColor}
           />
           <Text style={[styles.label, { color: theme.textColor }]}>{t('glossary_scope')}</Text>
@@ -237,6 +238,7 @@ export default function GlossaryEditScreen() {
                 value={form.scopeKey}
                 onChangeText={scopeKey => setForm(f => ({ ...f, scopeKey }))}
                 placeholder={t('glossary_fandom_placeholder')}
+                accessibilityLabel={t('glossary_fandom_placeholder')}
                 placeholderTextColor={theme.placeholderColor}
                 autoCapitalize="none"
               />
@@ -318,6 +320,7 @@ export default function GlossaryEditScreen() {
                   <Switch
                     value={entry.caseSensitive}
                     onValueChange={caseSensitive => setEntry(e => ({ ...e, caseSensitive }))}
+                    accessibilityLabel={t('glossary_case_sensitive')}
                     {...switchColors(theme)}
                   />
                 </View>
@@ -337,6 +340,7 @@ export default function GlossaryEditScreen() {
                 value={filter}
                 onChangeText={setFilter}
                 placeholder={t('glossary_filter')}
+                accessibilityLabel={t('glossary_filter')}
                 placeholderTextColor={theme.placeholderColor}
                 autoCapitalize="none"
                 autoCorrect={false}
@@ -348,6 +352,8 @@ export default function GlossaryEditScreen() {
                 style={[local.entry, { borderBottomColor: theme.borderColor }]}
                 onPress={() => setEntry({ ...e })}
                 accessibilityRole="button"
+                // Without the arrow, which is read out by its name.
+                accessibilityLabel={[e.source, e.kind === 'keep' ? null : e.target, kindLabel(e.kind)].filter(Boolean).join(', ')}
               >
                 <Text style={[local.entryText, { color: theme.textColor }]} numberOfLines={2}>
                   {e.kind === 'keep' ? e.source : `${e.source} → ${e.target}`}

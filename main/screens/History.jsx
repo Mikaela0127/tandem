@@ -395,6 +395,8 @@ const HistoryScreen = ({
           },
         ]}
         onPress={() => setShowCalendar(true)}
+        accessibilityRole="button"
+        accessibilityLabel={t('component_calendar_title')}
       >
         <Icon name="calendar-today" size={24} color={currentTheme.onAccent} />
       </TouchableOpacity>

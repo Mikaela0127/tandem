@@ -99,6 +99,7 @@ const HistoryItem = ({
   return (
     <Pressable
       onPress={handleClick}
+      accessibilityRole="button"
       style={({ pressed }) => [
         styles.historyItem,
         { backgroundColor: currentTheme.cardBackground, borderColor: currentTheme.borderColor },

@@ -5,6 +5,7 @@ import Step2 from './Screens/Step2Screen';
 import Step3 from './Screens/Step3Screen';
 import Step4 from './Screens/Step4Screen';
 import AsyncStorage from '@react-native-async-storage/async-storage';
+import { useTranslation } from 'react-i18next';
 import { radius } from '../utils/tokens';
 
 export default function MainOnboardScreen({
@@ -15,6 +16,7 @@ export default function MainOnboardScreen({
   onFinish,
 }) {
   const [screen, setScreen] = useState(0);
+  const { t } = useTranslation();
 
   useEffect(() => {
     //Thingy that only runs once
@@ -74,7 +76,11 @@ export default function MainOnboardScreen({
       ]}
     >
       {/* Progress dots – now 4 steps */}
-      <View style={styles.dotsRow}>
+      <View
+        style={styles.dotsRow}
+        accessible
+        accessibilityLabel={t('onboard_progress', { step: screen + 1, total: 4 })}
+      >
         {[0, 1, 2, 3].map(i => (
           <View
             key={i}

@@ -10,7 +10,7 @@ import {
 } from 'react-native';
 import Icon from 'react-native-vector-icons/MaterialIcons';
 import { WebView } from 'react-native-webview';
-import Slider from '@react-native-community/slider';
+import AccessibleSlider from '../../components/common/AccessibleSlider';
 import {
   DOWNLOAD_WHILE_READING,
   getJsonSettings,
@@ -386,7 +386,11 @@ const PreferencesScreen = ({ route }) => {
           },
         ]}
       >
-        <TouchableOpacity onPress={onBack}>
+        <TouchableOpacity
+          onPress={onBack}
+          accessibilityRole="button"
+          accessibilityLabel={t('general_back')}
+        >
           <Icon name="arrow-back" size={24} color={currentTheme.iconColor} />
         </TouchableOpacity>
         <Text
@@ -395,6 +399,7 @@ const PreferencesScreen = ({ route }) => {
             { color: currentTheme.textColor },
             { fontWeight: '600' },
           ]}
+          accessibilityRole="header"
         >
           {t('screen_preferences_title')}
         </Text>
@@ -411,6 +416,7 @@ const PreferencesScreen = ({ route }) => {
             <Icon name="language" size={20} color={currentTheme.iconColor} />
             <Text
               style={[{ color: currentTheme.textColor }, styles.sectionTitle]}
+              accessibilityRole="header"
             >
               {t('screen_preferences_title_general')}
             </Text>
@@ -427,6 +433,7 @@ const PreferencesScreen = ({ route }) => {
               onValueChange={handleLanguageChange}
               theme={currentTheme}
               style={{ marginTop: 8 }}
+              accessibilityLabel={t('screen_preferences_label_language')}
             >
               {availableLanguages.map(lang => (
                 <CustomDropdown.Item
@@ -451,6 +458,7 @@ const PreferencesScreen = ({ route }) => {
             <Icon name="menu-book" size={20} color={currentTheme.iconColor} />
             <Text
               style={[{ color: currentTheme.textColor }, styles.sectionTitle]}
+              accessibilityRole="header"
             >
               {t('screen_preferences_title_reader')}
             </Text>
@@ -492,6 +500,7 @@ const PreferencesScreen = ({ route }) => {
                 value={useCustomSize}
                 onValueChange={toggleCustomSize}
                 {...switchColors(currentTheme)}
+                accessibilityLabel={t('screen_preferences_setting_custom_size')}
               />
             </View>
           </View>
@@ -511,7 +520,7 @@ const PreferencesScreen = ({ route }) => {
                 })}
               </Text>
               <View style={styles.sliderContainer}>
-                <Slider
+                <AccessibleSlider
                   style={styles.slider}
                   minimumValue={0.5}
                   maximumValue={3}
@@ -521,6 +530,9 @@ const PreferencesScreen = ({ route }) => {
                   minimumTrackTintColor={currentTheme.accentFill}
                   maximumTrackTintColor={currentTheme.borderColor}
                   thumbTintColor={currentTheme.accentFill}
+                  accessibilityLabel={t('screen_preferences_label_font_size')}
+                  valueText={fontSize.toFixed(1)}
+                  onStep={step => handleFontSizeChange(Math.round(fontSize * 10 + step) / 10)}
                 />
                 <Text
                   style={[{ color: currentTheme.textColor }, styles.sizeInput]}
@@ -547,6 +559,7 @@ const PreferencesScreen = ({ route }) => {
                 value={useCustomFont}
                 onValueChange={toggleCustomFont}
                 {...switchColors(currentTheme)}
+                accessibilityLabel={t('screen_preferences_setting_custom_font')}
               />
             </View>
           </View>
@@ -571,6 +584,8 @@ const PreferencesScreen = ({ route }) => {
                 ]}
                 activeOpacity={0.3}
                 onPress={handleFontChange}
+                accessibilityRole="button"
+                accessibilityLabel={`${t('screen_preferences_label_font')}, ${fontFamily}`}
               >
                 <Text
                   style={[{ color: currentTheme.textColor }, styles.settingText]}
@@ -605,6 +620,7 @@ const PreferencesScreen = ({ route }) => {
                 value={showChapterDate}
                 onValueChange={handleShowChapterDate}
                 {...switchColors(currentTheme)}
+                accessibilityLabel={t('screen_preferences_setting_show_date')}
               />
             </View>
           </View>
@@ -625,6 +641,7 @@ const PreferencesScreen = ({ route }) => {
                 value={allowSelect}
                 onValueChange={handleAllowSelect}
                 {...switchColors(currentTheme)}
+                accessibilityLabel={t('screen_preferences_setting_allow_text_select')}
               />
             </View>
           </View>
@@ -641,6 +658,7 @@ const PreferencesScreen = ({ route }) => {
             <Icon name="palette" size={20} color={currentTheme.iconColor} />
             <Text
               style={[{ color: currentTheme.textColor }, styles.sectionTitle]}
+              accessibilityRole="header"
             >
               {t('screen_preferences_title_appearance')}
             </Text>
@@ -676,6 +694,7 @@ const PreferencesScreen = ({ route }) => {
                     handleThemeChange(on ? AUTOMATIC_BLACK : AUTOMATIC)
                   }
                   {...switchColors(currentTheme)}
+                  accessibilityLabel={t('screen_preferences_setting_black_at_night')}
                 />
               </View>
             )}
@@ -715,6 +734,7 @@ const PreferencesScreen = ({ route }) => {
                 value={preferDesc}
                 onValueChange={handlePreferDesc}
                 {...switchColors(currentTheme)}
+                accessibilityLabel={t('screen_preferences_setting_show_full_desc')}
               />
             </View>
           </View>
@@ -735,6 +755,7 @@ const PreferencesScreen = ({ route }) => {
                 value={preferHtml}
                 onValueChange={handlePreferHtml}
                 {...switchColors(currentTheme)}
+                accessibilityLabel={t('screen_preferences_setting_prefer_html')}
               />
             </View>
           </View>
@@ -755,6 +776,7 @@ const PreferencesScreen = ({ route }) => {
                 value={showStatusBadge}
                 onValueChange={handleShowStatusBadge}
                 {...switchColors(currentTheme)}
+                accessibilityLabel={t('screen_preferences_setting_show_status_badge')}
               />
             </View>
           </View>
@@ -768,6 +790,7 @@ const PreferencesScreen = ({ route }) => {
             <Icon name="update" size={20} color={currentTheme.iconColor} />
             <Text
               style={[{ color: currentTheme.textColor }, styles.sectionTitle]}
+              accessibilityRole="header"
             >
               {t('screen_preferences_title_update')}
             </Text>
@@ -789,6 +812,7 @@ const PreferencesScreen = ({ route }) => {
                 value={compactNotifications}
                 onValueChange={handleCompactNotifications}
                 {...switchColors(currentTheme)}
+                accessibilityLabel={t('screen_preferences_setting_compact_notifications')}
               />
             </View>
           </View>
@@ -809,6 +833,7 @@ const PreferencesScreen = ({ route }) => {
               onValueChange={handleUpdateTimeChange}
               theme={currentTheme}
               style={{ marginTop: 8 }}
+              accessibilityLabel={t('screen_preferences_label_check_frequency')}
             >
               {Object.values(UPDATE_INTERVALS).map(interval => (
                 <CustomDropdown.Item
@@ -836,6 +861,7 @@ const PreferencesScreen = ({ route }) => {
                 value={syncBookmarksToLibrary}
                 onValueChange={handleSyncBookmarksToLibrary}
                 {...switchColors(currentTheme)}
+                accessibilityLabel={t('screen_preferences_setting_sync_bookmarks')}
               />
             </View>
             {syncBookmarksToLibrary && (
@@ -850,6 +876,7 @@ const PreferencesScreen = ({ route }) => {
                   onValueChange={handleUpdateBookmarkCategoryChange}
                   theme={currentTheme}
                   style={{ marginTop: 8 }}
+                  accessibilityLabel={t('screen_preferences_label_bookmarks_category')}
                 >
                   {categories.map(category => (
                     <CustomDropdown.Item
@@ -874,6 +901,7 @@ const PreferencesScreen = ({ route }) => {
               onValueChange={handleUpdateRestrictionChange}
               theme={currentTheme}
               style={{ marginTop: 8 }}
+              accessibilityLabel={t('screen_preferences_label_network_restriction')}
             >
               {Object.values(UPDATE_RESTRICTIONS).map(restriction => (
                 <CustomDropdown.Item
@@ -891,6 +919,7 @@ const PreferencesScreen = ({ route }) => {
             <Icon name="download" size={20} color={currentTheme.iconColor} />
             <Text
               style={[{ color: currentTheme.textColor }, styles.sectionTitle]}
+              accessibilityRole="header"
             >
               {t('screen_preferences_title_download')}
             </Text>
@@ -912,6 +941,7 @@ const PreferencesScreen = ({ route }) => {
                 value={downloadOnUpdate}
                 onValueChange={handleDownloadOnUpdateChange}
                 {...switchColors(currentTheme)}
+                accessibilityLabel={t('screen_preferences_setting_download_update')}
               />
             </View>
           </View>
@@ -926,6 +956,7 @@ const PreferencesScreen = ({ route }) => {
               onValueChange={handleDownloadWhileReadinChange}
               theme={currentTheme}
               style={{ marginTop: 8 }}
+              accessibilityLabel={t('screen_preferences_label_download_while_reading')}
             >
               {Object.values(DOWNLOAD_WHILE_READING).map(restriction => (
                 <CustomDropdown.Item
@@ -952,6 +983,7 @@ const PreferencesScreen = ({ route }) => {
             ]}
             onPress={handleRestartOnboarding}
             activeOpacity={0.7}
+            accessibilityRole="button"
           >
             <Icon name="replay" size={20} color={currentTheme.iconColor} />
             <View style={styles.restartButtonContent}>

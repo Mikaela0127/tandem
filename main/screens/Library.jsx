@@ -324,7 +324,10 @@ const LibraryScreen = ({
     <View style={styles.headerContainer}>
       <View style={styles.titleContainer}>
         <View>
-          <Text style={[styles.title, { color: currentTheme.textColor }]}>
+          <Text
+            style={[styles.title, { color: currentTheme.textColor }]}
+            accessibilityRole="header"
+          >
             {t('screen_library_title')}
           </Text>
           <View style={styles.subtitleContainer}>
@@ -357,6 +360,8 @@ const LibraryScreen = ({
             },
           ]}
           onPress={() => setShowSortModal(true)}
+          accessibilityRole="button"
+          accessibilityLabel={`${t('screen_library_sort_menu_title')}: ${getSortDisplayName(sortType)}`}
         >
           <SortIcon color={currentTheme.textColor} size={16} />
           <Text
@@ -386,6 +391,8 @@ const LibraryScreen = ({
                 { borderColor: currentTheme.borderColor },
               ]}
               onPress={() => handleCollectionFilter(null)}
+              accessibilityRole="radio"
+              accessibilityState={{ checked: selectedCollection === null }}
             >
               <Text
                 style={[
@@ -416,6 +423,8 @@ const LibraryScreen = ({
                   { borderColor: currentTheme.borderColor },
                 ]}
                 onPress={() => handleCollectionFilter(collectionData.name)}
+                accessibilityRole="radio"
+                accessibilityState={{ checked: selectedCollection === collectionData.name }}
               >
                 <Text
                   style={[
@@ -441,6 +450,8 @@ const LibraryScreen = ({
                   { borderColor: currentTheme.borderColor },
                 ]}
                 onPress={() => setShowAllCollectionsModal(true)}
+                accessibilityRole="button"
+                accessibilityLabel={t('screen_library_select_category_modal_title')}
               >
                 <Icon
                   name="more-horiz"
@@ -525,6 +536,7 @@ const LibraryScreen = ({
               { backgroundColor: currentTheme.accentFill },
             ]}
             onPress={handleGoToBrowse}
+            accessibilityRole="button"
           >
             <Text style={[styles.addFirstButtonText, { color: currentTheme.onAccent }]}>
               {t('screen_library_browse_works_button')}
@@ -567,8 +579,11 @@ const LibraryScreen = ({
         style={styles.modalOverlay}
         activeOpacity={1}
         onPress={() => setShowSortModal(false)}
+        accessible={false}
+        importantForAccessibility="no"
       >
         <View
+          onAccessibilityEscape={() => setShowSortModal(false)}
           style={[
             styles.sortModal,
             {
@@ -579,6 +594,7 @@ const LibraryScreen = ({
         >
           <Text
             style={[styles.sortModalTitle, { color: currentTheme.textColor }]}
+            accessibilityRole="header"
           >
             {t('screen_library_sort_menu_title')}
           </Text>
@@ -602,6 +618,8 @@ const LibraryScreen = ({
                 },
               ]}
               onPress={() => handleSortChange(option.key)}
+              accessibilityRole="radio"
+              accessibilityState={{ checked: sortType === option.key }}
             >
               <Text
                 style={[
@@ -680,6 +698,7 @@ const LibraryScreen = ({
               { backgroundColor: currentTheme.accentFill },
             ]}
             onPress={() => loadWorks(true)}
+            accessibilityRole="button"
           >
             <Text style={[styles.retryButtonText, { color: currentTheme.onAccent }]}>{t('general_retry')}</Text>
           </TouchableOpacity>

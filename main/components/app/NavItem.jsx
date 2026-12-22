@@ -2,10 +2,16 @@ import React from 'react';
 import { StyleSheet, Text, TouchableOpacity } from 'react-native';
 import Icon from 'react-native-vector-icons/MaterialIcons';
 import { radius } from '../../utils/tokens';
+import { TAB_ROLE } from '../../utils/accessibility';
 
 const NavItem = ({ icon, label, active, theme, onPress }) => {
   return (
-    <TouchableOpacity style={styles.navItem} onPress={onPress}>
+    <TouchableOpacity
+      style={styles.navItem}
+      onPress={onPress}
+      accessibilityRole={TAB_ROLE}
+      accessibilityState={{ selected: !!active }}
+    >
       <Icon
         name={icon}
         size={24}

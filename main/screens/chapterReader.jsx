@@ -15,11 +15,12 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { WebView } from 'react-native-webview';
 import Icon from 'react-native-vector-icons/MaterialIcons';
 import Svg, { Circle } from 'react-native-svg';
-import Slider from '@react-native-community/slider';
+import AccessibleSlider from '../components/common/AccessibleSlider';
 import { CommentsScreen } from '../components/Reader/commentsScreen';
 import { getJsonSettings } from '../storage/jsonSettings';
 import Toast from 'react-native-toast-message';
 import { hairline, mono } from '../utils/tokens';
+import { useScreenReader } from '../utils/accessibility';
 import { useTranslation } from 'react-i18next';
 import { useNavigation } from '@react-navigation/native';
 import InAppBrowser from 'react-native-inappbrowser-reborn';
@@ -103,7 +104,12 @@ const ChapterReader = ({
   const { t } = useTranslation();
   const navigation = useNavigation();
 
-  const [barsVisible, setBarsVisible] = useState(false);
+  const [barsShown, setBarsShown] = useState(false);
+  // A screen reader cannot find the bars while they are hidden. The page starts under the
+  // top bar then, which would cover its first lines for good.
+  const screenReader = useScreenReader();
+  const barsVisible = barsShown || screenReader;
+  const [topBarHeight, setTopBarHeight] = useState(0);
   const [scrollProgress, setScrollProgress] = useState(0);
   const [pullDistance, setPullDistance] = useState(0);
   const [webViewReady, setWebViewReady] = useState(false);
@@ -377,8 +383,8 @@ const ChapterReader = ({
   );
 
   const toggleBars = useCallback(() => {
-    setBarsVisible(!barsVisible);
-  }, [barsVisible]);
+    setBarsShown(shown => !shown);
+  }, []);
 
   // Handle messages coming from the WebView
   const handleMessage = useCallback(
@@ -666,6 +672,7 @@ const ChapterReader = ({
         },
       ]}
       pointerEvents={barsVisible ? 'auto' : 'none'}
+      onLayout={({ nativeEvent }) => setTopBarHeight(nativeEvent.layout.height)}
     >
       <View style={styles.topBarSide}>
         <TouchableOpacity
@@ -681,6 +688,7 @@ const ChapterReader = ({
       <View style={styles.titleContainer}>
         <Text
           style={[styles.workTitle, { color: currentTheme.textColor }]}
+          accessibilityRole="header"
           numberOfLines={1}
           maxFontSizeMultiplier={BAR_MAX_FONT_SCALE}
         >
@@ -756,7 +764,7 @@ const ChapterReader = ({
       >
         {Math.round(scrollProgress * 100)}%
       </Text>
-      <Slider
+      <AccessibleSlider
         style={styles.slider}
         minimumValue={0}
         maximumValue={1}
@@ -767,9 +775,16 @@ const ChapterReader = ({
         maximumTrackTintColor={currentTheme.borderColor}
         thumbTintColor={currentTheme.accentFill}
         accessibilityLabel={t('reader_progress')}
+        valueText={`${Math.round(scrollProgress * 100)}%`}
+        onStep={step => {
+          const value = Math.min(1, Math.max(0, scrollProgress + step * 0.05));
+          onSliderValueChange(value);
+          onSliderSlidingComplete(value);
+        }}
       />
       <Text
         style={[styles.chapterInfo, { color: currentTheme.secondaryTextColor }]}
+        accessibilityLabel={t('reader_chapter_position', { number: currentChapterIndex + 1, total: totalChapters })}
         numberOfLines={1}
         maxFontSizeMultiplier={BAR_MAX_FONT_SCALE}
       >
@@ -819,6 +834,7 @@ const ChapterReader = ({
           allowFileAccess={true}
           source={{ html: modifiedHtmlContent || `<p>${t('reader_error_fallback')}</p>` }}
           style={styles.webView}
+          containerStyle={screenReader ? { marginTop: topBarHeight } : undefined}
           injectedJavaScript={injectedJavaScript}
           onMessage={handleMessage}
           showsVerticalScrollIndicator={false}

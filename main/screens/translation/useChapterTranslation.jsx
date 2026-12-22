@@ -417,18 +417,23 @@ export function useChapterTranslation({ webViewRef, workId, chapterID, chapterKe
     }
   }, [addName, reloadGlossary, t, workId, workTitle]);
 
+  const openMenu = () => {
+    sheetOpenedAtRef.current = Date.now();
+    setMenuOpen(true);
+  };
   const button = (
     <TouchableOpacity
       onPress={onButtonPress}
-      onLongPress={() => {
-        sheetOpenedAtRef.current = Date.now();
-        setMenuOpen(true);
-      }}
+      onLongPress={openMenu}
       style={styles.topButton}
       hitSlop={{ top: 6, bottom: 6 }}
       accessibilityRole="button"
       accessibilityLabel={t('translation_reader_button')}
       accessibilityState={{ selected: enabled }}
+      accessibilityActions={[{ name: 'menu', label: t('translation_reader_menu_open') }]}
+      onAccessibilityAction={event => {
+        if (event.nativeEvent.actionName === 'menu') openMenu();
+      }}
     >
       <Icon name="translate" size={22} color={enabled ? theme.primaryColor : theme.iconColor} />
     </TouchableOpacity>
@@ -455,13 +460,26 @@ export function useChapterTranslation({ webViewRef, workId, chapterID, chapterKe
   const settled = () => Date.now() - sheetOpenedAtRef.current >= SHEET_GUARD_MS;
   const sheet = (visible, onClose, children) => (
     <Modal visible={visible} transparent animationType="fade" onRequestClose={onClose}>
-      <Pressable style={styles.backdrop} onPress={() => settled() && onClose()}>
-        <Pressable style={[styles.sheet, { backgroundColor: theme.cardBackground, borderColor: theme.borderColor }]}>{children}</Pressable>
+      <Pressable
+        style={styles.backdrop}
+        onPress={() => settled() && onClose()}
+        accessible={false}
+        importantForAccessibility="no"
+        onAccessibilityEscape={onClose}
+      >
+        <Pressable accessible={false} importantForAccessibility="no" style={[styles.sheet, { backgroundColor: theme.cardBackground, borderColor: theme.borderColor }]}>{children}</Pressable>
       </Pressable>
     </Modal>
   );
-  const item = (label, onPress, selected = false) => (
-    <TouchableOpacity key={label} style={styles.item} onPress={() => settled() && onPress()}>
+  // `selected`: true or false for one of several choices, null for an action.
+  const item = (label, onPress, selected = null) => (
+    <TouchableOpacity
+      key={label}
+      style={styles.item}
+      onPress={() => settled() && onPress()}
+      accessibilityRole={selected == null ? 'button' : 'radio'}
+      accessibilityState={selected == null ? undefined : { checked: selected }}
+    >
       <Text style={[styles.itemText, { color: selected ? theme.primaryColor : theme.textColor }]}>{label}</Text>
       {selected ? <Icon name="check" size={20} color={theme.primaryColor} /> : null}
     </TouchableOpacity>
@@ -511,9 +529,9 @@ export function useChapterTranslation({ webViewRef, workId, chapterID, chapterKe
 
       {sheet(menuOpen, () => setMenuOpen(false), (
         <>
-          <Text style={[styles.sheetTitle, { color: theme.textColor }]}>{t('translation_reader_menu_title')}</Text>
+          <Text style={[styles.sheetTitle, { color: theme.textColor }]} accessibilityRole="header">{t('translation_reader_menu_title')}</Text>
           {MODES.map(m => item(t(`translation_reader_mode_${m}`), () => choose(m, style), mode === m))}
-          <Text style={[styles.sheetSub, { color: theme.secondaryTextColor }]}>{t('translation_reader_style_title')}</Text>
+          <Text style={[styles.sheetSub, { color: theme.secondaryTextColor }]} accessibilityRole="header">{t('translation_reader_style_title')}</Text>
           {STYLES.map(s => item(t(`translation_reader_style_${s}`), () => choose(mode, s), style === s))}
           <View style={[styles.rule, { backgroundColor: theme.borderColor }]} />
           {enabled && progress?.stale
@@ -568,7 +586,7 @@ export function useChapterTranslation({ webViewRef, workId, chapterID, chapterKe
 
       {sheet(addName != null, () => setAddName(null), (
         <>
-          <Text style={[styles.sheetTitle, { color: theme.textColor }]}>{t('glossary_reader_add')}</Text>
+          <Text style={[styles.sheetTitle, { color: theme.textColor }]} accessibilityRole="header">{t('glossary_reader_add')}</Text>
           {addName?.candidates.length ? (
             <View style={styles.chips}>
               {addName.candidates.map(c => (
@@ -576,7 +594,8 @@ export function useChapterTranslation({ webViewRef, workId, chapterID, chapterKe
                   key={c}
                   style={[styles.chip, { borderColor: c === addName.source ? theme.primaryColor : theme.borderColor }]}
                   onPress={() => setAddName(a => ({ ...a, source: c }))}
-                  accessibilityRole="button"
+                  accessibilityRole="radio"
+                  accessibilityState={{ checked: c === addName.source }}
                 >
                   <Text style={{ color: c === addName.source ? theme.primaryColor : theme.textColor }}>{c}</Text>
                 </TouchableOpacity>

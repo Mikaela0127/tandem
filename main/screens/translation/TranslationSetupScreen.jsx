@@ -478,6 +478,7 @@ export default function TranslationSetupScreen({ route }) {
                 <Switch
                   value={form.allowCellular}
                   onValueChange={v => update({ allowCellular: v })}
+                  accessibilityLabel={t('translation_on_device_cellular')}
                   {...switchColors(theme)}
                 />
               </View>
@@ -505,7 +506,14 @@ export default function TranslationSetupScreen({ route }) {
       <>
         {preset.keyUrl ? (
           <>
-            <Button theme={theme} kind="secondary" icon="open-in-new" title={t('translation_key_get')} onPress={openKeyPage} />
+            <Button
+              theme={theme}
+              kind="secondary"
+              icon="open-in-new"
+              title={t('translation_key_get')}
+              onPress={openKeyPage}
+              accessibilityRole="link"
+            />
             <Text style={[styles.small, { color: theme.secondaryTextColor, marginVertical: 6 }]}>
               {t('translation_key_steps')}
             </Text>
@@ -519,6 +527,7 @@ export default function TranslationSetupScreen({ route }) {
               style={input()}
               value={form.values[field.name] ?? ''}
               onChangeText={v => update({ values: { ...form.values, [field.name]: v } })}
+              accessibilityLabel={field.label}
               autoCapitalize="none"
               autoCorrect={false}
               spellCheck={false}
@@ -561,7 +570,13 @@ export default function TranslationSetupScreen({ route }) {
 
         {renderModels()}
 
-        <TouchableOpacity style={[styles.row, { marginTop: 16 }]} onPress={() => setAdvancedOpen(o => !o)}>
+        <TouchableOpacity
+          style={[styles.row, { marginTop: 16 }]}
+          onPress={() => setAdvancedOpen(o => !o)}
+          accessibilityRole="button"
+          accessibilityLabel={t('translation_advanced')}
+          accessibilityValue={{ text: t(advancedOpen ? 'general_expanded' : 'general_collapsed') }}
+        >
           <Icon name={advancedOpen ? 'expand-less' : 'expand-more'} size={22} color={theme.iconColor} />
           <Text style={{ color: theme.textColor, fontSize: 16, marginLeft: 6 }}>{t('translation_advanced')}</Text>
         </TouchableOpacity>
@@ -574,6 +589,7 @@ export default function TranslationSetupScreen({ route }) {
               placeholder={preset.baseUrl}
               placeholderTextColor={theme.placeholderColor}
               onChangeText={v => update({ baseUrl: v })}
+              accessibilityLabel={t('translation_adv_base_url')}
               autoCapitalize="none"
               autoCorrect={false}
               keyboardType="url"
@@ -583,6 +599,7 @@ export default function TranslationSetupScreen({ route }) {
               style={input()}
               value={form.advModel || (preset.models.length ? '' : form.model)}
               onChangeText={v => update(preset.models.length ? { advModel: v } : { model: v.trim(), advModel: '' })}
+              accessibilityLabel={t('translation_adv_model_id')}
               autoCapitalize="none"
               autoCorrect={false}
             />
@@ -593,6 +610,7 @@ export default function TranslationSetupScreen({ route }) {
                   style={input()}
                   value={form.temperature}
                   onChangeText={v => update({ temperature: v })}
+                  accessibilityLabel={t('translation_adv_temperature')}
                   keyboardType="decimal-pad"
                 />
               </>
@@ -600,9 +618,21 @@ export default function TranslationSetupScreen({ route }) {
             <Text style={[styles.label, { color: theme.textColor }]}>
               {t('translation_adv_concurrency', { max: limits.concurrency })}
             </Text>
-            <TextInput style={input()} value={form.concurrency} onChangeText={v => update({ concurrency: v })} keyboardType="number-pad" />
+            <TextInput
+              style={input()}
+              value={form.concurrency}
+              onChangeText={v => update({ concurrency: v })}
+              accessibilityLabel={t('translation_adv_concurrency', { max: limits.concurrency })}
+              keyboardType="number-pad"
+            />
             <Text style={[styles.label, { color: theme.textColor }]}>{t('translation_adv_rpm', { max: limits.rpm })}</Text>
-            <TextInput style={input()} value={form.rpm} onChangeText={v => update({ rpm: v })} keyboardType="number-pad" />
+            <TextInput
+              style={input()}
+              value={form.rpm}
+              onChangeText={v => update({ rpm: v })}
+              accessibilityLabel={t('translation_adv_rpm', { max: limits.rpm })}
+              keyboardType="number-pad"
+            />
             <Text style={[styles.label, { color: theme.textColor }]}>{t('translation_adv_batch')}</Text>
             <TextInput
               style={input()}
@@ -610,6 +640,7 @@ export default function TranslationSetupScreen({ route }) {
               placeholder={String(limits.batchSegments)}
               placeholderTextColor={theme.placeholderColor}
               onChangeText={v => update({ batch: v })}
+              accessibilityLabel={t('translation_adv_batch')}
               keyboardType="number-pad"
             />
             <Text style={[styles.label, { color: theme.textColor }]}>{t('translation_adv_instructions')}</Text>
@@ -617,6 +648,7 @@ export default function TranslationSetupScreen({ route }) {
               style={input({ minHeight: 70, textAlignVertical: 'top' })}
               value={form.instructions}
               onChangeText={v => update({ instructions: v })}
+              accessibilityLabel={t('translation_adv_instructions')}
               multiline
             />
             <Text style={[styles.label, { color: theme.textColor }]}>{t('translation_adv_headers')}</Text>
@@ -624,6 +656,7 @@ export default function TranslationSetupScreen({ route }) {
               style={input({ minHeight: 60, textAlignVertical: 'top' })}
               value={form.headers}
               onChangeText={v => update({ headers: v })}
+              accessibilityLabel={t('translation_adv_headers')}
               multiline
               autoCapitalize="none"
               autoCorrect={false}

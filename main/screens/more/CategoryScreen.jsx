@@ -234,10 +234,14 @@ export default function CategoryScreen({ route }) {
     <SafeAreaView style={styles.safeArea}>
       <View style={styles.header}>
         <View style={styles.headerLeft}>
-          <TouchableOpacity onPress={onBack}>
+          <TouchableOpacity
+            onPress={onBack}
+            accessibilityRole="button"
+            accessibilityLabel={t('general_back')}
+          >
             <Icon name="arrow-back" size={24} color={currentTheme?.textColor} />
           </TouchableOpacity>
-          <Text style={styles.title}>{t('screen_category_title')}</Text>
+          <Text style={styles.title} accessibilityRole="header">{t('screen_category_title')}</Text>
         </View>
       </View>
 
@@ -260,10 +264,13 @@ export default function CategoryScreen({ route }) {
                     placeholder="Category name"
                     placeholderTextColor={currentTheme?.placeholderColor}
                     autoFocus
+                    accessibilityLabel={t('screen_category_name')}
                   />
                   <TouchableOpacity
                     style={styles.iconButton}
                     onPress={() => updateCategory(category, editValue)}
+                    accessibilityRole="button"
+                    accessibilityLabel={t('general_save')}
                   >
                     <Icon
                       name="check"
@@ -277,6 +284,8 @@ export default function CategoryScreen({ route }) {
                       setEditingId(null);
                       setEditValue('');
                     }}
+                    accessibilityRole="button"
+                    accessibilityLabel={t('general_cancel')}
                   >
                     <Icon
                       name="close"
@@ -291,6 +300,8 @@ export default function CategoryScreen({ route }) {
                   <TouchableOpacity
                     style={styles.iconButton}
                     onPress={() => startEditing(category)}
+                    accessibilityRole="button"
+                    accessibilityLabel={`${t('general_edit')} ${category}`}
                   >
                     <Icon
                       name="edit"
@@ -301,6 +312,8 @@ export default function CategoryScreen({ route }) {
                   <TouchableOpacity
                     style={styles.iconButton}
                     onPress={() => showDeleteConfirmation(category)}
+                    accessibilityRole="button"
+                    accessibilityLabel={`${t('general_delete')} ${category}`}
                   >
                     <Icon name="delete" size={24} color={currentTheme?.warningTextColor} />
                   </TouchableOpacity>
@@ -312,7 +325,11 @@ export default function CategoryScreen({ route }) {
       </ScrollView>
 
       <View style={{ paddingHorizontal: 16, paddingBottom: 16 }}>
-        <TouchableOpacity style={styles.addButton} onPress={addCategories}>
+        <TouchableOpacity
+          style={styles.addButton}
+          onPress={addCategories}
+          accessibilityRole="button"
+        >
           <Icon name="add" size={24} color={currentTheme?.onAccent} />
           <Text style={styles.addButtonText}>
             {t('screen_category_new_category')}

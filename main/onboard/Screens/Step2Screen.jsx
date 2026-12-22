@@ -37,7 +37,10 @@ export default function Step2({ currentTheme, setScreen }) {
         showsVerticalScrollIndicator={false}
         bounces={true}
       >
-        <Text style={[styles.heading, { color: currentTheme.textColor }]}>
+        <Text
+          style={[styles.heading, { color: currentTheme.textColor }]}
+          accessibilityRole="header"
+        >
           {t('onboard_step2_language_title')}
         </Text>
         <Text
@@ -67,6 +70,9 @@ export default function Step2({ currentTheme, setScreen }) {
                 ]}
                 onPress={() => selectLanguage(lang.key)}
                 activeOpacity={0.85}
+                accessibilityRole="radio"
+                accessibilityState={{ checked: isActive }}
+                accessibilityLabel={lang.label}
               >
                 {lang.flag ? (
                   <Image
@@ -121,6 +127,8 @@ export default function Step2({ currentTheme, setScreen }) {
           style={[styles.backButton, { borderColor: currentTheme.borderColor }]}
           onPress={() => setScreen(prev => Math.max(0, prev - 1))}
           activeOpacity={0.7}
+          accessibilityRole="button"
+          accessibilityLabel={t('general_back')}
         >
           <Icon name="arrow-back" size={20} color={currentTheme.textColor} />
         </TouchableOpacity>
@@ -132,6 +140,7 @@ export default function Step2({ currentTheme, setScreen }) {
           ]}
           onPress={() => setScreen(prev => prev + 1)}
           activeOpacity={0.85}
+          accessibilityRole="button"
         >
           <Text style={[styles.nextButtonText, { color: currentTheme.onAccent }]}>{t('onboard_step2_button')}</Text>
         </TouchableOpacity>

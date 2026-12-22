@@ -32,7 +32,10 @@ export default function Step1({ currentTheme, setScreen }) {
           />
         </View>
 
-        <Text style={[styles.appName, { color: currentTheme.textColor }]}>
+        <Text
+          style={[styles.appName, { color: currentTheme.textColor }]}
+          accessibilityRole="header"
+        >
           {t('general_app_name')}
         </Text>
 
@@ -73,6 +76,7 @@ export default function Step1({ currentTheme, setScreen }) {
           ]}
           onPress={() => setScreen(prev => prev + 1)}
           activeOpacity={0.85}
+          accessibilityRole="button"
         >
           <Text style={[styles.nextButtonText, { color: currentTheme.onAccent }]}>{t('onboard_step1_button')}</Text>
         </TouchableOpacity>

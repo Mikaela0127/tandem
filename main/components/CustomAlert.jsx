@@ -32,7 +32,13 @@ const CustomAlert = ({
       onRequestClose={onClose}
     >
       <SafeAreaView style={styles.overlay}>
-        <Pressable style={styles.overlayPressable} onPress={onClose}>
+        <Pressable
+          style={styles.overlayPressable}
+          onPress={onClose}
+          accessible={false}
+          importantForAccessibility="no"
+          onAccessibilityEscape={onClose}
+        >
           <View style={styles.container}>
             <Pressable
               style={[
@@ -40,8 +46,10 @@ const CustomAlert = ({
                 { backgroundColor: theme.cardBackground, borderColor: theme.borderColor },
               ]}
               onPress={() => {}}
+              accessible={false}
+              importantForAccessibility="no"
             >
-              <Text style={[styles.title, { color: theme.textColor }]}>
+              <Text style={[styles.title, { color: theme.textColor }]} accessibilityRole="header">
                 {title}
               </Text>
               <Text style={[styles.message, { color: theme.textColor }]}>
@@ -50,6 +58,7 @@ const CustomAlert = ({
               <TouchableOpacity
                 style={[styles.button, { backgroundColor: theme.accentFill }]}
                 onPress={handleConfirm}
+                accessibilityRole="button"
               >
                 <Text style={[styles.buttonText, { color: theme.onAccent }]}>{confirmText}</Text>
               </TouchableOpacity>

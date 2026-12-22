@@ -103,7 +103,7 @@ const SideMenu = ({
       onRequestClose={onClose}
     >
       <View style={styles.overlayContainer}>
-        <Pressable style={styles.backdrop} onPress={onClose} />
+        <Pressable style={styles.backdrop} onPress={onClose} accessible={false} importantForAccessibility="no" />
         <View style={styles.menuLayout} pointerEvents="box-none">
           <View
             style={[
@@ -113,6 +113,7 @@ const SideMenu = ({
                 borderColor: currentTheme.borderColor,
               },
             ]}
+            onAccessibilityEscape={onClose}
           >
             <View
               style={[
@@ -120,10 +121,14 @@ const SideMenu = ({
                 { borderBottomColor: currentTheme.borderColor },
               ]}
             >
-              <Text style={[styles.title, { color: currentTheme.textColor }]}>
+              <Text style={[styles.title, { color: currentTheme.textColor }]} accessibilityRole="header">
                 {t('component_side_menu_title')}
               </Text>
-              <TouchableOpacity onPress={onClose}>
+              <TouchableOpacity
+                onPress={onClose}
+                accessibilityRole="button"
+                accessibilityLabel={t('general_close')}
+              >
                 <Icon name="close" size={24} color={currentTheme.iconColor} />
               </TouchableOpacity>
             </View>
@@ -150,6 +155,7 @@ const SideMenu = ({
                       styles.sectionTitle,
                       { color: currentTheme.textColor },
                     ]}
+                    accessibilityRole="header"
                   >
                     {t('screen_preferences_label_theme')}
                   </Text>
@@ -179,6 +185,7 @@ const SideMenu = ({
                       styles.sectionTitle,
                       { color: currentTheme.textColor },
                     ]}
+                    accessibilityRole="header"
                   >
                     {t('screen_preferences_label_view_mode')}
                   </Text>
@@ -223,6 +230,7 @@ const SideMenu = ({
                   <Switch
                     value={localIncognito}
                     onValueChange={handleIncognitoToggle}
+                    accessibilityLabel={t('component_side_menu_incognito_switch')}
                     {...switchColors(currentTheme)}
                   />
                 </View>
@@ -245,6 +253,7 @@ const SideMenu = ({
                     onPress={() =>
                       Linking.openURL('https://archiveofourown.org/donate')
                     }
+                    accessibilityRole="link"
                   >
                     <Text
                       style={[

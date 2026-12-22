@@ -33,14 +33,20 @@ const CategorySelectionModal = ({
       <View style={styles.overlay}>
         <View
           style={[styles.container, { backgroundColor: theme.cardBackground, borderColor: theme.borderColor }]}
+          onAccessibilityEscape={onCancel}
         >
           <View
             style={[styles.header, { borderBottomColor: theme.borderColor }]}
           >
-            <Text style={[styles.title, { color: theme.textColor }]}>
+            <Text style={[styles.title, { color: theme.textColor }]} accessibilityRole="header">
               {title}
             </Text>
-            <TouchableOpacity onPress={onCancel} style={styles.closeButton}>
+            <TouchableOpacity
+              onPress={onCancel}
+              style={styles.closeButton}
+              accessibilityRole="button"
+              accessibilityLabel={t('general_close')}
+            >
               <Icon name="close" size={24} color={theme.textColor} />
             </TouchableOpacity>
           </View>
@@ -59,6 +65,7 @@ const CategorySelectionModal = ({
                   index === categories.length - 1 && { borderBottomWidth: 0 },
                 ]}
                 onPress={() => onSelect(category)}
+                accessibilityRole="button"
               >
                 <Text style={[styles.categoryText, { color: theme.textColor }]}>
                   {category}
@@ -84,6 +91,7 @@ const CategorySelectionModal = ({
                 { backgroundColor: theme.inputBackground },
               ]}
               onPress={onCancel}
+              accessibilityRole="button"
             >
               <Text
                 style={[styles.cancelButtonText, { color: theme.primaryColor }]}

@@ -1,6 +1,7 @@
 import React from 'react';
 import { Image, StyleSheet, View } from 'react-native';
-import { fourSquareSymbols } from '../../utils/fourSquare';
+import { useTranslation } from 'react-i18next';
+import { fourSquareSymbols, fourSquareText } from '../../utils/fourSquare';
 import { radius } from '../../utils/tokens';
 
 const ICONS = {
@@ -35,6 +36,7 @@ const ICONS = {
 
 // AO3's four-square of a work: rating, category, warnings and completion.
 const FourSquare = ({ work, size, theme, borderRadius = radius.icon, style }) => {
+  const { t } = useTranslation();
   const symbols = fourSquareSymbols(work);
   const side = size / 2;
 
@@ -50,7 +52,12 @@ const FourSquare = ({ work, size, theme, borderRadius = radius.icon, style }) =>
   };
 
   return (
-    <View style={[styles.grid, { width: size, height: size, borderRadius }, style]}>
+    <View
+      style={[styles.grid, { width: size, height: size, borderRadius }, style]}
+      accessible
+      accessibilityRole="image"
+      accessibilityLabel={fourSquareText(work, t)}
+    >
       <View style={styles.row}>
         {square('rating', styles.overlapBoth)}
         {square('category', styles.overlapBelow)}

@@ -64,6 +64,8 @@ export function CommentTranslation({ comment, theme, kept, children }) {
           onPress={onPress}
           disabled={busy}
           accessibilityRole="button"
+          // Android reads a busy control without a label as "busy" alone.
+          accessibilityLabel={t(label)}
           accessibilityState={{ busy }}
           hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
         >

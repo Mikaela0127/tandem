@@ -222,12 +222,13 @@ const QuickActionsModal = ({
       onRequestClose={onClose}
     >
       <SafeAreaView style={styles.overlay}>
-        <Pressable style={styles.backdrop} onPress={onClose} />
+        <Pressable style={styles.backdrop} onPress={onClose} accessible={false} importantForAccessibility="no" />
 
         <View style={styles.modalContainerWrapper} pointerEvents="box-none">
           <View style={styles.modalContainer}>
             <View
               style={[styles.modal, { backgroundColor: theme.cardBackground, borderColor: theme.borderColor }]}
+              onAccessibilityEscape={onClose}
             >
               <View
                 style={[
@@ -238,10 +239,16 @@ const QuickActionsModal = ({
                 <Text
                   style={[styles.title, { color: theme.textColor }]}
                   numberOfLines={2}
+                  accessibilityRole="header"
                 >
                   {work.title}
                 </Text>
-                <TouchableOpacity onPress={onClose} style={styles.closeButton}>
+                <TouchableOpacity
+                  onPress={onClose}
+                  style={styles.closeButton}
+                  accessibilityRole="button"
+                  accessibilityLabel={t('general_close')}
+                >
                   <Icon name="close" size={24} color={theme.iconColor} />
                 </TouchableOpacity>
               </View>
@@ -262,6 +269,7 @@ const QuickActionsModal = ({
                     });
                   }}
                   activeOpacity={0.7}
+                  accessibilityRole="button"
                 >
                   <Icon
                     name={inLibrary ? 'remove' : 'add'}
@@ -289,6 +297,7 @@ const QuickActionsModal = ({
                   ]}
                   onPress={handleMarkForLater}
                   activeOpacity={0.7}
+                  accessibilityRole="button"
                 >
                   <Icon name="schedule" size={24} color={theme.primaryColor} />
                   <Text style={[styles.actionButtonText, { color: theme.primaryColor }]}>
@@ -305,6 +314,7 @@ const QuickActionsModal = ({
                   ]}
                   onPress={handleBookmark}
                   activeOpacity={0.7}
+                  accessibilityRole="button"
                 >
                   <Icon name="bookmark" size={24} color={theme.primaryColor} />
                   <Text style={[styles.actionButtonText, { color: theme.primaryColor }]}>

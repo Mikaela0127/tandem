@@ -318,12 +318,16 @@ export function WholeWorkDialog({ visible, onClose, workId, chapterIds, words, s
 
   return (
     <Modal transparent visible={visible} animationType="fade" onRequestClose={onClose}>
-      <Pressable style={styles.overlay} onPress={onClose}>
+      <Pressable style={styles.overlay} onPress={onClose} accessible={false} importantForAccessibility="no" onAccessibilityEscape={onClose}>
         <Pressable
+          accessible={false}
+          importantForAccessibility="no"
           style={[styles.dialog, { backgroundColor: theme.cardBackground, borderColor: theme.borderColor }]}
           onPress={() => undefined}
         >
-          <Text style={[styles.dialogTitle, { color: theme.textColor }]}>{t('whole_work_title')}</Text>
+          <Text style={[styles.dialogTitle, { color: theme.textColor }]} accessibilityRole="header">
+            {t('whole_work_title')}
+          </Text>
           {body}
           <View style={styles.dialogActions}>
             <TouchableOpacity onPress={onClose} style={styles.dialogButton} accessibilityRole="button">

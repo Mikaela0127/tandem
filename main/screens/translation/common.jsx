@@ -2,16 +2,20 @@
 
 import React from 'react';
 import { ActivityIndicator, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
+import { useTranslation } from 'react-i18next';
 import Icon from 'react-native-vector-icons/MaterialIcons';
 import { hairline, radius } from '../../utils/tokens';
 
 export function Header({ theme, title, onBack }) {
+  const { t } = useTranslation();
   return (
     <View style={[styles.header, { backgroundColor: theme.headerBackground, borderBottomColor: theme.borderColor }]}>
-      <TouchableOpacity onPress={onBack} accessibilityRole="button" accessibilityLabel="Back">
+      <TouchableOpacity onPress={onBack} accessibilityRole="button" accessibilityLabel={t('general_back')}>
         <Icon name="arrow-back" size={24} color={theme.iconColor} />
       </TouchableOpacity>
-      <Text style={[styles.headerTitle, { color: theme.textColor }]}>{title}</Text>
+      <Text style={[styles.headerTitle, { color: theme.textColor }]} accessibilityRole="header">
+        {title}
+      </Text>
     </View>
   );
 }
@@ -20,7 +24,12 @@ export function SectionTitle({ theme, icon, children }) {
   return (
     <View style={styles.sectionHeader}>
       {icon ? <Icon name={icon} size={20} color={theme.iconColor} /> : null}
-      <Text style={[styles.sectionTitle, { color: theme.textColor }, icon ? { marginLeft: 8 } : null]}>{children}</Text>
+      <Text
+        style={[styles.sectionTitle, { color: theme.textColor }, icon ? { marginLeft: 8 } : null]}
+        accessibilityRole="header"
+      >
+        {children}
+      </Text>
     </View>
   );
 }
@@ -32,7 +41,7 @@ export function RadioRow({ theme, selected, label, detail, onPress, disabled }) 
       onPress={onPress}
       disabled={disabled}
       accessibilityRole="radio"
-      accessibilityState={{ selected, disabled }}
+      accessibilityState={{ checked: Boolean(selected), disabled }}
     >
       <Icon
         name={selected ? 'radio-button-checked' : 'radio-button-unchecked'}
@@ -47,7 +56,7 @@ export function RadioRow({ theme, selected, label, detail, onPress, disabled }) 
   );
 }
 
-export function Button({ theme, title, onPress, disabled, busy, kind = 'primary', icon }) {
+export function Button({ theme, title, onPress, disabled, busy, kind = 'primary', icon, accessibilityRole = 'button' }) {
   const primary = kind === 'primary';
   return (
     <TouchableOpacity
@@ -60,7 +69,10 @@ export function Button({ theme, title, onPress, disabled, busy, kind = 'primary'
       ]}
       onPress={onPress}
       disabled={disabled || busy}
-      accessibilityRole="button"
+      accessibilityRole={accessibilityRole}
+      // Android reads a busy control without a label as "busy" alone.
+      accessibilityLabel={title}
+      accessibilityState={{ busy: Boolean(busy) }}
     >
       {busy ? (
         <ActivityIndicator size="small" color={primary ? theme.onAccent : theme.primaryColor} style={{ marginRight: 8 }} />

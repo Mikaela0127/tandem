@@ -44,6 +44,7 @@ function SearchItem({ value, onPress, currentTheme, translation }) {
         },
       ]}
       activeOpacity={0.7}
+      accessibilityRole="button"
     >
       <Icon
         name="pound"
@@ -78,6 +79,7 @@ function PresetItem({ value, onPress, currentTheme }) {
         },
       ]}
       activeOpacity={0.7}
+      accessibilityRole="button"
     >
       <Icon
         name="layers-search"
@@ -112,6 +114,7 @@ function CategoryItem({ value, onPress, currentTheme }) {
         },
       ]}
       activeOpacity={0.7}
+      accessibilityRole="button"
     >
       <Icon
         name="bookmark"
@@ -137,7 +140,8 @@ function CategoryItem({ value, onPress, currentTheme }) {
 function SectionHeader({ sectionKey, title, count, currentTheme }) {
   const meta = SECTION_META[sectionKey] ?? { icon: 'magnify' };
   return (
-    <View style={styles.sectionHeader}>
+    // One element, so that the number is read with its title.
+    <View style={styles.sectionHeader} accessible accessibilityRole="header">
       <View style={[styles.sectionIconWrap, { backgroundColor: currentTheme.tagBackground }]}>
         <Icon name={meta.icon} size={15} color={currentTheme.primaryColor} />
       </View>
@@ -408,6 +412,7 @@ export default function GlobalSearchScreen({ currentTheme, searchTerm, setActive
         style={[styles.libraryRow, { backgroundColor: currentTheme.cardBackground, borderColor: currentTheme.borderColor }]}
         activeOpacity={0.7}
         onPress={() => setActiveScreen("library")}
+        accessibilityRole="button"
       >
         <View style={[styles.sectionIconWrap, { backgroundColor: currentTheme.tagBackground }]}>
           <Icon name="book-search-outline" size={15} color={currentTheme.primaryColor} />

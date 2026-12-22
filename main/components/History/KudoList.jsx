@@ -42,7 +42,7 @@ const KudoHistoryList = ({
     <View style={styles.historyContainer}>
       {groupHistoryByDate(history).map(([dateKey, items]) => (
         <View key={dateKey} style={styles.dateGroup}>
-          <Text style={[styles.dateHeader, { color: currentTheme.textColor }]}>
+          <Text style={[styles.dateHeader, { color: currentTheme.textColor }]} accessibilityRole="header">
             {new Date(dateKey).toLocaleDateString('en-US', {
               weekday: 'long',
               year: 'numeric',

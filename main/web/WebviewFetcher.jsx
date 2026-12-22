@@ -3,6 +3,7 @@ import { Modal, Pressable, StyleSheet, Text, View } from 'react-native';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import WebView from 'react-native-webview';
 import { backdropColor, dialogShadow, hairline, radius } from '../utils/tokens';
+import { hiddenFromScreenReader } from '../utils/accessibility';
 
 // --- Queue ---
 
@@ -60,7 +61,8 @@ export const ACCEPTED_TOS_KEY = 'accepted_tos';
 
 // --- Component ---
 
-export default function WebviewFetcher({ theme }) {
+// `onChallenge` is told whether a bot check is shown, which covers the app.
+export default function WebviewFetcher({ theme, onChallenge }) {
   const [source, setSource] = useState(null);
   const [visible, setVisible] = useState(false);
   const [showCFWarning, setShowCFWarning] = useState(false);
@@ -84,6 +86,10 @@ export default function WebviewFetcher({ theme }) {
     triggerNext = processNext;
     return () => { triggerNext = null; };
   }, []);
+
+  useEffect(() => {
+    onChallenge(visible);
+  }, [visible, onChallenge]);
 
   const onWarningDismiss = () => {
     setShowCFWarning(false);
@@ -159,16 +165,16 @@ export default function WebviewFetcher({ theme }) {
         animationType="fade"
         onRequestClose={onWarningDismiss}
       >
-        <View style={styles.overlay}>
+        <View style={styles.overlay} onAccessibilityEscape={onWarningDismiss}>
           <View style={[styles.modal, { backgroundColor: theme.cardBackground, borderColor: theme.borderColor }]}>
-            <Text style={[styles.title, { color: theme.textColor }]}>AO3 anti-bot mode active</Text>
+            <Text style={[styles.title, { color: theme.textColor }]} accessibilityRole="header">AO3 anti-bot mode active</Text>
             <Text style={[styles.body, { color: theme.secondaryTextColor }]}>
               AO3 is currently blocking automated requests. Pages will load slower
               until the restriction lifts (up to 8 hours).{'\n\n'}
               Some features like kudos, bookmarks and read later may not work properly
               during this time.
             </Text>
-            <Pressable style={[styles.button, { backgroundColor: theme.accentFill }]} onPress={onWarningDismiss}>
+            <Pressable style={[styles.button, { backgroundColor: theme.accentFill }]} onPress={onWarningDismiss} accessibilityRole="button">
               <Text style={[styles.buttonText, { color: theme.onAccent }]}>Got it</Text>
             </Pressable>
           </View>
@@ -176,7 +182,12 @@ export default function WebviewFetcher({ theme }) {
       </Modal>
 
       {source && (
-        <View style={[styles.webviewBase, visible ? [styles.visible, { backgroundColor: theme.backgroundColor }] : styles.hidden]}>
+        // It covers the app: while it loads unseen its page must stay silent.
+        <View
+          style={[styles.webviewBase, visible ? [styles.visible, { backgroundColor: theme.backgroundColor }] : styles.hidden]}
+          accessibilityViewIsModal={visible}
+          {...hiddenFromScreenReader(!visible)}
+        >
           <WebView
             ref={webViewRef}
             source={source}

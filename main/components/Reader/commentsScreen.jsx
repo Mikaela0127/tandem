@@ -80,6 +80,20 @@ export const CommentsScreen = ({
     else setMinusList(p => [...p, commentId]);
   };
 
+  // A comment is not one element for the screen reader, which would hide the buttons and
+  // replies inside it, so its tap is an action of its author's name.
+  const foldAction = comment => ({
+    accessibilityActions: [
+      {
+        name: 'fold',
+        label: t(minusList.includes(comment.id) ? 'component_comments_expand' : 'component_comments_collapse'),
+      },
+    ],
+    onAccessibilityAction: event => {
+      if (event.nativeEvent.actionName === 'fold') handlePress(comment);
+    },
+  });
+
   const renderItem = ({ item }) => {
     return renderComment(item);
   };
@@ -89,6 +103,8 @@ export const CommentsScreen = ({
       key={comment.id}
       activeOpacity={0.4}
       onPress={() => handlePress(comment)}
+      accessible={false}
+      importantForAccessibility="no"
       style={[
         styles.commentContainer,
         depth > 0 && [styles.reply, { borderColor: currentTheme.borderColor }],
@@ -136,14 +152,17 @@ export const CommentsScreen = ({
           {renderAuthorPic(comment.authorImg)}
           <View style={styles.commentTextContainer}>
             {comment.authorIsDeleted ? (
-              <Text
-                style={[
-                  styles.commentAuthor,
-                  { color: currentTheme.warningTextColor },
-                ]}
-              >
-                {t('component_comments_author_deleted')}
-              </Text>
+              // On iOS a Text cannot carry the action.
+              <View accessible accessibilityRole="text" {...foldAction(comment)}>
+                <Text
+                  style={[
+                    styles.commentAuthor,
+                    { color: currentTheme.warningTextColor },
+                  ]}
+                >
+                  {t('component_comments_author_deleted')}
+                </Text>
+              </View>
             ) : (
               <TouchableOpacity
                 activeOpacity={0}
@@ -164,6 +183,8 @@ export const CommentsScreen = ({
                       })
                     : null;
                 }}
+                accessibilityRole={comment.username ? 'button' : 'text'}
+                {...foldAction(comment)}
               >
                 <Text
                   style={[
@@ -243,6 +264,7 @@ export const CommentsScreen = ({
   if (loading) {
     return (
       <SafeAreaView
+        onAccessibilityEscape={() => setCommentsVisible(false)}
         style={[
           styles.container,
           { backgroundColor: currentTheme.backgroundColor },
@@ -261,6 +283,7 @@ export const CommentsScreen = ({
   if (!comments || comments.length < 1) {
     return (
       <SafeAreaView
+        onAccessibilityEscape={() => setCommentsVisible(false)}
         style={[
           styles.container,
           { backgroundColor: currentTheme.backgroundColor },
@@ -277,16 +300,21 @@ export const CommentsScreen = ({
 
   return (
     <SafeAreaView
+      onAccessibilityEscape={() => setCommentsVisible(false)}
       style={[
         styles.container,
         { backgroundColor: currentTheme.backgroundColor },
       ]}
     >
       <View style={styles.header}>
-        <TouchableOpacity onPress={() => setCommentsVisible(false)}>
+        <TouchableOpacity
+          onPress={() => setCommentsVisible(false)}
+          accessibilityRole="button"
+          accessibilityLabel={t('general_back')}
+        >
           <Icon name="arrow-back" size={24} color={currentTheme.textColor} />
         </TouchableOpacity>
-        <Text style={[styles.title, { color: currentTheme.textColor }]}>
+        <Text style={[styles.title, { color: currentTheme.textColor }]} accessibilityRole="header">
           {t('component_comments_title')}
         </Text>
       </View>

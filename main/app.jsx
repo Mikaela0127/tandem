@@ -36,6 +36,7 @@ import { AUTOMATIC, themeFor } from './utils/themeChoice';
 import { withLiveTheme } from './utils/withLiveTheme';
 import { STORAGE_KEYS } from './utils/constants';
 import { hairline, radius } from './utils/tokens';
+import { hiddenFromScreenReader, TAB_ROLE } from './utils/accessibility';
 
 import LibraryScreen from './screens/Library';
 import UpdateScreen from './screens/Update';
@@ -141,6 +142,8 @@ const AppWrapper = () => {
   const [books, setBooks] = useState([]);
   const [loading, setLoading] = useState(true);
   const [activeScreen, setActiveScreen] = useState('library');
+  // AO3's bot check lies over the whole app until the reader has answered it.
+  const [challengeShown, setChallengeShown] = useState(false);
 
   const [linkingUrl, setLinkingUrl] = useState();
 
@@ -293,7 +296,7 @@ const AppWrapper = () => {
         }}
       >
         <Host>
-          <GestureHandlerRootView>
+          <GestureHandlerRootView {...hiddenFromScreenReader(challengeShown)}>
             <SafeAreaProvider style={{ flex: 1 }}>
               <JSErrorScreen currentTheme={currentTheme}>
                 <NavigationContainer ref={navigationRef}>
@@ -368,7 +371,7 @@ const AppWrapper = () => {
               </JSErrorScreen>
             </SafeAreaProvider>
           </GestureHandlerRootView>
-          <WebviewFetcher theme={currentTheme} />
+          <WebviewFetcher theme={currentTheme} onChallenge={setChallengeShown} />
           <WholeWorkHost workDAO={workDAO} settingsDAO={settingsDAO} theme={currentTheme} />
         </Host>
         <CustomToast currentTheme={currentTheme} />
@@ -417,6 +420,7 @@ const TopBar = ({
               },
             ]}
             placeholder={t('general_global_search_placeholder')}
+            accessibilityLabel={t('general_global_search_placeholder')}
             placeholderTextColor={currentTheme.placeholderColor}
             value={searchTerm}
             onFocus={() => {
@@ -427,7 +431,10 @@ const TopBar = ({
         </View>
       ) : (
         <View style={styles.titleHeader}>
-          <Text style={[styles.headerTitle, { color: currentTheme.textColor }]}>
+          <Text
+            style={[styles.headerTitle, { color: currentTheme.textColor }]}
+            accessibilityRole="header"
+          >
             {t('navigation_' + activeScreen)}
           </Text>
         </View>
@@ -439,6 +446,8 @@ const TopBar = ({
           { backgroundColor: currentTheme.buttonBackground },
         ]}
         onPress={() => setIsSideMenuOpen(true)}
+        accessibilityRole="button"
+        accessibilityLabel={t('component_side_menu_title')}
       >
         <Icon name="menu" size={22} color={currentTheme.iconColor} />
       </TouchableOpacity>
@@ -451,6 +460,7 @@ const BottomNavigation = ({
   setActiveScreen,
   currentTheme,
   onDoubleTap,
+  covered,
 }) => {
   const { t } = useTranslation();
 
@@ -474,6 +484,8 @@ const BottomNavigation = ({
           borderColor: currentTheme.borderColor,
         },
       ]}
+      accessibilityRole="tablist"
+      {...hiddenFromScreenReader(covered)}
     >
       {navItems.map(item => (
         <TouchableOpacity
@@ -487,6 +499,8 @@ const BottomNavigation = ({
             }
           }}
           activeOpacity={0.7}
+          accessibilityRole={TAB_ROLE}
+          accessibilityState={{ selected: activeScreen === item.key }}
         >
           <View style={styles.navItemContent}>
             <Icon
@@ -582,6 +596,8 @@ const App = () => {
     setBooks,
   } = useContext(AppContext);
 
+  // The search panel of Browse lies over the bottom navigation.
+  const [navigationCovered, setNavigationCovered] = useState(false);
   const insets = useSafeAreaInsets();
   const { t } = useTranslation();
   const hasAddedInitialScreen = useRef(false);
@@ -942,7 +958,7 @@ const App = () => {
       case 'update':
         return <UpdateScreen {...screenProps} />;
       case 'browse':
-        return <BrowseScreen {...screenProps} />;
+        return <BrowseScreen {...screenProps} onSearchPanel={setNavigationCovered} />;
       case 'history':
         return <HistoryScreen {...screenProps} />;
       case 'more':
@@ -1070,6 +1086,7 @@ const App = () => {
           setActiveScreen={setActiveScreen}
           currentTheme={currentTheme}
           onDoubleTap={handleDoubleTap}
+          covered={navigationCovered}
         />
 
         <SideMenu

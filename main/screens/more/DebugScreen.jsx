@@ -33,13 +33,13 @@ export default function DebugScreen({ route }) {
         backgroundColor: currentTheme.backgroundColor,
       }}
     >
-      <Text style={{ fontSize: 25, color: currentTheme.textColor }}>
+      <Text style={{ fontSize: 25, color: currentTheme.textColor }} accessibilityRole="header">
         Debug Screen
       </Text>
       <Text style={{ color: currentTheme.textColor }}>
         If you don't know what you are doing here, press the red text below.
       </Text>
-      <TouchableOpacity onPress={() => navigation.goBack()}>
+      <TouchableOpacity onPress={() => navigation.goBack()} accessibilityRole="button">
         <Text style={{ color: currentTheme.warningTextColor }}>
           Close debug menu
         </Text>
@@ -60,6 +60,7 @@ export default function DebugScreen({ route }) {
         placeholderTextColor={currentTheme.placeholderColor}
         onChangeText={setSqlCmd}
         value={sqlCmd}
+        accessibilityLabel="Run SQL cmd"
       />
       <TouchableOpacity
         onPress={async () => {
@@ -85,6 +86,7 @@ export default function DebugScreen({ route }) {
             addLog('error', e.message);
           }
         }}
+        accessibilityRole="button"
       >
         <Text style={{ color: currentTheme.textColor }}>Execute SQL</Text>
       </TouchableOpacity>
@@ -103,11 +105,12 @@ export default function DebugScreen({ route }) {
               fontWeight: '600',
               color: currentTheme.textColor,
             }}
+            accessibilityRole="header"
           >
             Log
           </Text>
           {logs.length > 0 && (
-            <TouchableOpacity onPress={() => setLogs([])}>
+            <TouchableOpacity onPress={() => setLogs([])} accessibilityRole="button">
               <Text
                 style={{ color: currentTheme.secondaryTextColor, fontSize: 13 }}
               >
