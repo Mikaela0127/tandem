@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import {
   Dimensions,
   Modal,
@@ -27,6 +27,13 @@ const CalendarModal = ({
                        }) => {
     const [selectedDates, setSelectedDates] = useState({});
 
+    // The calendar reads its colours only when it is made, so a theme change makes a new
+    // one, in the month that was on screen.
+    const monthRef = useRef(undefined);
+    useEffect(() => {
+        if (!visible) monthRef.current = undefined;
+    }, [visible]);
+
     const { t } = useTranslation();
 
     const handleCalendarDayPress = (day) => {
@@ -36,7 +43,7 @@ const CalendarModal = ({
             const newDateRange = { start: dateString, end: null };
             onDateRangeChange(newDateRange);
             setSelectedDates({
-                [dateString]: { selected: true, startingDay: true, color: currentTheme.accentFill }
+                [dateString]: { selected: true, startingDay: true }
             });
         } else if (dateRange.start && !dateRange.end) {
             const start = new Date(dateRange.start);
@@ -64,7 +71,6 @@ const CalendarModal = ({
             const dateString = current.toISOString().split('T')[0];
             dates[dateString] = {
                 selected: true,
-                color: currentTheme.accentFill,
                 startingDay: dateString === startDate,
                 endingDay: dateString === endDate,
             };
@@ -75,7 +81,10 @@ const CalendarModal = ({
     };
 
     const getCalendarMarkedDates = () => {
-        const marked = { ...selectedDates };
+        const marked = {};
+        Object.entries(selectedDates).forEach(([date, selection]) => {
+            marked[date] = { ...selection, color: currentTheme.accentFill };
+        });
 
         readingDates.forEach(date => {
             if (!marked[date]) {
@@ -135,6 +144,11 @@ const CalendarModal = ({
                           </Text>
 
                           <Calendar
+                            key={currentTheme.name}
+                            current={monthRef.current}
+                            onMonthChange={month => {
+                              monthRef.current = month.dateString;
+                            }}
                             onDayPress={handleCalendarDayPress}
                             markedDates={getCalendarMarkedDates()}
                             markingType="period"

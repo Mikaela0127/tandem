@@ -978,5 +978,7 @@
   "component_card_reading_only_chapter": "{{percent}}% read",
   "component_card_next_chapter": "Next: chapter {{number}}",
   "component_card_finished": "Finished",
-  "component_card_up_to_date": "Up to date"
+  "component_card_up_to_date": "Up to date",
+  "screen_preferences_label_theme_system": "Auto",
+  "screen_preferences_setting_black_at_night": "Use black in dark mode"
 }

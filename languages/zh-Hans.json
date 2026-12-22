@@ -1011,5 +1011,7 @@
   "component_card_reading_only_chapter": "读到 {{percent}}%",
   "component_card_next_chapter": "接着读第 {{number}} 章",
   "component_card_finished": "已读完",
-  "component_card_up_to_date": "已读到最新一章"
+  "component_card_up_to_date": "已读到最新一章",
+  "screen_preferences_label_theme_system": "自动",
+  "screen_preferences_setting_black_at_night": "深色时使用纯黑"
 }

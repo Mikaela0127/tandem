@@ -2,7 +2,6 @@ import React, {
   createContext,
   useContext,
   useEffect,
-  useMemo,
   useRef,
   useState,
 } from 'react';
@@ -21,6 +20,7 @@ import {
   Text,
   TextInput,
   TouchableOpacity,
+  useColorScheme,
   View,
 } from 'react-native';
 import AsyncStorage from '@react-native-async-storage/async-storage';
@@ -32,7 +32,8 @@ import { HistoryDAO } from './storage/dao/HistoryDAO';
 import { WorkDAO } from './storage/dao/WorkDAO';
 import { SettingsDAO } from './storage/dao/SettingsDAO';
 
-import { themes } from './utils/themes';
+import { AUTOMATIC, themeFor } from './utils/themeChoice';
+import { withLiveTheme } from './utils/withLiveTheme';
 import { STORAGE_KEYS } from './utils/constants';
 import { hairline, radius } from './utils/tokens';
 
@@ -101,6 +102,26 @@ export const AppContext = createContext();
 const Stack = createNativeStackNavigator();
 export const navigationRef = createNavigationContainerRef();
 
+// Screens that read the theme from their route params.
+const themed = {
+  Work: withLiveTheme(ChapterInfoScreen),
+  Reader: withLiveTheme(ReaderWrapper),
+  User: withLiveTheme(UserInfoScreen),
+  UserWork: withLiveTheme(UserWorkScreen),
+  Storage: withLiveTheme(StorageScreen),
+  Statistics: withLiveTheme(StatsScreen),
+  ReadLater: withLiveTheme(ReadLaterScreen),
+  Preferences: withLiveTheme(PreferencesScreen),
+  Account: withLiveTheme(LoginScreen),
+  KudosHistory: withLiveTheme(KudoHistoryScreen),
+  Help: withLiveTheme(HelpScreen),
+  Debug: withLiveTheme(DebugScreen),
+  Categories: withLiveTheme(CategoryScreen),
+  Bookmarks: withLiveTheme(BookmarksScreen),
+  About: withLiveTheme(AboutScreen),
+  WordReplacer: withLiveTheme(WordReplacer),
+};
+
 const AppWrapper = () => {
   const wrapperStyle =
     Platform.OS === 'web'
@@ -112,7 +133,9 @@ const AppWrapper = () => {
 
   const [searchTerm, setSearchTerm] = useState('');
   const [isSideMenuOpen, setIsSideMenuOpen] = useState(false);
-  const [theme, setTheme] = useState('light');
+  // The setting; `currentTheme` below is what it comes to.
+  const [theme, setTheme] = useState(AUTOMATIC);
+  const systemScheme = useColorScheme();
   const [isIncognitoMode, setIsIncognitoMode] = useState(false);
   const [viewMode, setViewMode] = useState('full');
   const [books, setBooks] = useState([]);
@@ -203,11 +226,8 @@ const AppWrapper = () => {
     openSearch();
   };
 
-  const currentTheme = useMemo(() => {
-    return themes && themes[theme] //TODO: Make the app not load till it get that theme to avoid flash bangs
-      ? themes[theme]
-      : themes.light;
-  }, [theme]);
+  //TODO: Make the app not load till it get that theme to avoid flash bangs
+  const currentTheme = themeFor(theme, systemScheme);
 
   return (
     <View style={wrapperStyle}>
@@ -282,42 +302,42 @@ const AppWrapper = () => {
                     initialRouteName={'Home'}
                   >
                     <Stack.Screen name={'Home'} component={App} />
-                    <Stack.Screen name={'Work'} component={ChapterInfoScreen} />
-                    <Stack.Screen name={'Reader'} component={ReaderWrapper} />
-                    <Stack.Screen name={'User'} component={UserInfoScreen} />
+                    <Stack.Screen name={'Work'} component={themed.Work} />
+                    <Stack.Screen name={'Reader'} component={themed.Reader} />
+                    <Stack.Screen name={'User'} component={themed.User} />
                     <Stack.Screen
                       name={'UserWork'}
-                      component={UserWorkScreen}
+                      component={themed.UserWork}
                     />
-                    <Stack.Screen name={'Storage'} component={StorageScreen} />
-                    <Stack.Screen name={'Statistics'} component={StatsScreen} />
+                    <Stack.Screen name={'Storage'} component={themed.Storage} />
+                    <Stack.Screen name={'Statistics'} component={themed.Statistics} />
                     <Stack.Screen
                       name={'ReadLater'}
-                      component={ReadLaterScreen}
+                      component={themed.ReadLater}
                     />
                     <Stack.Screen
                       name={'Preferences'}
-                      component={PreferencesScreen}
+                      component={themed.Preferences}
                     />
-                    <Stack.Screen name={'Account'} component={LoginScreen} />
+                    <Stack.Screen name={'Account'} component={themed.Account} />
                     <Stack.Screen
                       name={'KudosHistory'}
-                      component={KudoHistoryScreen}
+                      component={themed.KudosHistory}
                     />
-                    <Stack.Screen name={'Help'} component={HelpScreen} />
-                    <Stack.Screen name={'Debug'} component={DebugScreen} />
+                    <Stack.Screen name={'Help'} component={themed.Help} />
+                    <Stack.Screen name={'Debug'} component={themed.Debug} />
                     <Stack.Screen
                       name={'Categories'}
-                      component={CategoryScreen}
+                      component={themed.Categories}
                     />
                     <Stack.Screen
                       name={'Bookmarks'}
-                      component={BookmarksScreen}
+                      component={themed.Bookmarks}
                     />
-                    <Stack.Screen name={'About'} component={AboutScreen} />
+                    <Stack.Screen name={'About'} component={themed.About} />
                     <Stack.Screen
                       name={'WordReplacer'}
-                      component={WordReplacer}
+                      component={themed.WordReplacer}
                     />
                     <Stack.Screen
                       name={'TranslationSettings'}
@@ -812,13 +832,13 @@ const App = () => {
       screens.length === 0
         ? currentTheme.headerBackground
         : currentTheme.backgroundColor;
-    const isDark = theme === 'dark' || theme === 'black';
+    const isDark = currentTheme.name !== 'light';
 
     SystemNavigationBar.setNavigationColor(
       navBarColor,
       isDark ? 'dark' : 'light',
     );
-  }, [currentTheme, theme, screens]);
+  }, [currentTheme, screens]);
 
   const saveTheme = async newTheme => {
     try {
@@ -959,7 +979,7 @@ const App = () => {
     return (
       <>
         <StatusBar
-          barStyle={theme === 'light' ? 'dark-content' : 'light-content'}
+          barStyle={currentTheme.name === 'light' ? 'dark-content' : 'light-content'}
           backgroundColor={currentTheme.backgroundColor}
         />
         <View
@@ -969,6 +989,7 @@ const App = () => {
           ]}
         >
           <MainOnboardScreen
+            theme={theme}
             setTheme={saveTheme}
             currentTheme={currentTheme}
             onFinish={() => {
@@ -993,7 +1014,7 @@ const App = () => {
           ]}
         >
           <StatusBar
-            barStyle={theme === 'light' ? 'dark-content' : 'light-content'}
+            barStyle={currentTheme.name === 'light' ? 'dark-content' : 'light-content'}
             backgroundColor={currentTheme.backgroundColor}
           />
           <View
@@ -1025,7 +1046,7 @@ const App = () => {
           area, so a SafeAreaView here doubled both gaps on iOS. */}
       <View style={styles.container}>
         <StatusBar
-          barStyle={theme === 'light' ? 'dark-content' : 'light-content'}
+          barStyle={currentTheme.name === 'light' ? 'dark-content' : 'light-content'}
           backgroundColor={currentTheme.headerBackground}
         />
 

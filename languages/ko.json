@@ -953,5 +953,7 @@
   "component_card_reading_only_chapter": "{{percent}}%까지 읽음",
   "component_card_next_chapter": "다음: 챕터 {{number}}",
   "component_card_finished": "완독",
-  "component_card_up_to_date": "최신 챕터까지 읽음"
+  "component_card_up_to_date": "최신 챕터까지 읽음",
+  "screen_preferences_label_theme_system": "자동",
+  "screen_preferences_setting_black_at_night": "다크 모드에서 블랙 사용"
 }

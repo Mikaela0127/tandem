@@ -1,7 +1,7 @@
 export class Settings {
   constructor({
                 id = 1,
-                theme = 'light',
+                theme = 'system',
                 isIncognitoMode = false,
                 viewMode = 'full',
                 // Browser settings

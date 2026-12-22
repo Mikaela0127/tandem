@@ -8,9 +8,18 @@ import {
 import Icon from 'react-native-vector-icons/MaterialIcons';
 import { useTranslation } from 'react-i18next';
 import { themes } from '../../utils/themes';
+import { AUTOMATIC, choiceFor, themeOption } from '../../utils/themeChoice';
 import { hairline, radius } from '../../utils/tokens';
 
+// The automatic card shows both of its themes, side by side.
+const previews = key => (key === AUTOMATIC ? [themes.light, themes.dark] : [themes[key]]);
+
 const THEMES = [
+  {
+    key: 'system',
+    label: 'system',
+    icon: 'brightness-auto',
+  },
   {
     key: 'light',
     label: 'light',
@@ -47,8 +56,8 @@ export default function Step3({ currentTheme, setScreen, theme, setTheme }) {
 
         <View style={styles.themeList}>
           {THEMES.map(themeItem => {
-            const isActive = theme === themeItem.key;
-            const colors = themes[themeItem.key];
+            const isActive = themeOption(theme) === themeItem.key;
+            const colors = themes[themeItem.key] ?? currentTheme;
             return (
               <TouchableOpacity
                 key={themeItem.key}
@@ -60,15 +69,24 @@ export default function Step3({ currentTheme, setScreen, theme, setTheme }) {
                     borderWidth: isActive ? 2 : hairline,
                   },
                 ]}
-                onPress={() => setTheme(themeItem.key)}
+                onPress={() => setTheme(choiceFor(themeItem.key, theme))}
                 activeOpacity={0.85}
+                accessibilityRole="radio"
+                accessibilityState={{ checked: isActive }}
               >
-                <View style={styles.previewStrips}>
-                  {[colors.cardBackground, colors.inputBackground, colors.borderColor].map((color, i) => (
+                <View style={styles.previews}>
+                  {previews(themeItem.key).map(preview => (
                     <View
-                      key={i}
-                      style={[styles.strip, { backgroundColor: color, opacity: 1 - i * 0.15 }]}
-                    />
+                      key={preview.name}
+                      style={[styles.previewStrips, { backgroundColor: preview.backgroundColor }]}
+                    >
+                      {[preview.cardBackground, preview.inputBackground, preview.borderColor].map((color, i) => (
+                        <View
+                          key={i}
+                          style={[styles.strip, { backgroundColor: color, opacity: 1 - i * 0.15 }]}
+                        />
+                      ))}
+                    </View>
                   ))}
                 </View>
                 <View style={styles.themeCardBottom}>
@@ -137,16 +155,20 @@ const styles = StyleSheet.create({
   },
   themeList: {
     flexDirection: 'row',
+    flexWrap: 'wrap',
     gap: 12,
     marginBottom: 20,
   },
   themeCard: {
-    flex: 1,
+    // Two in a row.
+    flexBasis: '40%',
+    flexGrow: 1,
     borderRadius: radius.surface,
     overflow: 'hidden',
     height: 120,
     justifyContent: 'space-between',
   },
+  previews: { flex: 1, flexDirection: 'row' },
   previewStrips: {
     flex: 1,
     padding: 10,
@@ -160,7 +182,7 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     paddingHorizontal: 10,
-    paddingBottom: 10,
+    paddingVertical: 10,
     gap: 6,
   },
   themeLabel: {

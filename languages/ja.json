@@ -953,5 +953,7 @@
   "component_card_reading_only_chapter": "{{percent}}%まで",
   "component_card_next_chapter": "次は第{{number}}章",
   "component_card_finished": "読了",
-  "component_card_up_to_date": "最新の章まで読了"
+  "component_card_up_to_date": "最新の章まで読了",
+  "screen_preferences_label_theme_system": "自動",
+  "screen_preferences_setting_black_at_night": "ダーク時はブラックを使う"
 }

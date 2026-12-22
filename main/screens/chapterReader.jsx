@@ -24,6 +24,7 @@ import { useTranslation } from 'react-i18next';
 import { useNavigation } from '@react-navigation/native';
 import InAppBrowser from 'react-native-inappbrowser-reborn';
 import { positionScript } from '../reader/positionScript';
+import { pageThemeJs } from '../reader/pageTheme';
 import { normalizeAnchor } from '../storage/dao/ProgressDAO';
 // Tandem: bilingual translation (translation design 8).
 import { applyWordReplaceRules } from '../reader/wordRules';
@@ -293,6 +294,12 @@ const ChapterReader = ({
     }
   }, []);
 
+  // A theme change recolours the open page. Also once a page is ready: the change can
+  // come while it loads.
+  useEffect(() => {
+    if (webViewReady) webViewRef.current?.injectJavaScript(pageThemeJs(currentTheme));
+  }, [currentTheme, webViewReady]);
+
   // Reset state when chapter changes
   useEffect(() => {
     setScrollProgress(0);
@@ -560,15 +567,13 @@ const ChapterReader = ({
     document.getElementsByTagName('head')[0].appendChild(meta);
 
     // Apply theme styles
-    document.body.style.backgroundColor = '${currentTheme.backgroundColor}';
-    document.body.style.color = '${currentTheme.textColor}';
+    ${pageThemeJs(currentTheme)}
     document.body.style.padding = '20px';
     document.body.style.paddingBottom = '120px';
     ${ jsonSettings && !jsonSettings.allowSelectingText &&
     "document.body.style.webkitUserSelect = 'none'; document.body.style.userSelect = 'none'"
     }
     document.body.style.webkitTapHighlightColor = 'transparent';
-    document.querySelectorAll('a').forEach(a => a.style.color = '${currentTheme.primaryColor}');
 
     // Handle scroll events and send progress to RN
     let scrollTimeout;

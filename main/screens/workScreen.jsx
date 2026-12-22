@@ -1041,7 +1041,7 @@ const ChapterInfoScreen = ({ route }) => {
       preferredBarTintColor: currentTheme.backgroundColor,
       preferredControlTintColor: currentTheme.primaryColor,
     });
-    }, [workId]);
+    }, [workId, currentTheme]);
 
   // iOS cannot present the browser over a menu that is closing, so it waits for that.
   const openWebAfterMenuRef = useRef(false);

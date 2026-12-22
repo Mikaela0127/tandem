@@ -637,5 +637,7 @@
   "component_card_reading_only_chapter": "Lu à {{percent}} %",
   "component_card_next_chapter": "À suivre : chapitre {{number}}",
   "component_card_finished": "Terminé",
-  "component_card_up_to_date": "À jour"
+  "component_card_up_to_date": "À jour",
+  "screen_preferences_label_theme_system": "Auto",
+  "screen_preferences_setting_black_at_night": "Noir en mode sombre"
 }

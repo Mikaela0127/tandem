@@ -21,6 +21,7 @@ import {
   radius,
   switchColors,
 } from '../../utils/tokens';
+import { AUTOMATIC, choiceFor, themeOption, themeOptions } from '../../utils/themeChoice';
 
 const SideMenu = ({
   isOpen,
@@ -46,7 +47,9 @@ const SideMenu = ({
   }, [theme, isIncognitoMode, viewMode]);
 
   const getThemeIcon = () => {
-    switch (localTheme) {
+    switch (themeOption(localTheme)) {
+      case AUTOMATIC:
+        return 'brightness-auto';
       case 'light':
         return 'wb-sunny';
       case 'dark':
@@ -153,13 +156,9 @@ const SideMenu = ({
                 </View>
                 <Segmented
                   theme={currentTheme}
-                  options={[
-                    { value: 'light', label: t('screen_preferences_label_theme_light') },
-                    { value: 'dark', label: t('screen_preferences_label_theme_dark') },
-                    { value: 'black', label: t('screen_preferences_label_theme_black') },
-                  ]}
-                  value={localTheme}
-                  onChange={handleThemeChange}
+                  options={themeOptions(t)}
+                  value={themeOption(localTheme)}
+                  onChange={option => handleThemeChange(choiceFor(option, localTheme))}
                 />
               </View>
 
