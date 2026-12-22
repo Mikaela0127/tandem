@@ -630,5 +630,12 @@
   "screen_work_download": "Télécharger",
   "screen_work_more": "Plus",
   "screen_work_summary_more": "Afficher tout le résumé",
-  "screen_work_summary_less": "Réduire le résumé"
+  "screen_work_summary_less": "Réduire le résumé",
+  "component_card_kudos": "{{kudos}} likes",
+  "component_card_kudos_one": "{{kudos}} like",
+  "component_card_reading": "Chapitre {{number}}, {{percent}} %",
+  "component_card_reading_only_chapter": "Lu à {{percent}} %",
+  "component_card_next_chapter": "À suivre : chapitre {{number}}",
+  "component_card_finished": "Terminé",
+  "component_card_up_to_date": "À jour"
 }

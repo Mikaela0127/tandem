@@ -105,3 +105,24 @@ describe('onProgressSaved', () => {
     remove();
   });
 });
+
+describe('readingIn', () => {
+  const row = (workId, id, progress) => ({ workId, id, progress });
+
+  test('says where to go on in each work', async () => {
+    const db = fakeDb([], [row('1', 11, 1), row('1', 12, 0.4), row('1', 13, 0), row('2', 21, 0.99)]);
+    const readings = await new ProgressDAO(db).readingIn(['1', 2, '3']);
+    expect([...readings.keys()]).toEqual(['1', '2']);
+    expect(readings.get('1')).toMatchObject({ index: 1, progress: 0.4, total: 3, finished: false });
+    expect(readings.get('2')).toMatchObject({ index: 0, total: 1, finished: true });
+    const [sql, params] = db.executed[0];
+    expect(sql).toContain('IN (?, ?, ?)');
+    expect(params).toEqual(['1', '2', '3']);
+  });
+
+  test('asks nothing for no works', async () => {
+    const db = fakeDb([]);
+    expect((await new ProgressDAO(db).readingIn([])).size).toBe(0);
+    expect(db.executed).toEqual([]);
+  });
+});

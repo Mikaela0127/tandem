@@ -946,5 +946,12 @@
   "screen_work_download": "ダウンロード",
   "screen_work_more": "その他",
   "screen_work_summary_more": "あらすじをすべて表示",
-  "screen_work_summary_less": "あらすじを折りたたむ"
+  "screen_work_summary_less": "あらすじを折りたたむ",
+  "component_card_kudos": "Kudos {{kudos}}",
+  "component_card_kudos_one": "Kudos {{kudos}}",
+  "component_card_reading": "第{{number}}章 {{percent}}%まで",
+  "component_card_reading_only_chapter": "{{percent}}%まで",
+  "component_card_next_chapter": "次は第{{number}}章",
+  "component_card_finished": "読了",
+  "component_card_up_to_date": "最新の章まで読了"
 }

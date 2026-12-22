@@ -467,7 +467,7 @@
   "component_book_card_show_more_button": "顯示標籤與警告",
   "component_book_card_show_more_button_med": "顯示標籤、警告與簡介",
   "component_generic_updated": "更新於: {{date}}",
-  "component_generic_kudos": "{{count}} 個贊",
+  "component_generic_kudos": "{{count}} 個讚",
   "component_generic_chapter": "{{chapters}} 章",
   "component_generic_bookmarks": "{{bookmarks}} 個書籤",
   "component_generic_views": "{{views}} 次瀏覽",
@@ -946,5 +946,12 @@
   "screen_work_download": "下載",
   "screen_work_more": "更多",
   "screen_work_summary_more": "展開全部簡介",
-  "screen_work_summary_less": "收起簡介"
+  "screen_work_summary_less": "收起簡介",
+  "component_card_kudos": "{{kudos}} 讚",
+  "component_card_kudos_one": "{{kudos}} 讚",
+  "component_card_reading": "讀到第 {{number}} 章 {{percent}}%",
+  "component_card_reading_only_chapter": "讀到 {{percent}}%",
+  "component_card_next_chapter": "接著讀第 {{number}} 章",
+  "component_card_finished": "已讀完",
+  "component_card_up_to_date": "已讀到最新一章"
 }

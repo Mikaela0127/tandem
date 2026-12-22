@@ -1,0 +1,40 @@
+// The numbers of a work as texts to show. AO3 leaves some of them open, and its
+// listings give the words already written out ("48,210").
+const amount = n => (typeof n === 'number' ? n.toLocaleString() : n || '?');
+
+export function wordsText(work, t) {
+  return t('screen_work_facts_words', { words: amount(work?.words || '?') });
+}
+
+export function chaptersText(work, t) {
+  const total = Number(work?.chapterCount) || '?';
+  return t('screen_work_facts_chapters', {
+    posted: work?.currentChapter ?? '?',
+    total,
+    count: total === 1 ? 1 : 2,
+  });
+}
+
+export function kudosText(kudos, t) {
+  return t('component_card_kudos', { kudos: amount(kudos), count: kudos === 1 ? 1 : 2 });
+}
+
+// The reader's place (ProgressDAO.readingIn, which knows only the stored chapters) in a
+// work as AO3 lists it now: chapters posted since are still to be read.
+export function readingOf(reading, work) {
+  const posted = Number(work?.currentChapter) || 0;
+  if (!reading || posted <= reading.total) return reading;
+  const place = reading.finished ? { index: reading.total, progress: 0, finished: false } : {};
+  return { ...reading, ...place, total: posted };
+}
+
+// Where the reader is in a work, for its card.
+export function readingText(reading, complete, t) {
+  if (reading.finished) return t(complete ? 'component_card_finished' : 'component_card_up_to_date');
+  const number = reading.index + 1;
+  const percent = Math.round(reading.progress * 100);
+  if (reading.total === 1) return t('component_card_reading_only_chapter', { percent });
+  return percent > 0
+    ? t('component_card_reading', { number, percent })
+    : t('component_card_next_chapter', { number });
+}

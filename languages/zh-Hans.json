@@ -1004,5 +1004,12 @@
   "screen_work_download": "下载",
   "screen_work_more": "更多",
   "screen_work_summary_more": "展开全部简介",
-  "screen_work_summary_less": "收起简介"
+  "screen_work_summary_less": "收起简介",
+  "component_card_kudos": "{{kudos}} 赞",
+  "component_card_kudos_one": "{{kudos}} 赞",
+  "component_card_reading": "读到第 {{number}} 章 {{percent}}%",
+  "component_card_reading_only_chapter": "读到 {{percent}}%",
+  "component_card_next_chapter": "接着读第 {{number}} 章",
+  "component_card_finished": "已读完",
+  "component_card_up_to_date": "已读到最新一章"
 }

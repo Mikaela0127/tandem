@@ -971,5 +971,12 @@
   "screen_work_download": "Download",
   "screen_work_more": "More",
   "screen_work_summary_more": "Show full summary",
-  "screen_work_summary_less": "Show less of the summary"
+  "screen_work_summary_less": "Show less of the summary",
+  "component_card_kudos": "{{kudos}} likes",
+  "component_card_kudos_one": "{{kudos}} like",
+  "component_card_reading": "Chapter {{number}}, {{percent}}%",
+  "component_card_reading_only_chapter": "{{percent}}% read",
+  "component_card_next_chapter": "Next: chapter {{number}}",
+  "component_card_finished": "Finished",
+  "component_card_up_to_date": "Up to date"
 }

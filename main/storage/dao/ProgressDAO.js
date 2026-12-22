@@ -1,3 +1,5 @@
+import { nextUp } from '../../utils/readingProgress';
+
 export function normalizeAnchor(anchor) {
   if (!anchor) return null;
   const seg = Number(anchor.seg);
@@ -112,6 +114,40 @@ export class ProgressDAO {
         progress: row.progress || 0.0
       };
     });
+  }
+
+  /**
+   * Where the reader is in each of these works: what nextUp() says, and the number of
+   * chapters as `total`. Works not started are left out.
+   * @param {string[]} workIds
+   * @returns {Promise<Map<string, object>>} by work id
+   */
+  async readingIn(workIds) {
+    const readings = new Map();
+    if (!workIds.length) return readings;
+    const [results] = await this.db.executeSql(
+      `SELECT C.workId, C.id, COALESCE(P.progress, 0.0) AS progress
+       FROM chapters C
+       LEFT JOIN progress_entries P ON P.chapterID = C.id AND P.workId = C.workId
+       WHERE C.workId IN (${workIds.map(() => '?').join(', ')})
+         AND EXISTS (SELECT 1 FROM progress_entries S WHERE S.workId = C.workId AND S.progress > 0)
+       ORDER BY C.workId, C.number ASC`,
+      workIds.map(String)
+    );
+
+    const works = new Map();
+    for (let i = 0; i < results.rows.length; i++) {
+      const row = results.rows.item(i);
+      const id = String(row.workId);
+      if (!works.has(id)) works.set(id, { chapters: [], progress: {} });
+      works.get(id).chapters.push({ id: row.id });
+      works.get(id).progress[row.id] = row.progress;
+    }
+    works.forEach(({ chapters, progress }, id) => {
+      const next = nextUp(chapters, progress);
+      if (next.started) readings.set(id, { ...next, total: chapters.length });
+    });
+    return readings;
   }
 
   /**

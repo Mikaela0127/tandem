@@ -53,6 +53,7 @@ import { noticeUnlessShown, showPauseNotice } from '../web/pauseNotice';
 import { backdropColor, dialogShadow, hairline, mono, radius } from '../utils/tokens';
 import { nextUp, READ_AT } from '../utils/readingProgress';
 import { isWorkComplete } from '../utils/workStatus';
+import { chaptersText, wordsText } from '../utils/workFacts';
 import { onProgressSaved } from '../storage/dao/ProgressDAO';
 import { useTranslation } from 'react-i18next';
 import { StackActions, useFocusEffect, useNavigation } from '@react-navigation/native';
@@ -1579,17 +1580,11 @@ const ChapterInfoScreen = ({ route }) => {
     );
   };
 
-  // Words, chapters and state of the work, in one line. AO3 leaves some of them open.
+  // Words, chapters and state of the work, in one line.
   const factsLine = () => {
-    const words = Number(work?.words) > 0 ? Number(work.words).toLocaleString() : '?';
-    const total = Number(work?.chapterCount) || '?';
     return [
-      t('screen_work_facts_words', { words }),
-      t('screen_work_facts_chapters', {
-        posted: work?.currentChapter ?? '?',
-        total,
-        count: total === 1 ? 1 : 2,
-      }),
+      wordsText(work, t),
+      chaptersText(work, t),
       t(isWorkComplete(work) ? 'screen_work_complete' : 'screen_work_in_progress'),
     ].join(' · ');
   };

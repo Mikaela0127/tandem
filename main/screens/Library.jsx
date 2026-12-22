@@ -195,6 +195,11 @@ const LibraryScreen = ({
         count = await libraryDAO.getTotalCount(selectedCollection);
       }
 
+      // With the works, so a card has its final height at once.
+      const readings = await progressDAO
+        ?.readingIn(libraryEntries.map(entry => entry.work.id))
+        .catch(() => null);
+
       const worksWithLibraryData = [];
       for (const entry of libraryEntries) {
         try {
@@ -202,7 +207,8 @@ const LibraryScreen = ({
           if (work) {
             worksWithLibraryData.push({
               work: work,
-              library: entry.library
+              library: entry.library,
+              reading: readings?.get(String(work.id)),
             });
           }
         } catch (err) {
@@ -532,6 +538,7 @@ const LibraryScreen = ({
   const renderItem = ({ item }) => (
     <BookCard
       book={formatWork(item)}
+      reading={item.reading}
       viewMode={viewMode}
       theme={currentTheme}
       onUpdate={handleWorkUpdate}

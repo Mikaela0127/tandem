@@ -946,5 +946,12 @@
   "screen_work_download": "다운로드",
   "screen_work_more": "더보기",
   "screen_work_summary_more": "줄거리 모두 보기",
-  "screen_work_summary_less": "줄거리 접기"
+  "screen_work_summary_less": "줄거리 접기",
+  "component_card_kudos": "Kudos {{kudos}}",
+  "component_card_kudos_one": "Kudos {{kudos}}",
+  "component_card_reading": "챕터 {{number}}, {{percent}}%까지 읽음",
+  "component_card_reading_only_chapter": "{{percent}}%까지 읽음",
+  "component_card_next_chapter": "다음: 챕터 {{number}}",
+  "component_card_finished": "완독",
+  "component_card_up_to_date": "최신 챕터까지 읽음"
 }

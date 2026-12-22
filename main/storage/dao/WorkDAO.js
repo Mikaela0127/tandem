@@ -210,12 +210,14 @@ export class WorkDAO {
     return results.rows.item(0).count > 0;
   }
 
+  // In the order AO3 lists them (fandoms first), which is the order they were saved in.
   async getTagsForWork(workId) {
     const [results] = await this.db.executeSql(
       `
       SELECT t.name FROM tags t
                            JOIN work_tags wt ON t.id = wt.tagId
       WHERE wt.workId = ?
+      ORDER BY wt.rowid
     `,
       [workId],
     );
