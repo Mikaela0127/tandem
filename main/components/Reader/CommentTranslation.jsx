@@ -76,8 +76,8 @@ export function CommentTranslation({ comment, theme, kept, children }) {
 }
 
 const styles = StyleSheet.create({
-  text: { textAlign: 'left', fontSize: 14 },
+  text: { textAlign: 'left', fontSize: 14, lineHeight: 20 },
   problem: { fontSize: 12, marginTop: 4 },
-  row: { flexDirection: 'row', alignItems: 'center', gap: 8, marginTop: 6, marginBottom: 6 },
+  row: { flexDirection: 'row', alignItems: 'center', gap: 8, marginTop: 4 },
   action: { fontSize: 13 },
 });

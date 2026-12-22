@@ -929,5 +929,7 @@
   "translation_ask_failed": "翻訳できませんでした。「その他 > 翻訳」でプロバイダーを確認して、もう一度お試しください。",
   "translation_ask_budget": "今月の費用が月の予算に達したため、送信しませんでした。",
   "translation_ask_language": "選択中のプロバイダーは英語だけを読めますが、この作品は英語として登録されていません。",
-  "component_comments_translate": "このコメントを翻訳"
+  "component_comments_translate": "このコメントを翻訳",
+  "reader_previous_chapter": "前の章",
+  "reader_progress": "章内の位置"
 }

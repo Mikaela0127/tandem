@@ -41,7 +41,10 @@ function settingsSignature(config, target) {
   return JSON.stringify([config ?? null, target]);
 }
 
-export function useChapterTranslation({ webViewRef, workId, chapterID, chapterKey, workTitle, workDAO, theme, t, barsVisible = false, bottomInset = 0 }) {
+// The line's actions are bare text; this brings them to a comfortable touch size.
+const ACTION_HIT_SLOP = { top: 12, bottom: 12, left: 6, right: 6 };
+
+export function useChapterTranslation({ webViewRef, workId, chapterID, chapterKey, workTitle, workDAO, theme, t, lineBottom = 16 }) {
   const navigation = useNavigation();
   const [enabled, setEnabled] = useState(false);
   const [mode, setMode] = useState('bilingual');
@@ -422,11 +425,12 @@ export function useChapterTranslation({ webViewRef, workId, chapterID, chapterKe
         setMenuOpen(true);
       }}
       style={styles.topButton}
+      hitSlop={{ top: 6, bottom: 6 }}
       accessibilityRole="button"
       accessibilityLabel={t('translation_reader_button')}
       accessibilityState={{ selected: enabled }}
     >
-      <Icon name="translate" size={24} color={enabled ? theme.primaryColor : theme.iconColor} />
+      <Icon name="translate" size={22} color={enabled ? theme.primaryColor : theme.iconColor} />
     </TouchableOpacity>
   );
 
@@ -463,10 +467,6 @@ export function useChapterTranslation({ webViewRef, workId, chapterID, chapterKe
     </TouchableOpacity>
   );
 
-  // Near the bottom edge while reading; above CO3's comments button (bottom 90,
-  // 50 high) and the bottom bar while those are shown. Both clear the home indicator.
-  const lineBottom = (barsVisible ? 62 : 16) + bottomInset;
-
   const overlay = (
     <>
       {line && line.action === 'approve' ? (
@@ -478,11 +478,11 @@ export function useChapterTranslation({ webViewRef, workId, chapterID, chapterKe
             </Text>
           ))}
           <View style={styles.lineActions}>
-            <TouchableOpacity accessibilityRole="button" onPress={() => sessionRef.current?.stop()}>
-              <Text style={[styles.lineAction, { color: theme.secondaryTextColor }]}>{t('translation_estimate_not_now')}</Text>
+            <TouchableOpacity hitSlop={ACTION_HIT_SLOP} accessibilityRole="button" onPress={() => sessionRef.current?.stop()}>
+              <Text style={[styles.lineAction, styles.lineActionInPair, { color: theme.secondaryTextColor }]}>{t('translation_estimate_not_now')}</Text>
             </TouchableOpacity>
-            <TouchableOpacity accessibilityRole="button" onPress={() => sessionRef.current?.approve()}>
-              <Text style={[styles.lineAction, { color: theme.primaryColor }]}>{t('translation_estimate_translate')}</Text>
+            <TouchableOpacity hitSlop={ACTION_HIT_SLOP} accessibilityRole="button" onPress={() => sessionRef.current?.approve()}>
+              <Text style={[styles.lineAction, styles.lineActionInPair, { color: theme.primaryColor }]}>{t('translation_estimate_translate')}</Text>
             </TouchableOpacity>
           </View>
         </View>
@@ -492,17 +492,17 @@ export function useChapterTranslation({ webViewRef, workId, chapterID, chapterKe
             {line.text}
           </Text>
           {line.action === 'stop' ? (
-            <TouchableOpacity onPress={() => sessionRef.current?.stop()}>
+            <TouchableOpacity hitSlop={ACTION_HIT_SLOP} accessibilityRole="button" onPress={() => sessionRef.current?.stop()}>
               <Text style={[styles.lineAction, { color: theme.primaryColor }]}>{t('translation_reader_stop')}</Text>
             </TouchableOpacity>
           ) : null}
           {line.action === 'resume' ? (
-            <TouchableOpacity onPress={() => sessionRef.current?.resume()}>
+            <TouchableOpacity hitSlop={ACTION_HIT_SLOP} accessibilityRole="button" onPress={() => sessionRef.current?.resume()}>
               <Text style={[styles.lineAction, { color: theme.primaryColor }]}>{t('translation_reader_resume')}</Text>
             </TouchableOpacity>
           ) : null}
           {line.action === 'settings' ? (
-            <TouchableOpacity onPress={() => navigation.navigate('TranslationSettings')}>
+            <TouchableOpacity hitSlop={ACTION_HIT_SLOP} accessibilityRole="button" onPress={() => navigation.navigate('TranslationSettings')}>
               <Text style={[styles.lineAction, { color: theme.primaryColor }]}>{t('translation_reader_settings')}</Text>
             </TouchableOpacity>
           ) : null}
@@ -630,7 +630,7 @@ export function useChapterTranslation({ webViewRef, workId, chapterID, chapterKe
 }
 
 const styles = StyleSheet.create({
-  topButton: { padding: 8 },
+  topButton: { width: 40, height: 40, alignItems: 'center', justifyContent: 'center' },
   line: {
     position: 'absolute',
     left: 16,
@@ -647,7 +647,10 @@ const styles = StyleSheet.create({
   lineColumn: { flexDirection: 'column', alignItems: 'stretch' },
   estimateText: { fontSize: 14, lineHeight: 20 },
   estimateNote: { fontSize: 13, lineHeight: 18, marginTop: 4 },
-  lineActions: { flexDirection: 'row', justifyContent: 'flex-end', marginTop: 8 },
+  // The gap stays wider than both hit slops together, so declining never lands on the
+  // action that spends money.
+  lineActions: { flexDirection: 'row', justifyContent: 'flex-end', marginTop: 8, gap: 24 },
+  lineActionInPair: { marginLeft: 0 },
   backdrop: { flex: 1, backgroundColor: backdropColor, justifyContent: 'flex-end' },
   sheet: {
     borderTopLeftRadius: radius.surface,

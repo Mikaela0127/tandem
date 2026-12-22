@@ -929,5 +929,7 @@
   "translation_ask_failed": "번역하지 못했습니다. '더보기 > 번역'에서 제공업체를 확인한 뒤 다시 시도하세요.",
   "translation_ask_budget": "이번 달 지출이 월 예산에 도달하여 보내지 않았습니다.",
   "translation_ask_language": "선택한 제공업체는 영어만 읽을 수 있는데, 이 작품은 영어로 등록되어 있지 않습니다.",
-  "component_comments_translate": "이 댓글 번역"
+  "component_comments_translate": "이 댓글 번역",
+  "reader_previous_chapter": "이전 챕터",
+  "reader_progress": "챕터 내 위치"
 }

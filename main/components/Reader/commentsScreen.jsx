@@ -91,16 +91,14 @@ export const CommentsScreen = ({
       onPress={() => handlePress(comment)}
       style={[
         styles.commentContainer,
-        minusList.includes(comment.id) && { maxHeight: 59 },
-        { borderColor: currentTheme.borderColor },
-        depth > 0 && { marginLeft: 10 },
+        depth > 0 && [styles.reply, { borderColor: currentTheme.borderColor }],
       ]}
     >
       {comment.isBanner ? (
         <View
           style={[
             styles.specialCommentContainer,
-            { backgroundColor: currentTheme.cardBackground },
+            { backgroundColor: currentTheme.cardBackground, borderColor: currentTheme.borderColor },
           ]}
         >
           <HtmlTextRenderer
@@ -116,7 +114,7 @@ export const CommentsScreen = ({
         <View
           style={[
             styles.specialCommentContainer,
-            { backgroundColor: currentTheme.cardBackground },
+            { backgroundColor: currentTheme.cardBackground, borderColor: currentTheme.borderColor },
           ]}
         >
           <Text
@@ -132,7 +130,7 @@ export const CommentsScreen = ({
         <View
           style={[
             styles.innerCommentContainer,
-            { backgroundColor: currentTheme.cardBackground },
+            { backgroundColor: currentTheme.cardBackground, borderColor: currentTheme.borderColor },
           ]}
         >
           {renderAuthorPic(comment.authorImg)}
@@ -233,9 +231,12 @@ export const CommentsScreen = ({
           </View>
         </View>
       )}
-      <View>
-        {comment.children.map(child => renderComment(child, depth + 1))}
-      </View>
+      {/* A reduced comment hides its replies too. */}
+      {comment.children.length > 0 && !minusList.includes(comment.id) ? (
+        <View style={styles.replies}>
+          {comment.children.map(child => renderComment(child, depth + 1))}
+        </View>
+      ) : null}
     </TouchableOpacity>
   );
 
@@ -347,61 +348,61 @@ const styles = StyleSheet.create({
     left: 0,
     flex: 1,
     justifyContent: 'center',
-    gap: 10,
+    gap: 12,
+    paddingHorizontal: 16,
   },
   commentContainer: {
     flex: 1,
-    gap: 5,
-    borderLeftWidth: hairline,
-    marginLeft: 10,
-    overflow: 'hidden',
+    gap: 8,
   },
-  commentGradient: {
-    position: 'relative',
-    top: 25,
-    right: 0,
-    height: 20,
-    width: '100%',
+  replies: {
+    gap: 8,
+  },
+  // A thin line down the left joins replies to the comment they answer. The step stays
+  // small: AO3 threads can go many levels deep.
+  reply: {
+    borderLeftWidth: hairline,
+    marginLeft: 4,
+    paddingLeft: 8,
   },
   deletedCommentText: {
-    fontSize: 16,
+    fontSize: 14,
   },
   specialCommentContainer: {
     borderRadius: radius.surface,
+    borderWidth: hairline,
     flex: 1,
-    width: 'fit-content',
     justifyContent: 'center',
     alignItems: 'center',
-    paddingVertical: 4,
-    marginHorizontal: 10,
+    padding: 12,
   },
   innerCommentContainer: {
-    gap: 10,
+    gap: 12,
     borderRadius: radius.surface,
+    borderWidth: hairline,
     flex: 1,
-    width: 'fit-content',
     justifyContent: 'flex-start',
-    marginHorizontal: 10,
     flexDirection: 'row',
-    paddingLeft: 2,
+    padding: 12,
   },
   commentPic: {
-    width: 50,
-    height: 50,
+    width: 36,
+    height: 36,
     borderRadius: radius.pill,
-    marginVertical: 2,
   },
   commentTextContainer: {
     flex: 1,
     alignItems: 'flex-start',
+    gap: 4,
   },
   commentAuthor: {
     textAlign: 'left',
-    fontSize: 16,
+    fontSize: 15,
     fontWeight: '600',
   },
   commentContent: {
     textAlign: 'left',
     fontSize: 14,
+    lineHeight: 20,
   }
 });
