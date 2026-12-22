@@ -7,6 +7,7 @@ import {
   DeviceEventEmitter,
   Dimensions,
   FlatList,
+  Keyboard,
   RefreshControl,
   StyleSheet,
   Text,
@@ -103,6 +104,7 @@ const BrowseScreen = ({
   }, [searchMounted, slideAnim, closeSearch]);
 
   const closeSearch = () => {
+    Keyboard.dismiss();
     Animated.timing(slideAnim, {
       toValue: Dimensions.get('window').height,
       duration: 220,
@@ -462,6 +464,7 @@ const BrowseScreen = ({
           },
         },
       ],
+      { cancelable: true },
     );
   };
 
@@ -718,6 +721,8 @@ const BrowseScreen = ({
           onAccessibilityEscape={closeSearch}
           style={[
             StyleSheet.absoluteFill,
+            // Over the full width: the page around it keeps clear of a camera at the side.
+            { left: -insets.left, right: -insets.right },
             { transform: [{ translateY: slideAnim }], zIndex: 100 },
           ]}
         >

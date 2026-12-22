@@ -807,6 +807,7 @@
   "glossary_yours": "你的术语表",
   "glossary_empty": "还没有术语表。新建一个，或导入社区分享的术语表。",
   "glossary_entries": "{{n}} 个条目",
+  "glossary_entries_one": "{{n}} 个条目",
   "glossary_shared_by": "由 {{maintainer}} 分享，版本 {{version}}",
   "glossary_shared_by_short": "由 {{maintainer}} 分享。",
   "glossary_names_used": "译文采用其中人名的比例：{{percent}}%",

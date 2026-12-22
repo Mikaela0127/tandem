@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { Fragment, useEffect, useState } from 'react';
 import {
   Alert,
   ScrollView,
@@ -14,6 +14,7 @@ import { useTranslation } from 'react-i18next';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import RuleEditModal from '../../components/WordReplacer/RuleEditModal';
 import { hairline, radius } from '../../utils/tokens';
+import { useTextScale } from '../../utils/windowSize';
 
 const STORAGE_KEY = 'WordReplaceRules';
 
@@ -23,6 +24,7 @@ export default function WordReplacer({ route }) {
   const [rules, setRules] = useState([]);
   const [modalVisible, setModalVisible] = useState(false);
   const [editingRule, setEditingRule] = useState(null);
+  const textScale = useTextScale();
 
   const { t } = useTranslation();
   const navigation = useNavigation();
@@ -225,6 +227,8 @@ export default function WordReplacer({ route }) {
 
   return (
     <SafeAreaView style={styles.safeArea}>
+      {/* Not the dialog: it holds what is being typed. */}
+      <Fragment key={textScale}>
       <View style={styles.header}>
         <View style={styles.headerLeft}>
           <TouchableOpacity
@@ -289,6 +293,8 @@ export default function WordReplacer({ route }) {
           </Text>
         </TouchableOpacity>
       </View>
+
+      </Fragment>
 
       <RuleEditModal
         visible={modalVisible}

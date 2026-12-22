@@ -572,7 +572,9 @@ export function useChapterTranslation({ webViewRef, workId, chapterID, chapterKe
             sessionRef.current?.retranslate(sheetSeg);
             setSheetSeg(null);
           })}
-          {item(t('translation_reader_copy_translation'), () => copy('translation'))}
+          {sheetSeg != null && sessionRef.current?.texts(sheetSeg)?.translation
+            ? item(t('translation_reader_copy_translation'), () => copy('translation'))
+            : null}
           {item(t('translation_reader_copy_original'), () => copy('source'))}
           {item(t('glossary_reader_add'), openAddName)}
           {mode === 'translation'

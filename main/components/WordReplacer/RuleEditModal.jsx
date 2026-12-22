@@ -2,6 +2,7 @@ import React, { useEffect, useState } from 'react';
 import {
   KeyboardAvoidingView,
   Modal,
+  Platform,
   ScrollView,
   StyleSheet,
   Text,
@@ -14,6 +15,7 @@ import Icon from 'react-native-vector-icons/MaterialIcons';
 import MCIcon from 'react-native-vector-icons/MaterialCommunityIcons';
 import { useTranslation } from 'react-i18next';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { useTextScale } from '../../utils/windowSize';
 import {
   backdropColor,
   dialogShadow,
@@ -24,6 +26,9 @@ import {
 const RuleEditModal = ({ visible, currentTheme, rule, onClose, onSave }) => {
   const { t } = useTranslation();
   const { top } = useSafeAreaInsets();
+  // On Android the dialog's own window already starts below the status bar.
+  const marginVertical = Platform.OS === 'ios' ? Math.max(16, top) : 16;
+  const textScale = useTextScale();
 
   const [title, setTitle] = useState('');
   const [match, setMatch] = useState('');
@@ -69,9 +74,10 @@ const RuleEditModal = ({ visible, currentTheme, rule, onClose, onSave }) => {
         >
           <TouchableWithoutFeedback onPress={() => {}} accessible={false} importantForAccessibility="no">
             <View
+              key={textScale}
               style={[
                 styles.basContainer,
-                { backgroundColor: currentTheme?.cardBackground, marginVertical: Math.max(16, top) },
+                { backgroundColor: currentTheme?.cardBackground, marginVertical },
               ]}
             >
               <ScrollView

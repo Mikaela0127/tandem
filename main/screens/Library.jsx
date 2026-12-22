@@ -711,9 +711,6 @@ const LibraryScreen = ({
         initialNumToRender={10}
         maxToRenderPerBatch={10}
         windowSize={5}
-        maintainVisibleContentPosition={{
-          minIndexForVisible: 0,
-        }}
         scrollEventThrottle={0}
         refreshControl={
           <RefreshControl

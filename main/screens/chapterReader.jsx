@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useRef, useState } from 'react';
+import React, { Fragment, useCallback, useEffect, useRef, useState } from 'react';
 import {
   Animated,
   Linking,
@@ -21,6 +21,8 @@ import { getJsonSettings } from '../storage/jsonSettings';
 import Toast from 'react-native-toast-message';
 import { hairline, mono } from '../utils/tokens';
 import { useScreenReader } from '../utils/accessibility';
+import { useTextScale } from '../utils/windowSize';
+import { EDGE_TO_EDGE } from '../utils/edgeToEdge';
 import { useTranslation } from 'react-i18next';
 import { useNavigation } from '@react-navigation/native';
 import InAppBrowser from 'react-native-inappbrowser-reborn';
@@ -110,6 +112,7 @@ const ChapterReader = ({
   const screenReader = useScreenReader();
   const barsVisible = barsShown || screenReader;
   const [topBarHeight, setTopBarHeight] = useState(0);
+  const textScale = useTextScale();
   const [scrollProgress, setScrollProgress] = useState(0);
   const [pullDistance, setPullDistance] = useState(0);
   const [webViewReady, setWebViewReady] = useState(false);
@@ -674,6 +677,7 @@ const ChapterReader = ({
       pointerEvents={barsVisible ? 'auto' : 'none'}
       onLayout={({ nativeEvent }) => setTopBarHeight(nativeEvent.layout.height)}
     >
+      <Fragment key={textScale}>
       <View style={styles.topBarSide}>
         <TouchableOpacity
           style={styles.topBarButton}
@@ -727,6 +731,7 @@ const ChapterReader = ({
         </TouchableOpacity>
         {translation.button}
       </View>
+      </Fragment>
     </Animated.View>
   );
 
@@ -756,6 +761,7 @@ const ChapterReader = ({
       ]}
       pointerEvents={barsVisible ? 'auto' : 'none'}
     >
+      <Fragment key={textScale}>
       {renderStep('chevron-left', t('reader_previous_chapter'), hasPreviousChapter, handleBackButton)}
       <Text
         style={[styles.progressText, { color: currentTheme.textColor }]}
@@ -791,6 +797,7 @@ const ChapterReader = ({
         {currentChapterIndex + 1}/{totalChapters}
       </Text>
       {renderStep('chevron-right', t('screen_work_next_chapter'), hasNextChapter, handleForwardButton)}
+      </Fragment>
     </Animated.View>
   );
 
@@ -860,13 +867,23 @@ const ChapterReader = ({
         <Modal
           transparent={false}
           visible={commentsVisible}
+          statusBarTranslucent={EDGE_TO_EDGE}
+          navigationBarTranslucent={EDGE_TO_EDGE}
           onRequestClose={() => setCommentsVisible(false)}
         >
+          <View
+            style={[
+              styles.root,
+              { backgroundColor: currentTheme.backgroundColor },
+              EDGE_TO_EDGE && { paddingTop: insets.top, paddingBottom: insets.bottom },
+            ]}
+          >
           <CommentsScreen
             setCommentsVisible={setCommentsVisible} currentTheme={currentTheme} singleChapter={totalChapters<2}
             workOrChapterId={chapterID || workId} chapterDAO={chapterDAO} historyDAO={historyDAO} kudoHistoryDAO={kudoHistoryDAO}
             libraryDAO={libraryDAO} progressDAO={progressDAO} setScreens={setScreens} settingsDAO={settingsDAO} workDAO={workDAO}
           />
+          </View>
         </Modal>
       </View>
     </GestureHandlerRootView>

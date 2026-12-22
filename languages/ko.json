@@ -715,6 +715,7 @@
   "glossary_yours": "내 용어집",
   "glossary_empty": "아직 용어집이 없습니다. 새로 만들거나 커뮤니티에서 공유하는 용어집을 가져오십시오.",
   "glossary_entries": "항목 {{n}}개",
+  "glossary_entries_one": "항목 {{n}}개",
   "glossary_shared_by": "{{maintainer}} 공유, 버전 {{version}}",
   "glossary_shared_by_short": "{{maintainer}} 공유.",
   "glossary_names_used": "번역에 이 용어집의 이름이 반영된 비율: {{percent}}%",

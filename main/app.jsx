@@ -13,6 +13,7 @@ import {
   BackHandler,
   DeviceEventEmitter,
   Image,
+  Keyboard,
   Linking,
   PermissionsAndroid,
   Platform,
@@ -389,6 +390,7 @@ const AppWrapper = () => {
           <WebviewFetcher theme={currentTheme} onChallenge={setChallengeShown} />
           <WholeWorkHost workDAO={workDAO} settingsDAO={settingsDAO} theme={currentTheme} />
         </Host>
+        {/* The only one: messages go to the latest, which a page over it would hide. */}
         <CustomToast currentTheme={currentTheme} />
       </AppContext.Provider>
     </View>
@@ -417,7 +419,9 @@ const TopBar = ({
         styles.header,
         {
           backgroundColor: currentTheme.headerBackground,
-          paddingTop: insets.top,
+          paddingTop: Math.max(insets.top, 8),
+          paddingLeft: 16 + insets.left,
+          paddingRight: 16 + insets.right,
           borderColor: currentTheme.borderColor,
         },
       ]}
@@ -497,6 +501,8 @@ const BottomNavigation = ({
         {
           backgroundColor: currentTheme.headerBackground,
           paddingBottom: insets.bottom,
+          paddingLeft: insets.left,
+          paddingRight: insets.right,
           borderColor: currentTheme.borderColor,
         },
       ]}
@@ -511,6 +517,9 @@ const BottomNavigation = ({
             if (activeScreen === item.key) {
               onDoubleTap(item.key);
             } else {
+              // A field that goes away with its page would hand the focus to the search
+              // field on Android, which opens the search page.
+              Keyboard.dismiss();
               setActiveScreen(item.key);
             }
           }}
@@ -782,26 +791,20 @@ const App = () => {
     }
   };
 
+  const backAction = useRef(null);
+  backAction.current = () => {
+    // A page over this one: the navigation goes back.
+    if (navigationRef.isReady() && navigationRef.canGoBack()) return false;
+    if (screens.length > 0) return true;
+    if (activeScreen !== 'search') return false;
+    setActiveScreen('library');
+    return true;
+  };
+  // Added once: the latest listener is asked first, and an open panel must come before this.
   useEffect(() => {
-    const backAction = () => {
-      console.log(screens);
-      if (screens.length > 0) {
-        return true;
-      } else if (activeScreen === 'search') {
-        setActiveScreen('library');
-        console.log('Back on search, opening library as fallback'); //For some reason if I remove this, it doesn't work. Might be the first heisenbug of this codebase
-        return true;
-      }
-      return false;
-    };
-
-    const backHandler = BackHandler.addEventListener(
-      'hardwareBackPress',
-      backAction,
-    );
-
+    const backHandler = BackHandler.addEventListener('hardwareBackPress', () => backAction.current());
     return () => backHandler.remove();
-  }, [screens]);
+  }, []);
 
   const initializeApp = async () => {
     // Deletes translation keys left by an earlier install (iOS keeps keychain items
@@ -872,9 +875,11 @@ const App = () => {
         : currentTheme.backgroundColor;
     const isDark = currentTheme.name !== 'light';
 
+    // The style is the colour of the buttons. The status bar belongs to StatusBar.
     SystemNavigationBar.setNavigationColor(
       navBarColor,
-      isDark ? 'dark' : 'light',
+      isDark ? 'light' : 'dark',
+      'navigation',
     );
   }, [currentTheme, screens]);
 
@@ -1008,7 +1013,6 @@ const App = () => {
             </Text>
           </View>
         </SafeAreaView>
-        <CustomToast currentTheme={currentTheme} />
       </>
     );
   }
@@ -1068,7 +1072,6 @@ const App = () => {
             {screens[screens.length - 1]}
           </View>
         </View>
-        <CustomToast currentTheme={currentTheme} />
       </>
     );
   }
@@ -1097,7 +1100,9 @@ const App = () => {
           setActiveScreen={setActiveScreen}
         />
 
-        {renderScreen()}
+        <View style={[styles.container, { paddingLeft: insets.left, paddingRight: insets.right }]}>
+          {renderScreen()}
+        </View>
 
         <BottomNavigation
           activeScreen={activeScreen}
@@ -1122,8 +1127,6 @@ const App = () => {
           settingsDAO={settingsDAO}
         />
       </View>
-
-      <CustomToast currentTheme={currentTheme} />
     </View>
   );
 };

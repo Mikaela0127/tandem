@@ -1061,6 +1061,7 @@ const styles = StyleSheet.create({
     borderBottomWidth: hairline,
   },
   settingText: {
+    flexShrink: 1,
     fontSize: 16,
     marginBottom: 12,
   },
@@ -1068,6 +1069,7 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     justifyContent: 'space-between',
     alignItems: 'center',
+    gap: 12,
   },
   themeSwitch: { marginTop: 16 },
   sliderContainer: {

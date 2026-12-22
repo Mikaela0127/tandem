@@ -7,11 +7,11 @@ import MainOnboardScreen from '../../main/onboard/MainOnboardScreen';
 let mockLanguage = 'zh';
 const mockSteps = {};
 jest.mock('react-native', () => ({
-  SafeAreaView: 'SafeAreaView',
   View: 'View',
   StyleSheet: { create: styles => styles, hairlineWidth: 1 },
   Platform: { select: options => options.ios },
 }));
+jest.mock('react-native-safe-area-context', () => ({ SafeAreaView: 'SafeAreaView' }));
 jest.mock('react-i18next', () => ({
   useTranslation: () => ({ t: key => `${mockLanguage}:${key}` }),
 }));

@@ -211,7 +211,7 @@ export default function GlossaryListScreen() {
               accessibilityLabel={[
                 g.name,
                 scopeLabel(t, g, work && g.scopeKey === work.id ? work.title : null),
-                t('glossary_entries', { n: g.count }),
+                t('glossary_entries', { n: g.count, count: g.count }),
                 g.maintainer && t('glossary_shared_by', { maintainer: g.maintainer, version: g.version ?? '?' }),
                 g.used != null && t('glossary_names_used', { percent: g.used }),
                 t(g.enabled ? 'translation_settings_active' : 'glossary_not_in_use'),
@@ -230,7 +230,7 @@ export default function GlossaryListScreen() {
                   </Text>
                   <Text style={[styles.small, secondary]}>
                     {scopeLabel(t, g, work && g.scopeKey === work.id ? work.title : null)} ·{' '}
-                    {t('glossary_entries', { n: g.count })}
+                    {t('glossary_entries', { n: g.count, count: g.count })}
                   </Text>
                   {g.maintainer ? (
                     <Text style={[styles.small, secondary]}>

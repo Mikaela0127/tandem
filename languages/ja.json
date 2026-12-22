@@ -715,6 +715,7 @@
   "glossary_yours": "自分の用語集",
   "glossary_empty": "用語集はまだありません。新しく作成するか、コミュニティで共有されているものをインポートしてください。",
   "glossary_entries": "{{n}}件の項目",
+  "glossary_entries_one": "{{n}}件の項目",
   "glossary_shared_by": "{{maintainer}} が共有・バージョン {{version}}",
   "glossary_shared_by_short": "{{maintainer}} が共有。",
   "glossary_names_used": "訳文でこの用語集の人名が採用された割合：{{percent}}%",

@@ -222,6 +222,7 @@ const HistoryScreen = ({
           },
         },
       ],
+      { cancelable: true },
     );
   };
 

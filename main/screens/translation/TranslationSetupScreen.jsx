@@ -8,7 +8,7 @@
 // to iCloud Keychain and Android autofill does not store it.
 
 import React, { useContext, useEffect, useMemo, useRef, useState } from 'react';
-import { Alert, Linking, Platform, ScrollView, Switch, Text, TextInput, TouchableOpacity, View } from 'react-native';
+import { Alert, BackHandler, Linking, Platform, ScrollView, Switch, Text, TextInput, TouchableOpacity, View } from 'react-native';
 import Clipboard from '@react-native-clipboard/clipboard';
 import InAppBrowser from 'react-native-inappbrowser-reborn';
 import { useNavigation } from '@react-navigation/native';
@@ -259,6 +259,16 @@ export default function TranslationSetupScreen({ route }) {
     else if (step === 'provider') setStep('intro');
     else navigation.goBack();
   };
+
+  // Android's Back goes one step back too.
+  useEffect(() => {
+    const subscription = BackHandler.addEventListener('hardwareBackPress', () => {
+      if (!navigation.isFocused() || step === 'intro' || editId) return false;
+      onBack();
+      return true;
+    });
+    return () => subscription.remove();
+  });
 
   const openKeyPage = async () => {
     const url = preset?.keyUrl;

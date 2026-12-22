@@ -2,6 +2,7 @@ import React, { useRef, useState } from 'react';
 import {
   Dimensions,
   Image,
+  Keyboard,
   Modal,
   ScrollView,
   StyleSheet,
@@ -9,10 +10,10 @@ import {
   TouchableOpacity,
   View,
 } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { backdropColor, dialogShadow, hairline, radius } from '../../utils/tokens';
 import { hiddenFromScreenReader } from '../../utils/accessibility';
-
-const { width: screenWidth, height: screenHeight } = Dimensions.get('window');
+import { EDGE_TO_EDGE } from '../../utils/edgeToEdge';
 
 const CustomDropdown = ({
                           selectedValue,
@@ -28,6 +29,7 @@ const CustomDropdown = ({
   const [isVisible, setIsVisible] = useState(false);
   const [dropdownLayout, setDropdownLayout] = useState({ x: 0, y: 0, width: 0, height: 0 });
   const dropdownRef = useRef(null);
+  const insets = useSafeAreaInsets();
 
   const options = React.Children.map(children, (child) => {
     if (React.isValidElement(child) && child.props) {
@@ -45,7 +47,19 @@ const CustomDropdown = ({
 
   const handlePress = () => {
     if (disabled) return;
+    if (!Keyboard.isVisible()) {
+      open();
+      return;
+    }
+    // The list would open behind the keyboard, and the field moves when it goes.
+    const subscription = Keyboard.addListener('keyboardDidHide', () => {
+      subscription.remove();
+      setTimeout(open, 50);
+    });
+    Keyboard.dismiss();
+  };
 
+  const open = () => {
     dropdownRef.current?.measure((x, y, width, height, pageX, pageY) => {
       setDropdownLayout({
         x: pageX,
@@ -69,15 +83,20 @@ const CustomDropdown = ({
   // Calculate modal position
   const getModalStyle = () => {
     const { x, y, width, height } = dropdownLayout;
+    const { width: screenWidth, height: screenHeight } = Dimensions.get('window');
     const modalTop = y + height + 2; // Add small gap
     const modalLeft = x;
 
     // Calculate actual content height
     const itemHeight = 48; // Approximate height per item
-    const actualContentHeight = Math.min(options.length * itemHeight, maxHeight);
+    const wanted = Math.min(options.length * itemHeight, maxHeight);
 
-    const adjustedTop = modalTop + actualContentHeight > screenHeight ?
-      y - actualContentHeight - 2 : modalTop;
+    // Over the field where the list does not fit under it and has more room there.
+    const roomBelow = screenHeight - insets.bottom - 10 - modalTop;
+    const roomAbove = y - 2 - insets.top - 10;
+    const above = wanted > roomBelow && roomAbove > roomBelow;
+    const listHeight = Math.min(maxHeight, Math.max(96, above ? roomAbove : roomBelow));
+    const adjustedTop = above ? y - 2 - Math.min(wanted, listHeight) : modalTop;
     const adjustedLeft = modalLeft + width > screenWidth ?
       screenWidth - width - 10 : modalLeft;
 
@@ -86,7 +105,7 @@ const CustomDropdown = ({
       top: Math.max(10, adjustedTop),
       left: Math.max(10, adjustedLeft),
       width: width,
-      maxHeight: maxHeight,
+      maxHeight: listHeight,
     };
   };
 
@@ -131,9 +150,12 @@ const CustomDropdown = ({
         </View>
       </TouchableOpacity>
 
+      {/* Like the app, or a place measured in the app is a status bar too low here. */}
       <Modal
         visible={isVisible}
         transparent={true}
+        statusBarTranslucent={EDGE_TO_EDGE}
+        navigationBarTranslucent={EDGE_TO_EDGE}
         animationType="fade"
         onRequestClose={handleClose}
       >
@@ -246,6 +268,7 @@ const styles = StyleSheet.create({
   },
   // Clips the tint of a selected first or last option to the corners.
   list: {
+    flexShrink: 1,
     borderRadius: radius.panel,
   },
   option: {

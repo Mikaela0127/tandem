@@ -1,4 +1,5 @@
-import { SafeAreaView, StyleSheet, View } from 'react-native';
+import { StyleSheet, View } from 'react-native';
+import { SafeAreaView } from 'react-native-safe-area-context';
 import { useState } from 'react';
 import Step1 from './Screens/Step1Screen';
 import Step2 from './Screens/Step2Screen';

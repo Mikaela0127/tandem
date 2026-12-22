@@ -438,7 +438,9 @@ const styles = StyleSheet.create({
     marginBottom: 12,
   },
   attribution: { marginTop: 0, marginBottom: 8 },
-  tags: { flexDirection: 'row', flexWrap: 'wrap', gap: 6 },
+  // Not stretched, here and in `facts`: Android would measure each text again at its rounded
+  // width, where it can need a second line that the row has no room for.
+  tags: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'flex-start', gap: 6 },
   tag: {
     fontSize: 12,
     paddingHorizontal: 10,
@@ -450,6 +452,7 @@ const styles = StyleSheet.create({
   facts: {
     flexDirection: 'row',
     flexWrap: 'wrap',
+    alignItems: 'flex-start',
     justifyContent: 'space-between',
     columnGap: 12,
     rowGap: 2,

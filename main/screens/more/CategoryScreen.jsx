@@ -14,6 +14,7 @@ import { useTranslation } from 'react-i18next';
 import { useNavigation } from '@react-navigation/native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { hairline, radius } from '../../utils/tokens';
+import { useTextScale } from '../../utils/windowSize';
 
 export default function CategoryScreen({ route }) {
   const { currentTheme, setScreens, libraryDAO } = route.params;
@@ -21,6 +22,7 @@ export default function CategoryScreen({ route }) {
   const [categories, setCategories] = useState([]);
   const [editingId, setEditingId] = useState(null);
   const [editValue, setEditValue] = useState('');
+  const textScale = useTextScale();
 
   const { t } = useTranslation();
 
@@ -231,7 +233,7 @@ export default function CategoryScreen({ route }) {
   }
 
   return (
-    <SafeAreaView style={styles.safeArea}>
+    <SafeAreaView key={textScale} style={styles.safeArea}>
       <View style={styles.header}>
         <View style={styles.headerLeft}>
           <TouchableOpacity
@@ -245,7 +247,7 @@ export default function CategoryScreen({ route }) {
         </View>
       </View>
 
-      <ScrollView style={styles.container}>
+      <ScrollView style={styles.container} keyboardShouldPersistTaps="handled">
         {categories.length === 0 ? (
           <View style={styles.emptyState}>
             <Text style={styles.emptyText}>
@@ -261,6 +263,7 @@ export default function CategoryScreen({ route }) {
                     style={styles.categoryInput}
                     value={editValue}
                     onChangeText={setEditValue}
+                    onSubmitEditing={() => updateCategory(category, editValue)}
                     placeholder={t('screen_category_name')}
                     placeholderTextColor={currentTheme?.placeholderColor}
                     autoFocus

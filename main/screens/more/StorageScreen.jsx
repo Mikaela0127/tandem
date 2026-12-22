@@ -13,7 +13,6 @@ import Icon from 'react-native-vector-icons/MaterialIcons';
 import Toast from 'react-native-toast-message';
 import { useTranslation } from 'react-i18next';
 import { useNavigation } from '@react-navigation/native';
-import CustomToast from '../../components/common/CustomToast';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Bar } from 'react-native-progress';
 import { useContext, useEffect, useRef, useState } from 'react';
@@ -426,7 +425,6 @@ export default function StorageScreen({ route }) {
           {t('screen_storage_msg_backup_3')}
         </Text>
       </ScrollView>
-      <CustomToast currentTheme={currentTheme} />
     </SafeAreaView>
   );
 }

@@ -774,6 +774,7 @@
   "glossary_yours": "Your glossaries",
   "glossary_empty": "No glossaries yet. Create one, or import one the community shares.",
   "glossary_entries": "{{n}} entries",
+  "glossary_entries_one": "{{n}} entry",
   "glossary_shared_by": "Shared by {{maintainer}}, version {{version}}",
   "glossary_shared_by_short": "Shared by {{maintainer}}.",
   "glossary_names_used": "Translations used its names {{percent}}% of the time",

@@ -153,6 +153,8 @@ const styles = StyleSheet.create({
     borderBottomWidth: hairline,
   },
   categoryText: {
+    flex: 1,
+    marginRight: 12,
     fontSize: 16,
     fontWeight: '500',
   },

@@ -275,7 +275,7 @@ export default function GlossaryEditScreen() {
         {id != null ? (
           <View style={[styles.section, { borderBottomColor: theme.borderColor }]}>
             <SectionTitle theme={theme} icon="list">
-              {t('glossary_entries', { n: entries.length })}
+              {t('glossary_entries', { n: entries.length, count: entries.length })}
             </SectionTitle>
             {glossary?.sourceUrl ? (
               <Text style={[styles.small, local.gap, secondary]}>{t('glossary_imported_note')}</Text>

@@ -738,5 +738,7 @@
   "component_card_kudos_zero": "{{kudos}} like",
   "screen_browse_subtitle_zero": "{{count}} œuvre chargée",
   "screen_storage_button_clear_unused_cache_success_2_zero": "{{count}} œuvre supprimée du stockage",
-  "screen_work_toast_added_chapters_to_queue_zero": "{{count}} chapitre ajouté à la liste de téléchargement."
+  "screen_work_toast_added_chapters_to_queue_zero": "{{count}} chapitre ajouté à la liste de téléchargement.",
+  "screen_preferences_setting_sync_bookmarks": "Synchroniser les marque-pages avec la bibliothèque",
+  "screen_preferences_label_bookmarks_category": "Catégorie des marque-pages"
 }

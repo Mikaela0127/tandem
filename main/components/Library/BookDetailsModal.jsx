@@ -1,6 +1,5 @@
 import React, { useContext, useEffect, useState } from 'react';
 import {
-  Dimensions,
   Modal,
   Pressable,
   ScrollView,
@@ -18,8 +17,6 @@ import { backdropColor, dialogShadow, hairline, radius } from '../../utils/token
 import { TagAttribution, TagText, useTagTranslations } from '../../screens/translation/tagTranslation';
 import { ResultAttribution, showsResult, useResultTranslation } from '../../screens/translation/resultTranslation';
 
-const windowHeight = Dimensions.get('window').height;
-
 const BookDetailsModal = ({
   book,
   isOpen,
@@ -31,13 +28,7 @@ const BookDetailsModal = ({
 }) => {
   const { openSearch } = useContext(AppContext);
 
-  const MAX_SCROLL_HEIGHT = windowHeight * 0.7;
-  const [scrollHeight, setScrollHeight] = useState(MAX_SCROLL_HEIGHT);
   const [selected, setSelected] = useState({});
-
-  const handleContentSizeChange = (_w, h) => {
-    setScrollHeight(Math.min(h, MAX_SCROLL_HEIGHT));
-  };
 
   const MAX_TAGS_IN_SUMMARY_MODAL = 5;
 
@@ -218,9 +209,8 @@ const BookDetailsModal = ({
                 </View>
 
                 <ScrollView
-                  style={[styles.content, { height: scrollHeight }]}
+                  style={styles.content}
                   contentContainerStyle={styles.contentContainer}
-                  onContentSizeChange={handleContentSizeChange}
                   nestedScrollEnabled={true}
                   showsVerticalScrollIndicator={true}
                 >
@@ -611,15 +601,19 @@ const styles = StyleSheet.create({
     flex: 1,
     justifyContent: 'center',
     alignItems: 'center',
+    paddingTop: 16,
     paddingBottom: 60,
   },
+  // As high as its content, within the screen.
   modalContainer: {
     width: '90%',
+    flexShrink: 1,
     borderRadius: radius.surface,
     // Here and not on `modal`, whose overflow: 'hidden' would clip it on iOS.
     ...dialogShadow,
   },
   modal: {
+    flexShrink: 1,
     borderRadius: radius.surface,
     padding: 0,
     overflow: 'hidden',
@@ -642,6 +636,8 @@ const styles = StyleSheet.create({
     padding: 4,
   },
   content: {
+    flexGrow: 0,
+    flexShrink: 1,
     padding: 20,
   },
   contentContainer: {

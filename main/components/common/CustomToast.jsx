@@ -1,9 +1,19 @@
 import { AccessibilityInfo, Platform } from 'react-native';
+import { initialWindowMetrics } from 'react-native-safe-area-context';
 import Toast, { BaseToast, ErrorToast } from 'react-native-toast-message';
 import { hairline, radius } from '../../utils/tokens';
 
-// BaseToast brings its own radius and shadow.
-const toastShape = { borderRadius: radius.inset, shadowOpacity: 0, elevation: 0 };
+// BaseToast brings its own radius, shadow and fixed height.
+const toastShape = {
+  borderRadius: radius.inset,
+  shadowOpacity: 0,
+  elevation: 0,
+  height: undefined,
+  minHeight: 60,
+  paddingVertical: 10,
+};
+// A longer message is not cut after its first line.
+const lines = { text1NumberOfLines: 2, text2NumberOfLines: 3 };
 
 // TalkBack reads a toast when it appears; the live region does nothing on iOS.
 const announced = { accessibilityRole: 'alert', accessibilityLiveRegion: 'polite' };
@@ -15,16 +25,21 @@ const announceOnIos = ({ text1, text2 }) => {
   if (message) AccessibilityInfo.announceForAccessibilityWithOptions(message, { queue: true });
 };
 
+// Below the status bar and the camera. The toast is outside the SafeAreaProvider.
+const topOffset = Math.max(40, (initialWindowMetrics?.insets.top ?? 0) + 8);
+
 export default function CustomToast({ currentTheme }) {
   return (
     <Toast
       position="top"
+      topOffset={topOffset}
       onShow={announceOnIos}
       bottomOffset={20}
       config={{
         success: props => (
           <BaseToast
             {...props}
+            {...lines}
             touchableContainerProps={announced}
             style={{
               backgroundColor: currentTheme.cardBackground,
@@ -43,6 +58,7 @@ export default function CustomToast({ currentTheme }) {
         error: props => (
           <ErrorToast
             {...props}
+            {...lines}
             touchableContainerProps={announced}
             style={{
               backgroundColor: currentTheme.cardBackground,

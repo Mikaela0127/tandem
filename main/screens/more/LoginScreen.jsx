@@ -34,11 +34,13 @@ import {
   hairline,
   radius,
 } from '../../utils/tokens';
+import { useTextScale } from '../../utils/windowSize';
 
 const LoginScreen = ({ route }) => {
   const { currentTheme } = useContext(AppContext);
   const navigation = useNavigation();
 
+  const textScale = useTextScale();
   const [username, setUsername] = useState('');
   const [password, setPassword] = useState('');
   const [rememberPassword, setRememberPassword] = useState(false);
@@ -191,6 +193,7 @@ const LoginScreen = ({ route }) => {
   if (validating) {
     return (
       <SafeAreaView
+        key={textScale}
         style={[
           styles.container,
           { backgroundColor: currentTheme.backgroundColor },
@@ -206,6 +209,7 @@ const LoginScreen = ({ route }) => {
   if (isLoggedIn) {
     return (
       <SafeAreaView
+        key={textScale}
         style={[
           styles.container,
           { backgroundColor: currentTheme.backgroundColor },
@@ -407,6 +411,7 @@ const LoginScreen = ({ route }) => {
 
   return (
     <SafeAreaView
+      key={textScale}
       style={[
         styles.container,
         { backgroundColor: currentTheme.backgroundColor },
