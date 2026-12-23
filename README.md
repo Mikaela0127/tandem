@@ -25,7 +25,9 @@ tbvns, licensed under GPL-3.0. It is free: no paid tiers and no ads.
 - Update checks for saved works, with notifications.
 - Downloads for offline reading, and backups of your library.
 - AO3 login for kudos, bookmarks and Marked for Later.
-- Themes, including true black for AMOLED screens, custom fonts and a word replacer.
+- Themes that can follow the phone's light or dark mode, including true black for AMOLED
+  screens, custom fonts and a word replacer.
+- Controls labelled for screen readers.
 
 **Bilingual translation:**
 

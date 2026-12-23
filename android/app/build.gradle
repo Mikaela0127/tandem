@@ -28,8 +28,8 @@ android {
         applicationId "io.github.mikaela0127.tandem"
         minSdkVersion rootProject.ext.minSdkVersion
         targetSdkVersion rootProject.ext.targetSdkVersion
-        versionCode 3
-        versionName "V0.1.2"
+        versionCode 4
+        versionName "V0.1.3"
     }
 
     splits {
