@@ -102,6 +102,7 @@ const LibraryScreen = ({
   const pages = useRef(1);
   // Loads can overlap. Only the one asked for last may change the list.
   const latestLoad = useRef(0);
+  const latestCollections = useRef(0);
   const quietLoad = useRef(false);
 
   const { t } = useTranslation();
@@ -142,14 +143,16 @@ const LibraryScreen = ({
   }, [searchTerm, sortType, selectedCollection, libraryDAO, workDAO]);
 
   const loadCollections = async () => {
+    latestCollections.current += 1;
+    const mine = latestCollections.current;
     try {
       const collections = await libraryDAO.getCollectionsWithCounts();
+      if (mine !== latestCollections.current) return;
       setAllCollections(collections.map(c => c.name));
       setCollectionsWithCounts(collections);
       // The chosen category was renamed, deleted or lost its last work: its button is gone.
-      if (selectedCollection && !collections.some(c => c.name === selectedCollection)) {
-        setSelectedCollection(null);
-      }
+      setSelectedCollection(chosen =>
+        chosen && !collections.some(c => c.name === chosen) ? null : chosen);
     } catch (err) {
       console.error('Error loading collections:', err);
     }

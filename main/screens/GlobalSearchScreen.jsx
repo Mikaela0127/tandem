@@ -315,6 +315,7 @@ export default function GlobalSearchScreen({ currentTheme, searchTerm, setActive
   const [debouncedSearchTerm, setDebouncedSearchTerm] = useState(searchTerm);
   const latestTerm = useRef(searchTerm);
   latestTerm.current = searchTerm;
+  const latestLibrarySearch = useRef(0);
 
   // Until every source has answered, an empty page means "not yet", not "nothing".
   const [searching, setSearching] = useState(!!searchTerm.trim());
@@ -414,10 +415,14 @@ export default function GlobalSearchScreen({ currentTheme, searchTerm, setActive
   useLibraryRefresh(() => {
     const term = debouncedSearchTerm.trim();
     if (!term || term !== searchTerm.trim()) return;
+    latestLibrarySearch.current += 1;
+    const mine = latestLibrarySearch.current;
     libraryDAO
       .search(term)
       .then(found => {
-        if (latestTerm.current.trim() === term) setLibraryResults(found);
+        if (mine === latestLibrarySearch.current && latestTerm.current.trim() === term) {
+          setLibraryResults(found);
+        }
       })
       .catch(err => console.error('Error searching the library:', err));
   });

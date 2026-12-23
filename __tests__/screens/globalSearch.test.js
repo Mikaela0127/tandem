@@ -133,3 +133,17 @@ test('coming back from a work asks the library again, and not AO3', async () => 
   expect(fetchFilteredWorks).toHaveBeenCalledTimes(asked);
   found.mockRestore();
 });
+
+test('a library search that ends late does not replace a newer one', async () => {
+  fetchFilteredWorks.mockResolvedValue({ works: [] });
+  const found = jest.spyOn(libraryDAO, 'search').mockResolvedValue([]);
+  await search('winter');
+  await pass(800);
+  let late;
+  found.mockReturnValueOnce(new Promise(resolve => { late = resolve; }));
+  await act(async () => { mockBack(); });
+  await act(async () => { mockBack(); });
+  await act(async () => late([{ work: { id: 1 }, library: {} }]));
+  expect(tree.root.findAllByType('SmallBookCard')).toHaveLength(0);
+  found.mockRestore();
+});

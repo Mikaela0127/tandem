@@ -12,6 +12,7 @@ import {
   View,
 } from 'react-native';
 import Modal from '../components/common/AppModal';
+import { useDialogInsets } from '../utils/dialogInsets';
 import CustomDropdown from '../components/common/CustomDropdown';
 import {
   containsPreset,
@@ -423,6 +424,8 @@ const AdvancedSearchScreen = ({
 }) => {
   const { t } = useTranslation();
   const { bottom: bottomInset, left, right } = useSafeAreaInsets();
+  const dialogInsets = useDialogInsets();
+  const dialogRoom = { paddingTop: dialogInsets.top, paddingBottom: dialogInsets.bottom };
 
   const sortOptions = [
     { label: t('screen_advancedSearch_sort_best_match'), value: '_score' },
@@ -1272,7 +1275,7 @@ const AdvancedSearchScreen = ({
         onRequestClose={() => setShowPresetModal(!showPresetModal)}
       >
         <View
-          style={styles.modal}
+          style={[styles.modal, dialogRoom]}
           onAccessibilityEscape={() => setShowPresetModal(false)}
         >
           <View

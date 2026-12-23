@@ -5,6 +5,7 @@
 import React, { useCallback, useContext, useEffect, useRef, useState } from 'react';
 import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
 import Modal from '../../components/common/AppModal';
+import { useDialogInsets } from '../../utils/dialogInsets';
 import Icon from 'react-native-vector-icons/MaterialIcons';
 import { AppContext } from '../../app';
 import { backdropColor, dialogShadow, hairline, radius } from '../../utils/tokens';
@@ -171,6 +172,7 @@ export function WholeWorkDialog({ visible, onClose, workId, chapterIds, words, s
   // The library's work store, the one the job reads (WholeWorkHost). Kept in a ref so a
   // new context value does not reload the estimate.
   const app = useContext(AppContext);
+  const { top, bottom } = useDialogInsets();
   const workDAORef = useRef(null);
   workDAORef.current = app?.workDAO;
 
@@ -319,7 +321,7 @@ export function WholeWorkDialog({ visible, onClose, workId, chapterIds, words, s
 
   return (
     <Modal transparent visible={visible} animationType="fade" onRequestClose={onClose}>
-      <View style={styles.overlay} onAccessibilityEscape={onClose}>
+      <View style={[styles.overlay, { paddingTop: Math.max(24, top), paddingBottom: Math.max(24, bottom) }]} onAccessibilityEscape={onClose}>
         {/* Beside the card, not around it: on Android a card that takes touches does not scroll. */}
         <Pressable style={StyleSheet.absoluteFill} onPress={onClose} accessible={false} importantForAccessibility="no" />
         <View style={[styles.dialog, { backgroundColor: theme.cardBackground, borderColor: theme.borderColor }]}>

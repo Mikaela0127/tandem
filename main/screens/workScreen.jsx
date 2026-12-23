@@ -1485,7 +1485,10 @@ const ChapterInfoScreen = ({ route }) => {
       animationType="fade"
     >
       <View
-        style={styles.nativeModalOverlay}
+        style={[
+          styles.nativeModalOverlay,
+          { paddingTop: Math.max(24, dialogInsets.top), paddingBottom: Math.max(24, dialogInsets.bottom) },
+        ]}
         onAccessibilityEscape={() =>
           !nativeDownloadingFormat && setNativeDownloadModalVisible(false)
         }

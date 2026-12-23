@@ -53,6 +53,7 @@ jest.mock('../../main/utils/dates', () => ({ formatDate: () => '' }));
 // The library table: `rows` in the order they are shown.
 let rows;
 let gate;
+let countGate;
 class FakeLibrary extends LibraryDAO {
   constructor() {
     super({
@@ -76,7 +77,9 @@ class FakeLibrary extends LibraryDAO {
   }
   async getCollectionsWithCounts() {
     const names = [...new Set(rows.map(row => row.collection))];
-    return names.map(name => ({ name, count: this.chosen(name).length }));
+    const found = names.map(name => ({ name, count: this.chosen(name).length }));
+    await countGate?.shift();
+    return found;
   }
 }
 const workDAO = { get: async id => ({ id, title: `Work ${id}` }) };
@@ -106,6 +109,7 @@ const works = (count, collection = 'Default') => Array.from({ length: count }, (
 async function open(initial) {
   rows = initial;
   gate = undefined;
+  countGate = undefined;
   library = new FakeLibrary();
   await act(async () => { tree = create(<Page />); });
   await settle();
@@ -220,4 +224,42 @@ test('reaching the end while the list is read again', async () => {
   await settle();
   expect(shown()).toEqual(works(61).map(row => row.id).filter(id => id !== 5 && id <= 60));
   expect(texts()).toContain('59 works');
+});
+
+const chip = name =>
+  tree.root
+    .findAllByType('TouchableOpacity')
+    .find(button => button.findAllByType('Text').some(text => text.props.children === name));
+
+test('a category chosen while the categories are read again stays chosen', async () => {
+  await open([...works(2), { id: 7, collection: 'Winter' }, { id: 8, collection: 'Snow' }]);
+  await act(async () => chip('Winter').props.onPress());
+  await settle();
+
+  let release;
+  countGate = [new Promise(resolve => { release = resolve; })];
+  await act(() => library.remove(7));
+  await settle(200);
+  await act(async () => chip('Snow').props.onPress());
+  await settle();
+  release();
+  await settle();
+  expect(shown()).toEqual([8]);
+});
+
+test('categories read earlier do not replace those read later', async () => {
+  await open([...works(2), { id: 7, collection: 'Winter' }]);
+  await act(async () => chip('Winter').props.onPress());
+  await settle();
+
+  let release;
+  countGate = [new Promise(resolve => { release = resolve; })];
+  await act(() => library.remove(7));
+  await settle(200);
+  await act(() => library.add(8, 'Winter'));
+  await settle(200);
+  release();
+  await settle();
+  expect(chip('Winter')).toBeDefined();
+  expect(shown()).toEqual([8]);
 });
