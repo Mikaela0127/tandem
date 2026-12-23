@@ -25,19 +25,31 @@ class Database {
   }
 }
 
+// A work counts as used while it is in the library, the history or the kudos history.
+const UNUSED = `id NOT IN (SELECT workId FROM library)
+         AND id NOT IN (SELECT workId FROM history)
+         AND id NOT IN (SELECT workId FROM kudo_history)`;
+
+// The other tables that hold rows of a work.
+const WORK_ROWS = ['chapters', 'progress_entries', 'updates', 'work_tags', 'work_warnings'];
+
+// Deletes the rows of each table itself instead of turning foreign keys on for a cascade:
+// that setting covers the whole connection, and SQLite ignores turning it off again while
+// a transaction (an update check, say) is open.
 export async function clearUnusedCache(db) {
   try {
-    await db.executeSql('PRAGMA foreign_keys = ON;');
+    const [found] = await db.executeSql(`SELECT COUNT(*) AS count FROM works WHERE ${UNUSED}`);
+    const count = found.rows.item(0).count;
 
-    const [result] = await db.executeSql(
-      `DELETE FROM works
-       WHERE id NOT IN (SELECT workId FROM library)
-         AND id NOT IN (SELECT workId FROM history)
-         AND id NOT IN (SELECT workId FROM kudo_history)`,
-    );
+    await db.transaction(tx => {
+      for (const table of WORK_ROWS) {
+        tx.executeSql(`DELETE FROM ${table} WHERE workId IN (SELECT id FROM works WHERE ${UNUSED})`);
+      }
+      tx.executeSql(`DELETE FROM works WHERE ${UNUSED}`);
+    });
 
-    console.log(`Cleared ${result.rowsAffected} unused work(s) from cache`);
-    return result.rowsAffected;
+    console.log(`Cleared ${count} unused work(s) from cache`);
+    return count;
   } catch (error) {
     console.error('Failed to clear unused cache:', error);
     throw error;

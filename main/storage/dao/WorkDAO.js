@@ -1,68 +1,48 @@
 import { Work } from '../models/work';
 import { savedWarningStatus } from '../../utils/warningStatus';
 
+// Every column of the works table but its id.
+const COLUMNS = [
+  'title', 'author', 'kudos', 'hits', 'language', 'updated', 'bookmarks',
+  'description', 'descriptionHTML', 'currentChapter', 'chapterCount', 'rating',
+  'category', 'warningStatus', 'isCompleted', 'words',
+];
+
 export class WorkDAO {
   constructor(db) {
     this.db = db;
   }
 
+  // Saves a work, new or already stored. Never with REPLACE: that deletes the stored row
+  // first, and while foreign keys are on the work's library, progress, history and chapter
+  // rows go with it.
   async add(work) {
-    const {
-      id,
-      title,
-      author,
-      kudos,
-      hits,
-      language,
-      updated,
-      bookmarks,
-      description,
-      descriptionHTML,
-      currentChapter,
-      chapterCount,
-      rating,
-      category,
-      warningStatus,
-      isCompleted,
-      words,
-      tags = [],
-      warnings = [],
-    } = work;
+    const { id, tags = [], warnings = [] } = work;
 
     if (!id) {
       throw new Error('Work ID is required');
     }
 
+    // The INSERT does nothing when the row exists. It comes first so that of two saves at
+    // the same time the later one stands, as it did with REPLACE.
     await this.db.executeSql(
-      `INSERT OR REPLACE INTO works (
-        id, title, author, kudos, hits, language, updated, bookmarks,
-        description, descriptionHTML, currentChapter, chapterCount, rating, category,
-        warningStatus, isCompleted, words
-      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-      [
-        id,
-        title,
-        author,
-        kudos,
-        hits,
-        language,
-        updated,
-        bookmarks,
-        description,
-        descriptionHTML,
-        currentChapter,
-        chapterCount,
-        rating,
-        category,
-        warningStatus,
-        isCompleted,
-        words,
-      ],
+      `INSERT INTO works (${COLUMNS.join(', ')}, id)
+       SELECT ${COLUMNS.map(() => '?').join(', ')}, ?
+       WHERE NOT EXISTS (SELECT 1 FROM works WHERE id = ?)`,
+      [...COLUMNS.map(column => work[column]), id, id],
     );
+    await this._updateRow(work);
 
     await this._syncTags(id, tags);
     await this._syncWarnings(id, warnings);
     return id;
+  }
+
+  async _updateRow(work) {
+    await this.db.executeSql(
+      `UPDATE works SET ${COLUMNS.map(column => `${column} = ?`).join(', ')} WHERE id = ?`,
+      [...COLUMNS.map(column => work[column]), work.id],
+    );
   }
 
   async get(id) {
@@ -114,59 +94,13 @@ export class WorkDAO {
   }
 
   async update(work) {
-    const {
-      id,
-      title,
-      author,
-      kudos,
-      hits,
-      language,
-      updated,
-      bookmarks,
-      description,
-      descriptionHTML,
-      currentChapter,
-      chapterCount,
-      rating,
-      category,
-      warningStatus,
-      isCompleted,
-      words,
-      tags,
-      warnings,
-    } = work;
+    const { id, tags, warnings } = work;
 
     if (!id) {
       throw new Error('Work ID is required');
     }
 
-    await this.db.executeSql(
-      `UPDATE works SET
-                      title = ?, author = ?, kudos = ?, hits = ?, language = ?,
-                      updated = ?, bookmarks = ?, description = ?, descriptionHTML = ?,
-                      currentChapter = ?, chapterCount = ?, rating = ?, category = ?,
-                      warningStatus = ?, isCompleted = ?, words = ?
-       WHERE id = ?`,
-      [
-        title,
-        author,
-        kudos,
-        hits,
-        language,
-        updated,
-        bookmarks,
-        description,
-        descriptionHTML,
-        currentChapter,
-        chapterCount,
-        rating,
-        category,
-        warningStatus,
-        isCompleted,
-        words,
-        id,
-      ],
-    );
+    await this._updateRow(work);
 
     await this._syncTags(id, tags);
     await this._syncWarnings(id, warnings);

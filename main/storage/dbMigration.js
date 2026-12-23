@@ -51,16 +51,11 @@ export async function from2to3(db) {
       "CREATE INDEX idx_chapters_workId ON chapters (workId);"
     );
 
-    await db.executeSql("PRAGMA foreign_keys = ON;");
-
+    // Foreign keys stay off (SQLite's default). This runs on every new database, and turning
+    // them on here made the first session cascade deletes that no later session does.
     console.log("Migration to version 3 complete.");
   } catch (error) {
     console.error("Migration from2to3 failed:", error);
-    try {
-      await db.executeSql("PRAGMA foreign_keys = ON;");
-    } catch (fkError) {
-      console.error("Failed to re-enable foreign keys:", fkError);
-    }
     throw error;
   }
 }
