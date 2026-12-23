@@ -3,7 +3,8 @@
 // Resume and Stop, and which chapters already have a translation.
 
 import React, { useCallback, useContext, useEffect, useRef, useState } from 'react';
-import { ActivityIndicator, Modal, Pressable, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
+import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
+import Modal from '../../components/common/AppModal';
 import Icon from 'react-native-vector-icons/MaterialIcons';
 import { AppContext } from '../../app';
 import { backdropColor, dialogShadow, hairline, radius } from '../../utils/tokens';
@@ -318,17 +319,14 @@ export function WholeWorkDialog({ visible, onClose, workId, chapterIds, words, s
 
   return (
     <Modal transparent visible={visible} animationType="fade" onRequestClose={onClose}>
-      <Pressable style={styles.overlay} onPress={onClose} accessible={false} importantForAccessibility="no" onAccessibilityEscape={onClose}>
-        <Pressable
-          accessible={false}
-          importantForAccessibility="no"
-          style={[styles.dialog, { backgroundColor: theme.cardBackground, borderColor: theme.borderColor }]}
-          onPress={() => undefined}
-        >
+      <View style={styles.overlay} onAccessibilityEscape={onClose}>
+        {/* Beside the card, not around it: on Android a card that takes touches does not scroll. */}
+        <Pressable style={StyleSheet.absoluteFill} onPress={onClose} accessible={false} importantForAccessibility="no" />
+        <View style={[styles.dialog, { backgroundColor: theme.cardBackground, borderColor: theme.borderColor }]}>
           <Text style={[styles.dialogTitle, { color: theme.textColor }]} accessibilityRole="header">
             {t('whole_work_title')}
           </Text>
-          {body}
+          <ScrollView style={styles.dialogScroll}>{body}</ScrollView>
           <View style={styles.dialogActions}>
             <TouchableOpacity onPress={onClose} style={styles.dialogButton} accessibilityRole="button">
               <Text style={[styles.action, { color: theme.secondaryTextColor }]}>{t('whole_work_cancel')}</Text>
@@ -341,8 +339,8 @@ export function WholeWorkDialog({ visible, onClose, workId, chapterIds, words, s
               </TouchableOpacity>
             ) : null}
           </View>
-        </Pressable>
-      </Pressable>
+        </View>
+      </View>
     </Modal>
   );
 }
@@ -362,8 +360,9 @@ const styles = StyleSheet.create({
   note: { fontSize: 12, lineHeight: 17, marginTop: 4 },
   actions: { flexDirection: 'row', alignItems: 'center', gap: 16 },
   action: { fontSize: 14, fontWeight: '600' },
-  overlay: { flex: 1, backgroundColor: backdropColor, justifyContent: 'center', padding: 24 },
-  dialog: { borderRadius: radius.surface, borderWidth: hairline, padding: 20, ...dialogShadow },
+  overlay: { flex: 1, backgroundColor: backdropColor, justifyContent: 'center', alignItems: 'center', padding: 24 },
+  dialogScroll: { flexGrow: 0 },
+  dialog: { width: '100%', maxWidth: 480, flexShrink: 1, borderRadius: radius.surface, borderWidth: hairline, padding: 20, ...dialogShadow },
   dialogTitle: { fontSize: 18, fontWeight: '600', marginBottom: 12 },
   body: { fontSize: 14, lineHeight: 20, marginBottom: 8 },
   warn: { fontSize: 13, lineHeight: 19, marginVertical: 6, padding: 10, borderWidth: hairline, borderRadius: radius.inset },

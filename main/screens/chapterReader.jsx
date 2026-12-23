@@ -2,7 +2,6 @@ import React, { Fragment, useCallback, useEffect, useRef, useState } from 'react
 import {
   Animated,
   Linking,
-  Modal,
   Platform,
   StatusBar,
   StyleSheet,
@@ -10,6 +9,7 @@ import {
   TouchableOpacity,
   View,
 } from 'react-native';
+import Modal from '../components/common/AppModal';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { WebView } from 'react-native-webview';
@@ -875,7 +875,12 @@ const ChapterReader = ({
             style={[
               styles.root,
               { backgroundColor: currentTheme.backgroundColor },
-              EDGE_TO_EDGE && { paddingTop: insets.top, paddingBottom: insets.bottom },
+              EDGE_TO_EDGE && {
+                paddingTop: insets.top,
+                paddingRight: insets.right,
+                paddingBottom: insets.bottom,
+                paddingLeft: insets.left,
+              },
             ]}
           >
           <CommentsScreen

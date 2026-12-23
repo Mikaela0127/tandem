@@ -1,7 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import {
   Linking,
-  Modal,
   Pressable,
   ScrollView,
   StyleSheet,
@@ -10,10 +9,12 @@ import {
   TouchableOpacity,
   View,
 } from 'react-native';
+import Modal from '../common/AppModal';
 import Icon from 'react-native-vector-icons/MaterialIcons';
 import { co3Version } from '../../constant';
 import { useTranslation } from 'react-i18next';
 import Segmented from '../common/Segmented';
+import { useDialogInsets } from '../../utils/dialogInsets';
 import {
   backdropColor,
   dialogShadow,
@@ -39,6 +40,7 @@ const SideMenu = ({
   const [localViewMode, setLocalViewMode] = useState(viewMode);
 
   const { t } = useTranslation();
+  const { left, right } = useDialogInsets();
 
   useEffect(() => {
     setLocalTheme(theme);
@@ -111,6 +113,8 @@ const SideMenu = ({
               {
                 backgroundColor: currentTheme.cardBackground,
                 borderColor: currentTheme.borderColor,
+                paddingLeft: left,
+                paddingRight: right,
               },
             ]}
             onAccessibilityEscape={onClose}

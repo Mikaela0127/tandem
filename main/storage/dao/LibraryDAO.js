@@ -1,6 +1,22 @@
 import { Work } from '../models/work';
 import { savedWarningStatus } from '../../utils/warningStatus';
 
+const changeListeners = new Set();
+
+/**
+ * Be told when works enter or leave the library or change category.
+ * @param {() => void} listener
+ * @returns {() => void} removes the listener
+ */
+export function onLibraryChanged(listener) {
+  changeListeners.add(listener);
+  return () => {
+    changeListeners.delete(listener);
+  };
+}
+
+const changed = () => changeListeners.forEach(listener => listener());
+
 export class LibraryDAO {
   constructor(db) {
     this.db = db;
@@ -55,6 +71,7 @@ export class LibraryDAO {
       `INSERT OR REPLACE INTO library (workId, dateAdded, collection, readIndex) VALUES (?, ?, ?, ?)`,
       [workId, dateAdded, collection, readIndex],
     );
+    changed();
 
     return { workId, dateAdded, collection, readIndex };
   }
@@ -64,6 +81,7 @@ export class LibraryDAO {
       'DELETE FROM library WHERE workId = ?',
       [workId],
     );
+    changed();
     return result.rowsAffected > 0;
   }
 
@@ -151,6 +169,7 @@ export class LibraryDAO {
       'UPDATE library SET collection = ? WHERE collection = ?',
       ['Default', collection],
     );
+    changed();
 
     return true;
   }
@@ -160,6 +179,7 @@ export class LibraryDAO {
       'UPDATE library SET collection = ? WHERE collection = ?',
       [newName, oldName],
     );
+    changed();
     return true;
   }
 
@@ -381,6 +401,7 @@ export class LibraryDAO {
       'UPDATE library SET collection = ? WHERE workId = ?',
       [collection, workId],
     );
+    changed();
   }
 
   // The ids of every work in the library.

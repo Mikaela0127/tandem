@@ -1,16 +1,15 @@
 import React from 'react';
 import {
-  Modal,
-  Platform,
   ScrollView,
   StyleSheet,
   Text,
   TouchableOpacity,
   View,
 } from 'react-native';
+import Modal from '../common/AppModal';
 import Icon from 'react-native-vector-icons/MaterialIcons';
 import { useTranslation } from 'react-i18next';
-import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { useDialogInsets } from '../../utils/dialogInsets';
 import { backdropColor, dialogShadow, hairline, radius } from '../../utils/tokens';
 
 const CategorySelectionModal = ({
@@ -22,9 +21,8 @@ const CategorySelectionModal = ({
   title,
 }) => {
   const { t } = useTranslation();
-  const { bottom } = useSafeAreaInsets();
-  // On Android the dialog's own window already ends above the navigation bar.
-  const paddingBottom = Platform.OS === 'ios' ? Math.max(12, bottom) : 12;
+  const { bottom, left, right } = useDialogInsets();
+  const paddingBottom = Math.max(12, bottom);
 
   return (
     <Modal
@@ -35,7 +33,10 @@ const CategorySelectionModal = ({
     >
       <View style={styles.overlay}>
         <View
-          style={[styles.container, { backgroundColor: theme.cardBackground, borderColor: theme.borderColor }]}
+          style={[
+            styles.container,
+            { backgroundColor: theme.cardBackground, borderColor: theme.borderColor, paddingLeft: left, paddingRight: right },
+          ]}
           onAccessibilityEscape={onCancel}
         >
           <View

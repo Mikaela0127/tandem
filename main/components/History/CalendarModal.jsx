@@ -1,7 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
 import {
-  Dimensions,
-  Modal,
   ScrollView,
   StyleSheet,
   Text,
@@ -9,13 +7,13 @@ import {
   TouchableWithoutFeedback,
   View,
 } from 'react-native';
+import Modal from '../common/AppModal';
 import { Calendar } from 'react-native-calendars';
 import Icon from 'react-native-vector-icons/MaterialIcons';
 import { useTranslation } from 'react-i18next';
 import { setCalendarLanguage } from './calendarLanguage';
+import { useDialogInsets } from '../../utils/dialogInsets';
 import { backdropColor, dialogShadow, hairline, radius } from '../../utils/tokens';
-
-const { width: screenWidth, height: screenHeight } = Dimensions.get('window');
 
 const CalendarModal = ({
                            visible,
@@ -27,6 +25,7 @@ const CalendarModal = ({
                            onApplyFilter,
                        }) => {
     const [selectedDates, setSelectedDates] = useState({});
+    const { top, bottom } = useDialogInsets();
 
     // The calendar reads its colours only when it is made, so a theme change makes a new
     // one, in the month that was on screen.
@@ -133,10 +132,12 @@ const CalendarModal = ({
             onRequestClose={onClose}
         >
             <TouchableWithoutFeedback onPress={handleModalOverlayPress} accessible={false} importantForAccessibility="no">
-                <View style={styles.modalOverlay} onAccessibilityEscape={onClose}>
+                <View
+                  style={[styles.modalOverlay, { paddingTop: Math.max(16, top), paddingBottom: Math.max(16, bottom) }]}
+                  onAccessibilityEscape={onClose}>
                     <TouchableWithoutFeedback onPress={() => {}} accessible={false} importantForAccessibility="no">
                       <View style={[styles.basContainer, { backgroundColor: currentTheme.cardBackground }]}>
-                        <ScrollView style={[styles.modalContainer, { backgroundColor: currentTheme.cardBackground, borderColor: currentTheme.borderColor }]}>
+                        <ScrollView contentContainerStyle={styles.modalContent} style={[styles.modalContainer, { backgroundColor: currentTheme.cardBackground, borderColor: currentTheme.borderColor }]}>
                           <View style={styles.modalHeader}>
                             <Text style={[styles.modalTitle, { color: currentTheme.textColor }]} accessibilityRole="header">
                               {t("component_calendar_title")}
@@ -235,18 +236,22 @@ const styles = StyleSheet.create({
         flex: 1,
         justifyContent: 'center',
         alignItems: 'center',
+        paddingHorizontal: 16,
         backgroundColor: backdropColor,
     },
     basContainer: {
-      width: screenWidth - 32,
+      width: '100%',
+      maxWidth: 480,
+      flexShrink: 1,
       borderRadius: radius.surface,
       ...dialogShadow,
     },
     modalContainer: {
-        width: screenWidth - 32,
-        maxHeight: screenHeight * 0.9,
+        flexGrow: 0,
         borderRadius: radius.surface,
         borderWidth: hairline,
+    },
+    modalContent: {
         padding: 16,
     },
     modalHeader: {

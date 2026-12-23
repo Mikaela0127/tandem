@@ -1,8 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import {
   KeyboardAvoidingView,
-  Modal,
-  Platform,
   ScrollView,
   StyleSheet,
   Text,
@@ -11,10 +9,11 @@ import {
   TouchableWithoutFeedback,
   View,
 } from 'react-native';
+import Modal from '../common/AppModal';
 import Icon from 'react-native-vector-icons/MaterialIcons';
 import MCIcon from 'react-native-vector-icons/MaterialCommunityIcons';
 import { useTranslation } from 'react-i18next';
-import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { useDialogInsets } from '../../utils/dialogInsets';
 import { useTextScale } from '../../utils/windowSize';
 import {
   backdropColor,
@@ -25,9 +24,13 @@ import {
 
 const RuleEditModal = ({ visible, currentTheme, rule, onClose, onSave }) => {
   const { t } = useTranslation();
-  const { top } = useSafeAreaInsets();
-  // On Android the dialog's own window already starts below the status bar.
-  const marginVertical = Platform.OS === 'ios' ? Math.max(16, top) : 16;
+  const { top, bottom, left, right } = useDialogInsets();
+  const margins = {
+    marginTop: Math.max(16, top),
+    marginBottom: Math.max(16, bottom),
+    marginLeft: Math.max(16, left),
+    marginRight: Math.max(16, right),
+  };
   const textScale = useTextScale();
 
   const [title, setTitle] = useState('');
@@ -77,11 +80,13 @@ const RuleEditModal = ({ visible, currentTheme, rule, onClose, onSave }) => {
               key={textScale}
               style={[
                 styles.basContainer,
-                { backgroundColor: currentTheme?.cardBackground, marginVertical },
+                { backgroundColor: currentTheme?.cardBackground },
+                margins,
               ]}
             >
               <ScrollView
                 keyboardShouldPersistTaps="handled"
+                contentContainerStyle={styles.modalContent}
                 style={[
                   styles.modalContainer,
                   {
@@ -315,7 +320,6 @@ const styles = StyleSheet.create({
   },
   // As high as its content, within what the keyboard leaves.
   basContainer: {
-    marginHorizontal: 16,
     flexShrink: 1,
     borderRadius: radius.surface,
     ...dialogShadow,
@@ -324,6 +328,8 @@ const styles = StyleSheet.create({
     flexGrow: 0,
     borderRadius: radius.surface,
     borderWidth: hairline,
+  },
+  modalContent: {
     padding: 16,
   },
   modalHeader: {

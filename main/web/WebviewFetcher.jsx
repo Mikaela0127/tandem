@@ -1,5 +1,6 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { Modal, Pressable, StyleSheet, Text, View } from 'react-native';
+import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import Modal from '../components/common/AppModal';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import WebView from 'react-native-webview';
 import { backdropColor, dialogShadow, hairline, radius } from '../utils/tokens';
@@ -170,9 +171,11 @@ export default function WebviewFetcher({ theme, onChallenge }) {
         <View style={styles.overlay} onAccessibilityEscape={onWarningDismiss}>
           <View style={[styles.modal, { backgroundColor: theme.cardBackground, borderColor: theme.borderColor }]}>
             <Text style={[styles.title, { color: theme.textColor }]} accessibilityRole="header">{t('ao3_block_title')}</Text>
-            <Text style={[styles.body, { color: theme.secondaryTextColor }]}>
-              {t('ao3_block_body')}{'\n\n'}{t('ao3_block_features')}
-            </Text>
+            <ScrollView style={styles.scroll}>
+              <Text style={[styles.body, { color: theme.secondaryTextColor }]}>
+                {t('ao3_block_body')}{'\n\n'}{t('ao3_block_features')}
+              </Text>
+            </ScrollView>
             <Pressable style={[styles.button, { backgroundColor: theme.accentFill }]} onPress={onWarningDismiss} accessibilityRole="button">
               <Text style={[styles.buttonText, { color: theme.onAccent }]}>{t('ao3_block_ok')}</Text>
             </Pressable>
@@ -238,6 +241,10 @@ const styles = StyleSheet.create({
     gap: 12,
     maxWidth: 360,
     width: '100%',
+    flexShrink: 1,
+  },
+  scroll: {
+    flexGrow: 0,
   },
   title: {
     fontSize: 17,

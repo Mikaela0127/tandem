@@ -10,10 +10,10 @@ import {
   DeviceEventEmitter,
   FlatList,
   Linking,
-  Modal,
   PixelRatio,
   Platform,
   Pressable,
+  ScrollView,
   RefreshControl,
   StatusBar,
   StyleSheet,
@@ -21,6 +21,7 @@ import {
   TouchableOpacity,
   View,
 } from 'react-native';
+import Modal from '../components/common/AppModal';
 import Icon from 'react-native-vector-icons/MaterialIcons';
 import BookDetailsModal from '../components/Library/BookDetailsModal';
 import { fetchWorkFromWorkID } from '../web/worksScreen/fetchWork';
@@ -58,6 +59,7 @@ import { onProgressSaved } from '../storage/dao/ProgressDAO';
 import { useTranslation } from 'react-i18next';
 import { formatDate } from '../utils/dates';
 import { useWindowWidth } from '../utils/windowSize';
+import { useDialogInsets } from '../utils/dialogInsets';
 import { StackActions, useFocusEffect, useNavigation } from '@react-navigation/native';
 import { WholeWorkDialog, WholeWorkStrip, useWholeWork } from './translation/WholeWorkPanel';
 import {
@@ -703,6 +705,14 @@ const ChapterInfoScreen = ({ route }) => {
   const width = useWindowWidth();
   const fontScale = PixelRatio.getFontScale();
   const { bottom: bottomInset } = useSafeAreaInsets();
+  const dialogInsets = useDialogInsets();
+  const menuRoom = {
+    // Under the status bar iOS blurs what scrolls, here the menu's upper corners.
+    paddingTop: Math.max(50, dialogInsets.top),
+    paddingLeft: 16 + dialogInsets.left,
+    paddingRight: 16 + dialogInsets.right,
+    paddingBottom: Math.max(16, dialogInsets.bottom),
+  };
   // AO3's own "Chapter N" follows the rest of the page: not where nothing can be sent.
   const numbered = asked > 0 || titleDone;
   const chapterTranslate = useMemo(
@@ -1268,7 +1278,7 @@ const ChapterInfoScreen = ({ route }) => {
       animationType="fade"
     >
       <Pressable
-        style={styles.menuOverlay}
+        style={[styles.menuOverlay, menuRoom]}
         onPress={() => setMenuVisible(false)}
         accessible={false}
         importantForAccessibility="no"
@@ -1283,6 +1293,7 @@ const ChapterInfoScreen = ({ route }) => {
             },
           ]}
         >
+          <ScrollView style={styles.dialogScroll}>
           <TouchableOpacity
             style={styles.menuItem}
             onPress={handleOpenWebFromMenu}
@@ -1385,6 +1396,7 @@ const ChapterInfoScreen = ({ route }) => {
               </TouchableOpacity>
             </>
           ) : null}
+          </ScrollView>
         </View>
       </Pressable>
     </Modal>
@@ -1398,7 +1410,7 @@ const ChapterInfoScreen = ({ route }) => {
       animationType="fade"
     >
       <Pressable
-        style={styles.menuOverlay}
+        style={[styles.menuOverlay, menuRoom]}
         onPress={() => setDownloadMenuVisible(false)}
         accessible={false}
         importantForAccessibility="no"
@@ -1413,6 +1425,7 @@ const ChapterInfoScreen = ({ route }) => {
             },
           ]}
         >
+          <ScrollView style={styles.dialogScroll}>
           {[1, 5, 10, 25, -1, -2].map(menuDownloadButton)}
 
           <View
@@ -1456,6 +1469,7 @@ const ChapterInfoScreen = ({ route }) => {
               {t('screen_work_delete_all')}
             </Text>
           </TouchableOpacity>
+          </ScrollView>
         </View>
       </Pressable>
     </Modal>
@@ -1470,20 +1484,22 @@ const ChapterInfoScreen = ({ route }) => {
       }
       animationType="fade"
     >
-      <Pressable
+      <View
         style={styles.nativeModalOverlay}
-        onPress={() =>
-          !nativeDownloadingFormat && setNativeDownloadModalVisible(false)
-        }
-        accessible={false}
-        importantForAccessibility="no"
         onAccessibilityEscape={() =>
           !nativeDownloadingFormat && setNativeDownloadModalVisible(false)
         }
       >
+        {/* Beside the card, not around it: on Android a card that takes touches does not scroll. */}
         <Pressable
+          style={StyleSheet.absoluteFill}
+          onPress={() =>
+            !nativeDownloadingFormat && setNativeDownloadModalVisible(false)
+          }
           accessible={false}
           importantForAccessibility="no"
+        />
+        <View
           style={[
             styles.nativeModalCard,
             {
@@ -1492,6 +1508,7 @@ const ChapterInfoScreen = ({ route }) => {
             },
           ]}
         >
+          <ScrollView style={styles.dialogScroll}>
           <Text
             style={[styles.nativeModalTitle, { color: currentTheme.textColor }]}
             accessibilityRole="header"
@@ -1574,8 +1591,9 @@ const ChapterInfoScreen = ({ route }) => {
               </Text>
             </TouchableOpacity>
           )}
-        </Pressable>
-      </Pressable>
+          </ScrollView>
+        </View>
+      </View>
     </Modal>
   );
 
@@ -2273,12 +2291,12 @@ const styles = StyleSheet.create({
   },
   menuOverlay: {
     flex: 1,
+    alignItems: 'flex-end',
     backgroundColor: 'transparent',
   },
+  // Its lines scroll where they do not fit, as on a phone held sideways.
   menuContainer: {
-    position: 'absolute',
-    top: 50,
-    right: 16,
+    flexShrink: 1,
     borderRadius: radius.panel,
     borderWidth: hairline,
     // As wide as its longest line.
@@ -2316,10 +2334,15 @@ const styles = StyleSheet.create({
     backgroundColor: backdropColor,
     justifyContent: 'center',
     alignItems: 'center',
-    paddingHorizontal: 24,
+    padding: 24,
+  },
+  dialogScroll: {
+    flexGrow: 0,
   },
   nativeModalCard: {
     width: '100%',
+    maxWidth: 480,
+    flexShrink: 1,
     borderRadius: radius.surface,
     borderWidth: hairline,
     padding: 20,
