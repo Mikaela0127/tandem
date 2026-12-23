@@ -2,7 +2,6 @@ import React, { useContext, useEffect, useState } from 'react';
 import {
   ActivityIndicator,
   Linking,
-  Modal,
   ScrollView,
   StyleSheet,
   Text,
@@ -10,6 +9,7 @@ import {
   TouchableOpacity,
   View,
 } from 'react-native';
+import Modal from '../../components/common/AppModal';
 import Icon from 'react-native-vector-icons/MaterialIcons';
 import login, { validateCookie } from '../../web/account/login';
 import { logout } from '../../web/account/logout';
@@ -722,6 +722,7 @@ const styles = StyleSheet.create({
   },
   modalContent: {
     width: "80%",
+    maxWidth: 480,
     padding: 20,
     borderRadius: radius.surface,
     borderWidth: hairline,

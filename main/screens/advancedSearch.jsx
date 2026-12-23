@@ -2,7 +2,7 @@ import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import {
   ActivityIndicator,
   DeviceEventEmitter,
-  Modal,
+  KeyboardAvoidingView,
   Platform,
   ScrollView,
   StyleSheet,
@@ -11,6 +11,8 @@ import {
   TouchableOpacity,
   View,
 } from 'react-native';
+import Modal from '../components/common/AppModal';
+import { useDialogInsets } from '../utils/dialogInsets';
 import CustomDropdown from '../components/common/CustomDropdown';
 import {
   containsPreset,
@@ -422,6 +424,8 @@ const AdvancedSearchScreen = ({
 }) => {
   const { t } = useTranslation();
   const { bottom: bottomInset, left, right } = useSafeAreaInsets();
+  const dialogInsets = useDialogInsets();
+  const dialogRoom = { paddingTop: dialogInsets.top, paddingBottom: dialogInsets.bottom };
 
   const sortOptions = [
     { label: t('screen_advancedSearch_sort_best_match'), value: '_score' },
@@ -966,6 +970,12 @@ const AdvancedSearchScreen = ({
     activeCanonicalTag,
   ]);
 
+  function addPreset() {
+    if (!trimmedPresetName) return;
+    savePreset(trimmedPresetName);
+    setShowAddModal(false);
+  }
+
   async function savePreset(name) {
     const newPreset = {
       name: name,
@@ -1174,7 +1184,8 @@ const AdvancedSearchScreen = ({
         visible={showAddModal}
         onRequestClose={() => setShowAddModal(!showAddModal)}
       >
-        <View
+        <KeyboardAvoidingView
+          behavior={Platform.OS === 'ios' ? 'padding' : undefined}
           style={styles.modal}
           onAccessibilityEscape={() => setShowAddModal(false)}
         >
@@ -1210,7 +1221,7 @@ const AdvancedSearchScreen = ({
                 />
               </TouchableOpacity>
             </View>
-            <View style={styles.modalContent}>
+            <ScrollView style={styles.modalScroll} contentContainerStyle={styles.modalContent} keyboardShouldPersistTaps="handled">
               <View style={styles.inputGroup}>
                 <Text style={[styles.label, { color: currentTheme.textColor }]}>
                   {t('screen_advancedSearch_preset_name_label')}
@@ -1231,6 +1242,8 @@ const AdvancedSearchScreen = ({
                   accessibilityLabel={t('screen_advancedSearch_preset_name_label')}
                   value={presetName}
                   onChangeText={setPresetName}
+                  returnKeyType="done"
+                  onSubmitEditing={addPreset}
                 />
               </View>
               <TouchableOpacity
@@ -1240,10 +1253,7 @@ const AdvancedSearchScreen = ({
                   !trimmedPresetName && styles.disabledButton,
                 ]}
                 disabled={!trimmedPresetName}
-                onPress={() => {
-                  savePreset(trimmedPresetName);
-                  setShowAddModal(false);
-                }}
+                onPress={addPreset}
                 accessibilityRole="button"
               >
                 <Text style={[styles.buttonText, { color: currentTheme.onAccent }]}>
@@ -1252,9 +1262,9 @@ const AdvancedSearchScreen = ({
                     : t('screen_advancedSearch_add_button')}
                 </Text>
               </TouchableOpacity>
-            </View>
+            </ScrollView>
           </View>
-        </View>
+        </KeyboardAvoidingView>
       </Modal>
 
       {/* Preset modal */}
@@ -1265,7 +1275,7 @@ const AdvancedSearchScreen = ({
         onRequestClose={() => setShowPresetModal(!showPresetModal)}
       >
         <View
-          style={styles.modal}
+          style={[styles.modal, dialogRoom]}
           onAccessibilityEscape={() => setShowPresetModal(false)}
         >
           <View
@@ -1300,7 +1310,7 @@ const AdvancedSearchScreen = ({
                 />
               </TouchableOpacity>
             </View>
-            <View style={styles.modalContent}>
+            <View style={[styles.modalContent, styles.modalScroll]}>
               <ScrollView>
                 {presets.map((p, index) => (
                   <TouchableOpacity
@@ -2102,8 +2112,15 @@ const styles = StyleSheet.create({
   modalBg: {
     borderRadius: radius.surface,
     width: '80%',
+    maxWidth: 480,
+    maxHeight: '90%',
     borderWidth: hairline,
     ...dialogShadow,
+  },
+  // What does not fit scrolls, as on a phone held sideways.
+  modalScroll: {
+    flexGrow: 0,
+    flexShrink: 1,
   },
   modalContent: {
     padding: 16,

@@ -6,9 +6,11 @@ import React from 'react';
 import { act, create } from 'react-test-renderer';
 
 jest.mock('react-native', () => ({
+  KeyboardAvoidingView: 'KeyboardAvoidingView',
   Modal: 'Modal',
   Platform: { OS: 'android', select: o => o.default },
   Pressable: 'Pressable',
+  ScrollView: 'ScrollView',
   StyleSheet: { create: s => s, hairlineWidth: 1 },
   Text: 'Text',
   TextInput: 'TextInput',
@@ -16,6 +18,7 @@ jest.mock('react-native', () => ({
   View: 'View',
 }));
 jest.mock('react-native-vector-icons/MaterialIcons', () => 'Icon');
+jest.mock('react-native-safe-area-context', () => ({ useSafeAreaInsets: () => ({ top: 0, right: 0, bottom: 0, left: 0 }) }));
 jest.mock('@react-native-clipboard/clipboard', () => ({ setString: jest.fn() }));
 jest.mock('react-native-toast-message', () => ({ show: jest.fn() }));
 jest.mock('@react-navigation/native', () => {

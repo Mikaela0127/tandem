@@ -1,13 +1,14 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import {
-  Modal,
   Pressable,
+  ScrollView,
   SafeAreaView,
   StyleSheet,
   Text,
   TouchableOpacity,
   View,
 } from 'react-native';
+import Modal from '../common/AppModal';
 import Icon from 'react-native-vector-icons/MaterialIcons';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import Toast from 'react-native-toast-message';
@@ -253,7 +254,7 @@ const QuickActionsModal = ({
                 </TouchableOpacity>
               </View>
 
-              <View style={styles.content}>
+              <ScrollView style={styles.scroll} contentContainerStyle={styles.content}>
                 <TouchableOpacity
                   style={[
                     styles.actionButton,
@@ -321,7 +322,7 @@ const QuickActionsModal = ({
                     {t('component_quick_actions_button_bookmark')}
                   </Text>
                 </TouchableOpacity>
-              </View>
+              </ScrollView>
             </View>
           </View>
         </View>
@@ -355,8 +356,15 @@ const styles = StyleSheet.create({
   },
   modalContainer: {
     width: '80%',
+    maxWidth: 480,
+    flexShrink: 1,
+    marginVertical: 16,
+  },
+  scroll: {
+    flexGrow: 0,
   },
   modal: {
+    flexShrink: 1,
     borderRadius: radius.surface,
     padding: 0,
     borderWidth: hairline,

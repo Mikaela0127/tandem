@@ -6,7 +6,7 @@ import {
   TouchableOpacity,
   View,
 } from 'react-native';
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import Icon from 'react-native-vector-icons/MaterialCommunityIcons';
 import autoComplete from '../web/browse/autoComplete';
 import { fetchFilteredWorks } from '../web/browse/fetchWorks';
@@ -18,6 +18,7 @@ import { searchJsonPreset } from '../storage/jsonSearches';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { useTranslation } from 'react-i18next';
 import { useNavigation } from '@react-navigation/native';
+import { useLibraryRefresh } from '../components/Library/useLibraryRefresh';
 import { TagText, useTagTranslations } from './translation/tagTranslation';
 import { hairline, radius } from '../utils/tokens';
 
@@ -312,6 +313,9 @@ function Searching({ currentTheme, t }) {
 export default function GlobalSearchScreen({ currentTheme, searchTerm, setActiveScreen, libraryDAO, setScreens, settingsDAO, workDAO, historyDAO, progressDAO, kudoHistoryDAO, chapterDAO, openTagSearch, setSelectedPreset, setSelectedCollection }) {
   const { t } = useTranslation();
   const [debouncedSearchTerm, setDebouncedSearchTerm] = useState(searchTerm);
+  const latestTerm = useRef(searchTerm);
+  latestTerm.current = searchTerm;
+  const latestLibrarySearch = useRef(0);
 
   // Until every source has answered, an empty page means "not yet", not "nothing".
   const [searching, setSearching] = useState(!!searchTerm.trim());
@@ -406,6 +410,22 @@ export default function GlobalSearchScreen({ currentTheme, searchTerm, setActive
       clearTimeout(timer);
     };
   }, [libraryDAO, searchTerm]);
+
+  // The library part alone: AO3 is not asked again.
+  useLibraryRefresh(() => {
+    const term = debouncedSearchTerm.trim();
+    if (!term || term !== searchTerm.trim()) return;
+    latestLibrarySearch.current += 1;
+    const mine = latestLibrarySearch.current;
+    libraryDAO
+      .search(term)
+      .then(found => {
+        if (mine === latestLibrarySearch.current && latestTerm.current.trim() === term) {
+          setLibraryResults(found);
+        }
+      })
+      .catch(err => console.error('Error searching the library:', err));
+  });
 
   const hasResults =
     categoriesResults.length > 0 ||

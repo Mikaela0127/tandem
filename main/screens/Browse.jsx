@@ -28,6 +28,12 @@ import { formatDate } from '../utils/dates';
 import { hairline, radius } from '../utils/tokens';
 import { hiddenFromScreenReader } from '../utils/accessibility';
 
+// Out of sight whichever way the phone is held: it may be turned while the panel is closed.
+const belowScreen = () => {
+  const { width, height } = Dimensions.get('window');
+  return Math.max(width, height);
+};
+
 const FilterIcon = ({ color, size }) => (
   <Icon name={'filter-list'} style={{ color: color }} size={size} />
 );
@@ -69,7 +75,7 @@ const BrowseScreen = ({
 
   const [searchMounted, setSearchMounted] = useState(true); // mount once, never unmount
   const slideAnim = useRef(
-    new Animated.Value(Dimensions.get('window').height),
+    new Animated.Value(belowScreen()),
   ).current;
 
   // Set when the slide ends: before it, two renders of the whole screen would delay it.
@@ -106,7 +112,7 @@ const BrowseScreen = ({
   const closeSearch = () => {
     Keyboard.dismiss();
     Animated.timing(slideAnim, {
-      toValue: Dimensions.get('window').height,
+      toValue: belowScreen(),
       duration: 220,
       useNativeDriver: true,
     }).start(({ finished }) => finished && setSearchOpen(false));

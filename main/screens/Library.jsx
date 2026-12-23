@@ -1,9 +1,8 @@
-import React, { useCallback, useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import {
   ActivityIndicator,
   DeviceEventEmitter,
   FlatList,
-  Modal,
   RefreshControl,
   ScrollView,
   StyleSheet,
@@ -11,8 +10,10 @@ import {
   TouchableOpacity,
   View,
 } from 'react-native';
+import Modal from '../components/common/AppModal';
 import Icon from 'react-native-vector-icons/MaterialIcons';
 import BookCard from '../components/Library/BookCard';
+import { useLibraryRefresh } from '../components/Library/useLibraryRefresh';
 import CategorySelectionModal from '../components/WorkScreen/CategorySelectionModal.jsx';
 import { getJsonSettings } from '../storage/jsonSettings';
 import { useTranslation } from 'react-i18next';
@@ -86,7 +87,6 @@ const LibraryScreen = ({
   const [error, setError] = useState(null);
   const [isSearching, setIsSearching] = useState(false);
 
-  const [currentPage, setCurrentPage] = useState(1);
   const [totalCount, setTotalCount] = useState(0);
   const [hasMore, setHasMore] = useState(false);
 
@@ -99,6 +99,11 @@ const LibraryScreen = ({
   const [jsonSettings, setJsonSettings] = useState();
 
   const pageSize = 20;
+  const pages = useRef(1);
+  // Loads can overlap. Only the one asked for last may change the list.
+  const latestLoad = useRef(0);
+  const latestCollections = useRef(0);
+  const quietLoad = useRef(false);
 
   const { t } = useTranslation();
 
@@ -138,18 +143,38 @@ const LibraryScreen = ({
   }, [searchTerm, sortType, selectedCollection, libraryDAO, workDAO]);
 
   const loadCollections = async () => {
+    latestCollections.current += 1;
+    const mine = latestCollections.current;
     try {
       const collections = await libraryDAO.getCollectionsWithCounts();
+      if (mine !== latestCollections.current) return;
       setAllCollections(collections.map(c => c.name));
       setCollectionsWithCounts(collections);
+      // The chosen category was renamed, deleted or lost its last work: its button is gone.
+      setSelectedCollection(chosen =>
+        chosen && !collections.some(c => c.name === chosen) ? null : chosen);
     } catch (err) {
       console.error('Error loading collections:', err);
     }
   };
 
-  const loadWorks = async (reset = false, isFilter = false) => {
-    if (!reset && loadingMore) return;
-    if (!reset && !hasMore) return;
+  // `quiet` reads the pages on show again and leaves the list in place meanwhile.
+  const loadWorks = async (reset = false, isFilter = false, quiet = false) => {
+    if (!reset && !quiet && loadingMore) return;
+    if (!reset && !quiet && !hasMore) return;
+
+    const more = !reset && !quiet;
+    if (more) {
+      pages.current += 1;
+      // A page read now would not fit the list the quiet load is about to replace:
+      // read them all again instead, the new one too.
+      quiet = quietLoad.current;
+    }
+    quietLoad.current = quiet;
+
+    latestLoad.current += 1;
+    const mine = latestLoad.current;
+    const isLatest = () => mine === latestLoad.current;
 
     try {
       if (reset && !isFilter) {
@@ -159,15 +184,16 @@ const LibraryScreen = ({
         setFilterLoading(true);
       }
       if (reset) {
-        setCurrentPage(1);
+        pages.current = 1;
         setWorks([]);
         setHasMore(true);
         setError(null);
-      } else {
+      } else if (more) {
         setLoadingMore(true);
       }
 
-      const pageToLoad = reset ? 1 : currentPage + 1;
+      const pageToLoad = quiet ? 1 : pages.current;
+      const size = quiet ? pages.current * pageSize : pageSize;
 
       let libraryEntries;
       let count;
@@ -177,7 +203,7 @@ const LibraryScreen = ({
         libraryEntries = await libraryDAO.search(
           searchTerm.trim(),
           pageToLoad,
-          pageSize,
+          size,
           sortType,
           selectedCollection
         );
@@ -189,7 +215,7 @@ const LibraryScreen = ({
         setIsSearching(false);
         libraryEntries = await libraryDAO.getByPage(
           pageToLoad,
-          pageSize,
+          size,
           sortType,
           selectedCollection
         );
@@ -217,32 +243,43 @@ const LibraryScreen = ({
         }
       }
 
-      if (reset) {
+      if (!isLatest()) return;
+
+      if (reset || quiet) {
         setWorks(worksWithLibraryData);
         setTotalCount(count);
+        setError(null);
       } else {
         setWorks(prevWorks => [...prevWorks, ...worksWithLibraryData]);
       }
 
-      setCurrentPage(pageToLoad);
-
-      const isLastPage = libraryEntries.length < pageSize;
+      const isLastPage = libraryEntries.length < size;
       setHasMore(!isLastPage);
 
       setJsonSettings(await getJsonSettings())
     } catch (err) {
       console.error('Error loading works:', err);
+      if (!isLatest()) return;
       setError({
         message: err.message || t('screen_library_loading_failed'),
         details: err.toString()
       });
     } finally {
-      setLoading(false);
-      setFilterLoading(false);
-      setLoadingMore(false);
-      setRefreshing(false);
+      if (isLatest()) {
+        quietLoad.current = false;
+        setLoading(false);
+        setFilterLoading(false);
+        setLoadingMore(false);
+        setRefreshing(false);
+      }
     }
   };
+
+  useLibraryRefresh(() => {
+    if (!libraryDAO || !workDAO) return;
+    loadCollections();
+    loadWorks(false, false, true);
+  });
 
   const handleRefresh = useCallback(() => {
     setRefreshing(true);
@@ -254,10 +291,6 @@ const LibraryScreen = ({
       loadWorks(false);
     }
   }, [loading, loadingMore, hasMore, works.length, loadWorks]);
-
-  const handleWorkUpdate = useCallback(() => {
-    loadWorks(true, true);
-  }, []);
 
   const handleGoToBrowse = () => {
     setActiveScreen('browse');
@@ -542,7 +575,6 @@ const LibraryScreen = ({
       reading={item.reading}
       viewMode={viewMode}
       theme={currentTheme}
-      onUpdate={handleWorkUpdate}
       setScreens={setScreens}
       screens={screens}
       libraryDAO={libraryDAO}

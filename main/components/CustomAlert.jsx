@@ -1,6 +1,5 @@
 import React from 'react';
 import {
-  Modal,
   Pressable,
   SafeAreaView,
   StyleSheet,
@@ -8,6 +7,7 @@ import {
   TouchableOpacity,
   View,
 } from 'react-native';
+import Modal from './common/AppModal';
 import { backdropColor, dialogShadow, hairline, radius } from '../utils/tokens';
 
 const CustomAlert = ({

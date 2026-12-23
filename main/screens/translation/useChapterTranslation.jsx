@@ -8,7 +8,9 @@
 // Nothing here logs: chapter text and translations must not reach a device log.
 
 import React, { useCallback, useEffect, useRef, useState } from 'react';
-import { Modal, Platform, Pressable, StyleSheet, Text, TextInput, TouchableOpacity, View } from 'react-native';
+import { KeyboardAvoidingView, Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, TouchableOpacity, View } from 'react-native';
+import Modal from '../../components/common/AppModal';
+import { useDialogInsets } from '../../utils/dialogInsets';
 import Icon from 'react-native-vector-icons/MaterialIcons';
 import Clipboard from '@react-native-clipboard/clipboard';
 import Toast from 'react-native-toast-message';
@@ -54,6 +56,7 @@ export function useChapterTranslation({ webViewRef, workId, chapterID, chapterKe
   const [estimate, setEstimate] = useState(null);
   const [startError, setStartError] = useState(null);
   const [menuOpen, setMenuOpen] = useState(false);
+  const dialogInsets = useDialogInsets();
   const [sheetSeg, setSheetSeg] = useState(null);
   const [declinedSeg, setDeclinedSeg] = useState(null);
   // "Add a name to the glossary": { candidates, source, target, kind } while open.
@@ -460,15 +463,28 @@ export function useChapterTranslation({ webViewRef, workId, chapterID, chapterKe
   const settled = () => Date.now() - sheetOpenedAtRef.current >= SHEET_GUARD_MS;
   const sheet = (visible, onClose, children) => (
     <Modal visible={visible} transparent animationType="fade" onRequestClose={onClose}>
-      <Pressable
+      <KeyboardAvoidingView
+        behavior={Platform.OS === 'ios' ? 'padding' : undefined}
         style={styles.backdrop}
-        onPress={() => settled() && onClose()}
-        accessible={false}
-        importantForAccessibility="no"
         onAccessibilityEscape={onClose}
       >
-        <Pressable accessible={false} importantForAccessibility="no" style={[styles.sheet, { backgroundColor: theme.cardBackground, borderColor: theme.borderColor }]}>{children}</Pressable>
-      </Pressable>
+        {/* Beside the card, not around it: on Android a card that takes touches does not scroll. */}
+        <Pressable
+          style={StyleSheet.absoluteFill}
+          onPress={() => settled() && onClose()}
+          accessible={false}
+          importantForAccessibility="no"
+        />
+        <View style={[styles.sheet, { backgroundColor: theme.cardBackground, borderColor: theme.borderColor }]}>
+          <ScrollView
+            style={styles.sheetScroll}
+            contentContainerStyle={{ paddingLeft: dialogInsets.left, paddingRight: dialogInsets.right }}
+            keyboardShouldPersistTaps="handled"
+          >
+            {children}
+          </ScrollView>
+        </View>
+      </KeyboardAvoidingView>
     </Modal>
   );
   // `selected`: true or false for one of several choices, null for an action.
@@ -681,6 +697,7 @@ const styles = StyleSheet.create({
   lineActionInPair: { marginLeft: 0 },
   backdrop: { flex: 1, backgroundColor: backdropColor, justifyContent: 'flex-end' },
   sheet: {
+    maxHeight: '90%',
     borderTopLeftRadius: radius.surface,
     borderTopRightRadius: radius.surface,
     borderWidth: hairline,
@@ -688,6 +705,7 @@ const styles = StyleSheet.create({
     paddingBottom: 32,
     ...dialogShadow,
   },
+  sheetScroll: { flexGrow: 0 },
   sheetTitle: { fontSize: 18, fontWeight: '600', paddingHorizontal: 20, paddingVertical: 8 },
   sheetSub: { fontSize: 13, paddingHorizontal: 20, paddingTop: 12, paddingBottom: 4 },
   sheetBody: { fontSize: 15, paddingHorizontal: 20, paddingVertical: 10, lineHeight: 21 },

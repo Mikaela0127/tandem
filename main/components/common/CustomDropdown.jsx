@@ -1,15 +1,15 @@
-import React, { useRef, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import {
   Dimensions,
   Image,
   Keyboard,
-  Modal,
   ScrollView,
   StyleSheet,
   Text,
   TouchableOpacity,
   View,
 } from 'react-native';
+import Modal from './AppModal';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { backdropColor, dialogShadow, hairline, radius } from '../../utils/tokens';
 import { hiddenFromScreenReader } from '../../utils/accessibility';
@@ -70,6 +70,13 @@ const CustomDropdown = ({
       setIsVisible(true);
     });
   };
+
+  // The field moves when the phone is turned, and the list would stay where it was.
+  useEffect(() => {
+    if (!isVisible) return undefined;
+    const subscription = Dimensions.addEventListener('change', () => setIsVisible(false));
+    return () => subscription.remove();
+  }, [isVisible]);
 
   const handleOptionPress = (value) => {
     onValueChange(value);

@@ -16,7 +16,17 @@ jest.mock('react-native', () => ({
 }));
 jest.mock('react-native-vector-icons/MaterialCommunityIcons', () => 'Icon');
 jest.mock('react-i18next', () => ({ useTranslation: () => ({ t: key => key }) }));
-jest.mock('@react-navigation/native', () => ({ useNavigation: () => ({ push: jest.fn() }) }));
+let mockBack;
+jest.mock('@react-navigation/native', () => ({
+  useNavigation: () => ({ push: jest.fn() }),
+  useFocusEffect: effect => {
+    const { useEffect } = require('react');
+    useEffect(() => {
+      mockBack = effect;
+      return effect();
+    }, [effect]);
+  },
+}));
 jest.mock('@react-native-async-storage/async-storage', () => ({ getItem: jest.fn() }));
 jest.mock('react-native-toast-message', () => ({ show: jest.fn() }));
 jest.mock('../../main/components/common/SmallBookCard', () => 'SmallBookCard');
@@ -109,4 +119,31 @@ test('a failed source does not keep the results of the term before', async () =>
   await search('hermione');
   await pass(700);
   expect(cards()).toBe(0);
+});
+
+test('coming back from a work asks the library again, and not AO3', async () => {
+  fetchFilteredWorks.mockResolvedValue({ works: [] });
+  const found = jest.spyOn(libraryDAO, 'search');
+  await search('winter');
+  await pass(800);
+  const asked = fetchFilteredWorks.mock.calls.length;
+  expect(found).toHaveBeenCalledTimes(1);
+  await act(async () => { mockBack(); });
+  expect(found).toHaveBeenCalledTimes(2);
+  expect(fetchFilteredWorks).toHaveBeenCalledTimes(asked);
+  found.mockRestore();
+});
+
+test('a library search that ends late does not replace a newer one', async () => {
+  fetchFilteredWorks.mockResolvedValue({ works: [] });
+  const found = jest.spyOn(libraryDAO, 'search').mockResolvedValue([]);
+  await search('winter');
+  await pass(800);
+  let late;
+  found.mockReturnValueOnce(new Promise(resolve => { late = resolve; }));
+  await act(async () => { mockBack(); });
+  await act(async () => { mockBack(); });
+  await act(async () => late([{ work: { id: 1 }, library: {} }]));
+  expect(tree.root.findAllByType('SmallBookCard')).toHaveLength(0);
+  found.mockRestore();
 });
