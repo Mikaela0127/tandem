@@ -2,6 +2,8 @@
 
 # Tandem
 
+> ⭐ **如果觉得 Tandem 有用，请点个 Star。** 这能让更多读者看到它。
+
 Tandem 是一款免费、开源的 [Archive of Our Own](https://archiveofourown.org)（AO3）阅读器，
 支持 Android 和 iOS，内置双语翻译，可译成简体或繁体中文。你可以用自己的密钥连接自选的翻译服务，
 也可以完全在本机上翻译，无需任何账号。

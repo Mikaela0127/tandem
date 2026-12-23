@@ -2,6 +2,8 @@ English | [简体中文](README.zh-Hans.md)
 
 # Tandem
 
+> ⭐ **If you find Tandem useful, please give it a star.** It helps other readers find it.
+
 Tandem is a free, open-source reader for [Archive of Our Own](https://archiveofourown.org)
 (AO3) on Android and iOS, with bilingual translation into Simplified or Traditional
 Chinese. You translate with your own key for a provider you choose, or on the device
