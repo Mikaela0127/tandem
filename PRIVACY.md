@@ -28,9 +28,10 @@ Backups:
   app files, such as downloaded chapters, can be part of your device backup like
   those of any other app.
 - **Create backup** (More > Data and storage) makes a zip file. On Android it is saved
-  in the Download folder; this currently fails on Android 10 and older, with an error
-  message. On iOS it is a temporary file handed to the share sheet (Save to Files,
-  AirDrop and so on) and deleted when the sheet closes. It holds your library database
+  in the Download folder; on Android 10 and older you choose the place in the system's
+  save dialog, and the app deletes its own temporary copy afterwards. On iOS it is a
+  temporary file handed to the share sheet (Save to Files, AirDrop and so on) and
+  deleted when the sheet closes. It holds your library database
   (with your glossaries), your downloaded chapters and the app's settings, except the
   translation settings (provider, address, model, extra headers, instructions) and the
   app's translation install marker. It never contains provider keys, your AO3 login or

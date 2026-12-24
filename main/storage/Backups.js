@@ -19,10 +19,17 @@ function getDbPath() {
   return databasePath('library.db');
 }
 
-// Android: the public Download folder. iOS: a temporary file that StorageScreen hands
-// to the share sheet and then deletes, since Documents is not reachable by the reader
-// and is part of the iCloud device backup.
+// Android 10 and older: without a storage permission the app cannot write to the public
+// Download folder, so the reader picks the place in the system's save dialog.
+export function backupNeedsSaveDialog() {
+  return Platform.OS === 'android' && Platform.Version < 30;
+}
+
+// Android: the public Download folder. iOS, and Android with the save dialog: a temporary
+// file in the app's private storage that StorageScreen hands over and then deletes. (On
+// iOS, Documents is not reachable by the reader and is part of the iCloud device backup.)
 function getBackupDir() {
+  if (backupNeedsSaveDialog()) return RNFS.CachesDirectoryPath;
   return Platform.select({
     android: RNFS.DownloadDirectoryPath,
     ios: (RNFS.TemporaryDirectoryPath || '').replace(/\/+$/, ''),
@@ -150,6 +157,24 @@ async function addDirToZip(zip, dirPath, entryPrefix) {
   }
 }
 
+// Temporary backups left behind when the system ended the app under the save dialog or the
+// share sheet.
+async function deleteLeftoverBackups(dir) {
+  for (const item of await RNFS.readDir(dir).catch(() => [])) {
+    if (/^Tandem-backup-\d+\.zip$/.test(item.name)) await RNFS.unlink(item.path).catch(() => {});
+  }
+}
+
+let leftoversDeleted = false;
+
+// At the start of the app. Once per process: Android can open the app's page anew while the
+// save dialog is still copying the file.
+export async function deleteOldTemporaryBackups() {
+  if (leftoversDeleted) return;
+  leftoversDeleted = true;
+  await deleteLeftoverBackups(Platform.OS === 'android' ? RNFS.CachesDirectoryPath : getBackupDir());
+}
+
 // One backup or restore at a time, in the order asked: two restores would share
 // library.db.restore, and a backup taken while a restore writes the downloads would
 // mix the two.
@@ -203,11 +228,17 @@ async function exportBackupNow() {
 
     const backupDir = getBackupDir();
     await RNFS.mkdir(backupDir);
+    if (backupNeedsSaveDialog()) await deleteLeftoverBackups(backupDir);
 
     const fileName = `Tandem-backup-${Date.now()}.zip`;
     const outputPath = `${backupDir}/${fileName}`;
 
-    await RNFS.writeFile(outputPath, zipBase64, 'base64');
+    try {
+      await RNFS.writeFile(outputPath, zipBase64, 'base64');
+    } catch (error) {
+      if (backupNeedsSaveDialog()) await RNFS.unlink(outputPath).catch(() => {});
+      throw error;
+    }
 
     return outputPath;
   } catch (error) {

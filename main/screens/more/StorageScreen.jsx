@@ -20,11 +20,12 @@ import DeviceInfo from 'react-native-device-info';
 import { countDownloads, deleteAllDownloads } from '../../downloads/Downloader';
 import { AppContext } from '../../app';
 import { clearUnusedCache } from '../../storage/Database';
-import { exportBackup, importBackup } from '../../storage/Backups';
+import { backupNeedsSaveDialog, exportBackup, importBackup } from '../../storage/Backups';
 import {
   errorCodes,
   isErrorWithCode,
   pick,
+  saveDocuments,
   types,
 } from '@react-native-documents/picker';
 import RNRestart from 'react-native-restart';
@@ -151,6 +152,25 @@ export default function StorageScreen({ route }) {
   const busy = useRef(false);
   const backupButton = useRef(null);
 
+  // Android's "save as" dialog. Returns false when the reader closes it without saving.
+  async function saveBackupAs(path) {
+    try {
+      const [saved] = await saveDocuments({
+        sourceUris: [`file://${path}`],
+        mimeType: 'application/zip',
+        fileName: path.slice(path.lastIndexOf('/') + 1),
+      });
+      // A failed copy can come back as a field instead of a rejection.
+      if (saved.error) throw new Error(saved.error);
+      return true;
+    } catch (err) {
+      if (isErrorWithCode(err) && err.code === errorCodes.OPERATION_CANCELED) return false;
+      throw err;
+    } finally {
+      RNFS.unlink(path).catch(() => {});
+    }
+  }
+
   async function createBackup() {
     if (busy.current) return;
     busy.current = true;
@@ -173,14 +193,22 @@ export default function StorageScreen({ route }) {
         }
         return;
       }
+      if (backupNeedsSaveDialog()) {
+        // No second line: it names the Download folder, and the reader chose the place.
+        if (await saveBackupAs(path)) {
+          showToast({
+            type: 'success',
+            text1: t('screen_storage_button_create_backup_success_1'),
+          });
+        }
+        return;
+      }
       showToast({
         type: 'success',
         text1: t('screen_storage_button_create_backup_success_1'),
         text2: t('screen_storage_button_create_backup_success_2'),
       });
     } catch (err) {
-      // Android 10 and older cannot write to the Download folder this way; the reason
-      // is shown rather than hidden.
       showToast({
         type: 'error',
         text1: t('screen_storage_button_create_backup_err_1'),

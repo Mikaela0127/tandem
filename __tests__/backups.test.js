@@ -8,6 +8,7 @@ const mockDb = { open: true };
 jest.mock('react-native', () => ({
   Platform: {
     OS: 'android',
+    Version: 35,
     select(choices) {
       return choices[this.OS];
     },
@@ -50,6 +51,7 @@ jest.mock('react-native-fs', () => {
   return {
     DocumentDirectoryPath: '/data/user/0/app.example/files',
     DownloadDirectoryPath: '/storage/emulated/0/Download',
+    CachesDirectoryPath: '/data/user/0/app.example/cache',
     TemporaryDirectoryPath: '/private/var/app/tmp/',
     LibraryDirectoryPath: '/var/app/Library',
     exists: async p => has(p) || [...mockFs.files.keys()].some(k => k.startsWith(`${p}/`)),
@@ -62,6 +64,8 @@ jest.mock('react-native-fs', () => {
     writeFile: async (p, content, encoding) => {
       mockFs.events.push(`write ${p}`);
       mockFs.files.set(p, Buffer.from(content, encoding === 'base64' ? 'base64' : 'utf8'));
+      // Fails half way: a part of the file is there.
+      if (p.endsWith('.zip') && mockFs.failZipWrite) throw new Error('ENOSPC');
     },
     unlink: async p => {
       if (!has(p)) throw missing(p);
@@ -95,7 +99,7 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import JSZip from 'jszip';
 import { Platform } from 'react-native';
 import { database } from '../main/storage/DatabaseManager';
-import { endRestoreHold, exportBackup, importBackup } from '../main/storage/Backups';
+import { backupNeedsSaveDialog, deleteOldTemporaryBackups, endRestoreHold, exportBackup, importBackup } from '../main/storage/Backups';
 
 const DB_PATH = '/data/user/0/app.example/databases/library.db';
 const DOWNLOADS = '/data/user/0/app.example/files/CO3/downloads';
@@ -125,8 +129,10 @@ beforeEach(async () => {
   mockFs.events = [];
   mockFs.failMoveFrom = '';
   mockFs.failMoveFrom2 = '';
+  mockFs.failZipWrite = false;
   mockDb.open = true;
   Platform.OS = 'android';
+  Platform.Version = 35;
   database.close.mockClear();
   database.hold.mockClear();
   database.open.mockClear();
@@ -179,6 +185,57 @@ describe('exportBackup', () => {
     mockFs.files.set('/var/app/Library/LocalDatabase/library.db', sqlite('library'));
     const out = await exportBackup();
     expect(out).toMatch(/^\/private\/var\/app\/tmp\/Tandem-backup-\d+\.zip$/);
+    expect(backupNeedsSaveDialog()).toBe(false);
+  });
+
+  test('Android 11 and later: the Download folder, without the save dialog', async () => {
+    Platform.Version = 30;
+    expect(backupNeedsSaveDialog()).toBe(false);
+    expect(await exportBackup()).toMatch(/^\/storage\/emulated\/0\/Download\//);
+  });
+
+  describe('Android 10 and older', () => {
+    const CACHE = '/data/user/0/app.example/cache';
+    const inCache = () => [...mockFs.files.keys()].filter(p => p.startsWith(`${CACHE}/`));
+
+    beforeEach(() => {
+      Platform.Version = 29;
+    });
+
+    test('writes only to the private cache', async () => {
+      expect(backupNeedsSaveDialog()).toBe(true);
+      const out = await exportBackup();
+      expect(out).toMatch(/^\/data\/user\/0\/app\.example\/cache\/Tandem-backup-\d+\.zip$/);
+      expect(mockFs.files.has(out)).toBe(true);
+      expect([...mockFs.files.keys()].filter(p => p.startsWith('/storage/'))).toEqual([]);
+    });
+
+    test('removes a backup left behind earlier, and no other file', async () => {
+      mockFs.files.set(`${CACHE}/Tandem-backup-1.zip`, Buffer.from('left behind'));
+      mockFs.files.set(`${CACHE}/other.zip`, Buffer.from('other'));
+      const out = await exportBackup();
+      expect(inCache().sort()).toEqual([out, `${CACHE}/other.zip`].sort());
+    });
+
+    test('the start of the app removes it too, once, and never a saved backup', async () => {
+      Platform.Version = 35; // after an update of Android
+      const saved = '/storage/emulated/0/Download/Tandem-backup-1.zip';
+      mockFs.files.set(saved, Buffer.from('saved'));
+      mockFs.files.set(`${CACHE}/Tandem-backup-1.zip`, Buffer.from('left behind'));
+      await deleteOldTemporaryBackups();
+      expect(inCache()).toEqual([]);
+      expect(mockFs.files.has(saved)).toBe(true);
+      // The page opened anew while the save dialog is copying.
+      mockFs.files.set(`${CACHE}/Tandem-backup-2.zip`, Buffer.from('being saved'));
+      await deleteOldTemporaryBackups();
+      expect(inCache()).toHaveLength(1);
+    });
+
+    test('a failed write leaves no part of the backup behind', async () => {
+      mockFs.failZipWrite = true;
+      await expect(exportBackup()).rejects.toThrow('ENOSPC');
+      expect(inCache()).toEqual([]);
+    });
   });
 });
 

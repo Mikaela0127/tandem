@@ -109,7 +109,7 @@ import GlossaryListScreen from './screens/translation/GlossaryListScreen';
 import GlossaryEditScreen from './screens/translation/GlossaryEditScreen';
 import { initTranslationKeys } from './translation/configStore';
 import {JSErrorScreen} from "./screens/JSErrorScreen";
-import { endRestoreHold } from './storage/Backups';
+import { deleteOldTemporaryBackups, endRestoreHold } from './storage/Backups';
 
 export const AppContext = createContext();
 const Stack = createNativeStackNavigator();
@@ -952,6 +952,7 @@ const App = () => {
     }
 
     await loadSidebar();
+    deleteOldTemporaryBackups();
 
     try {
       // After a restore, the restarted app is the first to open the restored database.

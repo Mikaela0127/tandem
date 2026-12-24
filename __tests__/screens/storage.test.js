@@ -1,9 +1,14 @@
 // Messages of the storage screen stay clear of the Back arrow at its top.
 import React from 'react';
 import { act, create } from 'react-test-renderer';
-import { Alert } from 'react-native';
+import { Alert, Platform } from 'react-native';
+import RNFS from 'react-native-fs';
+import { saveDocuments } from '@react-native-documents/picker';
 import Toast from 'react-native-toast-message';
 import StorageScreen from '../../main/screens/more/StorageScreen';
+import { backupNeedsSaveDialog, exportBackup } from '../../main/storage/Backups';
+
+global.IS_REACT_ACT_ENVIRONMENT = true;
 
 jest.mock('react-native', () => ({
   Alert: { alert: jest.fn() },
@@ -15,7 +20,7 @@ jest.mock('react-native', () => ({
   TouchableOpacity: 'TouchableOpacity',
   View: 'View',
 }));
-jest.mock('react-native-fs', () => ({}));
+jest.mock('react-native-fs', () => ({ unlink: jest.fn(async () => {}) }));
 jest.mock('react-native-vector-icons/MaterialIcons', () => 'Icon');
 jest.mock('../../main/components/common/BackButton', () => 'BackButton');
 jest.mock('react-native-toast-message', () => ({ show: jest.fn() }));
@@ -31,10 +36,18 @@ jest.mock('react-native-device-info', () => ({
   getFreeDiskStorage: async () => 2 ** 29,
 }));
 jest.mock('react-native-restart', () => ({}));
-jest.mock('@react-native-documents/picker', () => ({ types: {}, errorCodes: {} }));
+jest.mock('@react-native-documents/picker', () => ({
+  types: {},
+  errorCodes: { OPERATION_CANCELED: 'OPERATION_CANCELED' },
+  isErrorWithCode: error => error instanceof Error && 'code' in error,
+  saveDocuments: jest.fn(),
+}));
 jest.mock('../../main/downloads/Downloader', () => ({ countDownloads: async () => ({ chapterCount: 0 }) }));
 jest.mock('../../main/storage/Database', () => ({}));
-jest.mock('../../main/storage/Backups', () => ({}));
+jest.mock('../../main/storage/Backups', () => ({
+  backupNeedsSaveDialog: jest.fn(),
+  exportBackup: jest.fn(),
+}));
 jest.mock('../../main/app', () => ({
   AppContext: require('react').createContext({
     workDAO: { countWorks: async () => 0 },
@@ -60,4 +73,90 @@ test('cancelling a backup import says so at the bottom', async () => {
   expect(message.bottomOffset).toBeGreaterThan(34);
   act(() => tree.unmount());
   jest.restoreAllMocks();
+});
+
+describe('creating a backup on Android', () => {
+  const FILE = '/data/user/0/app.example/cache/Tandem-backup-17.zip';
+  const SUCCESS = 'screen_storage_button_create_backup_success_1';
+  const FAILURE = 'screen_storage_button_create_backup_err_1';
+  let tree;
+
+  beforeEach(async () => {
+    jest.clearAllMocks();
+    jest.spyOn(console, 'log').mockImplementation(() => {});
+    Platform.OS = 'android';
+    backupNeedsSaveDialog.mockReturnValue(true);
+    exportBackup.mockResolvedValue(FILE);
+    await act(async () => {
+      tree = create(<StorageScreen route={{ params: { currentTheme: {} } }} />);
+    });
+  });
+
+  afterEach(() => {
+    act(() => tree.unmount());
+    Platform.OS = 'ios';
+    console.log.mockRestore();
+  });
+
+  const createBackup = () => {
+    const button = tree.root
+      .findAllByType('TouchableOpacity')
+      .find(b => b.findAllByProps({ children: 'screen_storage_button_create_backup' }).length);
+    // Not awaited: a test may hold the copy open.
+    return act(async () => {
+      button.props.onPress();
+    });
+  };
+
+  test('Android 10 and older: saved where the reader chooses, then the temporary file goes', async () => {
+    let finishCopy;
+    saveDocuments.mockReturnValue(new Promise(resolve => { finishCopy = resolve; }));
+    await createBackup();
+    expect(saveDocuments).toHaveBeenCalledWith({
+      sourceUris: [`file://${FILE}`],
+      mimeType: 'application/zip',
+      fileName: 'Tandem-backup-17.zip',
+    });
+    // Nothing is said or deleted while the copy still runs.
+    expect(Toast.show).not.toHaveBeenCalled();
+    expect(RNFS.unlink).not.toHaveBeenCalled();
+
+    await act(async () => finishCopy([{ uri: 'content://x', name: 'Tandem-backup-17.zip', error: null }]));
+    expect(Toast.show).toHaveBeenCalledTimes(1);
+    expect(Toast.show.mock.calls[0][0]).toMatchObject({ type: 'success', text1: SUCCESS });
+    // The usual second line names the Download folder.
+    expect(Toast.show.mock.calls[0][0].text2).toBeUndefined();
+    expect(RNFS.unlink).toHaveBeenCalledWith(FILE);
+  });
+
+  test('closing the save dialog says nothing and deletes the temporary file', async () => {
+    saveDocuments.mockRejectedValue(Object.assign(new Error('canceled'), { code: 'OPERATION_CANCELED' }));
+    await createBackup();
+    expect(saveDocuments).toHaveBeenCalledTimes(1);
+    expect(Toast.show).not.toHaveBeenCalled();
+    expect(RNFS.unlink).toHaveBeenCalledWith(FILE);
+  });
+
+  test.each([
+    ['reported on the file', () => saveDocuments.mockResolvedValue([{ uri: 'content://x', name: null, error: 'No data' }])],
+    ['thrown', () => saveDocuments.mockRejectedValue(Object.assign(new Error('No space'), { code: 'EUNSPECIFIED' }))],
+  ])('a copy error %s is a failure and deletes the temporary file', async (_, fail) => {
+    fail();
+    await createBackup();
+    expect(Toast.show).toHaveBeenCalledTimes(1);
+    expect(Toast.show.mock.calls[0][0]).toMatchObject({ type: 'error', text1: FAILURE });
+    expect(RNFS.unlink).toHaveBeenCalledWith(FILE);
+  });
+
+  test('Android 11 and later: no dialog, the message names the Download folder, the file stays', async () => {
+    backupNeedsSaveDialog.mockReturnValue(false);
+    await createBackup();
+    expect(saveDocuments).not.toHaveBeenCalled();
+    expect(RNFS.unlink).not.toHaveBeenCalled();
+    expect(Toast.show.mock.calls[0][0]).toMatchObject({
+      type: 'success',
+      text1: SUCCESS,
+      text2: 'screen_storage_button_create_backup_success_2',
+    });
+  });
 });
