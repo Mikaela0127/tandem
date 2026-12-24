@@ -67,19 +67,16 @@ const LoginScreen = ({ route }) => {
   }, []);
 
   const checkLoginStatus = async () => {
+    let storedToken = null;
     try {
       setValidating(true);
-      const storedToken = await getCredsToken();
-
-      if (storedToken) {
-        const isValid = await validateCookie(storedToken);
-        setIsLoggedIn(isValid);
-      } else {
-        setIsLoggedIn(false);
-      }
+      storedToken = await getCredsToken();
+      // Only AO3 saying so ends the login shown here, not a page that tells nothing.
+      setIsLoggedIn(!!storedToken && (await validateCookie(storedToken)) !== false);
     } catch (error) {
       console.error('Token validation error:', error);
-      setIsLoggedIn(false);
+      // No answer (offline, a pause AO3 asked for): the login stored here still stands.
+      setIsLoggedIn(!!storedToken);
     } finally {
       setValidating(false);
     }

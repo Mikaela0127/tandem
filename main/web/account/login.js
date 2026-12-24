@@ -13,6 +13,7 @@ import { pacedFetch } from '../pacedFetch';
 import { RateLimitedError } from '../ao3Pace';
 import { noticeUnlessShown } from '../pauseNotice';
 import { cancelCookieSweep } from './logout';
+import { looksSignedIn, looksSignedOut } from './staleLogin';
 
 export const handleLogin = async (username, password) => {
   const t = i18n.t;
@@ -133,48 +134,25 @@ export default async function login(username, password) {
   }
 }
 
-//Ok so this methode to check if the cookie is valid is horrendous
-//I swear the way this website is coded makes me want to kms
-//Basically what we do here is provide a token to the website and say we are authenticated
-//But if the token is invalid the website will strip some cookies
-//We detect that to guess if the cookie is valid or not.
-//And guess is a very important word in this sentence lmao.
+/**
+ * Whether AO3 still takes this phone's session, read from its front page: a signed-in page
+ * has the link to log out, a signed-out one the link to log in. Null when the page shows
+ * neither (a Cloudflare check, an error page), so nothing is known.
+ */
 export async function validateCookie(sessionToken) {
-  try {
-    // Send a request to the website with the provided cookies
-    const response = await pacedFetch('https://archiveofourown.org/', {
-      method: 'GET',
-      credentials: 'include', // Include cookies in the request
-      headers: {
-        'Accept': 'text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8',
-        'Accept-Language': 'en-US,en;q=0.5',
-        'Accept-Encoding': 'gzip, deflate',
-        'User-Agent': AO3_USER_AGENT,
-        'Cookie': `user_credentials=1; _otwarchive_session=${sessionToken}` // Attach both cookies
-      }
-    });
-
-    // Check the response headers for the "set-cookie" header
-    const setCookieHeader = response.headers.get('set-cookie');
-    if (setCookieHeader) {
-      // Look for the "user_credentials" cookie being cleared
-      const cookies = setCookieHeader.split(',');
-      for (let cookie of cookies) {
-        const trimmedCookie = cookie.trim();
-        if (trimmedCookie.startsWith('user_credentials=') && trimmedCookie.includes('max-age=0')) {
-          console.log("Cookie invalid !")
-          return false;
-        }
-      }
-    }
-
-    console.log("Cookie verified !")
-
-    // If the "user_credentials" cookie is not cleared, the token is valid
-    return true;
-
-  } catch (error) {
-    console.error('Error validating cookie:', error);
-    throw error;
-  }
+  const response = await pacedFetch('https://archiveofourown.org/', {
+    method: 'GET',
+    credentials: 'include',
+    headers: {
+      'Accept': 'text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8',
+      'Accept-Language': 'en-US,en;q=0.5',
+      'Accept-Encoding': 'gzip, deflate',
+      'User-Agent': AO3_USER_AGENT,
+      // Without user_credentials AO3 answers with a cached signed-out page, or ends the session.
+      'Cookie': `user_credentials=1; _otwarchive_session=${sessionToken}`,
+    },
+  });
+  const html = await response.text();
+  if (looksSignedIn(html)) return true;
+  return looksSignedOut(html) ? false : null;
 }
