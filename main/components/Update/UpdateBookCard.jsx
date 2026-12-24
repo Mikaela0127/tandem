@@ -20,7 +20,7 @@ import { useTranslation } from 'react-i18next';
 import { hairline, radius } from '../../utils/tokens';
 import FourSquare from '../common/FourSquare';
 
-const UpdateBookCard = ({ update, workDAO, theme, onPress }) => {
+const UpdateBookCard = ({ update, workDAO, theme, onPress, style }) => {
   const [work, setWork] = useState(null);
   const [loading, setLoading] = useState(true);
 
@@ -169,7 +169,7 @@ const UpdateBookCard = ({ update, workDAO, theme, onPress }) => {
 
   if (loading || !work) {
     return (
-      <View style={[styles.card, { backgroundColor: theme.cardBackground, borderColor: theme.borderColor }]}>
+      <View style={[styles.card, { backgroundColor: theme.cardBackground, borderColor: theme.borderColor }, style]}>
         <Text style={[styles.loadingText, { color: theme.secondaryTextColor }]}>{t("general_loading")}</Text>
       </View>
     );
@@ -192,6 +192,7 @@ const UpdateBookCard = ({ update, workDAO, theme, onPress }) => {
           backgroundColor: theme.cardBackground,
           borderColor: theme.borderColor,
         },
+        style,
       ]}
     >
       <View style={styles.content}>

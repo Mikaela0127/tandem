@@ -1,5 +1,6 @@
 import React from 'react';
 import { ActivityIndicator, StyleSheet, Text, View } from 'react-native';
+import DayGroup from '../common/DayGroup';
 import HistoryItem from './Item';
 import { useTranslation } from 'react-i18next';
 import { formatLongDate } from '../../utils/dates';
@@ -42,10 +43,13 @@ const HistoryList = ({
   return (
     <View style={styles.historyContainer}>
       {groupHistoryByDate(history).map(([dateKey, items]) => (
-        <View key={dateKey} style={styles.dateGroup}>
-          <Text style={[styles.dateHeader, { color: currentTheme.textColor }]} accessibilityRole="header">
-            {formatLongDate(dateKey)}
-          </Text>
+        <DayGroup
+          key={dateKey}
+          title={formatLongDate(dateKey)}
+          theme={currentTheme}
+          style={styles.dateGroup}
+          titleStyle={styles.dateHeader}
+        >
           {items.map(item => (
             <HistoryItem
               key={item.id}
@@ -61,7 +65,7 @@ const HistoryList = ({
               chapterDAO={chapterDAO}
             />
           ))}
-        </View>
+        </DayGroup>
       ))}
 
       {/* Loading indicator for pagination */}

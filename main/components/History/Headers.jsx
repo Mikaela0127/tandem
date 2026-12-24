@@ -11,6 +11,7 @@ const HistoryHeader = ({
   onClearHistory,
   onClearFilter,
   isKudosHistory = false,
+  children,
 }) => {
   const { t } = useTranslation();
 
@@ -35,6 +36,7 @@ const HistoryHeader = ({
       </View>
 
       <View style={styles.headerButtons}>
+        {children}
         {isFilterActive && (
           <TouchableOpacity
             style={[

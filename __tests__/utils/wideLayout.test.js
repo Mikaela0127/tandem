@@ -103,3 +103,16 @@ test('every list of work cards uses the same list', () => {
     expect(source).not.toContain('<FlatList');
   }
 });
+
+test('days stand beside their cards only where two cards still fit there', () => {
+  const { dayColumns, CARD_GAP, PAGE_PADDING } = load(IPAD);
+  // The mini held upright beside the icons, the 13-inch one held sideways beside the sidebar.
+  expect(dayColumns(400)).toEqual({ rail: 0, cardWidth: undefined });
+  expect(dayColumns(684)).toEqual({ rail: 0, cardWidth: 310 });
+  expect(dayColumns(1116)).toEqual({ rail: 204, cardWidth: 424 });
+  for (let width = 300; width <= 1500; width += 1) {
+    const { rail, cardWidth } = dayColumns(width);
+    if (cardWidth) expect(rail + 2 * cardWidth + CARD_GAP + 2 * PAGE_PADDING).toBeLessThanOrEqual(width);
+    else expect(rail).toBe(0);
+  }
+});

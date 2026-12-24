@@ -9,11 +9,12 @@ import {
 } from 'react-native';
 import Icon from 'react-native-vector-icons/MaterialIcons';
 import UpdateBookCard from '../components/Update/UpdateBookCard';
+import DayGroup from '../components/common/DayGroup';
 import { run } from '../web/updater';
 import { useTranslation } from 'react-i18next';
 import { useNavigation } from '@react-navigation/native';
 import { hairline, radius } from '../utils/tokens';
-import { column } from '../utils/tablet';
+import { usePageSides, useWideLayout } from '../utils/wideLayout';
 
 const UpdateScreen = ({
   currentTheme,
@@ -36,6 +37,8 @@ const UpdateScreen = ({
   const [lastUpdate, setLastUpdate] = useState(null);
 
   const navigation = useNavigation();
+  const pageSides = usePageSides();
+  const inRows = useWideLayout().columns > 1;
 
   const { t } = useTranslation();
 
@@ -190,7 +193,7 @@ const UpdateScreen = ({
           },
         ]}
       >
-        <View style={[styles.headerContent, column]}>
+        <View style={[styles.headerContent, pageSides]}>
           <View style={styles.headerLeft}>
             {lastUpdate && (
               <Text
@@ -229,7 +232,7 @@ const UpdateScreen = ({
 
       <ScrollView
         style={styles.scrollView}
-        contentContainerStyle={column}
+        contentContainerStyle={pageSides}
         refreshControl={
           <RefreshControl
             refreshing={refreshing}
@@ -261,74 +264,31 @@ const UpdateScreen = ({
           </View>
         ) : (
           <>
-            {groupedUpdates.today.length > 0 && (
-              <View style={styles.section}>
-                <Text
-                  style={[
-                    styles.sectionTitle,
-                    { color: currentTheme.textColor },
-                  ]}
-                  accessibilityRole="header"
+            {[
+              ['today', t('screen_update_today')],
+              ['yesterday', t('screen_update_yesterday')],
+              ['older', t('screen_update_earlier')],
+            ].map(([group, title]) =>
+              groupedUpdates[group].length === 0 ? null : (
+                <DayGroup
+                  key={group}
+                  title={title}
+                  theme={currentTheme}
+                  style={styles.section}
+                  titleStyle={styles.sectionTitle}
                 >
-                  {t('screen_update_today')}
-                </Text>
-                {groupedUpdates.today.map(update => (
-                  <UpdateBookCard
-                    key={update.id}
-                    update={update}
-                    workDAO={workDAO}
-                    theme={currentTheme}
-                    onPress={() => handleUpdatePress(update)}
-                    chapter={update}
-                  />
-                ))}
-              </View>
-            )}
-
-            {groupedUpdates.yesterday.length > 0 && (
-              <View style={styles.section}>
-                <Text
-                  style={[
-                    styles.sectionTitle,
-                    { color: currentTheme.textColor },
-                  ]}
-                  accessibilityRole="header"
-                >
-                  {t('screen_update_yesterday')}
-                </Text>
-                {groupedUpdates.yesterday.map(update => (
-                  <UpdateBookCard
-                    key={update.id}
-                    update={update}
-                    workDAO={workDAO}
-                    theme={currentTheme}
-                    onPress={() => handleUpdatePress(update)}
-                  />
-                ))}
-              </View>
-            )}
-
-            {groupedUpdates.older.length > 0 && (
-              <View style={styles.section}>
-                <Text
-                  style={[
-                    styles.sectionTitle,
-                    { color: currentTheme.textColor },
-                  ]}
-                  accessibilityRole="header"
-                >
-                  {t('screen_update_earlier')}
-                </Text>
-                {groupedUpdates.older.map(update => (
-                  <UpdateBookCard
-                    key={update.id}
-                    update={update}
-                    workDAO={workDAO}
-                    theme={currentTheme}
-                    onPress={() => handleUpdatePress(update)}
-                  />
-                ))}
-              </View>
+                  {groupedUpdates[group].map(update => (
+                    <UpdateBookCard
+                      key={update.id}
+                      update={update}
+                      workDAO={workDAO}
+                      theme={currentTheme}
+                      onPress={() => handleUpdatePress(update)}
+                      style={inRows && styles.cardInRow}
+                    />
+                  ))}
+                </DayGroup>
+              ),
             )}
           </>
         )}
@@ -380,6 +340,10 @@ const styles = StyleSheet.create({
     fontWeight: '600',
     marginHorizontal: 16,
     marginBottom: 8,
+  },
+  cardInRow: {
+    flexGrow: 1,
+    marginHorizontal: 0,
   },
   emptyContainer: {
     flex: 1,
