@@ -6,6 +6,27 @@ import { AO3_USER_AGENT } from '../userAgent';
 
 const AO3_BASE_URL = 'https://archiveofourown.org/autocomplete';
 
+// Answers already given, the latest last: typing back to a word, or coming back to the
+// page, does not ask AO3 again.
+const KEPT_ANSWERS = 60;
+const KEPT_FOR_MS = 10 * 60 * 1000;
+const answers = new Map();
+
+const keptAnswer = url => {
+    const kept = answers.get(url);
+    if (!kept) return null;
+    const age = Date.now() - kept.at;
+    if (age >= 0 && age < KEPT_FOR_MS) return kept.names;
+    answers.delete(url);
+    return null;
+};
+
+const keepAnswer = (url, names) => {
+    answers.delete(url);
+    answers.set(url, { at: Date.now(), names });
+    if (answers.size > KEPT_ANSWERS) answers.delete(answers.keys().next().value);
+};
+
 /**
  * Fetch autocomplete suggestions from AO3
  * @param {string} type - Type of autocomplete (character, relationship, freeform, fandom)
@@ -19,6 +40,8 @@ export const fetchAutocompleteSuggestions = async (type, term) => {
 
     try {
         const url = `${AO3_BASE_URL}/${type}?term=${encodeURIComponent(term)}`;
+        const kept = keptAnswer(url);
+        if (kept) return kept;
         // Interactive, through ao3Pace: during a pause AO3 asked for it fails at once
         // without reaching AO3, and a 429 here starts that pause.
         const data = await ao3Pacer.run(async () => {
@@ -42,7 +65,9 @@ export const fetchAutocompleteSuggestions = async (type, term) => {
         }, { url, onBlocked: showPauseNotice });
 
         // Ensure we return an array of objects with id and name properties
-        return Array.isArray(data) ? data : [];
+        if (!Array.isArray(data)) return [];
+        keepAnswer(url, data);
+        return data;
     } catch (error) {
         throw error;
     }

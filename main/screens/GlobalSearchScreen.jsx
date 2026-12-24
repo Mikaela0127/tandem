@@ -26,6 +26,9 @@ import { IS_TABLET } from '../utils/tablet';
 import { useTextScale } from '../utils/windowSize';
 import { CARD_GAP, PAGE_PADDING, usePageSides, useWideLayout } from '../utils/wideLayout';
 
+// How long the tags of any kind stand alone before AO3 is asked for each kind.
+const KINDS_AFTER_MS = 1000;
+
 const SECTION_META = {
   categories: { icon: 'bookmark-box-multiple-outline' },
   presets: { icon: 'layers-search' },
@@ -379,6 +382,7 @@ export default function GlobalSearchScreen({ currentTheme, searchTerm, setActive
       setTags([]); setFandoms([]); setShips([]); setChars([]); setFreeform([]);
       return undefined;
     }
+    let kindsTimer;
     const timer = setTimeout(() => {
       const term = searchTerm.trim();
       setDebouncedSearchTerm(term);
@@ -398,22 +402,37 @@ export default function GlobalSearchScreen({ currentTheme, searchTerm, setActive
       } else {
         setWorksResultResult([]);
       }
-      sources.push(
-        autoComplete.fetchAutocompleteSuggestions('tag', term)
-          .then(keep(setTags))
-          .catch(failed('global_search_section_all_tags', setTags)),
+      const noKinds = keep(() => {
+        setFandoms([]); setShips([]); setChars([]); setFreeform([]);
+      });
+      const askKinds = () => {
         autoComplete.fetchFandomSuggestions(term)
           .then(keep(setFandoms))
-          .catch(failed('global_search_section_fandoms', setFandoms)),
+          .catch(failed('global_search_section_fandoms', setFandoms));
         autoComplete.fetchRelationshipSuggestions(term)
           .then(keep(setShips))
-          .catch(failed('global_search_section_relationships', setShips)),
+          .catch(failed('global_search_section_relationships', setShips));
         autoComplete.fetchCharacterSuggestions(term)
           .then(keep(setChars))
-          .catch(failed('global_search_section_characters', setChars)),
+          .catch(failed('global_search_section_characters', setChars));
         autoComplete.fetchFreeformSuggestions(term)
           .then(keep(setFreeform))
-          .catch(failed('global_search_section_freeform', setFreeform)),
+          .catch(failed('global_search_section_freeform', setFreeform));
+      };
+      sources.push(
+        // AO3 lists every tag of the four kinds here too: nothing here, nothing there. The
+        // kinds are four more requests, sent only once the reader stays with this term.
+        autoComplete.fetchAutocompleteSuggestions('tag', term)
+          .then(found => {
+            if (!live) return;
+            setTags(found);
+            if (found.length === 0) noKinds();
+            else kindsTimer = setTimeout(askKinds, KINDS_AFTER_MS);
+          })
+          .catch(e => {
+            noKinds();
+            failed('global_search_section_all_tags', setTags)(e);
+          }),
       );
       Promise.allSettled(sources).then(keep(() => setSearching(false)));
     }, 700);
@@ -421,6 +440,7 @@ export default function GlobalSearchScreen({ currentTheme, searchTerm, setActive
     return () => {
       live = false;
       clearTimeout(timer);
+      clearTimeout(kindsTimer);
     };
   }, [libraryDAO, searchTerm]);
 

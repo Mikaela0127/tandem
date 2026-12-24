@@ -3,8 +3,10 @@ import React from 'react';
 import { act, create } from 'react-test-renderer';
 import { Keyboard } from 'react-native';
 import AsyncStorage from '@react-native-async-storage/async-storage';
+import Toast from 'react-native-toast-message';
 import GlobalSearchScreen from '../../main/screens/GlobalSearchScreen';
 import { searchJsonPreset } from '../../main/storage/jsonSearches';
+import autoComplete from '../../main/web/browse/autoComplete';
 import { fetchFilteredWorks } from '../../main/web/browse/fetchWorks';
 
 jest.mock('react-native', () => ({
@@ -47,13 +49,13 @@ jest.mock('../../main/web/ao3Pace', () => ({ RateLimitedError: class extends Err
 jest.mock('../../main/web/pauseNotice', () => ({ noticeUnlessShown: jest.fn() }));
 jest.mock('../../main/web/browse/fetchWorks', () => ({ fetchFilteredWorks: jest.fn() }));
 jest.mock('../../main/web/browse/autoComplete', () => {
-  const none = jest.fn(async () => []);
+  const none = () => jest.fn(async () => []);
   return {
-    fetchAutocompleteSuggestions: none,
-    fetchFandomSuggestions: none,
-    fetchRelationshipSuggestions: none,
-    fetchCharacterSuggestions: none,
-    fetchFreeformSuggestions: none,
+    fetchAutocompleteSuggestions: none(),
+    fetchFandomSuggestions: none(),
+    fetchRelationshipSuggestions: none(),
+    fetchCharacterSuggestions: none(),
+    fetchFreeformSuggestions: none(),
   };
 });
 
@@ -193,4 +195,57 @@ test('on a wide iPad the empty part says so, and the found one stays mounted at 
   await search('harry');
   expect(tree.root.findByType('SmallBookCard')).toBe(card);
   expect(texts(tree)).not.toContain('global_search_no_results');
+});
+
+describe('tag suggestions', () => {
+  const kinds = [
+    autoComplete.fetchFandomSuggestions,
+    autoComplete.fetchRelationshipSuggestions,
+    autoComplete.fetchCharacterSuggestions,
+    autoComplete.fetchFreeformSuggestions,
+  ];
+  const asked = () => kinds.map(kind => kind.mock.calls.length);
+  const tag = name => ({ id: name, name });
+  beforeEach(() => {
+    fetchFilteredWorks.mockResolvedValue({ works: [] });
+    [autoComplete.fetchAutocompleteSuggestions, ...kinds].forEach(ask => ask.mockReset().mockResolvedValue([]));
+  });
+
+  test('each kind is asked for only when the reader stays with the word', async () => {
+    autoComplete.fetchAutocompleteSuggestions.mockResolvedValue([tag('Winter')]);
+    autoComplete.fetchFandomSuggestions.mockResolvedValueOnce([tag('Winterfell')]);
+    await search('wint');
+    await pass(700);
+    expect(texts(tree)).toContain('global_search_section_all_tags');
+    await pass(900);
+    await search('winter');
+    await pass(700);
+    expect(asked()).toEqual([0, 0, 0, 0]);
+    await pass(1000);
+    expect(asked()).toEqual([1, 1, 1, 1]);
+    expect(kinds[0]).toHaveBeenCalledWith('winter');
+    expect(texts(tree)).toContain('global_search_section_fandoms');
+  });
+
+  test('no tag of any kind: no kind is asked for, and those of the word before go away', async () => {
+    autoComplete.fetchAutocompleteSuggestions.mockResolvedValueOnce([tag('Winter')]);
+    autoComplete.fetchFandomSuggestions.mockResolvedValueOnce([tag('Winterfell')]);
+    await search('winter');
+    await pass(1700);
+    expect(texts(tree)).toContain('global_search_section_fandoms');
+    autoComplete.fetchAutocompleteSuggestions.mockResolvedValueOnce([]);
+    await search('winterzzz');
+    await pass(1700);
+    expect(asked()).toEqual([1, 1, 1, 1]);
+    expect(texts(tree)).toContain('global_search_no_results');
+  });
+
+  test('AO3 not answering is said once, not once for each kind', async () => {
+    Toast.show.mockClear();
+    autoComplete.fetchAutocompleteSuggestions.mockRejectedValueOnce(new Error('offline'));
+    await search('winter');
+    await pass(3000);
+    expect(asked()).toEqual([0, 0, 0, 0]);
+    expect(Toast.show).toHaveBeenCalledTimes(1);
+  });
 });
