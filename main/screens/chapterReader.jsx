@@ -22,9 +22,9 @@ import ReaderPanel, { PanelHeader } from '../components/Reader/ReaderPanel';
 import { getJsonSettings } from '../storage/jsonSettings';
 import Toast from 'react-native-toast-message';
 import { hairline, mono } from '../utils/tokens';
-import { useScreenReader } from '../utils/accessibility';
+import { hiddenFromScreenReader, useScreenReader } from '../utils/accessibility';
 import { useTextScale } from '../utils/windowSize';
-import { IS_TABLET, READER_LINE, WEB_CONTENT_MODE } from '../utils/tablet';
+import { IS_ANDROID_TABLET, IS_TABLET, READER_LINE, WEB_CONTENT_MODE } from '../utils/tablet';
 import { EDGE_TO_EDGE } from '../utils/edgeToEdge';
 import { useTranslation } from 'react-i18next';
 import { useIsFocused, useNavigation } from '@react-navigation/native';
@@ -926,6 +926,8 @@ const ChapterReader = ({
           styles.container,
           { backgroundColor: currentTheme.backgroundColor },
         ]}
+        // As iOS does by itself under a view that is modal.
+        {...(IS_ANDROID_TABLET && hiddenFromScreenReader([panels.left.where, panels.right.where].includes('over')))}
       >
         <StatusBar
           barStyle={currentTheme.name === 'light' ? 'dark-content' : 'light-content'}
@@ -989,7 +991,13 @@ const ChapterReader = ({
         )}
       </View>
       {IS_TABLET ? (
-        <ReaderPanel side="right" panel={panels.right} onClose={() => panels.close('right')} theme={currentTheme}>
+        <ReaderPanel
+          side="right"
+          panel={panels.right}
+          besideOther={panels.left.where === 'beside'}
+          onClose={() => panels.close('right')}
+          theme={currentTheme}
+        >
           {panels.right.what === 'comments' ? (
             comments
           ) : (
@@ -1029,8 +1037,9 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     minHeight: 56,
-    // The screen's SafeAreaView already clears the status bar.
-    paddingTop: Platform.OS === 'ios' ? 6 : 14,
+    // The screen's SafeAreaView already clears the status bar. On a tablet the bar is as high as
+    // the header of a panel beside it.
+    paddingTop: Platform.OS === 'ios' || IS_TABLET ? 6 : 14,
     paddingBottom: 6,
     paddingHorizontal: 8,
     borderBottomWidth: hairline,

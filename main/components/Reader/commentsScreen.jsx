@@ -17,7 +17,8 @@ import { PanelHeader } from './ReaderPanel';
 import Icon from 'react-native-vector-icons/MaterialIcons';
 import { useTranslation } from 'react-i18next';
 import { useNavigation } from '@react-navigation/native';
-import { column, IS_TABLET } from '../../utils/tablet';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { column, IS_ANDROID_TABLET, IS_TABLET } from '../../utils/tablet';
 import { hairline, radius } from '../../utils/tokens';
 import { useTextScale } from '../../utils/windowSize';
 
@@ -49,6 +50,8 @@ export const CommentsScreen = ({
   const [error, setError] = useState(null);
   const fetching = useRef(false);
   const textScale = useTextScale();
+  // The SafeAreaView of this page is one on iOS only. On a phone the reader makes the room.
+  const { bottom } = useSafeAreaInsets();
   const keptTranslations = useRef(new Map()).current;
   useEffect(() => () => stopTranslating(keptTranslations), [keptTranslations]);
 
@@ -401,7 +404,12 @@ export const CommentsScreen = ({
         onEndReachedThreshold={0.5}
         data={comments}
         renderItem={renderItem}
-        contentContainerStyle={[styles.commentsContainer, column, IS_TABLET && styles.commentsColumn]}
+        contentContainerStyle={[
+          styles.commentsContainer,
+          column,
+          IS_TABLET && styles.commentsColumn,
+          IS_ANDROID_TABLET && { paddingBottom: 20 + bottom },
+        ]}
         ListFooterComponent={
           error ? renderError() : loading ? (
             <ActivityIndicator size="large" color={currentTheme.primaryColor} />

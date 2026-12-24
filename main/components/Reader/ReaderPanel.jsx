@@ -6,22 +6,28 @@ import { useTranslation } from 'react-i18next';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useEscape } from '../../utils/keyCommands';
 import { ShellInset } from '../../utils/shell';
+import { useBack } from '../../utils/useBack';
 import { backdropColor, dialogShadow, hairline } from '../../utils/tokens';
 import { useTextScale, useWindowWidth } from '../../utils/windowSize';
 
 /**
  * One panel of the reader on a tablet (utils/readerPanels.js). It keeps its content while
- * it moves between beside the text, over it and away.
+ * it moves between beside the text, over it and away. `besideOther`: the other panel is open
+ * beside the text.
  */
-export default function ReaderPanel({ side, panel, onClose, theme, children }) {
+export default function ReaderPanel({ side, panel, besideOther = false, onClose, theme, children }) {
   const { t } = useTranslation();
   const window = useWindowWidth();
   // What lies over the text covers the status bar's strip too. The chapters are placed from
   // the top of the window; the right panel is inside the reader, which starts below the strip.
-  const { top } = useSafeAreaInsets();
-  const seen = panel.where === 'beside' || panel.where === 'over';
-  useEscape(onClose, { active: useIsFocused() && seen });
-  const cover = { top: side === 'left' ? 0 : -top };
+  const { top, left, right } = useSafeAreaInsets();
+  const open = useIsFocused() && (panel.where === 'beside' || panel.where === 'over');
+  useEscape(onClose, { active: open });
+  useBack(onClose, open);
+  // The camera of an Android tablet can lie at the left or right edge; the reader keeps clear
+  // of it. A panel over the text goes to the edge, with its content beside the camera.
+  const inside = side === 'right';
+  const cover = { top: inside ? -top : 0, left: inside && !besideOther ? -left : 0, right: inside ? -right : 0 };
   if (panel.where === 'closed') return null;
   const over = panel.where === 'over';
   return (
@@ -41,7 +47,16 @@ export default function ReaderPanel({ side, panel, onClose, theme, children }) {
           styles.panel,
           { width: panel.width, backgroundColor: theme.backgroundColor, borderColor: theme.borderColor },
           side === 'left' ? styles.left : styles.right,
-          over && [styles.over, side === 'left' ? styles.overLeft : styles.overRight, cover, { paddingTop: top }],
+          over && [
+            styles.over,
+            cover,
+            { paddingTop: top },
+            panel.width >= window - left - right
+              ? { width: 'auto', paddingLeft: left, paddingRight: right }
+              : side === 'left'
+                ? { width: panel.width + left, right: 'auto', paddingLeft: left }
+                : { width: panel.width + right, left: 'auto', paddingRight: right },
+          ],
           panel.where === 'away' && styles.away,
         ]}
         accessibilityViewIsModal={over}
@@ -77,8 +92,6 @@ const styles = StyleSheet.create({
   left: { borderRightWidth: hairline },
   right: { borderLeftWidth: hairline },
   over: { position: 'absolute', top: 0, bottom: 0, zIndex: 2, overflow: 'visible', ...dialogShadow },
-  overLeft: { left: 0 },
-  overRight: { right: 0 },
   away: { display: 'none' },
   backdrop: { backgroundColor: backdropColor, zIndex: 1 },
   // As high as the bar over the text.

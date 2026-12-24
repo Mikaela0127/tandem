@@ -3,6 +3,7 @@ jest.mock('react-native', () => ({
   PixelRatio: { getFontScale: () => 1 },
   Platform: { OS: 'ios', isPad: true },
 }));
+jest.mock('react-native-safe-area-context', () => ({ useSafeAreaInsets: () => ({ left: 0, right: 0 }) }));
 const { CLOSED, closePanel, placePanels, togglePanel } = require('../../main/utils/readerPanels');
 
 const where = (width, state, scale = 1) => {

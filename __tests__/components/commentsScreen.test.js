@@ -18,6 +18,7 @@ jest.mock('react-native', () => ({
 jest.mock('react-native-vector-icons/MaterialIcons', () => 'Icon');
 jest.mock('react-i18next', () => ({ useTranslation: () => ({ t: key => key }) }));
 jest.mock('@react-navigation/native', () => ({ useNavigation: () => ({ push: jest.fn() }) }));
+jest.mock('react-native-safe-area-context', () => ({ useSafeAreaInsets: () => ({ top: 0, right: 0, bottom: 0, left: 0 }) }));
 jest.mock('../../main/web/worksScreen/fetchComments', () => ({ fetchComments: jest.fn() }));
 jest.mock('../../main/storage/jsonSettings', () => ({ getJsonSettings: async () => ({ preferHtml: false }) }));
 jest.mock('../../main/components/common/HtmlTextRenderer', () => 'HtmlTextRenderer');

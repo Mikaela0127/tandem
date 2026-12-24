@@ -1,6 +1,7 @@
 // The panels beside the text of the reader on a tablet: the chapters at the left, comments
 // or the display of translations at the right.
 import { useCallback, useEffect, useState } from 'react';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useTextScale, useWindowWidth } from './windowSize';
 
 const WIDTH = { left: 280, right: 360 };
@@ -51,7 +52,9 @@ export const closePanel = (state, side) => ({
 });
 
 export const useReaderPanels = () => {
-  const width = useWindowWidth();
+  // The reader keeps clear of a camera at the left or right edge.
+  const { left, right } = useSafeAreaInsets();
+  const width = useWindowWidth() - left - right;
   const textScale = useTextScale();
   const [state, setState] = useState(CLOSED);
   const placed = placePanels(width, textScale, state);
