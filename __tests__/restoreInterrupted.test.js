@@ -4,7 +4,7 @@
 // or all of the backup, never a mix. The real Backups.js, restoreSteps.js and
 // DatabaseManager.js over an in-memory phone.
 
-const mockPhone = { files: new Map(), storage: new Map(), changesLeft: Infinity, open: new Set(), process: 0 };
+const mockPhone = { files: new Map(), storage: new Map(), changesLeft: Infinity, open: new Set(), process: 0, failMove: () => null };
 
 // Each change a process makes to the phone. It dies instead of making the one too many.
 function mockChange(by, make) {
@@ -23,7 +23,10 @@ jest.mock('@react-native-async-storage/async-storage', () => {
     default: {
       getAllKeys: async () => [...mockPhone.storage.keys()],
       multiGet: async keys => keys.map(k => [k, mockPhone.storage.get(k) ?? null]),
-      multiSet: async pairs => mockChange(me, () => pairs.forEach(([k, v]) => mockPhone.storage.set(k, v))),
+      multiSet: async pairs => mockChange(me, () => {
+        if (mockPhone.failStorage) throw new Error('disk full');
+        pairs.forEach(([k, v]) => mockPhone.storage.set(k, v));
+      }),
       multiRemove: async keys => mockChange(me, () => keys.forEach(k => mockPhone.storage.delete(k))),
     },
   };
@@ -46,7 +49,10 @@ jest.mock('react-native-fs', () => {
     stat: async p => ({ size: must(p).length }),
     read: async (p, length, at) => must(p).subarray(at, at + length).toString('base64'),
     readFile: async (p, encoding) => must(p).toString(encoding),
-    writeFile: async (p, content, encoding) => mockChange(me, () => files().set(p, buffer(content, encoding))),
+    writeFile: async (p, content, encoding) => mockChange(me, () => {
+      if (mockPhone.diskFull) throw new Error('disk full');
+      files().set(p, buffer(content, encoding));
+    }),
     appendFile: async (p, content, encoding) =>
       mockChange(me, () => files().set(p, Buffer.concat([must(p), buffer(content, encoding)]))),
     unlink: async p =>
@@ -56,6 +62,8 @@ jest.mock('react-native-fs', () => {
     moveFile: async (from, to) =>
       mockChange(me, () => {
         const content = must(from);
+        const failure = mockPhone.failMove(from, to);
+        if (failure) throw failure;
         if (has(to)) throw new Error(`exists: ${to}`);
         if (mockPhone.open.has(from) || mockPhone.open.has(to)) throw new Error('moved an open database');
         files().set(to, content);
@@ -108,6 +116,9 @@ beforeAll(async () => {
 });
 
 function newPhone() {
+  mockPhone.failMove = () => null;
+  mockPhone.failStorage = false;
+  mockPhone.diskFull = false;
   mockPhone.files = new Map([
     ['/picked.zip', zip],
     ['/db/library.db', library('old')],
@@ -246,4 +257,79 @@ test('a check that began before the restore cannot write into the restored libra
   const after = await app.database.open();
   await expect(before.executeSql('INSERT')).rejects.toThrow('replaced by a backup');
   await expect(after.executeSql('INSERT')).resolves.toBeTruthy();
+});
+
+describe('a step that fails instead of ending the app', () => {
+  const importIt = app => app.importBackup('/picked.zip').catch(e => e);
+
+  test('settings that cannot be written are tried again at the next starts', async () => {
+    const { app } = startProcess();
+    await app.database.open();
+    mockPhone.failStorage = true;
+    expect((await importIt(app)).restartNeeded).toBe(true);
+    const { app: second } = startProcess();
+    await expect(second.finishInterruptedRestore()).rejects.toThrow('disk full');
+    await expect(second.database.open()).rejects.toThrow('disk full');
+    mockPhone.failStorage = false;
+    const { app: third } = startProcess();
+    expect(await third.finishInterruptedRestore()).toBe(true);
+    expect(expectWhole()).toBe(true);
+  });
+
+  test('an app that can never finish the restore starts in the end', async () => {
+    const { app } = startProcess();
+    await app.database.open();
+    mockPhone.failStorage = true;
+    await importIt(app);
+    mockPhone.diskFull = true;
+    let failures = 0;
+    for (; failures < 20; failures++) {
+      const { app: next } = startProcess();
+      if (await next.database.open().then(() => true, () => false)) break;
+    }
+    expect(failures).toBe(5);
+    expect(state().library).toBe('new');
+    expect(mockPhone.files.has('/files/CO3/restore/ready')).toBe(false);
+  });
+
+  test('half a library, left by a copy that failed, is replaced by the old one', async () => {
+    const { app } = startProcess();
+    await app.database.open();
+    mockPhone.failMove = (from, to) => {
+      if (from !== '/db/library.db.restore') return null;
+      mockPhone.files.set(to, Buffer.from('SQLite format 3\u0000ha'));
+      return new Error('disk full');
+    };
+    expect((await importIt(app)).message).toBe('disk full');
+    expect(expectWhole()).toBe(false);
+    const { app: next } = startProcess();
+    await next.database.open();
+    expect(expectWhole()).toBe(false);
+  });
+
+  test('neither library can be put in place: the next start does it, and old tasks stay out', async () => {
+    const { app } = startProcess();
+    const before = await app.database.open();
+    mockPhone.failMove = (from, to) => (to === '/db/library.db' ? new Error('disk full') : null);
+    expect((await importIt(app)).restartNeeded).toBe(true);
+    expect(mockPhone.files.has('/db/library.db')).toBe(false);
+    mockPhone.failMove = () => null;
+    // Android's restart keeps this JS runtime.
+    expect(await app.finishInterruptedRestore()).toBe(true);
+    await app.database.open();
+    expect(expectWhole()).toBe(true);
+    await expect(before.executeSql('INSERT')).rejects.toThrow('replaced by a backup');
+  });
+
+  test('the old library cannot be moved: nothing has changed', async () => {
+    const { app } = startProcess();
+    await app.database.open();
+    mockPhone.failMove = (from, to) => {
+      if (from !== '/db/library.db') return null;
+      mockPhone.files.set(to, Buffer.from('half'));
+      return new Error('disk full');
+    };
+    expect((await importIt(app)).restartNeeded).toBeUndefined();
+    expect(expectWhole()).toBe(false);
+  });
 });

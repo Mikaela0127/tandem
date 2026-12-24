@@ -5,9 +5,11 @@ import JSZip from 'jszip';
 import { database } from './DatabaseManager';
 import { bytesToBase64, CHUNK_BYTES, readBytes, writeBytes } from './fileChunks';
 import {
+  checkClosedCleanly,
   commitRestore,
   discardRestore,
   isDeviceOnlyKey,
+  isOldDatabaseBack,
   moveDownloads,
   restorePaths,
   restoreStorage,
@@ -54,25 +56,12 @@ async function reopenDb() {
   }
 }
 
-async function hasContent(path) {
-  return (await RNFS.exists(path)) && Number((await RNFS.stat(path)).size) > 0;
-}
-
-// A rollback journal that is finished may stay, with its header cleared.
-async function isHotJournal(path) {
-  if (!(await hasContent(path))) return false;
-  return (await readBytes(path))[0] !== 0;
-}
-
 // A copy to read from, so the library is closed only for a moment.
 async function copyDb(to) {
   const { db } = restorePaths();
   const release = await database.hold();
   try {
-    // Changes that are not in the file would be missing from the backup.
-    if ((await hasContent(`${db}-wal`)) || (await isHotJournal(`${db}-journal`))) {
-      throw new Error('The library was not closed completely. Restart the app and try again');
-    }
+    await checkClosedCleanly(db);
     await RNFS.copyFile(db, to);
   } finally {
     release();
@@ -169,7 +158,8 @@ function writeZip(zip, path) {
   return new Promise((resolve, reject) => {
     let parts = [];
     let size = 0;
-    const flush = async () => {
+    let written = Promise.resolve();
+    const flush = () => {
       const bytes = new Uint8Array(size);
       let at = 0;
       for (const part of parts) {
@@ -178,7 +168,10 @@ function writeZip(zip, path) {
       }
       parts = [];
       size = 0;
-      if (bytes.length) await RNFS.appendFile(path, bytesToBase64(bytes), 'base64');
+      written = written.then(() =>
+        bytes.length ? RNFS.appendFile(path, bytesToBase64(bytes), 'base64') : undefined,
+      );
+      return written;
     };
     const stream = zip.generateInternalStream({ type: 'uint8array' });
     stream
@@ -267,26 +260,20 @@ async function readBackup(zipPath) {
     }
   }
 
-  const downloads = Object.keys(zip.files).filter(
+  const names = Object.keys(zip.files).filter(
     name => name.startsWith(DOWNLOADS_ENTRY_PREFIX) && !zip.files[name].dir,
   );
-  const downloadSet = new Set(downloads);
-  for (const name of downloads) {
+  for (const name of names) {
+    // Only the characters download names use: on Android, react-native-fs opens a path as a
+    // file:// URI, which decodes %2e%2e%2f into ../ and cuts the path at '#' or '?'.
     const parts = name.slice(DOWNLOADS_ENTRY_PREFIX.length).split('/');
-    // No '..', no empty or '.' part (which would name the folder itself), and no
-    // file that is also a folder of another entry: each would fail half way through.
-    // Only the characters download names use (`<workId>/<chapterId>.html`): on Android,
-    // react-native-fs opens a path as a file:// URI, which decodes %2e%2e%2f into ../
-    // and cuts the path at '#' or '?'.
     if (parts.some(p => p === '.' || p === '..' || !SAFE_NAME_PART.test(p))) {
       throw new Error(`Bad entry name: ${name}`);
     }
-    for (let i = 1; i < parts.length; i++) {
-      if (downloadSet.has(DOWNLOADS_ENTRY_PREFIX + parts.slice(0, i).join('/'))) {
-        throw new Error(`Bad entry name: ${name}`);
-      }
-    }
   }
+  // Downloads are <workId>/<chapterId>.html and .css. Anything else is left out: a file in
+  // the place of a work's folder would replace that folder.
+  const downloads = names.filter(name => name.split('/').length === 3);
 
   return { zip, storagePairs, db, downloads };
 }
@@ -299,7 +286,8 @@ async function stageRestore(backup) {
     await RNFS.mkdir(stagedDb.substring(0, stagedDb.lastIndexOf('/')));
     await writeBytes(stagedDb, backup.db);
     backup.db = null;
-    await database.checkLibraryFile(stagedDb.split('/').pop());
+    await database.prepareLibraryFile(stagedDb.split('/').pop());
+    await checkClosedCleanly(stagedDb);
   }
   for (const entryName of backup.downloads) {
     const path = `${stagedDownloads}/${entryName.slice(DOWNLOADS_ENTRY_PREFIX.length)}`;
@@ -323,6 +311,7 @@ async function importBackupNow(zipPath) {
     const hasDb = !!backup.db;
     // What an earlier restore left is cleared away now, not over the files staged here.
     await database.ensureRecovered();
+    await discardRestore();
     try {
       await stageRestore(backup);
       await commitRestore();
@@ -364,7 +353,7 @@ async function swapInDb() {
   try {
     await swapDatabase();
   } catch (error) {
-    if (!(await RNFS.exists(restorePaths().db).catch(() => false))) {
+    if (!(await isOldDatabaseBack().catch(() => false))) {
       // The old library could not be put back either. A plain open would make SQLite create
       // an empty one; the first open after the restart runs the recovery instead.
       database.recheckInterruptedRestore();

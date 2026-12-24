@@ -135,6 +135,8 @@ export function useChapterTranslation({ webViewRef, workId, chapterID, chapterKe
       const db = await translationCache();
       const { tags, ...work } = await workContext(workDAO, workId, workTitle);
       const glossary = await loadGlossary(workId, tags);
+      // Now, not when names are counted: a restored backup brings other glossaries.
+      const termStore = glossaryStore().catch(() => null);
       // The threshold may have changed in settings since the reader opened.
       const prefs = await loadReaderPrefs().catch(() => null);
       // Output per source character measured on this model's recent calls (design 10).
@@ -168,9 +170,7 @@ export function useChapterTranslation({ webViewRef, workId, chapterID, chapterKe
             if (key === keyRef.current) setProgress(p);
           },
           onTermCheck: counts => {
-            glossaryStore()
-              .then(store => store.recordChecks(counts))
-              .catch(() => {});
+            termStore.then(store => store?.recordChecks(counts)).catch(() => {});
           },
           // A chapter whose estimate is above the reader's threshold waits (design 10).
           approve: ({ chars, segments }) => {

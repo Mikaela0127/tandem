@@ -36,11 +36,18 @@ export async function addToDownloadQueue(items) {
   }
 }
 
+const indexIn = (queue, item) =>
+  queue.findIndex(q => q.workId === item.workId && q.chapterId === item.chapterId);
+
+export async function isQueued(item) {
+  return indexIn(await getDownloadQueue(), item) >= 0;
+}
+
 // Takes `item` off the queue. By name: a restored backup can bring another queue meanwhile.
 export async function removeDownload(item) {
   try {
     const queue = await getDownloadQueue();
-    const at = queue.findIndex(q => q.workId === item.workId && q.chapterId === item.chapterId);
+    const at = indexIn(queue, item);
     if (at < 0) return;
 
     queue.splice(at, 1);

@@ -9,10 +9,14 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import RNFS from 'react-native-fs';
 import { DEVICE_ONLY_STORAGE_KEYS } from '../translation/deviceOnlyKeys';
 import { databasePath } from './dbPath';
+import { readBytes } from './fileChunks';
 
 // Files SQLite keeps next to a database that was not closed cleanly: they belong to that
 // file alone, and corrupt another one.
 const DB_SIDE_FILE_SUFFIXES = ['-wal', '-shm', '-journal'];
+
+// How often finishing a restore may fail. A start of the app tries about twice.
+const RETRIES = 5;
 
 export const isDeviceOnlyKey = key => DEVICE_ONLY_STORAGE_KEYS.includes(key);
 
@@ -27,6 +31,7 @@ export function restorePaths() {
     stagedDownloads: `${dir}/downloads`,
     stagedStorage: `${dir}/async-storage.json`,
     ready: `${dir}/ready`,
+    retries: `${dir}/retries`,
     downloads: `${RNFS.DocumentDirectoryPath}/CO3/downloads`,
   };
 }
@@ -45,11 +50,36 @@ async function removeDatabase(path) {
   for (const suffix of ['', ...DB_SIDE_FILE_SUFFIXES]) await remove(path + suffix);
 }
 
+async function hasContent(path) {
+  return (await RNFS.exists(path)) && Number((await RNFS.stat(path)).size) > 0;
+}
+
+// Throws when a closed database has changes that are not in its file: a copy would miss them.
+export async function checkClosedCleanly(path) {
+  // A rollback journal that is finished may stay, with its header cleared.
+  const journal = `${path}-journal`;
+  const hotJournal = (await hasContent(journal)) && (await readBytes(journal))[0] !== 0;
+  if (hotJournal || (await hasContent(`${path}-wal`))) {
+    throw new Error('The library was not closed completely. Restart the app and try again');
+  }
+}
+
 // The restore is decided from here on.
 export async function commitRestore() {
-  const { ready } = restorePaths();
+  const { ready, retries } = restorePaths();
+  // One file for each retry, made now: deleting one works on a full disk, writing may not.
+  await RNFS.mkdir(retries);
+  for (let i = 0; i < RETRIES; i++) await RNFS.writeFile(`${retries}/${i}`, '', 'utf8');
   await RNFS.writeFile(`${ready}.tmp`, 'ready', 'utf8');
   await RNFS.moveFile(`${ready}.tmp`, ready);
+}
+
+// False when none is left.
+async function takeRetry() {
+  const { retries } = restorePaths();
+  const [one] = (await RNFS.exists(retries)) ? await RNFS.readDir(retries) : [];
+  if (one) await RNFS.unlink(one.path);
+  return !!one;
 }
 
 export async function discardRestore() {
@@ -66,22 +96,35 @@ export async function swapDatabase() {
   const { db, old, stagedDb } = restorePaths();
   if (!(await RNFS.exists(stagedDb))) {
     // Done before an interruption, or not in the backup.
-    if (await RNFS.exists(db)) await removeDatabase(old);
+    if (await RNFS.exists(db)) await removeDatabase(old).catch(e => console.error('Could not remove the old database:', e));
     else await putOldDatabaseBack();
     return;
   }
   if (await RNFS.exists(db)) {
     await removeDatabase(old);
-    await RNFS.moveFile(db, old);
+    try {
+      await RNFS.moveFile(db, old);
+    } catch (error) {
+      await remove(old).catch(() => {});
+      throw error;
+    }
   }
   try {
     for (const suffix of DB_SIDE_FILE_SUFFIXES) await moveIfThere(db + suffix, old + suffix);
     await RNFS.moveFile(stagedDb, db);
   } catch (error) {
-    await putOldDatabaseBack().catch(e => console.error('Failed to put the old database back:', e));
+    // Where Android cannot rename, react-native-fs copies: half a file may stand there.
+    await remove(db)
+      .then(putOldDatabaseBack).catch(e => console.error('Failed to put the old database back:', e));
     throw error;
   }
   await removeDatabase(old).catch(e => console.error('Could not remove the old database:', e));
+}
+
+// Whether library.db is whole after a swap that failed.
+export async function isOldDatabaseBack() {
+  const { db, old } = restorePaths();
+  return (await RNFS.exists(db)) && !(await RNFS.exists(old));
 }
 
 // The side files first: library.db never stands there without them.
@@ -122,7 +165,8 @@ export async function restoreStorage() {
 
 // Before the first open of library.db. Finishes a restore that was decided, and gives true;
 // clears away one that was not. It rejects rather than leave no library.db while there is an
-// old one: SQLite would create an empty one.
+// old one: SQLite would create an empty one. It also rejects when the settings or chapters
+// cannot be put in place, so that the next start tries again.
 export async function recoverInterruptedRestore() {
   const { db, old, ready } = restorePaths();
   if (await RNFS.exists(ready)) {
@@ -130,15 +174,19 @@ export async function recoverInterruptedRestore() {
     try {
       await swapDatabase();
     } catch (error) {
-      if (!(await RNFS.exists(db))) throw error;
+      if (!(await isOldDatabaseBack())) throw error;
       console.error('Gave up an interrupted restore:', error);
       swapped = false;
     }
     if (swapped) {
-      // The library is the restored one. What fails now failed twice: going on without it
-      // beats an app that never starts.
-      await moveDownloads().catch(e => console.error('Could not restore all downloads:', e));
-      await restoreStorage().catch(e => console.error('Could not restore the settings:', e));
+      try {
+        await moveDownloads();
+        await restoreStorage();
+      } catch (error) {
+        if (await takeRetry()) throw error;
+        // Going on without the rest beats an app that never starts.
+        console.error('Gave up the rest of a restore:', error);
+      }
     }
     // With `ready` still there the next start would do it all again: that must not pass quietly.
     await remove(ready);

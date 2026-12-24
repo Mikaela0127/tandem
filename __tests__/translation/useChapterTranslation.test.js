@@ -64,7 +64,7 @@ jest.mock('../../main/translation/setup', () => ({
   adviceFor: e => ({ key: 'advice', detail: e?.message }),
 }));
 jest.mock('../../main/screens/translation/glossaryShared', () => ({
-  glossaryStore: jest.fn(),
+  glossaryStore: jest.fn(async () => undefined),
   loadGlossary: jest.fn(async () => ({ entries: [] })),
   workContext: jest.fn(async () => ({ tags: ['Fandom A'], title: 'Work' })),
 }));

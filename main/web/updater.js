@@ -240,6 +240,8 @@ const runUpdate = async (useCompactNotification, settings) => {
     const toUpdate = [...worksToCheck(works, libraryIds), ...toFill];
 
     const noteTry = async (workId, posted, stored) => {
+      // A restored backup brought its own.
+      if (!database.isCurrent(db)) throw new LibraryReplacedError();
       fillTries = noteFillTry(fillTries, workId, posted, stored);
       await saveFillTries(fillTries);
     };

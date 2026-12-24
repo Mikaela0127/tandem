@@ -15,6 +15,29 @@ import { recoverInterruptedRestore } from './restoreSteps';
 // Keep in step with Database.js, which runs the same migrations.
 const TARGET_VERSION = 9;
 
+// What the DAOs read and write.
+export const LIBRARY_COLUMNS = {
+  works: [
+    'id', 'title', 'author', 'kudos', 'hits', 'language', 'updated', 'bookmarks', 'description',
+    'descriptionHTML', 'currentChapter', 'chapterCount', 'rating', 'category', 'warningStatus',
+    'isCompleted', 'words',
+  ],
+  chapters: ['id', 'workId', 'number', 'name', 'date'],
+  progress_entries: ['workId', 'chapterID', 'progress', 'anchor_seg', 'anchor_offset'],
+  tags: ['id', 'name'],
+  work_tags: ['workId', 'tagId'],
+  warnings: ['id', 'name'],
+  work_warnings: ['workId', 'warningId'],
+  history: ['id', 'workId', 'date', 'chapter', 'chapterEnd'],
+  kudo_history: ['workId', 'date'],
+  settings: [
+    'id', 'theme', 'isIncognitoMode', 'viewMode', 'fontSize', 'useCustomSize', 'font',
+    'fontFamily', 'useCustomFont',
+  ],
+  library: ['workId', 'dateAdded', 'collection', 'readIndex'],
+  updates: ['id', 'workId', 'chapterNumber', 'chapterID', 'date'],
+};
+
 function toResultSet(raw) {
   if (Array.isArray(raw)) {
     return {
@@ -136,6 +159,11 @@ class DatabaseManager {
     this._handle = new LibraryHandle(this);
   }
 
+  // False for what open() gave before a restore.
+  isCurrent(handle) {
+    return handle === this._handle;
+  }
+
   // Closes the database and keeps it closed until the returned release() is called:
   // open() waits meanwhile, so nothing (a library update in the foreground, a
   // whole-work job) reopens or recreates library.db while a backup reads it or a
@@ -176,7 +204,10 @@ class DatabaseManager {
 
   async _recover() {
     if (restoreChecked || (Platform.OS !== 'ios' && Platform.OS !== 'android')) return;
-    if (await recoverInterruptedRestore()) this._restoreFinished = true;
+    if (await recoverInterruptedRestore()) {
+      this._restoreFinished = true;
+      this.libraryReplaced();
+    }
     restoreChecked = true;
   }
 
@@ -226,8 +257,9 @@ class DatabaseManager {
     return finished;
   }
 
-  // Whether the staged file `name` is a library this version can open. Throws if not.
-  async checkLibraryFile(name) {
+  // Brings the staged file `name` to this version, as an open would, and throws if that
+  // cannot be done: nothing has been replaced yet.
+  async prepareLibraryFile(name) {
     const db = await SQLite.openDatabase({ name, location: 'default' });
     const value = async sql => {
       const [{ rows }] = await db.executeSql(sql);
@@ -240,6 +272,13 @@ class DatabaseManager {
       }
       if ((await value('PRAGMA user_version;')) > TARGET_VERSION) {
         throw new Error('This backup was made by a newer version of Tandem');
+      }
+      const staged = Object.create(this, { db: { value: db } });
+      await staged.initializeSchema();
+      await staged.runMigrations();
+      // CO3 counts its versions too: the same number need not mean the same tables.
+      for (const [table, columns] of Object.entries(LIBRARY_COLUMNS)) {
+        await db.executeSql(`SELECT ${columns.join(', ')} FROM ${table} LIMIT 1;`);
       }
     } finally {
       await db.close();

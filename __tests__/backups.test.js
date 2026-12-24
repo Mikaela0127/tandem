@@ -39,7 +39,7 @@ jest.mock('../main/storage/DatabaseManager', () => ({
       mockDb.open = false;
       return () => mockFs.events.push('release');
     }),
-    checkLibraryFile: jest.fn(async name => {
+    prepareLibraryFile: jest.fn(async name => {
       mockFs.events.push(`check ${name}`);
       if (mockDb.badLibrary) throw new Error(mockDb.badLibrary);
     }),
@@ -231,6 +231,19 @@ describe('exportBackup', () => {
     await expect(exportBackup()).resolves.toBeTruthy();
   });
 
+  test('a last part that cannot be written leaves no backup', async () => {
+    // Fails late, as a full disk does: after the zip is complete in memory.
+    const append = jest.spyOn(require('react-native-fs'), 'appendFile').mockImplementation(
+      () => new Promise((resolve, reject) => setTimeout(() => reject(new Error('ENOSPC')), 20)),
+    );
+    for (const size of [1000, 768 * 1024 - 700, 768 * 1024]) {
+      mockFs.files.set(`${DOWNLOADS}/123/1.html`, Buffer.alloc(size, 'x'));
+      await expect(exportBackup()).rejects.toThrow('ENOSPC');
+    }
+    append.mockRestore();
+    expect([...mockFs.files.keys()].filter(p => /Tandem-backup/.test(p))).toEqual([]);
+  });
+
   test.each(['android', 'ios'])('%s: a large backup is the same after both ways', async os => {
     Platform.OS = os;
     const DB_PATH = os === 'ios' ? '/var/app/Library/LocalDatabase/library.db' : ANDROID_DB_PATH;
@@ -408,7 +421,6 @@ describe('importBackup', () => {
     ['library.db is not SQLite', () => putZip(z => { z.file('async-storage.json', '{}'); z.file('library.db', 'PK not a database'); }), /not an SQLite database/],
     ['a download does not inflate', brokenDownload, /./],
     ['no storage and no database', () => putZip(z => z.file('downloads/1/1.html', 'x')), /not a backup/],
-    ['a download named like a folder', () => putZip(z => { z.file('async-storage.json', '{}'); z.file('downloads/1', 'x'); z.file('downloads/1/2.html', 'y'); }), /Bad entry name/],
     ['not a zip', async () => mockFs.files.set(PICKED, Buffer.from('hello')), /./],
     // Android's react-native-fs decodes a percent-encoded path: this would be ../../x.
     ['a percent-encoded ../ in a download name', () => putZip(z => { z.file('async-storage.json', '{}'); z.file('downloads/%2e%2e%2f%2e%2e%2fx', 'y'); }), /Bad entry name/],
@@ -443,6 +455,31 @@ describe('importBackup', () => {
     database.hold.mockRejectedValueOnce(new Error('close failed'));
     await expect(importBackup(PICKED)).rejects.toThrow('close failed');
     expect(fsState()).toEqual(filesBefore);
+  });
+
+  test('leaves out entries that are not <work>/<file>, and keeps the folder of that name', async () => {
+    await putZip(z => {
+      z.file('async-storage.json', '{}');
+      z.file('downloads/9', 'in the place of a folder');
+      z.file('downloads/.DS_Store', 'x');
+      z.file('downloads/8/a/b.html', 'too deep');
+      z.file('downloads/8/2.html', 'chapter');
+    });
+    await importBackup(PICKED);
+    const there = [...mockFs.files.keys()].filter(p => p.startsWith(DOWNLOADS)).sort();
+    expect(there).toEqual([`${DOWNLOADS}/8/2.html`, `${DOWNLOADS}/9/1.html`]);
+  });
+
+  test('a restore left undone is cleared away before another one is prepared', async () => {
+    const ready = '/data/user/0/app.example/files/CO3/restore/ready';
+    mockFs.files.set(ready, Buffer.from('1'));
+    await putZip(goodBackup);
+    let during;
+    database.prepareLibraryFile.mockImplementationOnce(async () => {
+      during = mockFs.files.has(ready);
+    });
+    await importBackup(PICKED);
+    expect(during).toBe(false);
   });
 
   test('a second restore asked for meanwhile does not start before the restart', async () => {

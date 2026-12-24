@@ -940,7 +940,8 @@ const App = () => {
     // failure is told by the open below.
     if (await finishInterruptedRestore().catch(() => false)) {
       RNRestart.restart();
-      return;
+      // On Android nothing restarts while the app is not in front yet, and this goes on.
+      if (Platform.OS === 'ios') return;
     }
 
     // Deletes translation keys left by an earlier install (iOS keeps keychain items
@@ -965,6 +966,8 @@ const App = () => {
 
     try {
       const db = await database.open();
+      // The restore was finished only now, after the settings were read.
+      if (database.takeRestoreFinished()) RNRestart.restart();
       const newWorkDAO = new WorkDAO(db);
       const newHistoryDAO = new HistoryDAO(db);
       const newSettingsDAO = new SettingsDAO(db);

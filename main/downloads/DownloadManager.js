@@ -1,5 +1,5 @@
 import notifee, { AndroidImportance } from 'react-native-notify-kit';
-import { getDownloadQueue, removeDownload } from './DownloadQueue';
+import { getDownloadQueue, isQueued, removeDownload } from './DownloadQueue';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { DeviceEventEmitter } from 'react-native';
 import i18n from 'i18next';
@@ -104,7 +104,8 @@ export async function processQueue() {
       } catch (error) {
         console.error(`Download failed:`, error);
         failedCount++;
-        await handleDownloadFailure(item, error.message);
+        // A backup restored meanwhile brought its own queue and failures.
+        if (await isQueued(item)) await handleDownloadFailure(item, error.message);
       } finally {
         await removeDownload(item);
         processed++;
