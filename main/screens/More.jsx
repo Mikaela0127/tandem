@@ -12,7 +12,10 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useTranslation } from 'react-i18next';
 import { useNavigation } from '@react-navigation/native';
 import { hairline, radius } from '../utils/tokens';
-import { column } from '../utils/tablet';
+import { useOwnTitle } from '../utils/shell';
+import { column, IS_TABLET } from '../utils/tablet';
+import SidebarButton from '../components/app/SidebarButton';
+import MoreSplit from './MoreSplit';
 
 // Grouped by topic. The two names need no translation.
 const GROUPS = [
@@ -28,8 +31,8 @@ const GROUPS = [
   {
     titleKey: 'screen_more_group_reading',
     items: [
-      { screen: 'Translation', label: 'screen_more_nav_translation', icon: 'translate' },
-      { screen: 'Word Replacer', label: 'screen_more_nav_word-replacer', icon: 'find-replace' },
+      { screen: 'TranslationSettings', label: 'screen_more_nav_translation', icon: 'translate' },
+      { screen: 'WordReplacer', label: 'screen_more_nav_word-replacer', icon: 'find-replace' },
       { screen: 'Categories', label: 'screen_more_nav_categories', icon: 'category' },
       { screen: 'Statistics', label: 'screen_more_nav_stats', icon: 'bar-chart' },
     ],
@@ -38,201 +41,20 @@ const GROUPS = [
     title: 'Tandem',
     items: [
       { screen: 'Preferences', label: 'screen_more_nav_preference', icon: 'settings' },
-      { screen: 'Data and Storage', label: 'screen_more_nav_data', icon: 'storage' },
+      { screen: 'Storage', label: 'screen_more_nav_data', icon: 'storage' },
       { screen: 'Help', label: 'screen_more_nav_help', icon: 'help' },
       { screen: 'About', label: 'screen_more_nav_about', icon: 'info' },
     ],
   },
 ];
 
-const MoreScreen = ({
-  currentTheme,
-  setScreens,
-  screens,
-  theme,
-  setTheme,
-  viewMode,
-  setViewMode,
-  isIncognitoMode,
-  toggleIncognitoMode,
-  settingsDAO,
-  workDAO,
-  libraryDAO,
-  historyDAO,
-  progressDAO,
-  kudoHistoryDAO,
-  databaseObj,
-  chapterDAO,
-  setJsonSettings,
-  openTagSearch,
-}) => {
-  const navigation = useNavigation();
-
+/** The entries by topic. `selected` is the page that is open beside them, on an iPad. */
+export const MoreList = ({ currentTheme, onPress, selected }) => {
   const insets = useSafeAreaInsets();
-
   const { t } = useTranslation();
+  const ownTitle = useOwnTitle();
 
-  useEffect(() => {
-    const subscription = DeviceEventEmitter.addListener('doubleTap', id => {
-      handlePress('Preferences');
-    });
-
-    return () => {
-      subscription.remove();
-    };
-  }, []);
-
-  const handlePress = screenName => {
-    switch (screenName) {
-      case 'Preferences':
-        navigation.push('Preferences', {
-          currentTheme: currentTheme,
-          theme: theme,
-          setTheme: setTheme,
-          viewMode: viewMode,
-          setViewMode: setViewMode,
-          isIncognitoMode: isIncognitoMode,
-          toggleIncognitoMode: toggleIncognitoMode,
-          settingsDAO: settingsDAO,
-          setScreens: setScreens,
-          onRestartOnboarding: () => {
-            setJsonSettings(prev => ({ ...prev, finishedOnboarding: false }));
-          },
-        });
-        break;
-      case 'Translation':
-        navigation.push('TranslationSettings');
-        break;
-      case 'Account':
-        navigation.push('Account', {
-          currentTheme: currentTheme,
-          setScreens: setScreens,
-        });
-        break;
-      case 'KudosHistory':
-        navigation.push('KudosHistory', {
-          currentTheme: currentTheme,
-          workDAO: workDAO,
-          libraryDAO: libraryDAO,
-          setScreens: setScreens,
-          historyDAO: historyDAO,
-          settingsDAO: settingsDAO,
-          progressDAO: progressDAO,
-          kudoHistoryDAO: kudoHistoryDAO,
-          chapterDAO: chapterDAO,
-        });
-        break;
-      case 'Bookmarks':
-        navigation.push('Bookmarks', {
-          currentTheme: currentTheme,
-          workDAO: workDAO,
-          libraryDAO: libraryDAO,
-          setScreens: setScreens,
-          screens: screens,
-          historyDAO: historyDAO,
-          settingsDAO: settingsDAO,
-          progressDAO: progressDAO,
-          kudoHistoryDAO: kudoHistoryDAO,
-          chapterDAO: chapterDAO,
-        });
-        break;
-      case 'ReadLater':
-        navigation.push('ReadLater', {
-          currentTheme: currentTheme,
-          workDAO: workDAO,
-          libraryDAO: libraryDAO,
-          setScreens: setScreens,
-          screens: screens,
-          historyDAO: historyDAO,
-          settingsDAO: settingsDAO,
-          progressDAO: progressDAO,
-          kudoHistoryDAO: kudoHistoryDAO,
-          chapterDAO: chapterDAO,
-        });
-        break;
-      case 'Categories':
-        navigation.push('Categories', {
-          currentTheme: currentTheme,
-          workDAO: workDAO,
-          libraryDAO: libraryDAO,
-          setScreens: setScreens,
-          historyDAO: historyDAO,
-          settingsDAO: settingsDAO,
-          progressDAO: progressDAO,
-          kudoHistoryDAO: kudoHistoryDAO,
-        });
-        break;
-      case 'Statistics':
-        navigation.push('Statistics', {
-          currentTheme: currentTheme,
-          workDAO: workDAO,
-          libraryDAO: libraryDAO,
-          setScreens: setScreens,
-          historyDAO: historyDAO,
-          settingsDAO: settingsDAO,
-          progressDAO: progressDAO,
-          kudoHistoryDAO: kudoHistoryDAO,
-          databaseObj: databaseObj,
-          openTagSearch: openTagSearch,
-          chapterDAO: chapterDAO,
-        });
-        break;
-      case 'Data and Storage':
-        navigation.push('Storage', {
-          currentTheme: currentTheme,
-          workDAO: workDAO,
-          libraryDAO: libraryDAO,
-          setScreens: setScreens,
-          historyDAO: historyDAO,
-          settingsDAO: settingsDAO,
-          progressDAO: progressDAO,
-          kudoHistoryDAO: kudoHistoryDAO,
-          databaseObj: databaseObj,
-        });
-        break;
-      case 'Word Replacer':
-        navigation.push('WordReplacer', {
-          currentTheme: currentTheme,
-          workDAO: workDAO,
-          libraryDAO: libraryDAO,
-          setScreens: setScreens,
-          historyDAO: historyDAO,
-          settingsDAO: settingsDAO,
-          progressDAO: progressDAO,
-          kudoHistoryDAO: kudoHistoryDAO,
-          databaseObj: databaseObj,
-        });
-        break;
-      case 'About':
-        navigation.push('About', {
-          currentTheme: currentTheme,
-          workDAO: workDAO,
-          libraryDAO: libraryDAO,
-          setScreens: setScreens,
-          historyDAO: historyDAO,
-          settingsDAO: settingsDAO,
-          progressDAO: progressDAO,
-          kudoHistoryDAO: kudoHistoryDAO,
-          db: databaseObj,
-        });
-        break;
-      case 'Help':
-        navigation.push('Help', {
-          currentTheme: currentTheme,
-          workDAO: workDAO,
-          libraryDAO: libraryDAO,
-          setScreens: setScreens,
-          historyDAO: historyDAO,
-          settingsDAO: settingsDAO,
-          progressDAO: progressDAO,
-          kudoHistoryDAO: kudoHistoryDAO,
-        });
-        break;
-    }
-    console.log(`${screenName} pressed`);
-  };
-
-  return (
+  const list = (
     <ScrollView
       style={[
         styles.mainContent,
@@ -271,14 +93,25 @@ const MoreScreen = ({
                     borderTopWidth: hairline,
                     borderTopColor: currentTheme.borderColor,
                   },
+                  item.screen === selected && { backgroundColor: currentTheme.buttonBackground },
                 ]}
-                onPress={() => handlePress(item.screen)}
+                onPress={() => onPress(item.screen)}
                 activeOpacity={0.7}
                 accessibilityRole="button"
                 accessibilityLabel={t(item.label)}
+                accessibilityState={selected ? { selected: item.screen === selected } : undefined}
               >
-                <Icon name={item.icon} size={22} color={currentTheme.iconColor} />
-                <Text style={[styles.menuText, { color: currentTheme.textColor }]}>
+                <Icon
+                  name={item.icon}
+                  size={22}
+                  color={item.screen === selected ? currentTheme.primaryColor : currentTheme.iconColor}
+                />
+                <Text
+                  style={[
+                    styles.menuText,
+                    { color: item.screen === selected ? currentTheme.primaryColor : currentTheme.textColor },
+                  ]}
+                >
                   {t(item.label)}
                 </Text>
                 <Icon
@@ -293,6 +126,45 @@ const MoreScreen = ({
       ))}
     </ScrollView>
   );
+  if (!ownTitle) return list;
+
+  return (
+    <View style={[styles.mainContent, { backgroundColor: currentTheme.backgroundColor }]}>
+      <View style={[styles.header, column]}>
+        <SidebarButton theme={currentTheme} />
+        <Text style={[styles.title, { color: currentTheme.textColor }]} accessibilityRole="header">
+          {t('navigation_more')}
+        </Text>
+      </View>
+      {list}
+    </View>
+  );
+};
+
+const MoreScreen = ({ pages, barHeight, databaseObj, setJsonSettings, ...rest }) => {
+  const navigation = useNavigation();
+  // One set for all of the pages; each takes what it needs.
+  const params = {
+    ...rest,
+    databaseObj,
+    db: databaseObj,
+    onRestartOnboarding: () => {
+      setJsonSettings(prev => ({ ...prev, finishedOnboarding: false }));
+    },
+  };
+
+  const open = screen => navigation.push(screen, params);
+
+  useEffect(() => {
+    if (IS_TABLET) return undefined;
+    const subscription = DeviceEventEmitter.addListener('doubleTap', () => open('Preferences'));
+    return () => subscription.remove();
+  }, []);
+
+  if (IS_TABLET) {
+    return <MoreSplit list={MoreList} pages={pages} params={params} barHeight={barHeight} />;
+  }
+  return <MoreList currentTheme={rest.currentTheme} onPress={open} />;
 };
 
 const styles = StyleSheet.create({
@@ -301,6 +173,17 @@ const styles = StyleSheet.create({
   },
   contentContainer: {
     padding: 16,
+  },
+  header: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    paddingHorizontal: 16,
+    paddingTop: 10,
+  },
+  title: {
+    flex: 1,
+    fontSize: 24,
+    fontWeight: '600',
   },
   group: {
     marginBottom: 20,

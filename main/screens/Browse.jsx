@@ -10,6 +10,7 @@ import {
   RefreshControl,
   StyleSheet,
   Text,
+  TextInput,
   TouchableOpacity,
   View,
 } from 'react-native';
@@ -26,8 +27,11 @@ import Icon from 'react-native-vector-icons/MaterialIcons';
 import { useTranslation } from 'react-i18next';
 import { formatDate } from '../utils/dates';
 import { hairline, radius } from '../utils/tokens';
+import { useIsFocused } from '@react-navigation/native';
+import { useEscape } from '../utils/keyCommands';
 import { IS_TABLET } from '../utils/tablet';
 import { useWideLayout } from '../utils/wideLayout';
+import { useTextScale } from '../utils/windowSize';
 import { NO_FILTERS, searchesFor } from '../utils/searchForm';
 import { hiddenFromScreenReader } from '../utils/accessibility';
 
@@ -96,18 +100,22 @@ const BrowseScreen = ({
 
   // The window was turned or resized: the panel goes to its place without a slide.
   const wasBeside = useRef(beside);
+  const openedByHand = useRef(false);
+  // Whether a field of the form has the keyboard.
+  const typing = useRef(false);
   useLayoutEffect(() => {
     if (wasBeside.current === beside) return;
     wasBeside.current = beside;
     slideAnim.stopAnimation();
-    slideAnim.setValue(beside ? 0 : belowScreen());
-    setSearchOpen(false);
-    // The form goes out of sight, and with it a field that was being filled in.
-    if (!beside) Keyboard.dismiss();
+    // A form in use stays on show, over the results where it has no room beside them.
+    const inUse = openedByHand.current || (typing.current && !!TextInput.State.currentlyFocusedInput());
+    slideAnim.setValue(beside || inUse ? 0 : belowScreen());
+    setSearchOpen(!beside && inUse);
   }, [beside, slideAnim]);
 
   const openSearch = () => {
     if (beside) return;
+    openedByHand.current = true;
     setSearchMounted(true);
     Animated.timing(slideAnim, {
       toValue: 0,
@@ -133,6 +141,7 @@ const BrowseScreen = ({
 
   const closeSearch = () => {
     Keyboard.dismiss();
+    openedByHand.current = false;
     if (beside) return;
     Animated.timing(slideAnim, {
       toValue: belowScreen(),
@@ -140,6 +149,7 @@ const BrowseScreen = ({
       useNativeDriver: true,
     }).start(({ finished }) => finished && setSearchOpen(false));
   };
+  useEscape(closeSearch, { active: useIsFocused() && searchOpen && !beside });
 
   const [currentPage, setCurrentPage] = useState(1);
   const [hasMore, setHasMore] = useState(true);
@@ -161,6 +171,7 @@ const BrowseScreen = ({
     };
   }, [openSearch]);
 
+  const latestLoad = useRef(0);
   const loadWorks = useCallback(
     async (reset = false) => {
       const isTagMode = tagMode.active && tagMode.tagName;
@@ -169,6 +180,10 @@ const BrowseScreen = ({
 
       if (loadingMore && !reset) return;
       if (!reset && !hasMore) return;
+
+      // A search that a later one has replaced shows nothing any more.
+      latestLoad.current += 1;
+      const mine = latestLoad.current;
 
       try {
         if (reset) {
@@ -187,6 +202,7 @@ const BrowseScreen = ({
         const result = isTagMode
           ? await fetchTagWorks(tagMode.tagName, appliedFilters, pageToLoad)
           : await fetchFilteredWorks(appliedFilters, pageToLoad);
+        if (mine !== latestLoad.current) return;
         const newWorks = result.works || [];
 
         console.log(result);
@@ -214,6 +230,7 @@ const BrowseScreen = ({
         }
       } catch (err) {
         console.error('Error loading worksScreen:', err);
+        if (mine !== latestLoad.current) return;
         if (reset) {
           setError({
             message: err.message || t('screen_browse_error'),
@@ -224,9 +241,11 @@ const BrowseScreen = ({
           setHasMore(false);
         }
       } finally {
-        setLoading(false);
-        setLoadingMore(false);
-        setRefreshing(false);
+        if (mine === latestLoad.current) {
+          setLoading(false);
+          setLoadingMore(false);
+          setRefreshing(false);
+        }
       }
     },
     [tagMode, appliedFilters, currentPage, hasMore, loadingMore],
@@ -652,9 +671,11 @@ const BrowseScreen = ({
     [viewMode, currentTheme, jsonSettings],
   );
 
+  const textScale = useTextScale();
   const renderLoading = () => {
     return (
       <View
+        key={textScale}
         style={[
           styles.centerContainer,
           { backgroundColor: currentTheme.backgroundColor },
@@ -671,6 +692,7 @@ const BrowseScreen = ({
   const rennderError = () => {
     return (
       <View
+        key={textScale}
         style={[
           styles.centerContainer,
           { backgroundColor: currentTheme.backgroundColor },
@@ -716,7 +738,7 @@ const BrowseScreen = ({
     <View style={{ flex: 1, backgroundColor: currentTheme.backgroundColor }}>
       {/* Not collapsable: a view that is dropped and put back would rebuild the list. */}
       <View
-        style={[styles.page, beside && { marginLeft: filterPanel }]}
+        style={[styles.page, beside && { marginRight: filterPanel }]}
         collapsable={false}
         {...hiddenFromScreenReader(searchOpen)}
       >
@@ -726,12 +748,13 @@ const BrowseScreen = ({
           rennderError()
         ) : (
           <WorkList
+            theme={currentTheme}
             besideWidth={filterPanel}
             data={works}
             renderItem={renderItem}
             keyExtractor={item => item.id}
             contentContainerStyle={styles.contentContainer}
-            ListHeaderComponent={renderHeader}
+            ListHeaderComponent={renderHeader()}
             ListFooterComponent={renderFooter}
             onEndReached={handleLoadMore}
             onEndReachedThreshold={0.5}
@@ -794,6 +817,8 @@ const BrowseScreen = ({
         <Animated.View
           {...hiddenFromScreenReader(!searchOpen && !beside)}
           onAccessibilityEscape={closeSearch}
+          onFocus={() => (typing.current = true)}
+          onBlur={() => (typing.current = false)}
           style={[
             StyleSheet.absoluteFill,
             // Over the full width: the page around it keeps clear of a camera at the side.
@@ -802,7 +827,7 @@ const BrowseScreen = ({
             // Under the bottom navigation, which stays in reach.
             beside && [
               styles.panelBeside,
-              { width: filterPanel, borderRightColor: currentTheme.borderColor },
+              { width: filterPanel, borderLeftColor: currentTheme.borderColor },
             ],
           ]}
         >
@@ -823,7 +848,8 @@ const styles = StyleSheet.create({
   page: {
     flex: 1,
   },
-  panelBeside: { right: undefined, borderRightWidth: hairline, zIndex: 0 },
+  // The works stand in the middle, the form at the right.
+  panelBeside: { left: undefined, borderLeftWidth: hairline, zIndex: 0 },
   contentContainer: {
     padding: 16,
     paddingBottom: 150,

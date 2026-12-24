@@ -21,6 +21,7 @@ import InAppBrowser from 'react-native-inappbrowser-reborn';
 import { hiddenFromScreenReader } from '../../utils/accessibility';
 import { column } from '../../utils/tablet';
 import { hairline, radius } from '../../utils/tokens';
+import BackButton from '../../components/common/BackButton';
 
 export default function AboutScreen({ route }) {
   const { setScreens, currentTheme, db } = route.params;
@@ -40,13 +41,7 @@ export default function AboutScreen({ route }) {
       ]}
     >
       <View style={styles.header}>
-        <TouchableOpacity
-          onPress={onBack}
-          accessibilityRole="button"
-          accessibilityLabel={t('general_back')}
-        >
-          <Icon name="arrow-back" size={24} color={currentTheme.textColor} />
-        </TouchableOpacity>
+        <BackButton onPress={onBack} color={currentTheme.textColor} />
         <Text style={[styles.title, { color: currentTheme.textColor }]} accessibilityRole="header">
           {t('screen_about_title')}
         </Text>

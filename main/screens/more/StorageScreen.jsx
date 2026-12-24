@@ -30,6 +30,8 @@ import {
 import RNRestart from 'react-native-restart';
 import { column } from '../../utils/tablet';
 import { hairline, radius } from '../../utils/tokens';
+import BackButton from '../../components/common/BackButton';
+import { shareFrom } from '../../utils/shareFrom';
 
 export default function StorageScreen({ route }) {
   const { setScreens, currentTheme, databaseObj } = route.params;
@@ -147,6 +149,7 @@ export default function StorageScreen({ route }) {
   // One backup or restore from this screen at a time; after a restore it stays set
   // until the app restarts.
   const busy = useRef(false);
+  const backupButton = useRef(null);
 
   async function createBackup() {
     if (busy.current) return;
@@ -158,7 +161,7 @@ export default function StorageScreen({ route }) {
         // Files, AirDrop and so on), and it is deleted once the sheet closes.
         let result;
         try {
-          result = await Share.share({ url: `file://${path}` });
+          result = await Share.share({ url: `file://${path}` }, shareFrom(backupButton));
         } finally {
           RNFS.unlink(path).catch(() => {});
         }
@@ -266,13 +269,7 @@ export default function StorageScreen({ route }) {
       ]}
     >
       <View style={styles.header}>
-        <TouchableOpacity
-          onPress={onBack}
-          accessibilityRole="button"
-          accessibilityLabel={t('general_back')}
-        >
-          <Icon name="arrow-back" size={24} color={currentTheme.textColor} />
-        </TouchableOpacity>
+        <BackButton onPress={onBack} color={currentTheme.textColor} page={{ outside: 20, content: 0 }} />
         <Text style={[styles.title, { color: currentTheme.textColor }]} accessibilityRole="header">
           {t('screen_storage_title')}
         </Text>
@@ -387,6 +384,7 @@ export default function StorageScreen({ route }) {
           </Text>
         </View>
         <TouchableOpacity
+          ref={backupButton}
           onPress={createBackup}
           accessibilityRole="button"
         >

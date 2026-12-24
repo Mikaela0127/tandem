@@ -11,6 +11,8 @@ jest.mock('react-native', () => ({
   ActivityIndicator: 'ActivityIndicator',
   Keyboard: { dismiss: jest.fn() },
   Platform: { select: options => options.default },
+  Dimensions: { get: () => ({ width: 1366 }), addEventListener: () => ({ remove: () => {} }) },
+  PixelRatio: { getFontScale: () => 1 },
   ScrollView: 'ScrollView',
   StyleSheet: { create: styles => styles, hairlineWidth: 1 },
   Text: 'Text',
@@ -32,6 +34,12 @@ jest.mock('@react-navigation/native', () => ({
 }));
 jest.mock('@react-native-async-storage/async-storage', () => ({ getItem: jest.fn() }));
 jest.mock('react-native-toast-message', () => ({ show: jest.fn() }));
+let mockColumns = 1;
+jest.mock('../../main/utils/wideLayout', () => ({
+  CARD_GAP: 16,
+  usePageSides: () => null,
+  useWideLayout: () => ({ columns: mockColumns }),
+}));
 jest.mock('../../main/components/common/SmallBookCard', () => 'SmallBookCard');
 jest.mock('../../main/screens/translation/tagTranslation', () => ({ TagText: 'TagText', useTagTranslations: () => new Map() }));
 jest.mock('../../main/storage/jsonSearches', () => ({ searchJsonPreset: jest.fn(async () => []) }));
@@ -172,4 +180,17 @@ test('the keyboard goes away with the search page', async () => {
   act(() => rowWith('global_search_search_in_library').props.onPress());
   expect(open).toHaveBeenLastCalledWith('library');
   expect(Keyboard.dismiss).toHaveBeenCalledTimes(2);
+});
+
+test('on a wide iPad the empty part says so, and the found one stays mounted at another width', async () => {
+  fetchFilteredWorks.mockResolvedValue({ works: [{ id: '1', title: 'Harry' }] });
+  mockColumns = 2;
+  await search('harry');
+  await pass(700);
+  expect(texts(tree).filter(text => text === 'global_search_no_results')).toHaveLength(1);
+  const card = tree.root.findByType('SmallBookCard');
+  mockColumns = 1;
+  await search('harry');
+  expect(tree.root.findByType('SmallBookCard')).toBe(card);
+  expect(texts(tree)).not.toContain('global_search_no_results');
 });

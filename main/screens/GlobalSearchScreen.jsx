@@ -22,7 +22,9 @@ import { useNavigation } from '@react-navigation/native';
 import { useLibraryRefresh } from '../components/Library/useLibraryRefresh';
 import { TagText, useTagTranslations } from './translation/tagTranslation';
 import { hairline, radius } from '../utils/tokens';
-import { column } from '../utils/tablet';
+import { IS_TABLET } from '../utils/tablet';
+import { useTextScale } from '../utils/windowSize';
+import { CARD_GAP, PAGE_PADDING, usePageSides, useWideLayout } from '../utils/wideLayout';
 
 const SECTION_META = {
   categories: { icon: 'bookmark-box-multiple-outline' },
@@ -312,6 +314,16 @@ function Searching({ currentTheme, t }) {
   );
 }
 
+// One of the two parts, empty beside the other.
+function NothingHere({ searching, currentTheme, t }) {
+  if (searching) return null;
+  return (
+    <Text style={[styles.nothingHere, { color: currentTheme.secondaryTextColor }]}>
+      {t('global_search_no_results')}
+    </Text>
+  );
+}
+
 export default function GlobalSearchScreen({ currentTheme, searchTerm, setActiveScreen, libraryDAO, setScreens, settingsDAO, workDAO, historyDAO, progressDAO, kudoHistoryDAO, chapterDAO, openTagSearch, setSelectedPreset, setSelectedCollection }) {
   const { t } = useTranslation();
   const [debouncedSearchTerm, setDebouncedSearchTerm] = useState(searchTerm);
@@ -428,16 +440,25 @@ export default function GlobalSearchScreen({ currentTheme, searchTerm, setActive
       .catch(err => console.error('Error searching the library:', err));
   });
 
-  const hasResults =
+  const { columns, width } = useWideLayout();
+  const textScale = useTextScale();
+  const inTwo = columns > 1;
+  // A width of its own, not a share of the row: Yoga kept the width of the text for a
+  // share that comes back after a single column.
+  const half = inTwo && { width: (width - 2 * PAGE_PADDING - CARD_GAP) / 2 };
+  const pageSides = usePageSides();
+  const hasWorks =
     categoriesResults.length > 0 ||
     (worksResult?.works?.length ?? 0) > 0 ||
     libraryResults.length > 0 ||
-    presetResults.length > 0 ||
+    presetResults.length > 0;
+  const hasTags =
     tags.length > 0 ||
     fandoms.length > 0 ||
     ships.length > 0 ||
     chars.length > 0 ||
     freeform.length > 0;
+  const hasResults = hasWorks || hasTags;
 
   // The search field is in the header and stays: its keyboard would cover the page.
   const openPage = name => {
@@ -447,9 +468,13 @@ export default function GlobalSearchScreen({ currentTheme, searchTerm, setActive
 
   return (
     <ScrollView
+      // Drawn anew for another text size, on a phone from above.
+      key={IS_TABLET ? textScale : undefined}
       style={{ backgroundColor: currentTheme.backgroundColor }}
-      contentContainerStyle={[styles.container, column]}
+      contentContainerStyle={[styles.container, pageSides]}
       keyboardShouldPersistTaps="handled"
+      // An iPad's keyboard covers half of the results.
+      keyboardDismissMode={IS_TABLET ? 'on-drag' : undefined}
     >
       <TouchableOpacity
         style={[styles.libraryRow, { backgroundColor: currentTheme.cardBackground, borderColor: currentTheme.borderColor }]}
@@ -487,85 +512,94 @@ export default function GlobalSearchScreen({ currentTheme, searchTerm, setActive
         </View>
       ) : (
         <>
-          <CategoryList
-            sectionKey="categories"
-            title={t('global_search_section_categories')}
-            values={categoriesResults}
-            currentTheme={currentTheme}
-            setActiveScreen={openPage}
-            openCategory={setSelectedCollection}
-          />
-          <PresetList
-            sectionKey="presets"
-            title={t('global_search_section_presets')}
-            values={presetResults}
-            currentTheme={currentTheme}
-            setActiveScreen={openPage}
-            openPreset={setSelectedPreset}
-          />
-          <WorksList
-            sectionKey="library"
-            title={t('global_search_section_library')}
-            values={libraryResults.map(r => r.work)}
-            currentTheme={currentTheme}
-            settingsDAO={settingsDAO}
-            workDAO={workDAO}
-            libraryDAO={libraryDAO}
-            setScreens={setScreens}
-            historyDAO={historyDAO}
-            progressDAO={progressDAO}
-            kudoHistoryDAO={kudoHistoryDAO}
-            chapterDAO={chapterDAO}
-          />
-          <WorksList
-            sectionKey="works"
-            title={t('global_search_section_works')}
-            values={worksResult?.works}
-            currentTheme={currentTheme}
-            settingsDAO={settingsDAO}
-            workDAO={workDAO}
-            libraryDAO={libraryDAO}
-            setScreens={setScreens}
-            historyDAO={historyDAO}
-            progressDAO={progressDAO}
-            kudoHistoryDAO={kudoHistoryDAO}
-            chapterDAO={chapterDAO}
-          />
-          <ItemsList
-            sectionKey="all_tags"
-            title={t('global_search_section_all_tags')}
-            values={tags}
-            currentTheme={currentTheme}
-            openTagSearch={openTagSearch}
-          />
-          <ItemsList
-            sectionKey="fandoms"
-            title={t('global_search_section_fandoms')}
-            values={fandoms}
-            currentTheme={currentTheme}
-            openTagSearch={openTagSearch}
-          />
-          <ItemsList
-            sectionKey="relationships"
-            title={t('global_search_section_relationships')}
-            values={ships}
-            currentTheme={currentTheme}
-            openTagSearch={openTagSearch}
-          />
-          <ItemsList
-            sectionKey="characters"
-            title={t('global_search_section_characters')}
-            values={chars}
-            currentTheme={currentTheme}
-            openTagSearch={openTagSearch}
-          />
-          <ItemsList
-            sectionKey="freeform"
-            title={t('global_search_section_freeform')}
-            values={freeform}
-            currentTheme={currentTheme}
-            openTagSearch={openTagSearch}
-          />
+          {/* The works beside the tags on a wide iPad, else one above the other. */}
+          <View style={inTwo && styles.two}>
+            <View style={half}>
+              <CategoryList
+                sectionKey="categories"
+                title={t('global_search_section_categories')}
+                values={categoriesResults}
+                currentTheme={currentTheme}
+                setActiveScreen={openPage}
+                openCategory={setSelectedCollection}
+              />
+              <PresetList
+                sectionKey="presets"
+                title={t('global_search_section_presets')}
+                values={presetResults}
+                currentTheme={currentTheme}
+                setActiveScreen={openPage}
+                openPreset={setSelectedPreset}
+              />
+              <WorksList
+                sectionKey="library"
+                title={t('global_search_section_library')}
+                values={libraryResults.map(r => r.work)}
+                currentTheme={currentTheme}
+                settingsDAO={settingsDAO}
+                workDAO={workDAO}
+                libraryDAO={libraryDAO}
+                setScreens={setScreens}
+                historyDAO={historyDAO}
+                progressDAO={progressDAO}
+                kudoHistoryDAO={kudoHistoryDAO}
+                chapterDAO={chapterDAO}
+              />
+              <WorksList
+                sectionKey="works"
+                title={t('global_search_section_works')}
+                values={worksResult?.works}
+                currentTheme={currentTheme}
+                settingsDAO={settingsDAO}
+                workDAO={workDAO}
+                libraryDAO={libraryDAO}
+                setScreens={setScreens}
+                historyDAO={historyDAO}
+                progressDAO={progressDAO}
+                kudoHistoryDAO={kudoHistoryDAO}
+                chapterDAO={chapterDAO}
+              />
+              {inTwo && !hasWorks && <NothingHere searching={searching} currentTheme={currentTheme} t={t} />}
+            </View>
+            <View style={half}>
+              <ItemsList
+                sectionKey="all_tags"
+                title={t('global_search_section_all_tags')}
+                values={tags}
+                currentTheme={currentTheme}
+                openTagSearch={openTagSearch}
+              />
+              <ItemsList
+                sectionKey="fandoms"
+                title={t('global_search_section_fandoms')}
+                values={fandoms}
+                currentTheme={currentTheme}
+                openTagSearch={openTagSearch}
+              />
+              <ItemsList
+                sectionKey="relationships"
+                title={t('global_search_section_relationships')}
+                values={ships}
+                currentTheme={currentTheme}
+                openTagSearch={openTagSearch}
+              />
+              <ItemsList
+                sectionKey="characters"
+                title={t('global_search_section_characters')}
+                values={chars}
+                currentTheme={currentTheme}
+                openTagSearch={openTagSearch}
+              />
+              <ItemsList
+                sectionKey="freeform"
+                title={t('global_search_section_freeform')}
+                values={freeform}
+                currentTheme={currentTheme}
+                openTagSearch={openTagSearch}
+              />
+              {inTwo && !hasTags && <NothingHere searching={searching} currentTheme={currentTheme} t={t} />}
+            </View>
+          </View>
 
           {searching ? (
             <Searching currentTheme={currentTheme} t={t} />
@@ -604,6 +638,9 @@ const styles = StyleSheet.create({
     fontSize: 13,
     maxWidth: 120,
   },
+
+  two: { flexDirection: 'row', columnGap: CARD_GAP },
+  nothingHere: { fontSize: 14, textAlign: 'center', paddingVertical: 32 },
 
   section: {
     marginBottom: 20,

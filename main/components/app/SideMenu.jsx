@@ -1,10 +1,9 @@
-import React, { useEffect, useState } from 'react';
+import React from 'react';
 import {
   Linking,
   Pressable,
   ScrollView,
   StyleSheet,
-  Switch,
   Text,
   TouchableOpacity,
   View,
@@ -13,16 +12,14 @@ import Modal from '../common/AppModal';
 import Icon from 'react-native-vector-icons/MaterialIcons';
 import { co3Version } from '../../constant';
 import { useTranslation } from 'react-i18next';
-import Segmented from '../common/Segmented';
+import DisplayOptions from './DisplayOptions';
 import { useDialogInsets } from '../../utils/dialogInsets';
 import {
   backdropColor,
   dialogShadow,
   hairline,
   radius,
-  switchColors,
 } from '../../utils/tokens';
-import { AUTOMATIC, choiceFor, themeOption, themeOptions } from '../../utils/themeChoice';
 import { bottomSheet } from '../../utils/tablet';
 
 const SideMenu = ({
@@ -36,67 +33,8 @@ const SideMenu = ({
   setViewMode,
   currentTheme,
 }) => {
-  const [localTheme, setLocalTheme] = useState(theme);
-  const [localIncognito, setLocalIncognito] = useState(isIncognitoMode);
-  const [localViewMode, setLocalViewMode] = useState(viewMode);
-
   const { t } = useTranslation();
   const { left, right } = useDialogInsets();
-
-  useEffect(() => {
-    setLocalTheme(theme);
-    setLocalIncognito(isIncognitoMode);
-    setLocalViewMode(viewMode);
-  }, [theme, isIncognitoMode, viewMode]);
-
-  const getThemeIcon = () => {
-    switch (themeOption(localTheme)) {
-      case AUTOMATIC:
-        return 'brightness-auto';
-      case 'light':
-        return 'wb-sunny';
-      case 'dark':
-        return 'brightness-3';
-      case 'black':
-        return 'brightness-1';
-      default:
-        return 'wb-sunny';
-    }
-  };
-
-  const handleThemeChange = newTheme => {
-    const previousTheme = localTheme;
-    setLocalTheme(newTheme);
-
-    try {
-      if (setTheme) setTheme(newTheme);
-    } catch (error) {
-      setLocalTheme(previousTheme);
-    }
-  };
-
-  const handleViewModeChange = newMode => {
-    const previousMode = localViewMode;
-    setLocalViewMode(newMode);
-
-    try {
-      if (setViewMode) setViewMode(newMode);
-    } catch (error) {
-      setLocalViewMode(previousMode);
-    }
-  };
-
-  const handleIncognitoToggle = () => {
-    const previousState = localIncognito;
-    const newState = !localIncognito;
-    setLocalIncognito(newState);
-
-    try {
-      if (toggleIncognitoMode) toggleIncognitoMode();
-    } catch (error) {
-      setLocalIncognito(previousState);
-    }
-  };
 
   return (
     <Modal
@@ -144,103 +82,15 @@ const SideMenu = ({
               contentContainerStyle={styles.contentContainer}
               showsVerticalScrollIndicator={false}
             >
-              <View
-                style={[
-                  styles.section,
-                  { borderBottomColor: currentTheme.borderColor },
-                ]}
-              >
-                <View style={styles.sectionHeader}>
-                  <Icon
-                    name={getThemeIcon()}
-                    size={20}
-                    color={currentTheme.iconColor}
-                  />
-                  <Text
-                    style={[
-                      styles.sectionTitle,
-                      { color: currentTheme.textColor },
-                    ]}
-                    accessibilityRole="header"
-                  >
-                    {t('screen_preferences_label_theme')}
-                  </Text>
-                </View>
-                <Segmented
-                  theme={currentTheme}
-                  options={themeOptions(t)}
-                  value={themeOption(localTheme)}
-                  onChange={option => handleThemeChange(choiceFor(option, localTheme))}
-                />
-              </View>
-
-              <View
-                style={[
-                  styles.section,
-                  { borderBottomColor: currentTheme.borderColor },
-                ]}
-              >
-                <View style={styles.sectionHeader}>
-                  <Icon
-                    name="view-module"
-                    size={20}
-                    color={currentTheme.iconColor}
-                  />
-                  <Text
-                    style={[
-                      styles.sectionTitle,
-                      { color: currentTheme.textColor },
-                    ]}
-                    accessibilityRole="header"
-                  >
-                    {t('screen_preferences_label_view_mode')}
-                  </Text>
-                </View>
-                <Segmented
-                  theme={currentTheme}
-                  options={[
-                    { value: 'full', label: t('screen_preferences_label_view_mode_full') },
-                    { value: 'med', label: t('screen_preferences_label_view_mode_med') },
-                    { value: 'small', label: t('screen_preferences_label_view_mode_small') },
-                  ]}
-                  value={localViewMode}
-                  onChange={handleViewModeChange}
-                />
-              </View>
-
-              <View
-                style={[
-                  styles.section,
-                  {
-                    borderBottomColor: currentTheme.borderColor,
-                    borderBottomWidth: 0,
-                  },
-                ]}
-              >
-                <View style={styles.switchContainer}>
-                  <View style={styles.switchLeft}>
-                    <Icon
-                      name={localIncognito ? 'visibility-off' : 'visibility'}
-                      size={20}
-                      color={currentTheme.iconColor}
-                    />
-                    <Text
-                      style={[
-                        styles.switchText,
-                        { color: currentTheme.textColor },
-                      ]}
-                    >
-                      {t('component_side_menu_incognito_switch')}
-                    </Text>
-                  </View>
-                  <Switch
-                    value={localIncognito}
-                    onValueChange={handleIncognitoToggle}
-                    accessibilityLabel={t('component_side_menu_incognito_switch')}
-                    {...switchColors(currentTheme)}
-                  />
-                </View>
-              </View>
+              <DisplayOptions
+                theme={theme}
+                setTheme={setTheme}
+                isIncognitoMode={isIncognitoMode}
+                toggleIncognitoMode={toggleIncognitoMode}
+                viewMode={viewMode}
+                setViewMode={setViewMode}
+                currentTheme={currentTheme}
+              />
             </ScrollView>
 
             <View
@@ -326,34 +176,6 @@ const styles = StyleSheet.create({
   },
   contentContainer: {
     padding: 20,
-  },
-  section: {
-    marginBottom: 20,
-    paddingBottom: 20,
-    borderBottomWidth: hairline,
-  },
-  sectionHeader: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    marginBottom: 12,
-  },
-  sectionTitle: {
-    fontSize: 16,
-    fontWeight: '600',
-    marginLeft: 8,
-  },
-  switchContainer: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'center',
-  },
-  switchLeft: {
-    flexDirection: 'row',
-    alignItems: 'center',
-  },
-  switchText: {
-    fontSize: 16,
-    marginLeft: 8,
   },
   footer: {
     padding: 20,

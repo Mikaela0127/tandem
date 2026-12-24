@@ -8,6 +8,8 @@ import {
   View,
 } from 'react-native';
 import Modal from '../common/AppModal';
+import Popover from '../common/Popover';
+import { IS_TABLET } from '../../utils/tablet';
 import { Calendar } from 'react-native-calendars';
 import Icon from 'react-native-vector-icons/MaterialIcons';
 import { useTranslation } from 'react-i18next';
@@ -23,6 +25,7 @@ const CalendarModal = ({
                            onClose,
                            onDateRangeChange,
                            onApplyFilter,
+                           anchorRef,
                        }) => {
     const [selectedDates, setSelectedDates] = useState({});
     const { top, bottom } = useDialogInsets();
@@ -125,6 +128,103 @@ const CalendarModal = ({
         onClose();
     };
 
+    const content = (
+      <>
+        <View style={styles.modalHeader}>
+          <Text style={[styles.modalTitle, { color: currentTheme.textColor }]} accessibilityRole="header">
+            {t("component_calendar_title")}
+          </Text>
+          <TouchableOpacity
+            style={styles.closeButton}
+            onPress={onClose}
+            accessibilityRole="button"
+            accessibilityLabel={t('general_close')}
+          >
+            <Icon name="close" size={24} color={currentTheme.placeholderColor} />
+          </TouchableOpacity>
+        </View>
+
+        <Text style={[styles.modalSubtitle, { color: currentTheme.placeholderColor }]}>
+          {dateRange.start && dateRange.end
+            ? t("component_calendar_sub_start_end", { start: dateRange.start, end: dateRange.end })
+            : dateRange.start
+              ? t("component_calendar_sub_start", { start: dateRange.start })
+              : t("component_calendar_sub")
+          }
+        </Text>
+
+        <Calendar
+          key={`${currentTheme.name} ${i18n.language}`}
+          monthFormat={monthFormat}
+          current={monthRef.current}
+          onMonthChange={month => {
+            monthRef.current = month.dateString;
+          }}
+          onDayPress={handleCalendarDayPress}
+          markedDates={getCalendarMarkedDates()}
+          markingType="period"
+          theme={{
+            backgroundColor: currentTheme.cardBackground,
+            calendarBackground: currentTheme.cardBackground,
+            textSectionTitleColor: currentTheme.textColor,
+            selectedDayBackgroundColor: currentTheme.accentFill,
+            selectedDayTextColor: currentTheme.onAccent,
+            todayTextColor: currentTheme.primaryColor,
+            dayTextColor: currentTheme.textColor,
+            textDisabledColor: currentTheme.placeholderColor,
+            dotColor: currentTheme.primaryColor,
+            selectedDotColor: currentTheme.onAccent,
+            arrowColor: currentTheme.primaryColor,
+            monthTextColor: currentTheme.textColor,
+            indicatorColor: currentTheme.primaryColor,
+            textDayFontWeight: '300',
+            textMonthFontWeight: '600',
+            textDayHeaderFontWeight: '300',
+            textDayFontSize: 16,
+            textMonthFontSize: 16,
+            textDayHeaderFontSize: 13
+          }}
+        />
+
+        <View style={styles.modalButtons}>
+          <TouchableOpacity
+            style={[styles.modalButton, { borderColor: currentTheme.placeholderColor }]}
+            onPress={handleClearSelection}
+            accessibilityRole="button"
+          >
+            <Text style={[styles.modalButtonText, { color: currentTheme.placeholderColor }]}>
+              {t("component_calendar_clear")}
+            </Text>
+          </TouchableOpacity>
+
+          <TouchableOpacity
+            style={[
+              styles.modalButton,
+              styles.applyButton,
+              {
+                backgroundColor: currentTheme.accentFill,
+                borderColor: currentTheme.accentFill
+              }
+            ]}
+            onPress={onApplyFilter}
+            accessibilityRole="button"
+          >
+            <Text style={[styles.modalButtonText, { color: currentTheme.onAccent }]}>
+              {dateRange.start ? t("component_calendar_apply") : t("component_calendar_show_all")}
+            </Text>
+          </TouchableOpacity>
+        </View>
+      </>
+    );
+
+    if (IS_TABLET && anchorRef) {
+      return (
+        <Popover visible={visible} onClose={onClose} anchorRef={anchorRef} width={380} theme={currentTheme}>
+          <View style={styles.modalContent}>{content}</View>
+        </Popover>
+      );
+    }
+
     return (
         <Modal
             visible={visible}
@@ -138,90 +238,7 @@ const CalendarModal = ({
                     <TouchableWithoutFeedback onPress={() => {}} accessible={false} importantForAccessibility="no">
                       <View style={[styles.basContainer, { backgroundColor: currentTheme.cardBackground }]}>
                         <ScrollView contentContainerStyle={styles.modalContent} style={[styles.modalContainer, { backgroundColor: currentTheme.cardBackground, borderColor: currentTheme.borderColor }]}>
-                          <View style={styles.modalHeader}>
-                            <Text style={[styles.modalTitle, { color: currentTheme.textColor }]} accessibilityRole="header">
-                              {t("component_calendar_title")}
-                            </Text>
-                            <TouchableOpacity
-                              style={styles.closeButton}
-                              onPress={onClose}
-                              accessibilityRole="button"
-                              accessibilityLabel={t('general_close')}
-                            >
-                              <Icon name="close" size={24} color={currentTheme.placeholderColor} />
-                            </TouchableOpacity>
-                          </View>
-
-                          <Text style={[styles.modalSubtitle, { color: currentTheme.placeholderColor }]}>
-                            {dateRange.start && dateRange.end
-                              ? t("component_calendar_sub_start_end", { start: dateRange.start, end: dateRange.end })
-                              : dateRange.start
-                                ? t("component_calendar_sub_start", { start: dateRange.start })
-                                : t("component_calendar_sub")
-                            }
-                          </Text>
-
-                          <Calendar
-                            key={`${currentTheme.name} ${i18n.language}`}
-                            monthFormat={monthFormat}
-                            current={monthRef.current}
-                            onMonthChange={month => {
-                              monthRef.current = month.dateString;
-                            }}
-                            onDayPress={handleCalendarDayPress}
-                            markedDates={getCalendarMarkedDates()}
-                            markingType="period"
-                            theme={{
-                              backgroundColor: currentTheme.cardBackground,
-                              calendarBackground: currentTheme.cardBackground,
-                              textSectionTitleColor: currentTheme.textColor,
-                              selectedDayBackgroundColor: currentTheme.accentFill,
-                              selectedDayTextColor: currentTheme.onAccent,
-                              todayTextColor: currentTheme.primaryColor,
-                              dayTextColor: currentTheme.textColor,
-                              textDisabledColor: currentTheme.placeholderColor,
-                              dotColor: currentTheme.primaryColor,
-                              selectedDotColor: currentTheme.onAccent,
-                              arrowColor: currentTheme.primaryColor,
-                              monthTextColor: currentTheme.textColor,
-                              indicatorColor: currentTheme.primaryColor,
-                              textDayFontWeight: '300',
-                              textMonthFontWeight: '600',
-                              textDayHeaderFontWeight: '300',
-                              textDayFontSize: 16,
-                              textMonthFontSize: 16,
-                              textDayHeaderFontSize: 13
-                            }}
-                          />
-
-                          <View style={styles.modalButtons}>
-                            <TouchableOpacity
-                              style={[styles.modalButton, { borderColor: currentTheme.placeholderColor }]}
-                              onPress={handleClearSelection}
-                              accessibilityRole="button"
-                            >
-                              <Text style={[styles.modalButtonText, { color: currentTheme.placeholderColor }]}>
-                                {t("component_calendar_clear")}
-                              </Text>
-                            </TouchableOpacity>
-
-                            <TouchableOpacity
-                              style={[
-                                styles.modalButton,
-                                styles.applyButton,
-                                {
-                                  backgroundColor: currentTheme.accentFill,
-                                  borderColor: currentTheme.accentFill
-                                }
-                              ]}
-                              onPress={onApplyFilter}
-                              accessibilityRole="button"
-                            >
-                              <Text style={[styles.modalButtonText, { color: currentTheme.onAccent }]}>
-                                {dateRange.start ? t("component_calendar_apply") : t("component_calendar_show_all")}
-                              </Text>
-                            </TouchableOpacity>
-                          </View>
+                          {content}
                         </ScrollView>
                       </View>
                     </TouchableWithoutFeedback>

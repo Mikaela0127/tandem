@@ -15,6 +15,7 @@ jest.mock('react-native', () => ({
   Text: 'Text',
   TextInput: 'TextInput',
   TouchableOpacity: 'TouchableOpacity',
+  useWindowDimensions: () => ({ width: 400, height: 800 }),
   View: 'View',
 }));
 jest.mock('react-native-vector-icons/MaterialIcons', () => 'Icon');

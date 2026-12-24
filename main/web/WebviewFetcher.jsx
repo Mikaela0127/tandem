@@ -7,6 +7,7 @@ import { backdropColor, dialogShadow, hairline, radius } from '../utils/tokens';
 import { useTranslation } from 'react-i18next';
 import { WEB_CONTENT_MODE } from '../utils/tablet';
 import { hiddenFromScreenReader } from '../utils/accessibility';
+import { useKeyCommands } from '../utils/keyCommands';
 
 // --- Queue ---
 
@@ -128,6 +129,9 @@ export default function WebviewFetcher({ theme, onChallenge }) {
       url: nativeEvent.url,
     };
   };
+
+  // Its page has the keys then, and nothing under it.
+  useKeyCommands([], { active: !!source && visible, blocks: true });
 
   const onError = ({ nativeEvent }) => {
     settle(null, new WebViewFetchError(

@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import {
   Alert,
   DeviceEventEmitter,
@@ -19,7 +19,11 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useTranslation } from 'react-i18next';
 import { useNavigation } from '@react-navigation/native';
 import { radius } from '../utils/tokens';
-import { column } from '../utils/tablet';
+import { IS_TABLET } from '../utils/tablet';
+import { useKeptPlace } from '../utils/keptPlace';
+import { useContentWidth } from '../utils/shell';
+import { usePageSides } from '../utils/wideLayout';
+import { useTextScale } from '../utils/windowSize';
 
 const HistoryScreen = ({
   currentTheme,
@@ -33,6 +37,7 @@ const HistoryScreen = ({
   chapterDAO,
 }) => {
   const insets = useSafeAreaInsets();
+  const pageSides = usePageSides();
 
   const navigation = useNavigation();
 
@@ -45,6 +50,7 @@ const HistoryScreen = ({
   const [totalCount, setTotalCount] = useState(0);
 
   const [showCalendar, setShowCalendar] = useState(false);
+  const calendarButton = useRef(null);
   const [dateRange, setDateRange] = useState({ start: null, end: null });
   const [isFilterActive, setIsFilterActive] = useState(false);
   const [readingDates, setReadingDates] = useState([]);
@@ -312,7 +318,20 @@ const HistoryScreen = ({
     }
   };
 
+  const textScale = useTextScale();
+  const kept = useKeptPlace(`${useContentWidth()} ${textScale}`);
+
+  // A high window can show the whole first page, with nothing left to scroll.
+  const viewHeight = useRef(0);
+  const contentHeight = useRef(0);
+  const fill = () => {
+    if (IS_TABLET && viewHeight.current > 0 && contentHeight.current > 0 && contentHeight.current <= viewHeight.current) {
+      loadMoreHistory();
+    }
+  };
+
   const handleScroll = event => {
+    kept.props?.onScroll(event);
     const { layoutMeasurement, contentOffset, contentSize } = event.nativeEvent;
     const paddingToBottom = 20;
 
@@ -327,14 +346,18 @@ const HistoryScreen = ({
   if (loading) {
     return (
       <LoadingSpinner
+        key={textScale}
         currentTheme={currentTheme}
         message={t('screen_history_loading')}
       />
     );
   }
 
-  return (
+  return kept.wrap(
+    <>
     <View
+      // Drawn anew for another text size, on a phone from above.
+      key={IS_TABLET ? textScale : undefined}
       style={[
         styles.container,
         { backgroundColor: currentTheme.backgroundColor },
@@ -342,7 +365,18 @@ const HistoryScreen = ({
     >
       <ScrollView
         style={styles.mainContent}
+        {...kept.props}
+        ref={kept.list}
         onScroll={handleScroll}
+        onLayout={event => {
+          viewHeight.current = event.nativeEvent.layout.height;
+          fill();
+        }}
+        onContentSizeChange={(width, height) => {
+          kept.props?.onContentSizeChange(width, height);
+          contentHeight.current = height;
+          fill();
+        }}
         scrollEventThrottle={16}
         refreshControl={
           <RefreshControl
@@ -353,7 +387,7 @@ const HistoryScreen = ({
           />
         }
       >
-        <View style={[styles.contentContainer, column]}>
+        <View style={[styles.contentContainer, pageSides]}>
           <HistoryHeader
             currentTheme={currentTheme}
             totalCount={totalCount}
@@ -361,7 +395,19 @@ const HistoryScreen = ({
             hasHistory={history.length > 0}
             onClearHistory={clearHistory}
             onClearFilter={clearDateFilter}
-          />
+          >
+            {IS_TABLET && (
+              <TouchableOpacity
+                ref={calendarButton}
+                style={[styles.calendarButton, { backgroundColor: currentTheme.buttonBackground }]}
+                onPress={() => setShowCalendar(true)}
+                accessibilityRole="button"
+                accessibilityLabel={t('component_calendar_title')}
+              >
+                <Icon name="calendar-today" size={20} color={currentTheme.iconColor} />
+              </TouchableOpacity>
+            )}
+          </HistoryHeader>
 
           {history.length === 0 ? (
             <EmptyState
@@ -387,8 +433,9 @@ const HistoryScreen = ({
         </View>
       </ScrollView>
 
-      {/* Calendar Filter Button */}
-      <TouchableOpacity
+      {/* Calendar Filter Button: over the list on a phone, in the header on an iPad, where
+          it would cover the cards at the right. */}
+      {!IS_TABLET && <TouchableOpacity
         style={[
           styles.readButtonFab,
           {
@@ -401,9 +448,10 @@ const HistoryScreen = ({
         accessibilityLabel={t('component_calendar_title')}
       >
         <Icon name="calendar-today" size={24} color={currentTheme.onAccent} />
-      </TouchableOpacity>
+      </TouchableOpacity>}
 
-      {/* Calendar Modal */}
+    </View>
+    {/* Keeps the chosen days when the page is drawn anew. */}
       <CalendarModal
         visible={showCalendar}
         currentTheme={currentTheme}
@@ -412,8 +460,9 @@ const HistoryScreen = ({
         onClose={() => setShowCalendar(false)}
         onDateRangeChange={setDateRange}
         onApplyFilter={applyDateFilter}
+        anchorRef={calendarButton}
       />
-    </View>
+    </>,
   );
 };
 
@@ -427,6 +476,13 @@ const styles = StyleSheet.create({
   contentContainer: {
     padding: 16,
     paddingBottom: 100,
+  },
+  calendarButton: {
+    width: 38,
+    height: 38,
+    borderRadius: radius.pill,
+    justifyContent: 'center',
+    alignItems: 'center',
   },
   readButtonFab: {
     position: 'absolute',

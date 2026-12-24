@@ -13,6 +13,8 @@
 		5F3C1A2B9D8E7F6A5B4C3D21 /* ProviderRedirectGuard.m in Sources */ = {isa = PBXBuildFile; fileRef = 5F3C1A2B9D8E7F6A5B4C3D22 /* ProviderRedirectGuard.m */; };
 		6A4D2B3C8E9F7A5B6C4D3E31 /* WebViewScrollToTop.m in Sources */ = {isa = PBXBuildFile; fileRef = 6A4D2B3C8E9F7A5B6C4D3E32 /* WebViewScrollToTop.m */; };
 		6A4D2B3C8E9F7A5B6C4D3E41 /* TabletScrollViews.m in Sources */ = {isa = PBXBuildFile; fileRef = 6A4D2B3C8E9F7A5B6C4D3E42 /* TabletScrollViews.m */; };
+		6A4D2B3C8E9F7A5B6C4D3E51 /* TabletInput.m in Sources */ = {isa = PBXBuildFile; fileRef = 6A4D2B3C8E9F7A5B6C4D3E52 /* TabletInput.m */; };
+		6A4D2B3C8E9F7A5B6C4D3E61 /* TabletInput.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6A4D2B3C8E9F7A5B6C4D3E62 /* TabletInput.swift */; };
 		761780ED2CA45674006654EE /* AppDelegate.swift in Sources */ = {isa = PBXBuildFile; fileRef = 761780EC2CA45674006654EE /* AppDelegate.swift */; };
 		77B23499BDDFB7B45617DBBE /* PrivacyInfo.xcprivacy in Resources */ = {isa = PBXBuildFile; fileRef = 13B07FB81A68108700A75B9A /* PrivacyInfo.xcprivacy */; };
 		81AB9BB82411601600AC10FF /* LaunchScreen.storyboard in Resources */ = {isa = PBXBuildFile; fileRef = 81AB9BB72411601600AC10FF /* LaunchScreen.storyboard */; };
@@ -32,6 +34,8 @@
 		5F3C1A2B9D8E7F6A5B4C3D22 /* ProviderRedirectGuard.m */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.c.objc; name = ProviderRedirectGuard.m; path = CO3/ProviderRedirectGuard.m; sourceTree = "<group>"; };
 		6A4D2B3C8E9F7A5B6C4D3E32 /* WebViewScrollToTop.m */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.c.objc; name = WebViewScrollToTop.m; path = CO3/WebViewScrollToTop.m; sourceTree = "<group>"; };
 		6A4D2B3C8E9F7A5B6C4D3E42 /* TabletScrollViews.m */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.c.objc; name = TabletScrollViews.m; path = CO3/TabletScrollViews.m; sourceTree = "<group>"; };
+		6A4D2B3C8E9F7A5B6C4D3E52 /* TabletInput.m */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.c.objc; name = TabletInput.m; path = CO3/TabletInput.m; sourceTree = "<group>"; };
+		6A4D2B3C8E9F7A5B6C4D3E62 /* TabletInput.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; name = TabletInput.swift; path = CO3/TabletInput.swift; sourceTree = "<group>"; };
 		761780EC2CA45674006654EE /* AppDelegate.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = AppDelegate.swift; path = CO3/AppDelegate.swift; sourceTree = "<group>"; };
 		81AB9BB72411601600AC10FF /* LaunchScreen.storyboard */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = file.storyboard; name = LaunchScreen.storyboard; path = CO3/LaunchScreen.storyboard; sourceTree = "<group>"; };
 		ED297162215061F000B7C4FE /* JavaScriptCore.framework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.framework; name = JavaScriptCore.framework; path = System/Library/Frameworks/JavaScriptCore.framework; sourceTree = SDKROOT; };
@@ -62,6 +66,8 @@
 				5F3C1A2B9D8E7F6A5B4C3D22 /* ProviderRedirectGuard.m */,
 				6A4D2B3C8E9F7A5B6C4D3E32 /* WebViewScrollToTop.m */,
 				6A4D2B3C8E9F7A5B6C4D3E42 /* TabletScrollViews.m */,
+				6A4D2B3C8E9F7A5B6C4D3E52 /* TabletInput.m */,
+				6A4D2B3C8E9F7A5B6C4D3E62 /* TabletInput.swift */,
 			);
 			name = CO3;
 			sourceTree = "<group>";
@@ -276,6 +282,8 @@
 				5F3C1A2B9D8E7F6A5B4C3D21 /* ProviderRedirectGuard.m in Sources */,
 				6A4D2B3C8E9F7A5B6C4D3E31 /* WebViewScrollToTop.m in Sources */,
 				6A4D2B3C8E9F7A5B6C4D3E41 /* TabletScrollViews.m in Sources */,
+				6A4D2B3C8E9F7A5B6C4D3E51 /* TabletInput.m in Sources */,
+				6A4D2B3C8E9F7A5B6C4D3E61 /* TabletInput.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};

@@ -20,6 +20,9 @@ jest.mock('react-native-vector-icons/MaterialIcons', () => 'Icon');
 jest.mock('react-native-safe-area-context', () => ({ useSafeAreaInsets: () => ({ bottom: 0 }) }));
 jest.mock('react-i18next', () => ({ useTranslation: () => ({ t: key => key }) }));
 jest.mock('@react-navigation/native', () => ({ useNavigation: () => ({ push: mockPush }) }));
+jest.mock('../../main/screens/MoreSplit', () => 'MoreSplit');
+jest.mock('../../main/components/app/SidebarButton', () => 'SidebarButton');
+jest.mock('../../main/utils/shell', () => ({ useOwnTitle: () => false }));
 
 const root = path.join(__dirname, '..', '..');
 const LANGUAGES = ['en', 'zh-Hans', 'zh-Hant', 'ja', 'ko', 'fr'];

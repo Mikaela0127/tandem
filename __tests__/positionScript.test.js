@@ -54,7 +54,7 @@ function load(specs, { scrollY = 0, readyState = 'complete', width = 400 } = {})
     'window',
     'document',
     `${positionScript('w1:7')}
-     return { tdmCurrentPosition, tdmReportedPosition, tdmScrolling, tdmHeightsChanged, tdmRestorePosition, tdmBlocks, tdmUserTookOver, setMoved: v => { tdmUserMoved = v; } };`,
+     return { tdmCurrentPosition, tdmReportedPosition, tdmScrolling, tdmHeightsChanged, tdmHeightsWillChange, tdmRestorePosition, tdmBlocks, tdmUserTookOver, setMoved: v => { tdmUserMoved = v; } };`,
   )(win, doc);
   return { win, api, posted, doc, resize, grow };
 }
@@ -312,5 +312,75 @@ describe('a change of the page width', () => {
     win.innerHeight = 200;
     resize(400, 100);
     expect(win.scrollY).toBe(1050);
+  });
+
+  test('a translation that arrives while the width settles does not move the reader', () => {
+    jest.useFakeTimers();
+    const { win, api, resize, grow } = load(paragraphs(20), { scrollY: 450 });
+    api.tdmReportedPosition();
+    resize(700, 100);
+    // Half of block 4 is above the screen. It grows from 100 to 300 at its end.
+    api.tdmHeightsWillChange();
+    expect(win.scrollY).toBe(450);
+    grow(300);
+    win.scrollY = 4 * 300 + 50;
+    api.tdmHeightsChanged();
+    jest.advanceTimersByTime(1000);
+    expect(Math.abs(win.scrollY - 1250)).toBeLessThan(2);
+    jest.useRealTimers();
+  });
+
+  test('a window that changes right after a place was restored keeps that place', () => {
+    const { win, api, resize } = load(paragraphs(40));
+    api.tdmReportedPosition(); // the top, before the place arrives
+    api.tdmRestorePosition({ key: 'w1:7', progress: 0.3, anchor: { seg: 20, offset: 0 } });
+    resize(1000, 40);
+    jest.runAllTimers();
+    expect(Math.abs(win.scrollY - 20 * 40)).toBeLessThan(2);
+    expect(api.tdmReportedPosition().anchor.seg).toBe(20);
+  });
+
+  test('the first report after a restored place reads it again', () => {
+    const { win, api, grow } = load(paragraphs(40));
+    api.tdmRestorePosition({ key: 'w1:7', progress: 0.3, anchor: { seg: 10, offset: 0.5 } });
+    grow(120); // a font that arrives late
+    const { anchor } = api.tdmReportedPosition();
+    expect(anchor.seg * 120 + anchor.offset * 120).toBeCloseTo(win.scrollY + 1, 5);
+  });
+
+  test('a window that grows step by step at the end of the chapter keeps the place', () => {
+    jest.useFakeTimers();
+    const { win, api } = load(paragraphs(20), { scrollY: 1450 });
+    const before = api.tdmReportedPosition();
+    win.scrollTo = (_x, y) => {
+      win.scrollY = Math.min(y, 2000 - win.innerHeight);
+    };
+    for (const height of [500, 650, 800, 900, 700, 500, 300]) {
+      win.innerHeight = height;
+      win.scrollY = Math.min(win.scrollY, 2000 - height);
+      api.tdmScrolling();
+      jest.advanceTimersByTime(60);
+      win.listeners.resize();
+    }
+    expect(Math.abs(win.scrollY - 1450)).toBeLessThan(2);
+    expect(api.tdmReportedPosition().anchor).toEqual(before.anchor);
+    jest.useRealTimers();
+  });
+
+  test('a higher window that reaches the end of the chapter gives the place back when it is lower again', () => {
+    const { win, api } = load(paragraphs(20), { scrollY: 1450 });
+    const before = api.tdmReportedPosition();
+    win.innerHeight = 900;
+    win.scrollY = 1100; // what the browser does: 2000 - 900
+    api.tdmScrolling();
+    win.scrollTo = (_x, y) => {
+      win.scrollY = Math.min(y, 2000 - win.innerHeight);
+    };
+    win.listeners.resize();
+    expect(api.tdmReportedPosition().progress).toBe(1);
+    win.innerHeight = 300;
+    win.listeners.resize();
+    expect(Math.abs(win.scrollY - 1450)).toBeLessThan(2);
+    expect(api.tdmReportedPosition().anchor).toEqual(before.anchor);
   });
 });

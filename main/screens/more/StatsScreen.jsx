@@ -14,6 +14,7 @@ import { useNavigation } from '@react-navigation/native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { column } from '../../utils/tablet';
 import { hairline, radius } from '../../utils/tokens';
+import BackButton from '../../components/common/BackButton';
 
 function StatCard({ icon, label, value, currentTheme, accent }) {
   const isLoading = value === undefined || value === null;
@@ -239,14 +240,7 @@ export default function StatsScreen({ route }) {
   return (
     <SafeAreaView style={[styles.container, { backgroundColor: currentTheme.backgroundColor }]}>
       <View style={[styles.header, { borderBottomColor: currentTheme.borderColor }]}>
-        <TouchableOpacity
-          onPress={onBack}
-          style={styles.backButton}
-          accessibilityRole="button"
-          accessibilityLabel={t('general_back')}
-        >
-          <Icon name="arrow-back" size={24} color={currentTheme.textColor} />
-        </TouchableOpacity>
+        <BackButton onPress={onBack} color={currentTheme.textColor} style={styles.backButton} page={{ gap: 0, content: 20 }} />
         <Text style={[styles.title, { color: currentTheme.textColor }]} accessibilityRole="header">{t("screen_stats_title")}</Text>
       </View>
 

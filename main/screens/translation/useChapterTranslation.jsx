@@ -3,12 +3,13 @@
 // the translation menu and the paragraph sheet, plus the glue between
 // the reader WebView (main/reader/translationScript.js) and a reader session
 // (main/translation/readerSession.ts). chapterReader.jsx only forwards `tr:` messages,
-// calls onPageReady, injects `script`, and renders `button` and `overlay`.
+// calls onPageReady, injects `script`, and renders `button`, `overlay` and, in a panel
+// of its own on an iPad, `menu`.
 //
 // Nothing here logs: chapter text and translations must not reach a device log.
 
 import React, { useCallback, useEffect, useRef, useState } from 'react';
-import { KeyboardAvoidingView, Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, TouchableOpacity, View } from 'react-native';
+import { KeyboardAvoidingView, Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, TouchableOpacity, useWindowDimensions, View } from 'react-native';
 import Modal from '../../components/common/AppModal';
 import { useDialogInsets } from '../../utils/dialogInsets';
 import Icon from 'react-native-vector-icons/MaterialIcons';
@@ -29,6 +30,7 @@ import { glossaryStore, loadGlossary, workContext } from './glossaryShared';
 import { estimateLines } from './estimateText';
 import { nameCandidates } from '../../translation/glossary/candidates';
 import { providerNeedsGoogleAttribution } from '../../translation/attribution';
+import { useSecondaryClick } from '../../utils/keyCommands';
 import { bottomSheet, IS_TABLET } from '../../utils/tablet';
 import { backdropColor, dialogShadow, hairline, radius } from '../../utils/tokens';
 
@@ -36,6 +38,8 @@ const MODES = ['bilingual', 'translation', 'original'];
 // A sheet opened by a long press appears under the finger that is still pressing; the
 // lift must not choose an item or close the sheet.
 const SHEET_GUARD_MS = 400;
+// The reader's bar at the top, with some room.
+const TOP_BAR = 64;
 const STYLES = ['plain', 'muted', 'bar'];
 
 // What a session takes from the translation settings: the active configuration and the
@@ -47,7 +51,7 @@ function settingsSignature(config, target) {
 // The line's actions are bare text; this brings them to a comfortable touch size.
 const ACTION_HIT_SLOP = { top: 12, bottom: 12, left: 6, right: 6 };
 
-export function useChapterTranslation({ webViewRef, workId, chapterID, chapterKey, workTitle, workDAO, theme, t, lineBottom = 16 }) {
+export function useChapterTranslation({ webViewRef, workId, chapterID, chapterKey, workTitle, workDAO, theme, t, lineBottom = 16, onOpenMenu, onMenuAction }) {
   const navigation = useNavigation();
   const [enabled, setEnabled] = useState(false);
   const [mode, setMode] = useState('bilingual');
@@ -58,8 +62,13 @@ export function useChapterTranslation({ webViewRef, workId, chapterID, chapterKe
   const [startError, setStartError] = useState(null);
   const [menuOpen, setMenuOpen] = useState(false);
   const dialogInsets = useDialogInsets();
+  // Between the bar at the top and the place of the line: large text in a low window can
+  // be higher.
+  const lineRoom = Math.max(140, useWindowDimensions().height - dialogInsets.top - TOP_BAR - lineBottom);
   const [sheetSeg, setSheetSeg] = useState(null);
   const [declinedSeg, setDeclinedSeg] = useState(null);
+  // The text of the line that the reader has put away.
+  const [dismissed, setDismissed] = useState(null);
   // "Add a name to the glossary": { candidates, source, target, kind } while open.
   const [addName, setAddName] = useState(null);
   const sessionRef = useRef(null);
@@ -279,6 +288,7 @@ export function useChapterTranslation({ webViewRef, workId, chapterID, chapterKe
       // A start still waiting gives up, even if the switch is back on before it resumes.
       if (!on) startGenRef.current += 1;
       setEnabled(on);
+      if (on) setDismissed(null);
       // A storage failure loses only the saved switch; the session still follows it.
       await updateReaderPrefs(p => {
         if (on) p.works[String(workId)] = true;
@@ -423,10 +433,14 @@ export function useChapterTranslation({ webViewRef, workId, chapterID, chapterKe
 
   const openMenu = () => {
     sheetOpenedAtRef.current = Date.now();
-    setMenuOpen(true);
+    // The reader of an iPad shows `menu` in a panel of its own.
+    if (onOpenMenu) onOpenMenu();
+    else setMenuOpen(true);
   };
+  const menuId = useSecondaryClick(openMenu);
   const button = (
     <TouchableOpacity
+      nativeID={menuId}
       onPress={onButtonPress}
       onLongPress={openMenu}
       style={styles.topButton}
@@ -460,6 +474,14 @@ export function useChapterTranslation({ webViewRef, workId, chapterID, chapterKe
       line = { text: t('translation_reader_failed', { count: progress.failed }), action: null };
     }
   }
+
+  // On an iPad the reader can put away what only informs; anything new shows again.
+  const dismissible = IS_TABLET && line != null && ['settings', 'resume', null].includes(line.action);
+  const lineText = line?.text ?? null;
+  useEffect(() => {
+    if (dismissed != null && lineText !== dismissed) setDismissed(null);
+  }, [lineText, dismissed]);
+  if (dismissible && dismissed === line.text) line = null;
 
   const settled = () => Date.now() - sheetOpenedAtRef.current >= SHEET_GUARD_MS;
   const sheet = (visible, onClose, children) => (
@@ -502,16 +524,57 @@ export function useChapterTranslation({ webViewRef, workId, chapterID, chapterKe
     </TouchableOpacity>
   );
 
+  // The panel of an iPad stays open: a second tap would send the work again, and over the
+  // text it would hide the question about the cost.
+  const act = action => () => {
+    if (onOpenMenu) sheetOpenedAtRef.current = Date.now();
+    setMenuOpen(false);
+    onMenuAction?.();
+    action();
+  };
+  const busy = !!onOpenMenu && !!(progress?.running || progress?.approval);
+
+  const menu = (
+    <>
+      {MODES.map(m => item(t(`translation_reader_mode_${m}`), () => choose(m, style), mode === m))}
+      <Text style={[styles.sheetSub, { color: theme.secondaryTextColor }]} accessibilityRole="header">{t('translation_reader_style_title')}</Text>
+      {STYLES.map(s => item(t(`translation_reader_style_${s}`), () => choose(mode, s), style === s))}
+      <View style={[styles.rule, { backgroundColor: theme.borderColor }]} />
+      {enabled && !busy && progress?.stale
+        ? item(t('translation_reader_update_stale', { n: progress.stale }), act(() => sessionRef.current?.retranslateStale()))
+        : null}
+      {enabled && !busy
+        ? item(t('translation_reader_retranslate_chapter'), act(() => sessionRef.current?.retranslateChapter()))
+        : null}
+      {item(enabled ? t('translation_reader_turn_off') : t('translation_reader_turn_on'), act(() => onButtonPress()))}
+      {item(t('glossary_title'), async () => {
+        setMenuOpen(false);
+        // start() reads the tags, but it has not run while translation is off; the
+        // glossary screen suggests a fandom from them on import.
+        if (!tagsRef.current.length) {
+          tagsRef.current = await workContext(workDAO, workId, workTitle).then(w => w.tags, () => []);
+        }
+        navigation.navigate('GlossaryList', { workId: String(workId), workTitle, tags: tagsRef.current });
+      })}
+      {item(t('translation_reader_settings'), () => {
+        setMenuOpen(false);
+        navigation.navigate('TranslationSettings');
+      })}
+    </>
+  );
+
   const overlay = (
     <>
       {line && line.action === 'approve' ? (
-        <View style={[styles.line, { bottom: lineBottom }, IS_TABLET && styles.lineTablet, styles.lineColumn, { backgroundColor: theme.cardBackground, borderColor: theme.borderColor }]}>
-          <Text style={[styles.estimateText, { color: theme.textColor }]}>{line.text}</Text>
-          {line.notes.map(note => (
-            <Text key={note} style={[styles.estimateNote, { color: theme.secondaryTextColor }]}>
-              {note}
-            </Text>
-          ))}
+        <View style={[styles.line, { bottom: lineBottom }, IS_TABLET && styles.lineTablet, styles.lineColumn, { maxHeight: lineRoom, backgroundColor: theme.cardBackground, borderColor: theme.borderColor }]}>
+          <ScrollView style={styles.estimate} bounces={false}>
+            <Text style={[styles.estimateText, { color: theme.textColor }]}>{line.text}</Text>
+            {line.notes.map(note => (
+              <Text key={note} style={[styles.estimateNote, { color: theme.secondaryTextColor }]}>
+                {note}
+              </Text>
+            ))}
+          </ScrollView>
           <View style={styles.lineActions}>
             <TouchableOpacity hitSlop={ACTION_HIT_SLOP} accessibilityRole="button" onPress={() => sessionRef.current?.stop()}>
               <Text style={[styles.lineAction, styles.lineActionInPair, { color: theme.secondaryTextColor }]}>{t('translation_estimate_not_now')}</Text>
@@ -541,45 +604,24 @@ export function useChapterTranslation({ webViewRef, workId, chapterID, chapterKe
               <Text style={[styles.lineAction, { color: theme.primaryColor }]}>{t('translation_reader_settings')}</Text>
             </TouchableOpacity>
           ) : null}
+          {dismissible ? (
+            <TouchableOpacity
+              hitSlop={ACTION_HIT_SLOP}
+              style={styles.lineClose}
+              accessibilityRole="button"
+              accessibilityLabel={t('general_close')}
+              onPress={() => setDismissed(line.text)}
+            >
+              <Icon name="close" size={20} color={theme.iconColor} />
+            </TouchableOpacity>
+          ) : null}
         </View>
       ) : null}
 
       {sheet(menuOpen, () => setMenuOpen(false), (
         <>
           <Text style={[styles.sheetTitle, { color: theme.textColor }]} accessibilityRole="header">{t('translation_reader_menu_title')}</Text>
-          {MODES.map(m => item(t(`translation_reader_mode_${m}`), () => choose(m, style), mode === m))}
-          <Text style={[styles.sheetSub, { color: theme.secondaryTextColor }]} accessibilityRole="header">{t('translation_reader_style_title')}</Text>
-          {STYLES.map(s => item(t(`translation_reader_style_${s}`), () => choose(mode, s), style === s))}
-          <View style={[styles.rule, { backgroundColor: theme.borderColor }]} />
-          {enabled && progress?.stale
-            ? item(t('translation_reader_update_stale', { n: progress.stale }), () => {
-                setMenuOpen(false);
-                sessionRef.current?.retranslateStale();
-              })
-            : null}
-          {enabled
-            ? item(t('translation_reader_retranslate_chapter'), () => {
-                setMenuOpen(false);
-                sessionRef.current?.retranslateChapter();
-              })
-            : null}
-          {item(enabled ? t('translation_reader_turn_off') : t('translation_reader_turn_on'), () => {
-            setMenuOpen(false);
-            onButtonPress();
-          })}
-          {item(t('glossary_title'), async () => {
-            setMenuOpen(false);
-            // start() reads the tags, but it has not run while translation is off; the
-            // glossary screen suggests a fandom from them on import.
-            if (!tagsRef.current.length) {
-              tagsRef.current = await workContext(workDAO, workId, workTitle).then(w => w.tags, () => []);
-            }
-            navigation.navigate('GlossaryList', { workId: String(workId), workTitle, tags: tagsRef.current });
-          })}
-          {item(t('translation_reader_settings'), () => {
-            setMenuOpen(false);
-            navigation.navigate('TranslationSettings');
-          })}
+          {menu}
         </>
       ))}
 
@@ -664,7 +706,7 @@ export function useChapterTranslation({ webViewRef, workId, chapterID, chapterKe
     </>
   );
 
-  return { script: TRANSLATION_SCRIPT_BODY, onMessage, onPageReady, button, overlay };
+  return { script: TRANSLATION_SCRIPT_BODY, onMessage, onPageReady, button, menu, overlay };
 }
 
 const styles = StyleSheet.create({
@@ -681,9 +723,11 @@ const styles = StyleSheet.create({
     borderWidth: hairline,
   },
   // Centred. A left and a right edge would win over the greatest width and hold it on the left.
+  estimate: { alignSelf: 'stretch', flexGrow: 0, flexShrink: 1 },
   lineTablet: { ...bottomSheet, left: 'auto', right: 'auto', width: '92%' },
   lineText: { flex: 1, fontSize: 14 },
   lineAction: { fontSize: 14, fontWeight: '600', marginLeft: 12 },
+  lineClose: { marginLeft: 16 },
   lineColumn: { flexDirection: 'column', alignItems: 'stretch' },
   estimateText: { fontSize: 14, lineHeight: 20 },
   estimateNote: { fontSize: 13, lineHeight: 18, marginTop: 4 },

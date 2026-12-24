@@ -2,6 +2,7 @@ import React from 'react';
 import {
   Pressable,
   SafeAreaView,
+  ScrollView,
   StyleSheet,
   Text,
   TouchableOpacity,
@@ -49,12 +50,15 @@ const CustomAlert = ({
               accessible={false}
               importantForAccessibility="no"
             >
-              <Text style={[styles.title, { color: theme.textColor }]} accessibilityRole="header">
-                {title}
-              </Text>
-              <Text style={[styles.message, { color: theme.textColor }]}>
-                {message}
-              </Text>
+              {/* Large text in a low window can be higher than the window. */}
+              <ScrollView style={styles.text} bounces={false}>
+                <Text style={[styles.title, { color: theme.textColor }]} accessibilityRole="header">
+                  {title}
+                </Text>
+                <Text style={[styles.message, { color: theme.textColor }]}>
+                  {message}
+                </Text>
+              </ScrollView>
               <TouchableOpacity
                 style={[styles.button, { backgroundColor: theme.accentFill }]}
                 onPress={handleConfirm}
@@ -83,14 +87,17 @@ const styles = StyleSheet.create({
   container: {
     width: '80%',
     maxWidth: 300,
+    maxHeight: '100%',
   },
   alertBox: {
+    flexShrink: 1,
     borderRadius: radius.surface,
     borderWidth: hairline,
     ...dialogShadow,
     padding: 20,
     alignItems: 'center',
   },
+  text: { alignSelf: 'stretch', flexGrow: 0, flexShrink: 1 },
   title: {
     fontSize: 18,
     fontWeight: '600',

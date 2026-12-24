@@ -7,10 +7,12 @@ import {
   View,
 } from 'react-native';
 import Modal from '../common/AppModal';
+import Popover from '../common/Popover';
+import { MenuRow, MenuTitle } from '../common/MenuRow';
 import Icon from 'react-native-vector-icons/MaterialIcons';
 import { useTranslation } from 'react-i18next';
 import { useDialogInsets } from '../../utils/dialogInsets';
-import { bottomSheet } from '../../utils/tablet';
+import { IS_TABLET } from '../../utils/tablet';
 import { backdropColor, dialogShadow, hairline, radius } from '../../utils/tokens';
 
 const CategorySelectionModal = ({
@@ -18,12 +20,27 @@ const CategorySelectionModal = ({
   categories,
   onSelect,
   onCancel,
+  // The button that opened it: beside this on an iPad, on a phone from the bottom.
+  anchorRef,
   theme,
   title,
 }) => {
   const { t } = useTranslation();
   const { bottom, left, right } = useDialogInsets();
   const paddingBottom = Math.max(12, bottom);
+
+  if (IS_TABLET && anchorRef) {
+    return (
+      <Popover visible={visible} onClose={onCancel} anchorRef={anchorRef} width={300} theme={theme}>
+        <View style={styles.menu}>
+          <MenuTitle theme={theme}>{title}</MenuTitle>
+          {categories.map((category, index) => (
+            <MenuRow key={`${category}-${index}`} label={category} theme={theme} onPress={() => onSelect(category)} />
+          ))}
+        </View>
+      </Popover>
+    );
+  }
 
   return (
     <Modal
@@ -37,7 +54,6 @@ const CategorySelectionModal = ({
           style={[
             styles.container,
             { backgroundColor: theme.cardBackground, borderColor: theme.borderColor, paddingLeft: left, paddingRight: right },
-            bottomSheet,
           ]}
           onAccessibilityEscape={onCancel}
         >
@@ -113,6 +129,7 @@ const CategorySelectionModal = ({
 };
 
 const styles = StyleSheet.create({
+  menu: { paddingVertical: 4 },
   overlay: {
     flex: 1,
     backgroundColor: backdropColor,

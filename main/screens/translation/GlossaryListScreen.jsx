@@ -24,6 +24,7 @@ import { errorCodes, isErrorWithCode, keepLocalCopy, pick, types } from '@react-
 import { AppContext } from '../../app';
 import { IS_TABLET } from '../../utils/tablet';
 import { switchColors } from '../../utils/tokens';
+import { useTextScale } from '../../utils/windowSize';
 import {
   fetchGlossaryText,
   fetchIndex,
@@ -41,6 +42,7 @@ function importErrorText(t, e) {
 }
 
 export default function GlossaryListScreen() {
+  const textScale = useTextScale();
   const { currentTheme: theme } = useContext(AppContext);
   const { t } = useTranslation();
   const navigation = useNavigation();
@@ -187,7 +189,7 @@ export default function GlossaryListScreen() {
   const card = [styles.card, { backgroundColor: theme.cardBackground, borderColor: theme.borderColor }];
 
   return (
-    <SafeAreaView style={[styles.container, { backgroundColor: theme.backgroundColor }]} edges={['top', 'left', 'right']}>
+    <SafeAreaView key={textScale} style={[styles.container, { backgroundColor: theme.backgroundColor }]} edges={['top', 'left', 'right']}>
       <Header theme={theme} title={t('glossary_title')} onBack={() => navigation.goBack()} />
       <ScrollView automaticallyAdjustKeyboardInsets={IS_TABLET} contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
         <Text style={[styles.paragraph, secondary]}>{t('glossary_note')}</Text>

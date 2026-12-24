@@ -7,28 +7,53 @@ import { useTranslation } from 'react-i18next';
 import { ResultAttribution, translateComment } from '../../screens/translation/resultTranslation';
 import { commentLanguage } from '../../translation/commentText';
 
+const runningKey = id => `running ${id}`;
+
+export const stopTranslating = kept =>
+  kept.forEach(value => value.controller?.abort());
+
 // `children`: the comment as it is shown untranslated. `kept`: a Map the screen keeps of
 // the translations by comment id, so a comment scrolled away and back is as it was and
-// nothing is sent again.
+// nothing is sent again. Also of those on their way, which go on without the comment:
+// `stopTranslating` ends them with the screen.
 export function CommentTranslation({ comment, theme, kept, children }) {
   const { t } = useTranslation();
   const lang = useMemo(() => commentLanguage(comment.text ?? ''), [comment.text]);
   const [busy, setBusy] = useState(false);
   // { text, madeBy, showOriginal } or { problem }
   const [result, setResult] = useState(() => kept.get(comment.id) ?? null);
-  const request = useRef(null);
+  const live = useRef(true);
+  const running = runningKey(comment.id);
 
-  useEffect(() => () => request.current?.abort(), []);
-
-  const translate = async () => {
-    request.current?.abort();
-    const mine = new AbortController();
-    request.current = mine;
+  const follow = async promise => {
     setBusy(true);
-    const next = await translateComment(comment.text, lang, mine.signal);
-    if (mine.signal.aborted) return;
+    const next = await promise;
+    if (!live.current || !next) return;
     setBusy(false);
-    show(next);
+    setResult(next);
+  };
+
+  // Drawn anew, for example for another text size.
+  useEffect(() => {
+    live.current = true;
+    const request = kept.get(running);
+    if (request) follow(request.promise);
+    return () => {
+      live.current = false;
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- what was on its way at the start
+  }, []);
+
+  const translate = () => {
+    const controller = new AbortController();
+    const promise = translateComment(comment.text, lang, controller.signal).then(next => {
+      if (controller.signal.aborted) return null;
+      kept.delete(running);
+      if (next.text) kept.set(comment.id, next);
+      return next;
+    });
+    kept.set(running, { controller, promise });
+    follow(promise);
   };
 
   const show = next => {

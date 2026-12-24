@@ -26,6 +26,7 @@ import Icon from 'react-native-vector-icons/MaterialIcons';
 import { useTranslation } from 'react-i18next';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { column, IS_TABLET } from '../utils/tablet';
+import { useTextScale } from '../utils/windowSize';
 import { backdropColor, dialogShadow, hairline, radius } from '../utils/tokens';
 
 const AO3_BASE_URL = 'https://archiveofourown.org/autocomplete';
@@ -89,6 +90,19 @@ const LABEL_ROOM = 48;
 // Brings a field to the top of the form (AdvancedSearchScreen); nothing on phones.
 const BringToTop = createContext(undefined);
 
+// What the parts of the form hold themselves, kept by the form: another text size draws
+// them anew.
+const Kept = createContext(null);
+const useKept = (key, initial) => {
+  const kept = useContext(Kept);
+  const [value, setValue] = useState(() => (kept?.has(key) ? kept.get(key) : initial));
+  const change = next => {
+    kept?.set(key, next);
+    setValue(next);
+  };
+  return [value, change];
+};
+
 /**
  * A reusable component for text inputs with autocomplete and tag-style multi-selection.
  */
@@ -101,7 +115,7 @@ const AutocompleteInput = ({
   theme,
   redText = false,
 }) => {
-  const [inputValue, setInputValue] = useState('');
+  const [inputValue, setInputValue] = useKept(`${label} ${redText}`, '');
   const [suggestions, setSuggestions] = useState([]);
   const [loading, setLoading] = useState(false);
   const [isFocused, setIsFocused] = useState(false);
@@ -276,7 +290,7 @@ const COMPARISON_KEYBOARD = Platform.OS === 'ios' ? 'numbers-and-punctuation' : 
 
 const FilterSection = ({ title, children, theme, defaultOpen = false }) => {
   const { t } = useTranslation();
-  const [isOpen, setIsOpen] = useState(defaultOpen);
+  const [isOpen, setIsOpen] = useKept(title, defaultOpen);
   return (
     <View
       style={[
@@ -441,6 +455,7 @@ const AdvancedSearchScreen = ({
   tagMode = { active: false, tagName: null },
 }) => {
   const { t } = useTranslation();
+  const textScale = useTextScale();
   const { bottom: bottomInset, left, right } = useSafeAreaInsets();
   const dialogInsets = useDialogInsets();
   const dialogRoom = { paddingTop: dialogInsets.top, paddingBottom: dialogInsets.bottom };
@@ -754,6 +769,16 @@ const AdvancedSearchScreen = ({
   const onFormScroll = useCallback(event => {
     formOffset.current = event.nativeEvent.contentOffset.y;
   }, []);
+  const [kept] = useState(() => new Map());
+  // Drawn anew for another text size, the form goes back to about where it was.
+  const drawnScale = useRef(textScale);
+  useEffect(() => {
+    if (!IS_TABLET || drawnScale.current === textScale) return undefined;
+    const y = (formOffset.current * textScale) / drawnScale.current;
+    drawnScale.current = textScale;
+    const frame = requestAnimationFrame(() => form.current?.scrollTo({ y, animated: false }));
+    return () => cancelAnimationFrame(frame);
+  }, [textScale]);
   const bringToTop = useCallback(field => {
     form.current?.getNativeScrollRef()?.measureInWindow((_x, top) =>
       field?.measureInWindow((_fieldX, fieldTop) =>
@@ -1203,6 +1228,7 @@ const AdvancedSearchScreen = ({
     // covers the bottom navigation, so the list's end needs the inset, and the sides do
     // when the phone is turned.
     <View
+      key={textScale}
       style={[
         styles.screen,
         { backgroundColor: currentTheme.backgroundColor, paddingLeft: left, paddingRight: right },
@@ -1438,6 +1464,7 @@ const AdvancedSearchScreen = ({
         </View>
       </View>
 
+      <Kept.Provider value={kept}>
       <BringToTop.Provider value={IS_TABLET ? bringToTop : undefined}>
       <ScrollView
         ref={form}
@@ -2013,6 +2040,7 @@ const AdvancedSearchScreen = ({
         </TouchableOpacity>
       </ScrollView>
       </BringToTop.Provider>
+      </Kept.Provider>
     </View>
   );
 };

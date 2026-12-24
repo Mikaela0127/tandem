@@ -22,6 +22,7 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import InAppBrowser from 'react-native-inappbrowser-reborn';
 import { IS_TABLET } from '../../utils/tablet';
 import { hairline, radius } from '../../utils/tokens';
+import BackButton from '../../components/common/BackButton';
 
 export default function BookmarksScreen({ route }) {
   const {
@@ -178,13 +179,7 @@ export default function BookmarksScreen({ route }) {
 
   const renderHeader = () => (
     <View style={styles.header}>
-      <TouchableOpacity
-        onPress={onBack}
-        accessibilityRole="button"
-        accessibilityLabel={t('general_back')}
-      >
-        <Icon name="arrow-back" size={24} color={currentTheme.textColor} />
-      </TouchableOpacity>
+      <BackButton onPress={onBack} color={currentTheme.textColor} page="cards" />
       <Text style={[styles.title, { color: currentTheme.textColor }]} accessibilityRole="header">
         {username
           ? t('screen_bookmarks_title_username', { username: username })
@@ -322,6 +317,7 @@ export default function BookmarksScreen({ route }) {
         />
       ) : (
         <WorkList
+          theme={currentTheme}
           data={bookmarks}
           renderItem={renderBookmark}
           keyExtractor={(item, index) => `${item.id || index}`}

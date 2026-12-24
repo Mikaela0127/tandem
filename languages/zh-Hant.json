@@ -1043,5 +1043,12 @@
   "component_calendar_day_start": "範圍開始",
   "component_calendar_day_end": "範圍結束",
   "screen_storage_button_clear_unused_cache_success_2_one": "已從儲存空間中移除 {{count}} 篇作品",
-  "screen_work_toast_added_chapters_to_queue_one": "已將 {{count}} 章新增到下載列表."
+  "screen_work_toast_added_chapters_to_queue_one": "已將 {{count}} 章新增到下載列表.",
+  "sidebar_fold": "側邊欄只顯示圖示",
+  "sidebar_unfold": "展開側邊欄",
+  "sidebar_hide": "隱藏側邊欄",
+  "sidebar_show": "顯示側邊欄",
+  "keys_search": "搜尋",
+  "keys_page_down": "向下翻頁",
+  "keys_page_up": "向上翻頁"
 }

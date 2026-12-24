@@ -1,7 +1,9 @@
 import React from 'react';
 import { StyleSheet, Text, TouchableOpacity, View } from 'react-native';
 import { useTranslation } from 'react-i18next';
+import { IS_TABLET } from '../../utils/tablet';
 import { radius } from '../../utils/tokens';
+import SidebarButton from '../app/SidebarButton';
 
 const HistoryHeader = ({
   currentTheme,
@@ -11,12 +13,14 @@ const HistoryHeader = ({
   onClearHistory,
   onClearFilter,
   isKudosHistory = false,
+  children,
 }) => {
   const { t } = useTranslation();
 
   return (
     <View style={styles.header}>
-      <View>
+      {isKudosHistory ? null : <SidebarButton theme={currentTheme} />}
+      <View style={IS_TABLET && styles.titles}>
         {isKudosHistory ? null : (
           <Text style={[styles.title, { color: currentTheme.textColor }]} accessibilityRole="header">
             {t('screen_history_title')}
@@ -35,6 +39,7 @@ const HistoryHeader = ({
       </View>
 
       <View style={styles.headerButtons}>
+        {children}
         {isFilterActive && (
           <TouchableOpacity
             style={[
@@ -82,6 +87,9 @@ const styles = StyleSheet.create({
         alignItems: 'flex-start',
         gap: 8,
         marginBottom: 20,
+    },
+    titles: {
+        flexGrow: 1,
     },
     headerButtons: {
         flexDirection: 'row',

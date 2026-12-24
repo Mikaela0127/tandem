@@ -8,16 +8,18 @@ import {
   TouchableOpacity,
   View,
 } from 'react-native';
-import { useEffect, useRef, useState } from 'react';
+import { Fragment, useEffect, useRef, useState } from 'react';
 import { fetchComments } from '../../web/worksScreen/fetchComments';
 import HtmlTextRenderer from '../common/HtmlTextRenderer';
 import { getJsonSettings } from '../../storage/jsonSettings';
-import { CommentTranslation } from './CommentTranslation';
+import { CommentTranslation, stopTranslating } from './CommentTranslation';
+import { PanelHeader } from './ReaderPanel';
 import Icon from 'react-native-vector-icons/MaterialIcons';
 import { useTranslation } from 'react-i18next';
 import { useNavigation } from '@react-navigation/native';
 import { column, IS_TABLET } from '../../utils/tablet';
 import { hairline, radius } from '../../utils/tokens';
+import { useTextScale } from '../../utils/windowSize';
 
 export const CommentsScreen = ({
   setCommentsVisible,
@@ -32,6 +34,8 @@ export const CommentsScreen = ({
   progressDAO,
   kudoHistoryDAO,
   chapterDAO,
+  // Beside the text on an iPad, not over the whole window.
+  panel = false,
 }) => {
   const navigation = useNavigation();
 
@@ -42,7 +46,9 @@ export const CommentsScreen = ({
   const [preferHTML, setPreferHTML] = useState(false);
   const [minusList, setMinusList] = useState([]);
   const [page, setPage] = useState(1);
+  const textScale = useTextScale();
   const keptTranslations = useRef(new Map()).current;
+  useEffect(() => () => stopTranslating(keptTranslations), [keptTranslations]);
 
   const { t } = useTranslation();
 
@@ -96,7 +102,7 @@ export const CommentsScreen = ({
   });
 
   const renderItem = ({ item }) => {
-    return renderComment(item);
+    return <Fragment key={IS_TABLET ? textScale : undefined}>{renderComment(item)}</Fragment>;
   };
 
   const renderComment = (comment, depth = 0) => (
@@ -264,7 +270,13 @@ export const CommentsScreen = ({
     </TouchableOpacity>
   );
 
-  const header = (
+  const header = panel ? (
+    <PanelHeader
+      title={t('component_comments_title')}
+      onClose={() => setCommentsVisible(false)}
+      theme={currentTheme}
+    />
+  ) : (
     <View style={styles.header}>
       <TouchableOpacity
         onPress={() => setCommentsVisible(false)}

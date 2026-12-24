@@ -14,10 +14,12 @@ jest.mock('react-native', () => {
       createElement(
         'FlatList',
         { onEndReached },
-        ListHeaderComponent(),
+        ListHeaderComponent,
         data.length ? data.map(item => createElement('Row', { key: item.work.id }, renderItem({ item }))) : ListEmptyComponent(),
       ),
+    Dimensions: { get: () => ({ width: 390 }), addEventListener: () => ({ remove: () => {} }) },
     Modal: 'Modal',
+    PixelRatio: { getFontScale: () => 1 },
     Platform: { OS: 'ios', select: options => options.default },
     RefreshControl: 'RefreshControl',
     ScrollView: 'ScrollView',
@@ -46,6 +48,9 @@ jest.mock('@react-navigation/native', () => ({
   },
 }));
 jest.mock('../../main/components/Library/BookCard', () => 'BookCard');
+jest.mock('../../main/components/Library/CardDialogs', () => ({ CardDialogsHost: ({ children }) => children }));
+jest.mock('../../main/components/common/Popover', () => 'Popover');
+jest.mock('../../main/utils/shell', () => ({ useShell: () => ({ kind: 'bar' }) }));
 jest.mock('../../main/components/WorkScreen/CategorySelectionModal.jsx', () => 'CategorySelectionModal');
 jest.mock('../../main/storage/jsonSettings', () => ({ getJsonSettings: async () => ({}) }));
 jest.mock('../../main/utils/dates', () => ({ formatDate: () => '' }));

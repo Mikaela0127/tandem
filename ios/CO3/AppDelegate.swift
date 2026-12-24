@@ -26,6 +26,16 @@ class AppDelegate: UIResponder, UIApplicationDelegate {
     // them at launch.
     return true
   }
+
+  // The last place UIKit looks for the owner of a key, so these work over a dialog and
+  // while a web view has the focus.
+  override var keyCommands: [UIKeyCommand]? {
+    TabletInput.commands(action: #selector(keyPressed))
+  }
+
+  @objc func keyPressed(_ command: UIKeyCommand) {
+    TabletInput.pressed(command)
+  }
 }
 
 // Declared in Info.plist (UIApplicationSceneManifest) as $(PRODUCT_MODULE_NAME).SceneDelegate.
@@ -54,6 +64,7 @@ class SceneDelegate: UIResponder, UIWindowSceneDelegate {
       in: window,
       launchOptions: nil
     )
+    TabletInput.watchSecondaryClicks(in: window)
   }
 
   // React Native drops a light/dark change that arrives in the background, and never looks

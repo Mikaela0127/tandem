@@ -36,6 +36,7 @@ import {
 } from '../../utils/tokens';
 import { column, IS_TABLET } from '../../utils/tablet';
 import { useTextScale } from '../../utils/windowSize';
+import BackButton from '../../components/common/BackButton';
 
 const LoginScreen = ({ route }) => {
   const { currentTheme } = useContext(AppContext);
@@ -217,13 +218,7 @@ const LoginScreen = ({ route }) => {
         ]}
       >
         <View style={styles.header}>
-          <TouchableOpacity
-            onPress={onBack}
-            accessibilityRole="button"
-            accessibilityLabel={t('general_back')}
-          >
-            <Icon name="arrow-back" size={24} color={currentTheme.textColor} />
-          </TouchableOpacity>
+          <BackButton onPress={onBack} color={currentTheme.textColor} page={{ content: 20 }} />
           <Text style={[styles.title_top, { color: currentTheme.textColor }]} accessibilityRole="header">
             {t('screen_account_title')}
           </Text>
@@ -419,13 +414,7 @@ const LoginScreen = ({ route }) => {
       ]}
     >
       <View style={styles.header}>
-        <TouchableOpacity
-          onPress={onBack}
-          accessibilityRole="button"
-          accessibilityLabel={t('general_back')}
-        >
-          <Icon name="arrow-back" size={24} color={currentTheme.textColor} />
-        </TouchableOpacity>
+        <BackButton onPress={onBack} color={currentTheme.textColor} page={{ content: 20 }} />
         <Text style={[styles.title_top, { color: currentTheme.textColor }]} accessibilityRole="header">
           {t('screen_account_title')}
         </Text>

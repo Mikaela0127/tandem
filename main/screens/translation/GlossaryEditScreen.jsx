@@ -13,6 +13,7 @@ import { switchColors } from '../../utils/tokens';
 import { formatGlossaryText } from '../../translation/glossary/textFormat';
 import { GlossaryImportError, importErrorKey, updateFromSource } from '../../translation/glossary/importer';
 import { Button, Header, Message, RadioRow, SectionTitle, styles } from './common';
+import { shareFrom } from '../../utils/shareFrom';
 import { glossaryStore } from './glossaryShared';
 
 const SHOWN = 100;
@@ -34,6 +35,7 @@ export default function GlossaryEditScreen() {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
+  const shareButton = useRef(null);
   const loadId = useRef(0);
 
   const load = useCallback(async () => {
@@ -124,7 +126,7 @@ export default function GlossaryEditScreen() {
       entries,
     );
     try {
-      await Share.share({ message: text, title: glossary.name });
+      await Share.share({ message: text, title: glossary.name }, shareFrom(shareButton));
     } catch {
       // the reader closed the sheet
     }
@@ -370,7 +372,7 @@ export default function GlossaryEditScreen() {
 
         {glossary ? (
           <View>
-            <Button theme={theme} kind="secondary" icon="share" title={t('glossary_share')} onPress={share} disabled={!entries.length} />
+            <Button buttonRef={shareButton} theme={theme} kind="secondary" icon="share" title={t('glossary_share')} onPress={share} disabled={!entries.length} />
             {glossary.sourceUrl ? (
               <Button theme={theme} kind="secondary" icon="update" title={t('glossary_check_update')} onPress={update} busy={busy} disabled={busy} />
             ) : null}

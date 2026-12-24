@@ -254,6 +254,7 @@ export default function UserWorkScreen({ route }) {
           />
         ) : (
           <WorkList
+            theme={currentTheme}
             data={bookmarks}
             renderItem={renderWork}
             keyExtractor={(item, index) => `${item.id || index}`}

@@ -29,6 +29,7 @@ const load = platform => {
         View: 'View',
       };
     });
+    jest.doMock('../../main/components/Library/CardDialogs', () => ({ CardDialogsHost: ({ children }) => children }));
     WorkList = require('../../main/components/Library/WorkList').default;
   });
   return WorkList;

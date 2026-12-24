@@ -11,11 +11,12 @@ import React, { useContext, useEffect, useMemo, useRef, useState } from 'react';
 import { Alert, BackHandler, Linking, Platform, ScrollView, Switch, Text, TextInput, TouchableOpacity, View } from 'react-native';
 import Clipboard from '@react-native-clipboard/clipboard';
 import InAppBrowser from 'react-native-inappbrowser-reborn';
-import { useNavigation } from '@react-navigation/native';
+import { useIsFocused, useNavigation } from '@react-navigation/native';
 import { useTranslation } from 'react-i18next';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import Icon from 'react-native-vector-icons/MaterialIcons';
 import { AppContext } from '../../app';
+import { useKeyCommands } from '../../utils/keyCommands';
 import { IS_TABLET } from '../../utils/tablet';
 import { switchColors } from '../../utils/tokens';
 import { baseDeps } from '../../translation/appDeps';
@@ -260,6 +261,10 @@ export default function TranslationSetupScreen({ route }) {
     else if (step === 'provider') setStep('intro');
     else navigation.goBack();
   };
+
+  useKeyCommands([{ input: '[', command: true, title: t('general_back'), run: onBack }], {
+    active: useIsFocused() && step !== 'intro' && !editId,
+  });
 
   // Android's Back goes one step back too.
   useEffect(() => {

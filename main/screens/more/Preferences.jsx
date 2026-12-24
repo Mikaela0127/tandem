@@ -26,7 +26,7 @@ import {
   themeOption,
   themeOptions,
 } from '../../utils/themeChoice';
-import { column } from '../../utils/tablet';
+import { column, IS_TABLET } from '../../utils/tablet';
 import { hairline, radius, switchColors } from '../../utils/tokens';
 import CustomDropdown from '../../components/common/CustomDropdown';
 import Segmented from '../../components/common/Segmented';
@@ -40,6 +40,7 @@ import {
 import { useNavigation } from '@react-navigation/native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { DEFAULT_CATEGORY, loadCategories } from '../../storage/categories';
+import BackButton from '../../components/common/BackButton';
 
 const PreferencesScreen = ({ route }) => {
   const {
@@ -79,6 +80,14 @@ const PreferencesScreen = ({ route }) => {
   const [categories, setCategories] = useState();
 
   const { t, i18n } = useTranslation(); // i18n is reactive
+
+  // Beside this page the sidebar of an iPad has the same two settings.
+  useEffect(() => {
+    if (route.params.theme) setLocalTheme(route.params.theme);
+  }, [route.params.theme]);
+  useEffect(() => {
+    if (viewMode) setLocalViewMode(viewMode);
+  }, [viewMode]);
 
   useEffect(() => {
     loadSettings();
@@ -376,13 +385,7 @@ const PreferencesScreen = ({ route }) => {
           },
         ]}
       >
-        <TouchableOpacity
-          onPress={onBack}
-          accessibilityRole="button"
-          accessibilityLabel={t('general_back')}
-        >
-          <Icon name="arrow-back" size={24} color={currentTheme.iconColor} />
-        </TouchableOpacity>
+        <BackButton onPress={onBack} color={currentTheme.iconColor} page={{ outside: 20, content: 0 }} />
         <Text
           style={[
             styles.title,
@@ -391,7 +394,8 @@ const PreferencesScreen = ({ route }) => {
           ]}
           accessibilityRole="header"
         >
-          {t('screen_preferences_title')}
+          {/* On an iPad the list with the name of the page stands beside it. */}
+          {t(IS_TABLET ? 'screen_more_nav_preference' : 'screen_preferences_title')}
         </Text>
       </View>
 

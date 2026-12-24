@@ -9,6 +9,8 @@ import {
   View,
 } from 'react-native';
 import Modal from '../common/AppModal';
+import Popover from '../common/Popover';
+import { MenuRow, MenuTitle } from '../common/MenuRow';
 import Icon from 'react-native-vector-icons/MaterialIcons';
 import Toast from 'react-native-toast-message';
 import CategorySelectionModal from '../WorkScreen/CategorySelectionModal';
@@ -26,6 +28,8 @@ import { backdropColor, dialogShadow, hairline, radius } from '../../utils/token
 const QuickActionsModal = ({
   isOpen,
   onClose,
+  // A menu at this place, on an iPad; without it a dialog.
+  anchorRef,
   work,
   theme,
   libraryDAO,
@@ -42,6 +46,7 @@ const QuickActionsModal = ({
   // Again each time it opens: they may have been changed since.
   useEffect(() => {
     loadCategories().then(setCategories);
+    if (isOpen) setShowCategoryModal(false);
   }, [isOpen]);
 
   useEffect(() => {
@@ -204,6 +209,65 @@ const QuickActionsModal = ({
 
   if (!work) return null;
 
+  const add = () => {
+    handleAddToLibrary().then(willShowModal => {
+      if (willShowModal === false) onClose();
+    });
+  };
+
+  if (anchorRef) {
+    return (
+      <Popover visible={isOpen} onClose={onClose} anchorRef={anchorRef} side="start" width={280} theme={theme}>
+        <View style={styles.menu}>
+          <MenuTitle theme={theme}>
+            {showCategoryModal ? t('component_quick_actions_add_collection') : work.title}
+          </MenuTitle>
+          {showCategoryModal ? (
+            categories.map(category => (
+              <MenuRow key={category} label={category} theme={theme} onPress={() => handleCategorySelect(category)} />
+            ))
+          ) : (
+            <>
+              {inLibrary ? null : (
+                <MenuRow
+                  icon="add"
+                  label={t('component_quick_actions_button_library_add')}
+                  trailing={categories?.length > 1 ? 'chevron-right' : undefined}
+                  theme={theme}
+                  onPress={add}
+                />
+              )}
+              <MenuRow
+                icon="schedule"
+                label={t('component_quick_actions_button_mark_later')}
+                theme={theme}
+                onPress={handleMarkForLater}
+              />
+              <MenuRow
+                icon="bookmark"
+                label={t('component_quick_actions_button_bookmark')}
+                theme={theme}
+                onPress={handleBookmark}
+              />
+              {inLibrary ? (
+                <>
+                  <View style={[styles.rule, { backgroundColor: theme.borderColor }]} />
+                  <MenuRow
+                    icon="remove"
+                    label={t('component_quick_actions_button_library_remove')}
+                    color={theme.warningTextColor}
+                    theme={theme}
+                    onPress={add}
+                  />
+                </>
+              ) : null}
+            </>
+          )}
+        </View>
+      </Popover>
+    );
+  }
+
   return (
     <Modal
       visible={isOpen}
@@ -254,13 +318,7 @@ const QuickActionsModal = ({
                       backgroundColor: theme.inputBackground,
                     },
                   ]}
-                  onPress={() => {
-                    handleAddToLibrary().then(willShowModal => {
-                      if (willShowModal === false) {
-                        onClose();
-                      }
-                    });
-                  }}
+                  onPress={add}
                   activeOpacity={0.7}
                   accessibilityRole="button"
                 >
@@ -333,6 +391,8 @@ const QuickActionsModal = ({
 };
 
 const styles = StyleSheet.create({
+  menu: { paddingVertical: 4 },
+  rule: { height: hairline, marginVertical: 4 },
   overlay: {
     flex: 1,
     position: 'relative',

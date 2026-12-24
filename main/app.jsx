@@ -26,11 +26,14 @@ import {
   useColorScheme,
   View,
 } from 'react-native';
-import AsyncStorage from '@react-native-async-storage/async-storage';
 import i18n from 'i18next';
 import Icon from 'react-native-vector-icons/MaterialIcons';
 
 import SideMenu from './components/app/SideMenu';
+import Sidebar from './components/app/Sidebar';
+import SidebarButton from './components/app/SidebarButton';
+import { COVERS_SIDEBAR, shellScreenLayout } from './components/app/shellScreen';
+import { PLACES } from './components/app/places';
 import { database } from './storage/DatabaseManager';
 import { HistoryDAO } from './storage/dao/HistoryDAO';
 import { WorkDAO } from './storage/dao/WorkDAO';
@@ -39,7 +42,9 @@ import { SettingsDAO } from './storage/dao/SettingsDAO';
 import { AUTOMATIC, schemeFor, themeFor } from './utils/themeChoice';
 import { withLiveTheme } from './utils/withLiveTheme';
 import { useTextScale } from './utils/windowSize';
-import { STORAGE_KEYS } from './utils/constants';
+import { useKeyCommands } from './utils/keyCommands';
+import { loadSidebar, ShellReady, showSidebar, useOwnTitle, useShell } from './utils/shell';
+import { useDisplaySettings } from './utils/useDisplaySettings';
 import { hairline, radius } from './utils/tokens';
 import { column, IS_TABLET } from './utils/tablet';
 import { PAGE_PADDING, useWideLayout } from './utils/wideLayout';
@@ -129,10 +134,34 @@ const themed = {
   About: withLiveTheme(AboutScreen),
   WordReplacer: withLiveTheme(WordReplacer, { keepsState: true }),
   // These read the theme themselves; the setup and the glossary editor hold typed text.
-  TranslationSettings: withLiveTheme(TranslationSettingsScreen),
+  TranslationSettings: withLiveTheme(TranslationSettingsScreen, { keepsState: true }),
   TranslationUsage: withLiveTheme(TranslationUsageScreen),
   TranslationStorage: withLiveTheme(TranslationStorageScreen),
-  GlossaryList: withLiveTheme(GlossaryListScreen),
+  GlossaryList: withLiveTheme(GlossaryListScreen, { keepsState: true }),
+};
+
+// What opens beside the list of More on an iPad, with the pages that these open.
+const morePages = {
+  ...themed,
+  TranslationSetup: TranslationSetupScreen,
+  GlossaryEdit: GlossaryEditScreen,
+};
+['Work', 'Reader', 'User', 'UserWork'].forEach(name => delete morePages[name]);
+
+// Closes the pages over the places. By name of the navigator: More has one of its own on
+// an iPad, which would take the action.
+const closePages = () => {
+  const state = navigationRef.isReady() ? navigationRef.getRootState() : null;
+  if (state?.index > 0) navigationRef.dispatch({ ...StackActions.popToTop(), target: state.key });
+};
+
+// The search key pressed on a page over the places: a field out of the window cannot take
+// the keyboard, so it waits until the page is away.
+let focusWhenShown = null;
+const onHomeShown = event => {
+  if (event.data?.closing) return;
+  focusWhenShown?.();
+  focusWhenShown = null;
 };
 
 const AppWrapper = () => {
@@ -175,7 +204,7 @@ const AppWrapper = () => {
 
   const [selectedTag, setSelectedTag] = useState();
   const [selectedPreset, setSelectedPreset] = useState();
-  const [selectedCollection, setSelectedCollection] = useState();
+  const [selectedCollection, setSelectedCollection] = useState(null);
   const [applyTempPreset, setApplyTempPreset] = useState(0);
 
   const contextRef = useRef({
@@ -200,9 +229,7 @@ const AppWrapper = () => {
   };
 
   const openSearch = () => {
-    if (navigationRef.canGoBack()) {
-      navigationRef.dispatch(StackActions.popToTop());
-    }
+    closePages();
     setApplyTempPreset(Date.now());
     setActiveScreen('browse');
   };
@@ -242,6 +269,15 @@ const AppWrapper = () => {
     openSearch();
   }, []);
 
+  // The page on top has the window for itself, so the sidebar of an iPad is away.
+  const [covered, setCovered] = useState(false);
+  const ready = !loading && !!jsonSettings?.finishedOnboarding;
+  const goTo = useCallback((place, category) => {
+    closePages();
+    if (place === 'library') setSelectedCollection(category);
+    setActiveScreen(place);
+  }, []);
+
   //TODO: Make the app not load till it get that theme to avoid flash bangs
   const currentTheme = themeFor(theme, systemScheme);
 
@@ -255,6 +291,7 @@ const AppWrapper = () => {
       <AppContext.Provider
         value={{
           currentTheme,
+          readerOpen: covered,
           searchTerm,
           setSearchTerm,
           books,
@@ -310,6 +347,7 @@ const AppWrapper = () => {
           linkingUrl,
           setLinkingUrl,
           setBooks,
+          goTo,
           t,
         }}
       >
@@ -317,75 +355,88 @@ const AppWrapper = () => {
           <GestureHandlerRootView {...hiddenFromScreenReader(challengeShown)}>
             <SafeAreaProvider style={{ flex: 1 }}>
               <JSErrorScreen currentTheme={currentTheme}>
-                <NavigationContainer ref={navigationRef}>
-                  <Stack.Navigator
-                    screenOptions={{ headerShown: false }}
-                    initialRouteName={'Home'}
+                <ShellReady.Provider value={ready}>
+                  <NavigationContainer
+                    ref={navigationRef}
+                    onStateChange={state =>
+                      setCovered(COVERS_SIDEBAR.includes(state?.routes[state.index]?.name))
+                    }
                   >
-                    <Stack.Screen name={'Home'} component={App} />
-                    <Stack.Screen name={'Work'} component={themed.Work} />
-                    <Stack.Screen name={'Reader'} component={themed.Reader} />
-                    <Stack.Screen name={'User'} component={themed.User} />
-                    <Stack.Screen
-                      name={'UserWork'}
-                      component={themed.UserWork}
-                    />
-                    <Stack.Screen name={'Storage'} component={themed.Storage} />
-                    <Stack.Screen name={'Statistics'} component={themed.Statistics} />
-                    <Stack.Screen
-                      name={'ReadLater'}
-                      component={themed.ReadLater}
-                    />
-                    <Stack.Screen
-                      name={'Preferences'}
-                      component={themed.Preferences}
-                    />
-                    <Stack.Screen name={'Account'} component={themed.Account} />
-                    <Stack.Screen
-                      name={'KudosHistory'}
-                      component={themed.KudosHistory}
-                    />
-                    <Stack.Screen name={'Help'} component={themed.Help} />
-                    <Stack.Screen name={'Debug'} component={themed.Debug} />
-                    <Stack.Screen
-                      name={'Categories'}
-                      component={themed.Categories}
-                    />
-                    <Stack.Screen
-                      name={'Bookmarks'}
-                      component={themed.Bookmarks}
-                    />
-                    <Stack.Screen name={'About'} component={themed.About} />
-                    <Stack.Screen
-                      name={'WordReplacer'}
-                      component={themed.WordReplacer}
-                    />
-                    <Stack.Screen
-                      name={'TranslationSettings'}
-                      component={themed.TranslationSettings}
-                    />
-                    <Stack.Screen
-                      name={'TranslationSetup'}
-                      component={TranslationSetupScreen}
-                    />
-                    <Stack.Screen
-                      name={'TranslationUsage'}
-                      component={themed.TranslationUsage}
-                    />
-                    <Stack.Screen
-                      name={'TranslationStorage'}
-                      component={themed.TranslationStorage}
-                    />
-                    <Stack.Screen
-                      name={'GlossaryList'}
-                      component={themed.GlossaryList}
-                    />
-                    <Stack.Screen
-                      name={'GlossaryEdit'}
-                      component={GlossaryEditScreen}
-                    />
-                  </Stack.Navigator>
-                </NavigationContainer>
+                    <Stack.Navigator
+                      screenOptions={{ headerShown: false }}
+                      screenLayout={shellScreenLayout}
+                      initialRouteName={'Home'}
+                    >
+                      <Stack.Screen
+                        name={'Home'}
+                        component={App}
+                        listeners={{ transitionEnd: onHomeShown }}
+                      />
+                      <Stack.Screen name={'Work'} component={themed.Work} />
+                      <Stack.Screen name={'Reader'} component={themed.Reader} />
+                      <Stack.Screen name={'User'} component={themed.User} />
+                      <Stack.Screen
+                        name={'UserWork'}
+                        component={themed.UserWork}
+                      />
+                      <Stack.Screen name={'Storage'} component={themed.Storage} />
+                      <Stack.Screen name={'Statistics'} component={themed.Statistics} />
+                      <Stack.Screen
+                        name={'ReadLater'}
+                        component={themed.ReadLater}
+                      />
+                      <Stack.Screen
+                        name={'Preferences'}
+                        component={themed.Preferences}
+                      />
+                      <Stack.Screen name={'Account'} component={themed.Account} />
+                      <Stack.Screen
+                        name={'KudosHistory'}
+                        component={themed.KudosHistory}
+                      />
+                      <Stack.Screen name={'Help'} component={themed.Help} />
+                      <Stack.Screen name={'Debug'} component={themed.Debug} />
+                      <Stack.Screen
+                        name={'Categories'}
+                        component={themed.Categories}
+                      />
+                      <Stack.Screen
+                        name={'Bookmarks'}
+                        component={themed.Bookmarks}
+                      />
+                      <Stack.Screen name={'About'} component={themed.About} />
+                      <Stack.Screen
+                        name={'WordReplacer'}
+                        component={themed.WordReplacer}
+                      />
+                      <Stack.Screen
+                        name={'TranslationSettings'}
+                        component={themed.TranslationSettings}
+                      />
+                      <Stack.Screen
+                        name={'TranslationSetup'}
+                        component={TranslationSetupScreen}
+                      />
+                      <Stack.Screen
+                        name={'TranslationUsage'}
+                        component={themed.TranslationUsage}
+                      />
+                      <Stack.Screen
+                        name={'TranslationStorage'}
+                        component={themed.TranslationStorage}
+                      />
+                      <Stack.Screen
+                        name={'GlossaryList'}
+                        component={themed.GlossaryList}
+                      />
+                      <Stack.Screen
+                        name={'GlossaryEdit'}
+                        component={GlossaryEditScreen}
+                      />
+                    </Stack.Navigator>
+                  </NavigationContainer>
+                  {IS_TABLET && ready ? <Sidebar covered={covered} goTo={goTo} /> : null}
+                </ShellReady.Provider>
               </JSErrorScreen>
             </SafeAreaProvider>
           </GestureHandlerRootView>
@@ -410,12 +461,15 @@ const TopBar = ({
   searchTerm,
   setSearchTerm,
   setActiveScreen,
+  fieldRef,
 }) => {
   const insets = useSafeAreaInsets();
   const { columns } = useWideLayout();
+  const { kind } = useShell();
+  const bar = kind === 'bar';
   // Over the full width with pages of several columns, and then on every page, so the
   // buttons stay in place from one to the next.
-  const wide = columns > 1;
+  const wide = columns > 1 || !bar;
   const content = wide ? null : headerContent;
   const side = wide ? PAGE_PADDING : 16;
   const showSearch =
@@ -429,20 +483,24 @@ const TopBar = ({
     <View
       style={[
         styles.header,
-        IS_TABLET && styles.centredRow,
+        IS_TABLET && styles.headerTablet,
+        IS_TABLET && bar && styles.centredRow,
         {
           backgroundColor: currentTheme.headerBackground,
-          paddingTop: Math.max(insets.top, 8),
+          paddingTop: Math.max(insets.top, 8) + (IS_TABLET ? 4 : 0),
           paddingLeft: side + insets.left,
           paddingRight: side + insets.right,
           borderColor: currentTheme.borderColor,
         },
       ]}
     >
+      <SidebarButton theme={currentTheme} />
+
       {showSearch ? (
-        <View style={[styles.searchContainer, content]}>
+        <View style={[styles.searchContainer, content, !bar && styles.searchBesideSidebar]}>
           <Icon name="search" size={20} color={currentTheme.iconColor} />
           <TextInput
+            ref={fieldRef}
             style={[
               styles.searchInput,
               {
@@ -462,7 +520,7 @@ const TopBar = ({
           />
         </View>
       ) : (
-        <View style={[styles.titleHeader, content]}>
+        <View style={[styles.titleHeader, IS_TABLET && styles.inHeaderTablet, content]}>
           <Text
             style={[styles.headerTitle, { color: currentTheme.textColor }]}
             accessibilityRole="header"
@@ -472,21 +530,26 @@ const TopBar = ({
         </View>
       )}
 
-      <TouchableOpacity
-        style={[
-          styles.menuButton,
-          { backgroundColor: currentTheme.buttonBackground },
-        ]}
-        onPress={() => setIsSideMenuOpen(true)}
-        hitSlop={5}
-        accessibilityRole="button"
-        accessibilityLabel={t('component_side_menu_title')}
-      >
-        <Icon name="menu" size={22} color={currentTheme.iconColor} />
-      </TouchableOpacity>
+      {bar ? (
+        <TouchableOpacity
+          style={[
+            styles.menuButton,
+            { backgroundColor: currentTheme.buttonBackground },
+          ]}
+          onPress={() => setIsSideMenuOpen(true)}
+          hitSlop={5}
+          accessibilityRole="button"
+          accessibilityLabel={t('component_side_menu_title')}
+        >
+          <Icon name="menu" size={22} color={currentTheme.iconColor} />
+        </TouchableOpacity>
+      ) : null}
     </View>
   );
 };
+
+// Places whose page has a title of its own, which is enough beside the sidebar.
+const OWN_TITLE = ['update', 'history', 'more'];
 
 const BottomNavigation = ({
   activeScreen,
@@ -494,21 +557,15 @@ const BottomNavigation = ({
   currentTheme,
   onDoubleTap,
   covered,
+  onLayout,
 }) => {
   const { t } = useTranslation();
-
-  const navItems = [
-    { key: 'library', icon: 'library-books', label: t('navigation_library') },
-    { key: 'update', icon: 'update', label: t('navigation_update') },
-    { key: 'browse', icon: 'book', label: t('navigation_browse') },
-    { key: 'history', icon: 'bookmark', label: t('navigation_history') },
-    { key: 'more', icon: 'more-horiz', label: t('navigation_more') },
-  ];
 
   const insets = useSafeAreaInsets();
 
   return (
     <View
+      onLayout={onLayout}
       style={[
         styles.bottomNav,
         IS_TABLET && styles.centredRow,
@@ -523,7 +580,7 @@ const BottomNavigation = ({
       accessibilityRole="tablist"
       {...hiddenFromScreenReader(covered)}
     >
-      {navItems.map(item => (
+      {PLACES.map(item => (
         <TouchableOpacity
           key={item.key}
           style={[styles.navItemContainer, IS_TABLET && styles.navItemTablet]}
@@ -568,7 +625,7 @@ const BottomNavigation = ({
                 },
               ]}
             >
-              {item.label}
+              {t(item.label)}
             </Text>
           </View>
         </TouchableOpacity>
@@ -633,12 +690,18 @@ const App = () => {
     linkingUrl,
     setLinkingUrl,
     setBooks,
+    goTo,
+    readerOpen,
   } = useContext(AppContext);
 
   // The search panel of Browse lies over the bottom navigation.
   const [navigationCovered, setNavigationCovered] = useState(false);
+  const [barHeight, setBarHeight] = useState(0);
   const insets = useSafeAreaInsets();
   const textScale = useTextScale();
+  const shell = useShell();
+  const ownTitle = useOwnTitle() && OWN_TITLE.includes(activeScreen);
+  const settings = useDisplaySettings();
 
   const { t } = useTranslation();
   const hasAddedInitialScreen = useRef(false);
@@ -820,6 +883,56 @@ const App = () => {
     return () => backHandler.remove();
   }, []);
 
+  const searchField = useRef(null);
+  const wantsSearch = useRef(false);
+  const holdSearchField = useCallback(field => {
+    searchField.current = field;
+    if (field && wantsSearch.current) field.focus();
+    if (field) wantsSearch.current = false;
+  }, []);
+  const startSearch = () => {
+    const covered = navigationRef.isReady() && navigationRef.getRootState()?.index > 0;
+    closePages();
+    if (searchField.current) {
+      const focus = () => searchField.current?.focus();
+      if (covered) focusWhenShown = focus;
+      else focus();
+    } else {
+      wantsSearch.current = true;
+      setActiveScreen('search');
+    }
+  };
+  const goBack = () => {
+    if (navigationRef.isReady() && navigationRef.canGoBack()) navigationRef.goBack();
+    else if (activeScreen === 'search') setActiveScreen('library');
+  };
+  useKeyCommands([
+    ...PLACES.map((place, index) => ({
+      input: String(index + 1),
+      command: true,
+      title: t(place.label),
+      run: () => {
+        Keyboard.dismiss();
+        goTo(place.key, null);
+      },
+    })),
+    { input: 'f', command: true, title: t('keys_search'), run: startSearch },
+    { input: '[', command: true, title: t('general_back'), run: goBack },
+    // Not over the reader, where no sidebar is to be seen.
+    shell.kind !== 'bar' && !readerOpen && {
+      input: 's',
+      command: true,
+      control: true,
+      title: t(shell.kind === 'hidden' ? 'sidebar_show' : 'sidebar_hide'),
+      run: () => showSidebar(shell.kind === 'hidden'),
+    },
+  ], { active: useContext(ShellReady) });
+
+  // The sidebar has the settings of the menu.
+  useEffect(() => {
+    if (shell.kind !== 'bar') setIsSideMenuOpen(false);
+  }, [shell.kind, setIsSideMenuOpen]);
+
   const initializeApp = async () => {
     // Deletes translation keys left by an earlier install (iOS keeps keychain items
     // after the app is deleted); retried on the first save if it fails here.
@@ -837,6 +950,8 @@ const App = () => {
         console.error(err);
       }
     }
+
+    await loadSidebar();
 
     try {
       // After a restore, the restarted app is the first to open the restored database.
@@ -897,62 +1012,6 @@ const App = () => {
     );
   }, [currentTheme, screens]);
 
-  const saveTheme = async newTheme => {
-    try {
-      if (settingsDAO) {
-        const currentSettings = await settingsDAO.getSettings();
-        currentSettings.theme = newTheme;
-        await settingsDAO.saveSettings(currentSettings);
-        setTheme(newTheme);
-      } else {
-        console.warn('SettingsDAO not initialized, cannot save theme.');
-        await AsyncStorage.setItem(STORAGE_KEYS.THEME, newTheme);
-        setTheme(newTheme);
-      }
-    } catch (error) {
-      console.error('Error saving theme:', error);
-    }
-  };
-
-  const saveIncognitoMode = async mode => {
-    try {
-      if (settingsDAO) {
-        const currentSettings = await settingsDAO.getSettings();
-        currentSettings.isIncognitoMode = mode;
-        await settingsDAO.saveSettings(currentSettings);
-        setIsIncognitoMode(mode);
-      } else {
-        console.warn(
-          'SettingsDAO not initialized, cannot save incognito mode.',
-        );
-        await AsyncStorage.setItem(
-          STORAGE_KEYS.INCOGNITO_MODE,
-          JSON.stringify(mode),
-        );
-        setIsIncognitoMode(mode);
-      }
-    } catch (error) {
-      console.error('Error saving incognito mode:', error);
-    }
-  };
-
-  const saveViewMode = async mode => {
-    try {
-      if (settingsDAO) {
-        const currentSettings = await settingsDAO.getSettings();
-        currentSettings.viewMode = mode;
-        await settingsDAO.saveSettings(currentSettings);
-        setViewMode(mode);
-      } else {
-        console.warn('SettingsDAO not initialized, cannot save view mode.');
-        await AsyncStorage.setItem(STORAGE_KEYS.VIEW_MODE, mode);
-        setViewMode(mode);
-      }
-    } catch (error) {
-      console.error('Error saving view mode:', error);
-    }
-  };
-
   const screenProps = {
     currentTheme: currentTheme,
     searchTerm,
@@ -999,7 +1058,7 @@ const App = () => {
       case 'history':
         return <HistoryScreen {...screenProps} />;
       case 'more':
-        return <MoreScreen {...screenProps} />;
+        return <MoreScreen {...screenProps} pages={morePages} barHeight={shell.kind === 'bar' ? barHeight : 0} />;
       case 'search':
         return <GlobalSearchScreen {...screenProps} />;
       default:
@@ -1046,7 +1105,7 @@ const App = () => {
         >
           <MainOnboardScreen
             theme={theme}
-            setTheme={saveTheme}
+            setTheme={settings.setTheme}
             currentTheme={currentTheme}
             onFinish={() => {
               jsonSettings.finishedOnboarding = true;
@@ -1099,46 +1158,55 @@ const App = () => {
     >
       {/* A plain View: TopBar and BottomNavigation pad themselves by the safe
           area, so a SafeAreaView here doubled both gaps on iOS. */}
-      <View key={textScale} style={styles.container}>
+      <View style={styles.container}>
         <StatusBar
           barStyle={currentTheme.name === 'light' ? 'dark-content' : 'light-content'}
           backgroundColor={currentTheme.headerBackground}
         />
 
-        <TopBar
-          currentTheme={currentTheme}
-          activeScreen={activeScreen}
-          setIsSideMenuOpen={setIsSideMenuOpen}
-          searchTerm={searchTerm}
-          setSearchTerm={setSearchTerm}
-          setActiveScreen={setActiveScreen}
-        />
+        {ownTitle ? null : (
+          <TopBar
+            key={`top ${textScale}`}
+            currentTheme={currentTheme}
+            activeScreen={activeScreen}
+            setIsSideMenuOpen={setIsSideMenuOpen}
+            searchTerm={searchTerm}
+            setSearchTerm={setSearchTerm}
+            setActiveScreen={setActiveScreen}
+            fieldRef={holdSearchField}
+          />
+        )}
 
-        <View style={[styles.container, { paddingLeft: insets.left, paddingRight: insets.right }]}>
+        {/* On an iPad the pages look after the text size themselves, and keep their place. */}
+        <View
+          key={IS_TABLET ? 'page' : `page ${textScale}`}
+          style={[
+            styles.container,
+            { paddingLeft: insets.left, paddingRight: insets.right },
+            ownTitle && { paddingTop: insets.top },
+          ]}
+        >
           {renderScreen()}
         </View>
 
-        <BottomNavigation
-          activeScreen={activeScreen}
-          setActiveScreen={setActiveScreen}
-          currentTheme={currentTheme}
-          onDoubleTap={handleDoubleTap}
-          covered={navigationCovered}
-        />
+        {shell.kind === 'bar' ? (
+          <BottomNavigation
+            key={`bar ${textScale}`}
+            onLayout={IS_TABLET ? event => setBarHeight(event.nativeEvent.layout.height) : undefined}
+            activeScreen={activeScreen}
+            setActiveScreen={setActiveScreen}
+            currentTheme={currentTheme}
+            onDoubleTap={handleDoubleTap}
+            covered={navigationCovered}
+          />
+        ) : null}
 
         <SideMenu
+          key={`menu ${textScale}`}
           isOpen={isSideMenuOpen}
           onClose={() => setIsSideMenuOpen(false)}
-          theme={theme}
-          setTheme={saveTheme}
-          isIncognitoMode={isIncognitoMode}
-          toggleIncognitoMode={() => saveIncognitoMode(!isIncognitoMode)}
-          viewMode={viewMode}
-          setViewMode={saveViewMode}
           currentTheme={currentTheme}
-          historyDAO={historyDAO}
-          workDAO={workDAO}
-          settingsDAO={settingsDAO}
+          {...settings}
         />
       </View>
     </View>
@@ -1163,11 +1231,23 @@ const styles = StyleSheet.create({
     padding: 16,
     borderBottomWidth: hairline,
   },
+  // As high on every page, whatever is in it.
+  headerTablet: {
+    paddingBottom: 12,
+  },
+  inHeaderTablet: {
+    minHeight: 38,
+    justifyContent: 'center',
+  },
   searchContainer: {
     flex: 1,
     flexDirection: 'row',
     alignItems: 'center',
     marginRight: 12,
+  },
+  searchBesideSidebar: {
+    maxWidth: 520,
+    marginRight: 0,
   },
   titleHeader: {
     flex: 1,

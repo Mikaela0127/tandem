@@ -28,6 +28,7 @@ import { fetchWorkFromWorkID } from '../web/worksScreen/fetchWork';
 import { fetchChapterWithTheme } from '../web/worksScreen/fetchChapter';
 import ChapterReader from './chapterReader';
 import {
+  navigateToChapter,
   navigateToNextChapter,
   navigateToPreviousChapter,
 } from '../utils/ChapterNavigationHelpers';
@@ -35,6 +36,7 @@ import sendKudo from '../web/other/kudoRequest';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { DEFAULT_CATEGORY, loadCategories } from '../storage/categories';
 import CategorySelectionModal from '../components/WorkScreen/CategorySelectionModal';
+import Popover from '../components/common/Popover';
 import { confirmRemoval } from '../components/WorkScreen/confirmRemoval';
 import { markForLater } from '../web/other/markedLater';
 import Toast from 'react-native-toast-message';
@@ -64,7 +66,7 @@ import { useTranslation } from 'react-i18next';
 import { formatDate } from '../utils/dates';
 import { column, IS_TABLET } from '../utils/tablet';
 import { PAGE_PADDING, useWideLayout } from '../utils/wideLayout';
-import { useWindowWidth } from '../utils/windowSize';
+import { useContentWidth } from '../utils/shell';
 import { useDialogInsets } from '../utils/dialogInsets';
 import { StackActions, useFocusEffect, useNavigation } from '@react-navigation/native';
 import { WholeWorkDialog, WholeWorkStrip, useWholeWork } from './translation/WholeWorkPanel';
@@ -79,37 +81,15 @@ import {
 } from './translation/resultTranslation';
 import { loadReaderPrefs } from '../translation/readerPrefs';
 import { loadTranslationSettings } from '../translation/configStore';
-import { fitsWithOriginal, numberedChapterTitle, splitChapterName } from '../translation/chapterName';
+import { fitsWithOriginal } from '../translation/chapterName';
+import { resultsRevision, useChapterTitle } from '../components/WorkScreen/useChapterTitle';
+import ReaderChapters from '../components/Reader/ReaderChapters';
+import ReaderPanel from '../components/Reader/ReaderPanel';
+import { useReaderPanels } from '../utils/readerPanels';
 import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 import InAppBrowser from 'react-native-inappbrowser-reborn';
 
 const NATIVE_DOWNLOAD_FORMATS = ['azw3', 'epub', 'mobi', 'pdf', 'html'];
-
-// A chapter's translated title with its original, or null while the original is shown
-// alone. `translate`: null, or how to ask for it (chapterTranslate in ChapterInfoScreen).
-const useChapterTitle = (name, translate) => {
-  const parts = splitChapterName(name);
-  const result = useResultTranslation(
-    translate && !parts.numbered ? { title: parts.title, language: translate.language } : null,
-    { asked: translate?.asked, revision: translate?.revision },
-  );
-  const madeBy = result.madeBy[0];
-  const { onMadeBy, onFailed } = translate ?? {};
-  useEffect(() => {
-    if (madeBy) onMadeBy?.(madeBy);
-  }, [madeBy, onMadeBy]);
-  useEffect(() => {
-    if (result.failed) onFailed?.();
-  }, [result.failed, onFailed]);
-
-  const translation = parts.numbered
-    ? translate?.numbered
-      ? numberedChapterTitle(parts.numbered)
-      : null
-    : result.title;
-  if (!showsResult(parts.title, translation)) return null;
-  return { shown: `${parts.prefix}${translation}`, original: parts.title, numbered: parts.numbered };
-};
 
 // A chapter's title in its one-line row: the translation with the original after it, or
 // the translation alone when both do not fit. `title`: what useChapterTitle returned.
@@ -450,9 +430,11 @@ export const ReaderWrapper = ({ route }) => {
     chapterDAO,
     kudoHistoryDAO,
     workDAO,
+    chapterTitles,
   } = route.params;
 
   const { t } = useTranslation();
+  const panels = useReaderPanels();
   const [chapterData, setChapterData] = useState(initialChapterData);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState(undefined);
@@ -544,6 +526,27 @@ export const ReaderWrapper = ({ route }) => {
     settingsDAO,
   ]);
 
+  const openChapter = async index => {
+    if (loading) return;
+    if (panels.left.where === 'over') panels.close('left');
+    if (index === chapterData.chapterIndex) return;
+    try {
+      setLoading(true);
+      await navigateToChapter({
+        workId: chapterData.workId,
+        chapterList,
+        index,
+        currentTheme,
+        onChapterChange: handleChapterChange,
+        historyDAO,
+        settingsDAO,
+      });
+    } catch (error) {
+      console.log(error);
+      setError(error);
+    }
+  };
+
   if (error) {
     return (
       <SafeAreaView
@@ -580,15 +583,36 @@ export const ReaderWrapper = ({ route }) => {
       style={[
         styles.container,
         { backgroundColor: currentTheme.backgroundColor },
+        IS_TABLET && styles.withPanels,
       ]}
     >
       <StatusBar backgroundColor={currentTheme.headerBackground} />
+      {IS_TABLET ? (
+        <ReaderPanel side="left" panel={panels.left} onClose={() => panels.close('left')} theme={currentTheme}>
+          <ReaderChapters
+            workId={chapterData.workId}
+            chapters={chapterList}
+            current={chapterData.chapterIndex}
+            shown={panels.left.where !== 'away'}
+            titles={chapterTitles}
+            progressDAO={progressDAO}
+            onOpen={openChapter}
+            onClose={() => panels.close('left')}
+            theme={currentTheme}
+          />
+        </ReaderPanel>
+      ) : null}
       {loading ? (
-        <View style={styles.loadingContainer}>
-          <ActivityIndicator size="large" color={currentTheme.primaryColor} />
-        </View>
+        <>
+          <View style={styles.loadingContainer}>
+            <ActivityIndicator size="large" color={currentTheme.primaryColor} />
+          </View>
+          {/* The chapter that comes brings its own. */}
+          {panels.right.where === 'beside' ? <View style={{ width: panels.right.width }} /> : null}
+        </>
       ) : (
         <ChapterReader
+          panels={panels}
           currentTheme={currentTheme}
           workId={chapterData.workId}
           workTitle={chapterData.workTitle}
@@ -614,6 +638,46 @@ export const ReaderWrapper = ({ route }) => {
     </SafeAreaView>
   );
 };
+
+// The menus of the header: beside their button on an iPad, in the corner under it on a phone.
+const WorkMenu = ({ visible, onClose, onDismiss, anchorRef, room, theme, children }) =>
+  IS_TABLET ? (
+    <Popover
+      visible={visible}
+      onClose={onClose}
+      onDismiss={onDismiss}
+      anchorRef={anchorRef}
+      width={280}
+      theme={theme}
+    >
+      {children}
+    </Popover>
+  ) : (
+    <Modal
+      transparent={true}
+      visible={visible}
+      onRequestClose={onClose}
+      onDismiss={onDismiss}
+      animationType="fade"
+    >
+      <Pressable
+        style={[styles.menuOverlay, room]}
+        onPress={onClose}
+        accessible={false}
+        importantForAccessibility="no"
+        onAccessibilityEscape={onClose}
+      >
+        <View
+          style={[
+            styles.menuContainer,
+            { backgroundColor: theme.cardBackground, borderColor: theme.borderColor },
+          ]}
+        >
+          <ScrollView style={styles.dialogScroll}>{children}</ScrollView>
+        </View>
+      </Pressable>
+    </Modal>
+  );
 
 const ChapterInfoScreen = ({ route }) => {
   const {
@@ -664,7 +728,7 @@ const ChapterInfoScreen = ({ route }) => {
             on: prefs.translateResults,
             summaries: prefs.resultsScope === 'titles_summaries',
             // What a translation shown here depends on, beyond the switch.
-            revision: `${settings.target}|${prefs.resultsConfigId ?? settings.activeId}`,
+            revision: resultsRevision(prefs, settings),
           };
           setResults(p => (JSON.stringify(p) === JSON.stringify(next) ? p : next));
         })
@@ -708,15 +772,18 @@ const ChapterInfoScreen = ({ route }) => {
     revisionRef.current = results.revision;
   }, [results.revision]);
   useEffect(() => setChaptersFailed(false), [translating, asked]);
-  const windowWidth = useWindowWidth();
-  // On a wide iPad window the work stands at the left, its chapters beside it.
+  const pageWidth = useContentWidth();
+  // On a wide iPad page the work stands at the left, its chapters beside it.
   const { workDetails: detailsWidth } = useWideLayout();
   const beside = detailsWidth > 0;
   // Of the list of chapters.
-  const width = Math.min(windowWidth - detailsWidth, column?.maxWidth ?? windowWidth);
+  const width = Math.min(pageWidth - detailsWidth, column?.maxWidth ?? pageWidth);
   const fontScale = PixelRatio.getFontScale();
   const { bottom: bottomInset } = useSafeAreaInsets();
   const dialogInsets = useDialogInsets();
+  const libraryButton = useRef(null);
+  const downloadButton = useRef(null);
+  const moreButton = useRef(null);
   const menuRoom = {
     // Under the status bar iOS blurs what scrolls, here the menu's upper corners.
     paddingTop: Math.max(50, dialogInsets.top),
@@ -1184,6 +1251,12 @@ const ChapterInfoScreen = ({ route }) => {
           chapterDAO: chapterDAO,
           kudoHistoryDAO: kudoHistoryDAO,
           workDAO: workDAO,
+          chapterTitles: chapterTranslate && {
+            language: chapterTranslate.language,
+            asked: chapterTranslate.asked,
+            revision: chapterTranslate.revision,
+            numbered: chapterTranslate.numbered,
+          },
         });
       } catch (error) {
         console.error('Error opening chapter reader:', error);
@@ -1200,6 +1273,7 @@ const ChapterInfoScreen = ({ route }) => {
       historyDAO,
       progressDAO,
       workDAO,
+      chapterTranslate,
       t,
     ],
   );
@@ -1263,209 +1337,171 @@ const ChapterInfoScreen = ({ route }) => {
   };
 
   const renderHeaderMenu = () => (
-    <Modal
-      transparent={true}
+    <WorkMenu
       visible={menuVisible}
-      onRequestClose={() => setMenuVisible(false)}
+      onClose={() => setMenuVisible(false)}
       onDismiss={handleMenuDismissed}
-      animationType="fade"
+      anchorRef={moreButton}
+      room={menuRoom}
+      theme={currentTheme}
     >
-      <Pressable
-        style={[styles.menuOverlay, menuRoom]}
-        onPress={() => setMenuVisible(false)}
-        accessible={false}
-        importantForAccessibility="no"
-        onAccessibilityEscape={() => setMenuVisible(false)}
-      >
+        <TouchableOpacity
+          style={styles.menuItem}
+          onPress={handleOpenWebFromMenu}
+          accessibilityRole="link"
+        >
+          <Icon name="open-in-browser" size={20} color={currentTheme.textColor} />
+          <Text style={[styles.menuItemText, { color: currentTheme.textColor }]}>
+            {t('screen_work_open_in_web')}
+          </Text>
+        </TouchableOpacity>
+        <View style={[styles.menuDivider, { backgroundColor: currentTheme.borderColor }]} />
+        <TouchableOpacity style={styles.menuItem} onPress={handleBookmark} accessibilityRole="button">
+          <Icon
+            name="bookmark-add"
+            size={20}
+            color={currentTheme.textColor}
+          />
+          <Text
+            style={[styles.menuItemText, { color: currentTheme.textColor }]}
+          >
+            {t('screen_work_bookmark')}
+          </Text>
+        </TouchableOpacity>
+
         <View
           style={[
-            styles.menuContainer,
-            {
-              backgroundColor: currentTheme.cardBackground,
-              borderColor: currentTheme.borderColor,
-            },
+            styles.menuDivider,
+            { backgroundColor: currentTheme.borderColor },
           ]}
+        />
+
+        <TouchableOpacity
+          style={styles.menuItem}
+          onPress={handleMarkForLater}
+          accessibilityRole="button"
         >
-          <ScrollView style={styles.dialogScroll}>
-          <TouchableOpacity
-            style={styles.menuItem}
-            onPress={handleOpenWebFromMenu}
-            accessibilityRole="link"
+          <Icon name="watch-later" size={20} color={currentTheme.textColor} />
+          <Text
+            style={[styles.menuItemText, { color: currentTheme.textColor }]}
           >
-            <Icon name="open-in-browser" size={20} color={currentTheme.textColor} />
-            <Text style={[styles.menuItemText, { color: currentTheme.textColor }]}>
-              {t('screen_work_open_in_web')}
-            </Text>
-          </TouchableOpacity>
-          <View style={[styles.menuDivider, { backgroundColor: currentTheme.borderColor }]} />
-          <TouchableOpacity style={styles.menuItem} onPress={handleBookmark} accessibilityRole="button">
-            <Icon
-              name="bookmark-add"
-              size={20}
-              color={currentTheme.textColor}
+            {t('screen_work_mark_for_later')}
+          </Text>
+        </TouchableOpacity>
+
+        <View
+          style={[
+            styles.menuDivider,
+            { backgroundColor: currentTheme.borderColor },
+          ]}
+        />
+
+        <TouchableOpacity style={styles.menuItem} onPress={handleRefresh} accessibilityRole="button">
+          <Icon name="refresh" size={20} color={currentTheme.textColor} />
+          <Text
+            style={[styles.menuItemText, { color: currentTheme.textColor }]}
+          >
+            {t('screen_work_refresh')}
+          </Text>
+        </TouchableOpacity>
+
+        <View
+          style={[
+            styles.menuDivider,
+            { backgroundColor: currentTheme.borderColor },
+          ]}
+        />
+
+        <TouchableOpacity
+          style={styles.menuItem}
+          onPress={() => {
+            setMenuVisible(false);
+            setWholeWorkVisible(true);
+          }}
+          accessibilityRole="button"
+        >
+          <Icon name="translate" size={20} color={currentTheme.textColor} />
+          <Text
+            style={[styles.menuItemText, { color: currentTheme.textColor }]}
+          >
+            {t('whole_work_menu')}
+          </Text>
+        </TouchableOpacity>
+
+        {workLang !== 'zh' ? (
+          <>
+            <View
+              style={[
+                styles.menuDivider,
+                { backgroundColor: currentTheme.borderColor },
+              ]}
             />
-            <Text
-              style={[styles.menuItemText, { color: currentTheme.textColor }]}
-            >
-              {t('screen_work_bookmark')}
-            </Text>
-          </TouchableOpacity>
 
-          <View
-            style={[
-              styles.menuDivider,
-              { backgroundColor: currentTheme.borderColor },
-            ]}
-          />
-
-          <TouchableOpacity
-            style={styles.menuItem}
-            onPress={handleMarkForLater}
-            accessibilityRole="button"
-          >
-            <Icon name="watch-later" size={20} color={currentTheme.textColor} />
-            <Text
-              style={[styles.menuItemText, { color: currentTheme.textColor }]}
-            >
-              {t('screen_work_mark_for_later')}
-            </Text>
-          </TouchableOpacity>
-
-          <View
-            style={[
-              styles.menuDivider,
-              { backgroundColor: currentTheme.borderColor },
-            ]}
-          />
-
-          <TouchableOpacity style={styles.menuItem} onPress={handleRefresh} accessibilityRole="button">
-            <Icon name="refresh" size={20} color={currentTheme.textColor} />
-            <Text
-              style={[styles.menuItemText, { color: currentTheme.textColor }]}
-            >
-              {t('screen_work_refresh')}
-            </Text>
-          </TouchableOpacity>
-
-          <View
-            style={[
-              styles.menuDivider,
-              { backgroundColor: currentTheme.borderColor },
-            ]}
-          />
-
-          <TouchableOpacity
-            style={styles.menuItem}
-            onPress={() => {
-              setMenuVisible(false);
-              setWholeWorkVisible(true);
-            }}
-            accessibilityRole="button"
-          >
-            <Icon name="translate" size={20} color={currentTheme.textColor} />
-            <Text
-              style={[styles.menuItemText, { color: currentTheme.textColor }]}
-            >
-              {t('whole_work_menu')}
-            </Text>
-          </TouchableOpacity>
-
-          {workLang !== 'zh' ? (
-            <>
-              <View
-                style={[
-                  styles.menuDivider,
-                  { backgroundColor: currentTheme.borderColor },
-                ]}
-              />
-
-              <TouchableOpacity style={styles.menuItem} onPress={handleTranslateScreen} accessibilityRole="button">
-                <Icon name="description" size={20} color={currentTheme.textColor} />
-                <Text
-                  style={[styles.menuItemText, { color: currentTheme.textColor }]}
-                >
-                  {t(pageTranslated ? 'translation_results_show_original' : 'screen_work_translate_screen')}
-                </Text>
-              </TouchableOpacity>
-            </>
-          ) : null}
-          </ScrollView>
-        </View>
-      </Pressable>
-    </Modal>
+            <TouchableOpacity style={styles.menuItem} onPress={handleTranslateScreen} accessibilityRole="button">
+              <Icon name="description" size={20} color={currentTheme.textColor} />
+              <Text
+                style={[styles.menuItemText, { color: currentTheme.textColor }]}
+              >
+                {t(pageTranslated ? 'translation_results_show_original' : 'screen_work_translate_screen')}
+              </Text>
+            </TouchableOpacity>
+          </>
+        ) : null}
+    </WorkMenu>
   );
 
   const renderDownloadHeaderMenu = () => (
-    <Modal
-      transparent={true}
+    <WorkMenu
       visible={downloadMenuVisible}
-      onRequestClose={() => setDownloadMenuVisible(false)}
-      animationType="fade"
+      onClose={() => setDownloadMenuVisible(false)}
+      anchorRef={downloadButton}
+      room={menuRoom}
+      theme={currentTheme}
     >
-      <Pressable
-        style={[styles.menuOverlay, menuRoom]}
-        onPress={() => setDownloadMenuVisible(false)}
-        accessible={false}
-        importantForAccessibility="no"
-        onAccessibilityEscape={() => setDownloadMenuVisible(false)}
-      >
+        {[1, 5, 10, 25, -1, -2].map(menuDownloadButton)}
+
         <View
           style={[
-            styles.menuContainer,
-            {
-              backgroundColor: currentTheme.cardBackground,
-              borderColor: currentTheme.borderColor,
-            },
+            styles.menuDivider,
+            { backgroundColor: currentTheme.borderColor },
           ]}
+        />
+
+        <TouchableOpacity
+          style={styles.menuItem}
+          onPress={() => {
+            setDownloadMenuVisible(false);
+            setNativeDownloadModalVisible(true);
+          }}
+          accessibilityRole="button"
         >
-          <ScrollView style={styles.dialogScroll}>
-          {[1, 5, 10, 25, -1, -2].map(menuDownloadButton)}
-
-          <View
+          <Icon name="download" size={20} color={currentTheme.primaryColor} />
+          <Text
             style={[
-              styles.menuDivider,
-              { backgroundColor: currentTheme.borderColor },
+              styles.menuItemText,
+              { color: currentTheme.primaryColor },
             ]}
-          />
-
-          <TouchableOpacity
-            style={styles.menuItem}
-            onPress={() => {
-              setDownloadMenuVisible(false);
-              setNativeDownloadModalVisible(true);
-            }}
-            accessibilityRole="button"
           >
-            <Icon name="download" size={20} color={currentTheme.primaryColor} />
-            <Text
-              style={[
-                styles.menuItemText,
-                { color: currentTheme.primaryColor },
-              ]}
-            >
-              {t('screen_work_native_download')}
-            </Text>
-          </TouchableOpacity>
+            {t('screen_work_native_download')}
+          </Text>
+        </TouchableOpacity>
 
-          <View
-            style={[
-              styles.menuDivider,
-              { backgroundColor: currentTheme.borderColor },
-            ]}
-          />
+        <View
+          style={[
+            styles.menuDivider,
+            { backgroundColor: currentTheme.borderColor },
+          ]}
+        />
 
-          <TouchableOpacity style={styles.menuItem} onPress={deleteAllChapters} accessibilityRole="button">
-            <Icon name="delete" size={20} color={currentTheme.warningTextColor} />
-            <Text
-              style={[styles.menuItemText, { color: currentTheme.warningTextColor }]}
-            >
-              {t('screen_work_delete_all')}
-            </Text>
-          </TouchableOpacity>
-          </ScrollView>
-        </View>
-      </Pressable>
-    </Modal>
+        <TouchableOpacity style={styles.menuItem} onPress={deleteAllChapters} accessibilityRole="button">
+          <Icon name="delete" size={20} color={currentTheme.warningTextColor} />
+          <Text
+            style={[styles.menuItemText, { color: currentTheme.warningTextColor }]}
+          >
+            {t('screen_work_delete_all')}
+          </Text>
+        </TouchableOpacity>
+    </WorkMenu>
   );
 
   const renderNativeDownloadModal = () => (
@@ -1602,8 +1638,9 @@ const ChapterInfoScreen = ({ route }) => {
       : t('screen_work_continue_chapter', { number: upNext.index + 1 });
   };
 
-  const renderRoundButton = ({ icon, label, onPress, color, selected, busy = false }) => (
+  const renderRoundButton = ({ icon, label, onPress, color, selected, busy = false, buttonRef }) => (
     <TouchableOpacity
+      ref={buttonRef}
       onPress={onPress}
       disabled={busy}
       accessibilityRole="button"
@@ -1655,6 +1692,7 @@ const ChapterInfoScreen = ({ route }) => {
           icon: inLibrary ? 'bookmark' : 'bookmark-border',
           label: t(inLibrary ? 'screen_work_in_library' : 'screen_work_add_to_library'),
           onPress: handleAddToLibrary,
+          buttonRef: libraryButton,
           color: inLibrary ? currentTheme.primaryColor : currentTheme.iconColor,
           selected: inLibrary,
         })}
@@ -2101,6 +2139,7 @@ const ChapterInfoScreen = ({ route }) => {
         </TouchableOpacity>
         <View style={styles.headerSpace} />
         <TouchableOpacity
+          ref={downloadButton}
           accessibilityRole="button"
           accessibilityLabel={t('screen_work_download')}
           onPress={() => setDownloadMenuVisible(true)}
@@ -2109,6 +2148,7 @@ const ChapterInfoScreen = ({ route }) => {
           <Icon name="download" size={24} color={currentTheme.iconColor} />
         </TouchableOpacity>
         <TouchableOpacity
+          ref={moreButton}
           accessibilityRole="button"
           accessibilityLabel={t('screen_work_more')}
           onPress={() => setMenuVisible(true)}
@@ -2202,6 +2242,7 @@ const ChapterInfoScreen = ({ route }) => {
         categories={categories}
         onSelect={handleCategorySelect}
         onCancel={() => setShowCategoryModal(false)}
+        anchorRef={libraryButton}
         theme={currentTheme}
         title={t('component_quick_actions_add_collection')}
       />
@@ -2214,6 +2255,7 @@ const styles = StyleSheet.create({
   container: {
     flex: 1,
   },
+  withPanels: { flexDirection: 'row' },
   header: {
     flexDirection: 'row',
     alignItems: 'center',

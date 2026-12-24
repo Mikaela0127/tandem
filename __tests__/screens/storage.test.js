@@ -17,6 +17,7 @@ jest.mock('react-native', () => ({
 }));
 jest.mock('react-native-fs', () => ({}));
 jest.mock('react-native-vector-icons/MaterialIcons', () => 'Icon');
+jest.mock('../../main/components/common/BackButton', () => 'BackButton');
 jest.mock('react-native-toast-message', () => ({ show: jest.fn() }));
 jest.mock('react-i18next', () => ({ useTranslation: () => ({ t: key => key }) }));
 jest.mock('@react-navigation/native', () => ({ useNavigation: () => ({ goBack: jest.fn() }) }));
