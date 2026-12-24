@@ -68,7 +68,7 @@ export async function fetchComments(setCannotNext, setStep, preferHTML, singleCh
     // Sent even for a work without comments, so a reply without it is some other page.
     const thread = response.split('.append("<!-- START thread -->')[1];
     if (thread === undefined) throw new Error(`No comment thread for work or chapter ${workOrChapterId}`);
-    const htmlCT = thread.split('");')[0].replaceAll('\\n','').replaceAll('\\','');
+    const htmlCT = thread.split(/(?<!\\)"\);/)[0].replaceAll('\\n','').replaceAll('\\','');
     setStep("Parsing");
     const doc = new DomParser().parseFromString(htmlCT, "text/html");
 
@@ -103,7 +103,7 @@ export async function fetchComments(setCannotNext, setStep, preferHTML, singleCh
       const id = coms[i].getAttribute("id").split("_")[1];
 
       if (coms[i].childNodes.length < 3) {
-        addComment(new Comment({ id, isDeleted: true }), coms[i].parentNode.parentNode.tagName === "li" && "next")
+        addComment(new Comment({ id, isDeleted: true }), coms[i].parentNode.parentNode?.tagName === "li" && "next")
         continue
       }
 

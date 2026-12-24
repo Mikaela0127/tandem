@@ -354,12 +354,13 @@ export async function fetchWorkFromWorkID(workId, workDAO, chapterDAO, force = f
       isCompleted: isCompleted ? 1 : 0,
     });
 
+    // The chapters first: the library update finds new ones by the count saved with the
+    // work, so an interrupted save leaves them to be found again.
+    console.log(`[DB] Syncing ${cleanChapters.length} chapters...`);
+    await chapterDAO.syncChaptersForWork(workId, cleanChapters, downloadOnUpdate);
+
     console.log(`[DB] Updating Work Metadata...`);
     await workDAO.add(work);
-
-    console.log(`[DB] Syncing ${cleanChapters.length} chapters...`);
-
-    await chapterDAO.syncChaptersForWork(workId, cleanChapters, downloadOnUpdate);
     const jsonSetting = await getJsonSettings();
     if (jsonSetting.downloadOnUpdate && downloadOnUpdate) {
       processQueue()

@@ -20,7 +20,7 @@ jest.mock('react-native', () => ({
   TouchableOpacity: 'TouchableOpacity',
   View: 'View',
 }));
-jest.mock('react-native-fs', () => ({ unlink: jest.fn(async () => {}), copyFile: jest.fn(async () => {}) }));
+jest.mock('react-native-fs', () => ({ unlink: jest.fn(async () => {}), copyFile: jest.fn(async () => {}), exists: jest.fn(async () => true) }));
 jest.mock('react-native-vector-icons/MaterialIcons', () => 'Icon');
 jest.mock('../../main/components/common/BackButton', () => 'BackButton');
 jest.mock('react-native-toast-message', () => ({ show: jest.fn() }));
@@ -173,7 +173,9 @@ describe('creating a backup on Android', () => {
     test.each([
       ['a place that cannot be written that way keeps the copy of the picker', 'ENOENT', 'success'],
       ['a write that breaks off is a failure', 'EUNSPECIFIED', 'error'],
-    ])('%s', async (_, code, type) => {
+      ['a temporary file that is gone is a failure', 'ENOENT', 'error', false],
+    ])('%s', async (_, code, type, exists = true) => {
+      RNFS.exists.mockResolvedValue(exists);
       RNFS.copyFile.mockRejectedValue(Object.assign(new Error('x'), { code }));
       await createBackup();
       expect(Toast.show.mock.calls.map(([toast]) => toast.type)).toEqual([type]);

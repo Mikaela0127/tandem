@@ -170,7 +170,7 @@ let leftoversDeleted = false;
 // At the start of the app. Once per process: Android can open the app's page anew while the
 // save dialog is still copying the file.
 export async function deleteOldTemporaryBackups() {
-  if (leftoversDeleted) return;
+  if (leftoversDeleted || Platform.OS === 'web') return;
   leftoversDeleted = true;
   await deleteLeftoverBackups(Platform.OS === 'android' ? RNFS.CachesDirectoryPath : getBackupDir());
 }

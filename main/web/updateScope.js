@@ -8,8 +8,10 @@ export function worksToCheck(works, libraryIds) {
 }
 
 // A complete work whose chapters are still missing after this many checks is left alone
-// until its numbers change, and one run checks at most this many such works.
+// until its numbers change or a month has passed (the reader may have been logged out), and
+// one run checks at most this many such works.
 export const MAX_FILL_TRIES = 3;
+export const FILL_TRIES_LAST = 30 * 24 * 60 * 60 * 1000;
 export const MAX_FILLS_PER_RUN = 20;
 
 const fillState = (posted, stored) => `${posted}/${stored}`;
@@ -18,7 +20,7 @@ const fillState = (posted, stored) => `${posted}/${stored}`;
 // which saves no chapters, or fetched when saving the chapters failed after the work.
 // worksToCheck skips them, so their missing chapters would never be found.
 // `storedChapters`: work id -> chapters stored. `tries`: see noteFillTry.
-export function worksToFill(works, libraryIds, storedChapters, tries) {
+export function worksToFill(works, libraryIds, storedChapters, tries, now = Date.now()) {
   const inLibrary = new Set(Array.from(libraryIds, id => String(id)));
   return works
     .filter(work => {
@@ -27,26 +29,39 @@ export function worksToFill(works, libraryIds, storedChapters, tries) {
       if (!inLibrary.has(id) || work.chapterCount !== work.currentChapter) return false;
       if (!(stored < Number(work.currentChapter))) return false;
       const past = tries[id];
-      return past?.state !== fillState(work.currentChapter, stored) || past.count < MAX_FILL_TRIES;
+      return (
+        past?.state !== fillState(work.currentChapter, stored) ||
+        past.count < MAX_FILL_TRIES ||
+        now - past.at > FILL_TRIES_LAST
+      );
     })
     .slice(0, MAX_FILLS_PER_RUN);
 }
 
 // Counts a check that left `stored` of `posted` chapters, so that a work AO3 keeps
 // answering the same way for is not asked about for ever. Returns the new tries.
-export function noteFillTry(tries, workId, posted, stored) {
+export function noteFillTry(tries, workId, posted, stored, now = Date.now()) {
   const { [String(workId)]: past, ...rest } = tries;
   if (stored >= Number(posted)) return rest;
   const state = fillState(posted, stored);
-  const count = past?.state === state ? past.count + 1 : 1;
-  return { ...rest, [String(workId)]: { state, count } };
+  const count = past?.state === state && now - past.at <= FILL_TRIES_LAST ? past.count + 1 : 1;
+  return { ...rest, [String(workId)]: { state, count, at: now } };
 }
 
-// Whether a failed check says something about its work: it is gone, or the database refused
-// its chapters. AO3 being down or slow, a pause, Cloudflare or a phone without a network
-// does not, and is not counted as a try.
+const OUTSIDE_ERRORS = ['CloudflareBlockedError', 'TimeoutError', 'RequestTimeoutError', 'AbortError'];
+
+// Whether a failed check says something about its work: it is gone, its page cannot be read,
+// or its chapters cannot be saved. AO3 being down or slow, a pause, Cloudflare or a phone
+// without a network does not, and is not counted as a try.
 export function isAboutWork(error, kind) {
-  return kind === 'work' || /constraint failed/i.test(error?.message || '');
+  const status = error?.response?.status ?? error?.status;
+  return !(
+    kind === 'pause' ||
+    status === 408 ||
+    status >= 500 ||
+    OUTSIDE_ERRORS.includes(error?.name) ||
+    /^(network request |failed to fetch|load failed)/i.test(error?.message || '')
+  );
 }
 
 // How a failed work check counts toward ending the run: 'pause' (AO3 asked for a

@@ -56,11 +56,12 @@ export function dayKey(value) {
 
 /** The first and last moment, in the phone's time zone, of the days between two day keys. */
 export function dayBounds(start, end) {
-  const at = (key, ...time) => {
+  const midnight = (key, daysLater) => {
     const [year, month, day] = key.split('-').map(Number);
-    return new Date(year, month - 1, day, ...time).getTime();
+    return new Date(year, month - 1, day + daysLater).getTime();
   };
-  return [at(start, 0, 0, 0, 0), at(end || start, 23, 59, 59, 999)];
+  // Not 23:59 of the last day: where clocks go back at midnight, that hour comes twice.
+  return [midnight(start, 0), midnight(end || start, 1) - 1];
 }
 
 /** How many midnights lie between the two moments: 0 is today, 1 yesterday. */

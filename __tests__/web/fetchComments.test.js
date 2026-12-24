@@ -47,6 +47,17 @@ test('deleted comments at the top are kept, with the replies below them', async 
   expect(comments).toMatchObject([{ id: '1', isDeleted: true, children: [{ id: '2', isDeleted: true }] }]);
 });
 
+test('several deleted comments at the top are all kept', async () => {
+  answer(reply(deleted(1) + deleted(2)));
+  expect((await load()).map(c => c.id).sort()).toEqual(['1', '2']);
+});
+
+test('a comment with a quotation mark, bracket and semicolon does not cut the page short', async () => {
+  const text = deleted(1).replace('(Previous comment deleted.)', 'I yelled (at "him"); then slept');
+  answer(reply(text + deleted(2)));
+  expect((await load()).map(c => c.id).sort()).toEqual(['1', '2']);
+});
+
 test('a failed request throws', async () => {
   fail(new Error('Network request failed'));
   await expect(load()).rejects.toThrow('Network request failed');

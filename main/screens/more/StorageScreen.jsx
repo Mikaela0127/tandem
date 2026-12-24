@@ -159,8 +159,8 @@ export default function StorageScreen({ route }) {
       await RNFS.copyFile(path, uri);
     } catch (err) {
       // The place (a cloud folder, say) cannot open its files that way; nothing was changed,
-      // and the picker's copy is complete.
-      if (err?.code !== 'ENOENT') throw err;
+      // and the picker's copy is complete. The same code says that our own file is gone.
+      if (err?.code !== 'ENOENT' || !(await RNFS.exists(path))) throw err;
     }
   }
 

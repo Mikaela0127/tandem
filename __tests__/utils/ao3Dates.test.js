@@ -19,7 +19,7 @@ afterAll(() => {
 });
 
 if (!process.env.AO3_DATES_ZONE) {
-  test.each(['America/Los_Angeles', 'UTC', 'Asia/Shanghai', 'Pacific/Kiritimati'])(
+  test.each(['America/Los_Angeles', 'UTC', 'Asia/Shanghai', 'Pacific/Kiritimati', 'America/Santiago'])(
     'the same in %s',
     zone => {
       execFileSync(process.execPath, [require.resolve('jest/bin/jest'), '--runTestsByPath', require.resolve('./ao3Dates.test.js')], {
@@ -81,4 +81,11 @@ test('the calendar of the history counts days in the time zone of the phone', ()
   expect(start).toBe(new Date(2026, 11, 22).getTime());
   expect(end).toBe(new Date(2026, 11, 23).getTime() - 1);
   expect(dayBounds('2026-12-22', '2026-12-24')[1]).toBe(new Date(2026, 11, 25).getTime() - 1);
+});
+
+test('every moment of a year lies in the bounds of its own day, also when clocks change', () => {
+  for (let at = Date.UTC(2026, 0, 2); at < Date.UTC(2027, 0, 2); at += 1800000) {
+    const [start, end] = dayBounds(dayKey(at), null);
+    if (at < start || at > end) throw new Error(new Date(at).toISOString());
+  }
 });

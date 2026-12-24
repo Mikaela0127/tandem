@@ -1,5 +1,6 @@
 // Library updates check only works in the library that may have new chapters.
 import {
+  FILL_TRIES_LAST,
   failureKind,
   isAboutWork,
   MAX_FILL_TRIES,
@@ -55,6 +56,10 @@ describe('complete works with chapters missing', () => {
     expect(ids([complete('1', 5)], ['1'], new Map([['1', 4]]), tries)).toEqual([]);
     expect(ids([complete('1', 6)], ['1'], new Map([['1', 4]]), tries)).toEqual(['1']);
     expect(noteFillTry(tries, '1', 5, 5)).toEqual({});
+    // Asked again after a month, three times more.
+    const later = Date.now() + FILL_TRIES_LAST + 1000;
+    expect(worksToFill([complete('1', 5)], ['1'], new Map([['1', 4]]), tries, later)).toHaveLength(1);
+    expect(noteFillTry(tries, '1', 5, 4, later)['1'].count).toBe(1);
   });
 
   test('one run checks a limited number of them', () => {
@@ -65,10 +70,12 @@ describe('complete works with chapters missing', () => {
   test('a failure that says nothing about the work is no try', () => {
     expect(isAboutWork({ status: 404 }, 'work')).toBe(true);
     expect(isAboutWork(new Error('UNIQUE constraint failed'), 'ao3')).toBe(true);
+    expect(isAboutWork(new Error('No chapter index on the page'), 'ao3')).toBe(true);
+    expect(isAboutWork(new TypeError("Cannot read property 'x' of undefined"), 'ao3')).toBe(true);
     expect(isAboutWork({}, 'pause')).toBe(false);
     expect(isAboutWork(new TypeError('Network request failed'), 'ao3')).toBe(false);
     expect(isAboutWork(new TypeError('Network request timed out'), 'ao3')).toBe(false);
-    expect(isAboutWork(new Error('AO3 did not answer in time'), 'ao3')).toBe(false);
+    expect(isAboutWork(Object.assign(new Error('AO3 did not answer in time'), { name: 'RequestTimeoutError' }), 'ao3')).toBe(false);
     expect(isAboutWork({ name: 'CloudflareBlockedError' }, 'ao3')).toBe(false);
     expect(isAboutWork({ response: { status: 500 }, message: 'x' }, 'ao3')).toBe(false);
   });
