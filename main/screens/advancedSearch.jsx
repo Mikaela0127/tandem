@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import React, { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import {
   ActivityIndicator,
   DeviceEventEmitter,
@@ -84,6 +84,11 @@ export const fetchRelationshipSuggestions = term =>
 export const fetchFreeformSuggestions = term =>
   fetchAutocompleteSuggestions('freeform', term);
 
+// Kept above a field for its label.
+const LABEL_ROOM = 48;
+// Brings a field to the top of the form (AdvancedSearchScreen); nothing on phones.
+const BringToTop = createContext(undefined);
+
 /**
  * A reusable component for text inputs with autocomplete and tag-style multi-selection.
  */
@@ -101,6 +106,15 @@ const AutocompleteInput = ({
   const [loading, setLoading] = useState(false);
   const [isFocused, setIsFocused] = useState(false);
   const { t } = useTranslation();
+  const input = useRef(null);
+  const bringToTop = useContext(BringToTop);
+  const suggesting = isFocused && suggestions.length > 0;
+
+  // The keyboard would lie over the suggestions: the form keeps only the field itself
+  // above it.
+  useEffect(() => {
+    if (suggesting) bringToTop?.(input.current);
+  }, [suggesting, bringToTop]);
 
   const debouncedFetch = useMemo(
     () =>
@@ -205,6 +219,7 @@ const AutocompleteInput = ({
           ))}
         </View>
         <TextInput
+          ref={input}
           style={[styles.autocompleteInput, { color: theme.textColor }]}
           placeholder={selectedItems.length === 0 ? placeholder : ''}
           placeholderTextColor={theme.placeholderColor}
@@ -223,7 +238,7 @@ const AutocompleteInput = ({
           style={{ marginTop: 8 }}
         />
       )}
-      {isFocused && suggestions.length > 0 && (
+      {suggesting && (
         <View
           style={[
             styles.suggestionsContainer,
@@ -733,6 +748,19 @@ const AdvancedSearchScreen = ({
   const activeCanonicalTag = canonicalTagDismissed
     ? null
     : restoredCanonicalTag;
+
+  const form = useRef(null);
+  const formOffset = useRef(0);
+  const onFormScroll = useCallback(event => {
+    formOffset.current = event.nativeEvent.contentOffset.y;
+  }, []);
+  const bringToTop = useCallback(field => {
+    form.current?.getNativeScrollRef()?.measureInWindow((_x, top) =>
+      field?.measureInWindow((_fieldX, fieldTop) =>
+        form.current?.scrollTo({ y: Math.max(0, formOffset.current + fieldTop - top - LABEL_ROOM) }),
+      ),
+    );
+  }, []);
 
   const [presets, setPresets] = useState([]);
   const [showAddModal, setShowAddModal] = useState(false);
@@ -1410,7 +1438,11 @@ const AdvancedSearchScreen = ({
         </View>
       </View>
 
+      <BringToTop.Provider value={IS_TABLET ? bringToTop : undefined}>
       <ScrollView
+        ref={form}
+        onScroll={IS_TABLET ? onFormScroll : undefined}
+        scrollEventThrottle={100}
         style={styles.container}
         contentContainerStyle={[
           styles.contentContainer,
@@ -1980,6 +2012,7 @@ const AdvancedSearchScreen = ({
           </Text>
         </TouchableOpacity>
       </ScrollView>
+      </BringToTop.Provider>
     </View>
   );
 };
