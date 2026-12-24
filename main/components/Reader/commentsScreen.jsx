@@ -46,6 +46,8 @@ export const CommentsScreen = ({
   const [preferHTML, setPreferHTML] = useState(false);
   const [minusList, setMinusList] = useState([]);
   const [page, setPage] = useState(1);
+  const [error, setError] = useState(null);
+  const fetching = useRef(false);
   const textScale = useTextScale();
   const keptTranslations = useRef(new Map()).current;
   useEffect(() => () => stopTranslating(keptTranslations), [keptTranslations]);
@@ -57,18 +59,40 @@ export const CommentsScreen = ({
   }, [singleChapter, workOrChapterId, page]);
 
   const asyncFetchComments = async () => {
-    let preferHtml = (await getJsonSettings()).preferHtml;
-    setPreferHTML(preferHtml);
-    const _comments = await fetchComments(
-      setCannotNext,
-      setStep,
-      preferHtml,
-      singleChapter,
-      workOrChapterId,
-      page,
-    );
-    setComments(p => [...p, ..._comments]);
+    fetching.current = true;
+    try {
+      let preferHtml = (await getJsonSettings()).preferHtml;
+      setPreferHTML(preferHtml);
+      const _comments = await fetchComments(
+        setCannotNext,
+        setStep,
+        preferHtml,
+        singleChapter,
+        workOrChapterId,
+        page,
+      );
+      setComments(p => [...p, ..._comments]);
+      setError(null);
+    } catch (err) {
+      setError(err);
+    }
+    fetching.current = false;
     setLoading(false);
+  };
+
+  // Asks for the page that failed again; the comments before it stay.
+  const retry = () => {
+    if (fetching.current) return;
+    setError(null);
+    setLoading(true);
+    asyncFetchComments();
+  };
+
+  // The list asks again whenever its length changes, as it does when the error shows: going
+  // on from there would leave a page out.
+  const loadNextPage = () => {
+    if (cannotNext || error || fetching.current) return;
+    setPage(p => p + 1);
   };
 
   const renderAuthorPic = authorImg => {
@@ -270,6 +294,35 @@ export const CommentsScreen = ({
     </TouchableOpacity>
   );
 
+  const renderError = () => (
+    <View key={IS_TABLET ? textScale : undefined} style={styles.centerContainer}>
+      <View
+        style={[
+          styles.errorContainer,
+          IS_TABLET && { maxWidth: 480 },
+          {
+            backgroundColor: currentTheme.cardBackground,
+            borderColor: currentTheme.borderColor,
+          },
+        ]}
+      >
+        <Text style={[styles.errorTitle, { color: currentTheme.textColor }]} accessibilityRole="header">
+          {t('component_comments_error')}
+        </Text>
+        <Text style={[styles.errorMessage, { color: currentTheme.secondaryTextColor }]}>
+          {error.message}
+        </Text>
+        <TouchableOpacity
+          style={[styles.retryButton, { backgroundColor: currentTheme.accentFill }]}
+          onPress={retry}
+          accessibilityRole="button"
+        >
+          <Text style={[styles.retryButtonText, { color: currentTheme.onAccent }]}>{t('general_retry')}</Text>
+        </TouchableOpacity>
+      </View>
+    </View>
+  );
+
   const header = panel ? (
     <PanelHeader
       title={t('component_comments_title')}
@@ -291,7 +344,7 @@ export const CommentsScreen = ({
     </View>
   );
 
-  if (loading) {
+  if (loading && comments.length < 1) {
     return (
       <SafeAreaView
         onAccessibilityEscape={() => setCommentsVisible(false)}
@@ -311,7 +364,7 @@ export const CommentsScreen = ({
     );
   }
 
-  if (!comments || comments.length < 1) {
+  if (comments.length < 1) {
     return (
       <SafeAreaView
         onAccessibilityEscape={() => setCommentsVisible(false)}
@@ -321,11 +374,15 @@ export const CommentsScreen = ({
         ]}
       >
         {header}
-        <View style={styles.loadingContainer}>
-          <Text style={[styles.loadingText, { color: currentTheme.textColor }]}>
-            {t('component_comments_none')}
-          </Text>
-        </View>
+        {error ? (
+          renderError()
+        ) : (
+          <View style={styles.loadingContainer}>
+            <Text style={[styles.loadingText, { color: currentTheme.textColor }]}>
+              {t('component_comments_none')}
+            </Text>
+          </View>
+        )}
       </SafeAreaView>
     );
   }
@@ -340,13 +397,15 @@ export const CommentsScreen = ({
     >
       {header}
       <FlatList
-        onEndReached={() => cannotNext || setPage(p => p + 1)}
+        onEndReached={loadNextPage}
         onEndReachedThreshold={0.5}
         data={comments}
         renderItem={renderItem}
         contentContainerStyle={[styles.commentsContainer, column, IS_TABLET && styles.commentsColumn]}
         ListFooterComponent={
-          cannotNext && (
+          error ? renderError() : loading ? (
+            <ActivityIndicator size="large" color={currentTheme.primaryColor} />
+          ) : cannotNext && (
             <View style={styles.loadingContainer}>
               <Text
                 style={[styles.loadingText, { color: currentTheme.textColor }]}
@@ -384,6 +443,38 @@ const styles = StyleSheet.create({
   loadingText: {
     marginTop: 16,
     fontSize: 16,
+  },
+  centerContainer: {
+    flex: 1,
+    justifyContent: 'center',
+    alignItems: 'center',
+    padding: 16,
+  },
+  errorContainer: {
+    padding: 24,
+    borderRadius: radius.surface,
+    borderWidth: hairline,
+    alignItems: 'center',
+    maxWidth: '90%',
+  },
+  errorTitle: {
+    fontSize: 18,
+    fontWeight: '600',
+    marginBottom: 8,
+    textAlign: 'center',
+  },
+  errorMessage: {
+    fontSize: 14,
+    textAlign: 'center',
+    marginBottom: 8,
+  },
+  retryButton: {
+    paddingHorizontal: 20,
+    paddingVertical: 10,
+    borderRadius: radius.controlInner,
+  },
+  retryButtonText: {
+    fontWeight: '600',
   },
   loadingStepText: {
     marginTop: 6,

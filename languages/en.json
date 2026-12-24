@@ -568,6 +568,7 @@
   "component_comments_reduced": "Comment reduced",
   "component_comments_loading": "Loading comments...",
   "component_comments_none": "No comments",
+  "component_comments_error": "Failed to Load Comments",
   "component_comments_end": "No more comments",
 
   "component_update_bookcard_deletion_failed": "Error deleting",

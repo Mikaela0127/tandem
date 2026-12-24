@@ -38,6 +38,7 @@ function getElementText(element) {
   return text.trim() || null;
 }
 
+// The comments of one page, [] when AO3 has none. Throws when they could not be loaded or read.
 export async function fetchComments(setCannotNext, setStep, preferHTML, singleChapter, workOrChapterId, page = 1) {
   try {
     setStep("Fetching");
@@ -64,15 +65,14 @@ export async function fetchComments(setCannotNext, setStep, preferHTML, singleCh
       url,
       onBlocked: showPauseNotice,
     });
-    setCannotNext(response.includes('$j("#comments_placeholder").html("");') || response.includes('<span class=\\"disabled\\">Next &#8594;<\\/span>'))
-    const htmlCT = response.split('.append("<!-- START thread -->')[1].split('");')[0].replaceAll('\\n','').replaceAll('\\','');
+    // Sent even for a work without comments, so a reply without it is some other page.
+    const thread = response.split('.append("<!-- START thread -->')[1];
+    if (thread === undefined) throw new Error(`No comment thread for work or chapter ${workOrChapterId}`);
+    const htmlCT = thread.split('");')[0].replaceAll('\\n','').replaceAll('\\','');
     setStep("Parsing");
     const doc = new DomParser().parseFromString(htmlCT, "text/html");
 
-    if (!doc) {
-      console.error(`Failed to parse HTML for work or chapter ${workOrChapterId}`);
-      return null;
-    }
+    if (!doc) throw new Error(`Failed to parse HTML for work or chapter ${workOrChapterId}`);
 
     const comments = [];
     const wfpComments = {};
@@ -103,7 +103,7 @@ export async function fetchComments(setCannotNext, setStep, preferHTML, singleCh
       const id = coms[i].getAttribute("id").split("_")[1];
 
       if (coms[i].childNodes.length < 3) {
-        addComment(new Comment({ id, isDeleted: true }), coms[i].parentNode.parentNode.tagName !== "li" || "next")
+        addComment(new Comment({ id, isDeleted: true }), coms[i].parentNode.parentNode.tagName === "li" && "next")
         continue
       }
 
@@ -152,10 +152,15 @@ export async function fetchComments(setCannotNext, setStep, preferHTML, singleCh
       addComment(comment, parentId);
     }
 
+    // An empty thread has no items: these are comments in a form not known here.
+    if (comments.length < 1 && /<li[\s>]/.test(htmlCT)) throw new Error(`Unreadable comments for work or chapter ${workOrChapterId}`);
+
+    // Only once the page is read, so that a failed one says nothing about the next.
+    setCannotNext(response.includes('$j("#comments_placeholder").html("");') || response.includes('<span class=\\"disabled\\">Next &#8594;<\\/span>'))
     return comments.reverse();
   } catch (error) {
     console.error("Error fetching chapters:", error);
     if (error instanceof RateLimitedError) noticeUnlessShown(error);
-    return [];
+    throw error;
   }
 }

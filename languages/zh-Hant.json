@@ -511,6 +511,7 @@
   "component_comments_reduced": "評論已摺疊",
   "component_comments_loading": "載入評論中...",
   "component_comments_none": "暫無評論",
+  "component_comments_error": "載入評論失敗",
   "component_comments_end": "沒有更多評論了",
   "component_update_bookcard_deletion_failed": "在刪除時出錯",
   "component_rule_edit_header": "編輯規則",

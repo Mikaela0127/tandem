@@ -513,6 +513,7 @@
   "component_comments_reduced": "折りたたまれたコメント",
   "component_comments_loading": "コメントを読み込み中...",
   "component_comments_none": "コメントはありません",
+  "component_comments_error": "コメントの読み込みに失敗しました",
   "component_comments_end": "これ以上コメントはありません",
   "component_update_bookcard_deletion_failed": "削除時にエラーが発生しました",
   "component_rule_edit_header": "ルールを編集",

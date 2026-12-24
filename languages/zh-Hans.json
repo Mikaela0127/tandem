@@ -566,6 +566,7 @@
   "component_comments_reduced": "评论已折叠",
   "component_comments_loading": "加载评论中...",
   "component_comments_none": "暂无评论",
+  "component_comments_error": "加载评论失败",
   "component_comments_end": "没有更多评论了",
 
   "component_update_bookcard_deletion_failed": "在删除时出错",

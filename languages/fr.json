@@ -566,6 +566,7 @@
   "component_comments_reduced": "Commentaire réduit",
   "component_comments_loading": "Chargement des commentaires...",
   "component_comments_none": "Aucun commentaire",
+  "component_comments_error": "Impossible de charger les commentaires",
   "component_comments_end": "Plus de commentaires",
 
   "component_update_bookcard_deletion_failed": "Erreur lors de la suppression",

@@ -513,6 +513,7 @@
   "component_comments_reduced": "접힌 댓글",
   "component_comments_loading": "댓글 불러오는 중...",
   "component_comments_none": "댓글 없음",
+  "component_comments_error": "댓글을 불러오지 못했습니다",
   "component_comments_end": "더 이상 댓글이 없습니다",
   "component_update_bookcard_deletion_failed": "삭제 중 오류가 발생했습니다",
   "component_rule_edit_header": "규칙 편집",
