@@ -1,4 +1,4 @@
-export const co3Version = "V0.1.6"
+export const co3Version = "V0.1.7"
 
 // Tandem's own repository, for example "https://github.com/<owner>/<repo>" (issue and
 // release links are made from it, GitHub style). Empty until the repository exists;
