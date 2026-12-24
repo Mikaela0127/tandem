@@ -1,5 +1,6 @@
 import { Work } from '../../storage/models/work';
 import getUrl from '../requestManager';
+import { parseListDate } from '../../utils/dates';
 
 let DomParser = require('react-native-html-parser').DOMParser;
 
@@ -13,15 +14,6 @@ function getElementText(element) {
         text += child.nodeType === 3 ? child.nodeValue : getElementText(child) || "";
     }
     return text.trim() || null;
-}
-
-function parseDate(dateString) {
-    if (!dateString) return null;
-    try {
-        return new Date(dateString).getTime();
-    } catch {
-        return null;
-    }
 }
 
 function parseChapters(chapterText) {
@@ -201,7 +193,7 @@ export function parseWorkElements(workElements) {
       kudos: parseNumber(stats.kudos) || "?",
       hits: parseNumber(stats.hits) || "?",
       language: stats.language || 'Unknown',
-      updated: parseDate(dateText),
+      updated: parseListDate(dateText),
       bookmarks: parseNumber(stats.bookmarks) || "?",
       words: stats.words || "?",
       tags: allTags,

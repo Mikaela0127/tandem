@@ -1,7 +1,7 @@
 import React from 'react';
 import { StyleSheet, Text, TouchableOpacity, View } from 'react-native';
 import { useTranslation } from 'react-i18next';
-import { formatDate } from '../../utils/dates';
+import { formatAO3Date } from '../../utils/dates';
 import { hairline, radius } from '../../utils/tokens';
 import { isWorkComplete } from '../../utils/workStatus';
 import { TagAttribution, TagText, useTagTranslations } from '../../screens/translation/tagTranslation';
@@ -39,7 +39,7 @@ const WorkDetails = ({ work, theme, openTagSearch, onShowAllTags }) => {
     ['screen_advancedSearch_label_kudos', number(work.kudos)],
     ['screen_advancedSearch_label_bookmarks', number(work.bookmarks)],
     ['screen_advancedSearch_label_hits', number(work.hits)],
-    ['screen_advancedSearch_sort_date_updated', work.updated ? formatDate(work.updated) : t('general_unknown')],
+    ['screen_advancedSearch_sort_date_updated', work.updated ? formatAO3Date(work.updated) : t('general_unknown')],
     ['screen_advancedSearch_label_language', work.language || t('general_unknown')],
   ].filter(([, value]) => value && value.length !== 0);
 

@@ -17,7 +17,7 @@ import { useLibraryRefresh } from '../components/Library/useLibraryRefresh';
 import CategorySelectionModal from '../components/WorkScreen/CategorySelectionModal.jsx';
 import { getJsonSettings } from '../storage/jsonSettings';
 import { useTranslation } from 'react-i18next';
-import { formatDate } from '../utils/dates';
+import { formatAO3Date } from '../utils/dates';
 import { useNavigation } from '@react-navigation/native';
 import { backdropColor, dialogShadow, hairline, radius } from '../utils/tokens';
 import { useShell } from '../utils/shell';
@@ -318,7 +318,7 @@ const LibraryScreen = ({
       warnings: work.warnings,
       description: work.description,
       descriptionHTML: work.descriptionHTML,
-      lastUpdated: work.updated ? formatDate(work.updated) : t('general_unknown'),
+      lastUpdated: work.updated ? formatAO3Date(work.updated) : t('general_unknown'),
       likes: work.kudos,
       bookmarks: work.bookmarks,
       words: work.words,

@@ -53,7 +53,7 @@ jest.mock('../../main/components/common/Popover', () => 'Popover');
 jest.mock('../../main/utils/shell', () => ({ useShell: () => ({ kind: 'bar' }) }));
 jest.mock('../../main/components/WorkScreen/CategorySelectionModal.jsx', () => 'CategorySelectionModal');
 jest.mock('../../main/storage/jsonSettings', () => ({ getJsonSettings: async () => ({}) }));
-jest.mock('../../main/utils/dates', () => ({ formatDate: () => '' }));
+jest.mock('../../main/utils/dates', () => ({ formatAO3Date: () => '' }));
 
 // The library table: `rows` in the order they are shown.
 let rows;

@@ -78,7 +78,7 @@ const CalendarModal = ({
                 startingDay: dateString === startDate,
                 endingDay: dateString === endDate,
             };
-            current.setDate(current.getDate() + 1);
+            current.setUTCDate(current.getUTCDate() + 1);
         }
 
         return dates;

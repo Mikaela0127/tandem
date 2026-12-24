@@ -21,6 +21,48 @@ export const formatLongDate = value =>
 export const formatTime = value =>
   new Date(value).toLocaleTimeString(dateLocale(), { hour: '2-digit', minute: '2-digit' });
 
+const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+
+/**
+ * The day in AO3's lists ("22 Dec 2026") as midnight UTC, as the ISO dates of its work
+ * pages parse. Date itself would read this form as midnight in the phone's time zone.
+ */
+export function parseListDate(text) {
+  const [, day, month, year] = /^(\d{1,2}) ([A-Z][a-z]{2}) (\d{4})$/.exec(text?.trim() ?? '') ?? [];
+  const index = MONTHS.indexOf(month);
+  return index < 0 ? null : Date.UTC(Number(year), index, Number(day));
+}
+
+/**
+ * The date of a work or chapter. AO3 gives a day without a time, stored as midnight UTC,
+ * so the phone's time zone must not move it. Any other value is a real moment (saved when
+ * AO3 gave no date) or the local midnight that older versions stored from lists.
+ */
+export function formatAO3Date(value) {
+  const date = new Date(value);
+  return formatDate(
+    date.getTime() % 86400000 === 0
+      ? new Date(date.getUTCFullYear(), date.getUTCMonth(), date.getUTCDate(), 12)
+      : date,
+  );
+}
+
+/** The day of a moment in the phone's time zone, written as the calendar does (2026-12-22). */
+export function dayKey(value) {
+  const date = new Date(value);
+  const two = number => String(number).padStart(2, '0');
+  return `${date.getFullYear()}-${two(date.getMonth() + 1)}-${two(date.getDate())}`;
+}
+
+/** The first and last moment, in the phone's time zone, of the days between two day keys. */
+export function dayBounds(start, end) {
+  const at = (key, ...time) => {
+    const [year, month, day] = key.split('-').map(Number);
+    return new Date(year, month - 1, day, ...time).getTime();
+  };
+  return [at(start, 0, 0, 0, 0), at(end || start, 23, 59, 59, 999)];
+}
+
 /** How many midnights lie between the two moments: 0 is today, 1 yesterday. */
 export function daysAgo(value, now = Date.now()) {
   const day = moment => {

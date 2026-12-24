@@ -18,6 +18,7 @@ import KudoHistoryList from '../../components/History/KudoList';
 import { useTranslation } from 'react-i18next';
 import { useNavigation } from '@react-navigation/native';
 import { SafeAreaView } from 'react-native-safe-area-context';
+import { dayBounds, dayKey } from '../../utils/dates';
 import { column } from '../../utils/tablet';
 import { radius } from '../../utils/tokens';
 import BackButton from '../../components/common/BackButton';
@@ -63,7 +64,7 @@ const KudoHistoryScreen = ({ route }) => {
     try {
       const datesAsTimestamps = await kudoHistoryDAO.getReadingDates();
       const datesAsStrings = datesAsTimestamps.map(timestamp => {
-        return new Date(timestamp).toISOString().split('T')[0];
+        return dayKey(timestamp);
       });
       setReadingDates([...new Set(datesAsStrings)]);
     } catch (error) {
@@ -109,9 +110,7 @@ const KudoHistoryScreen = ({ route }) => {
       let historyData;
       let count;
       if (isFilterActive && dateRange.start) {
-        const endDate = dateRange.end || dateRange.start;
-        const startTimestamp = new Date(dateRange.start).setHours(0, 0, 0, 0);
-        const endTimestamp = new Date(endDate).setHours(23, 59, 59, 999);
+        const [startTimestamp, endTimestamp] = dayBounds(dateRange.start, dateRange.end);
 
         historyData = await kudoHistoryDAO.getHistoryByDateRange(
           startTimestamp,
@@ -150,9 +149,7 @@ const KudoHistoryScreen = ({ route }) => {
 
       let moreData;
       if (isFilterActive && dateRange.start) {
-        const startTimestamp = new Date(dateRange.start).setHours(0, 0, 0, 0);
-        const endDateString = dateRange.end || dateRange.start;
-        const endTimestamp = new Date(endDateString).setHours(23, 59, 59, 999);
+        const [startTimestamp, endTimestamp] = dayBounds(dateRange.start, dateRange.end);
 
         moreData = await kudoHistoryDAO.getHistoryByDateRange(
           startTimestamp,
@@ -235,9 +232,7 @@ const KudoHistoryScreen = ({ route }) => {
       } else {
         setIsFilterActive(true);
 
-        const startTimestamp = new Date(dateRange.start).setHours(0, 0, 0, 0);
-        const endDateString = dateRange.end || dateRange.start;
-        const endTimestamp = new Date(endDateString).setHours(23, 59, 59, 999);
+        const [startTimestamp, endTimestamp] = dayBounds(dateRange.start, dateRange.end);
 
         const filteredHistory = await kudoHistoryDAO.getHistoryByDateRange(
           startTimestamp,

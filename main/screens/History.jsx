@@ -19,6 +19,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useTranslation } from 'react-i18next';
 import { useNavigation } from '@react-navigation/native';
 import { radius } from '../utils/tokens';
+import { dayBounds, dayKey } from '../utils/dates';
 import { IS_TABLET } from '../utils/tablet';
 import { useKeptPlace } from '../utils/keptPlace';
 import { useContentWidth } from '../utils/shell';
@@ -80,7 +81,7 @@ const HistoryScreen = ({
     try {
       const datesAsTimestamps = await historyDAO.getReadingDates();
       const datesAsStrings = datesAsTimestamps.map(timestamp => {
-        return new Date(timestamp).toISOString().split('T')[0];
+        return dayKey(timestamp);
       });
       setReadingDates([...new Set(datesAsStrings)]);
     } catch (error) {
@@ -126,9 +127,7 @@ const HistoryScreen = ({
       let historyData;
       let count;
       if (isFilterActive && dateRange.start) {
-        const endDate = dateRange.end || dateRange.start;
-        const startTimestamp = new Date(dateRange.start).setHours(0, 0, 0, 0);
-        const endTimestamp = new Date(endDate).setHours(23, 59, 59, 999);
+        const [startTimestamp, endTimestamp] = dayBounds(dateRange.start, dateRange.end);
 
         historyData = await historyDAO.getHistoryByDateRange(
           startTimestamp,
@@ -167,9 +166,7 @@ const HistoryScreen = ({
 
       let moreData;
       if (isFilterActive && dateRange.start) {
-        const startTimestamp = new Date(dateRange.start).setHours(0, 0, 0, 0);
-        const endDateString = dateRange.end || dateRange.start;
-        const endTimestamp = new Date(endDateString).setHours(23, 59, 59, 999);
+        const [startTimestamp, endTimestamp] = dayBounds(dateRange.start, dateRange.end);
 
         moreData = await historyDAO.getHistoryByDateRange(
           startTimestamp,
@@ -250,9 +247,7 @@ const HistoryScreen = ({
       } else {
         setIsFilterActive(true);
 
-        const startTimestamp = new Date(dateRange.start).setHours(0, 0, 0, 0);
-        const endDateString = dateRange.end || dateRange.start;
-        const endTimestamp = new Date(endDateString).setHours(23, 59, 59, 999);
+        const [startTimestamp, endTimestamp] = dayBounds(dateRange.start, dateRange.end);
 
         const filteredHistory = await historyDAO.getHistoryByDateRange(
           startTimestamp,

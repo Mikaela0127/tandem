@@ -63,7 +63,7 @@ import { isWorkComplete } from '../utils/workStatus';
 import { chaptersText, wordsText } from '../utils/workFacts';
 import { onProgressSaved } from '../storage/dao/ProgressDAO';
 import { useTranslation } from 'react-i18next';
-import { formatDate } from '../utils/dates';
+import { formatAO3Date } from '../utils/dates';
 import { column, IS_TABLET } from '../utils/tablet';
 import { PAGE_PADDING, useWideLayout } from '../utils/wideLayout';
 import { useContentWidth } from '../utils/shell';
@@ -137,7 +137,7 @@ const ChapterItem = React.memo(
       ? `${(chapter.progress * 100).toFixed(0)}%`
       : '';
 
-    const dateLine = dateText ? formatDate(parseInt(dateText, 10)) : '';
+    const dateLine = dateText ? formatAO3Date(parseInt(dateText, 10)) : '';
 
     useEffect(() => {
       isMounted.current = true;
@@ -1292,7 +1292,7 @@ const ChapterInfoScreen = ({ route }) => {
       description: work.description,
       descriptionHTML: work.descriptionHTML,
       lastUpdated: work.updated
-        ? formatDate(work.updated)
+        ? formatAO3Date(work.updated)
         : t('general_unknown'),
       likes: work.kudos,
       bookmarks: work.bookmarks,

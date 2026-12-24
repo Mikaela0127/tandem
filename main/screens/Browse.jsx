@@ -25,7 +25,7 @@ import { getJsonSettings } from '../storage/jsonSettings';
 import { getAllPresets, getTempPreset, setTempPreset } from '../storage/jsonSearches';
 import Icon from 'react-native-vector-icons/MaterialIcons';
 import { useTranslation } from 'react-i18next';
-import { formatDate } from '../utils/dates';
+import { formatAO3Date } from '../utils/dates';
 import { hairline, radius } from '../utils/tokens';
 import { useIsFocused } from '@react-navigation/native';
 import { useEscape } from '../utils/keyCommands';
@@ -567,7 +567,7 @@ const BrowseScreen = ({
       description: work.description,
       descriptionHTML: work.descriptionHTML,
       lastUpdated: work.updated
-        ? formatDate(work.updated)
+        ? formatAO3Date(work.updated)
         : t('general_unknown'),
       likes: work.kudos,
       bookmarks: work.bookmarks,
