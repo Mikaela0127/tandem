@@ -71,6 +71,7 @@ import { getTempPreset, setTempPreset } from './storage/jsonSearches';
 import { checkTagCanonical } from './web/other/tagUtils';
 import { UpdateDAO } from './storage/dao/UpdateDAO';
 import notifee from 'react-native-notify-kit';
+import RNRestart from 'react-native-restart';
 import { ChapterDAO } from './storage/dao/ChapterDAO';
 import GlobalSearchScreen from './screens/GlobalSearchScreen';
 import { Host } from 'react-native-portalize';
@@ -109,7 +110,7 @@ import GlossaryListScreen from './screens/translation/GlossaryListScreen';
 import GlossaryEditScreen from './screens/translation/GlossaryEditScreen';
 import { initTranslationKeys } from './translation/configStore';
 import {JSErrorScreen} from "./screens/JSErrorScreen";
-import { deleteOldTemporaryBackups, endRestoreHold } from './storage/Backups';
+import { deleteOldTemporaryBackups, finishInterruptedRestore } from './storage/Backups';
 
 export const AppContext = createContext();
 const Stack = createNativeStackNavigator();
@@ -934,6 +935,14 @@ const App = () => {
   }, [shell.kind, setIsSideMenuOpen]);
 
   const initializeApp = async () => {
+    // After a restore, the restarted app is the first to open the restored library. One that
+    // was interrupted is finished here; the app starts again with the restored settings. A
+    // failure is told by the open below.
+    if (await finishInterruptedRestore().catch(() => false)) {
+      RNRestart.restart();
+      return;
+    }
+
     // Deletes translation keys left by an earlier install (iOS keeps keychain items
     // after the app is deleted); retried on the first save if it fails here.
     initTranslationKeys().catch(() => undefined);
@@ -955,8 +964,6 @@ const App = () => {
     deleteOldTemporaryBackups();
 
     try {
-      // After a restore, the restarted app is the first to open the restored database.
-      endRestoreHold();
       const db = await database.open();
       const newWorkDAO = new WorkDAO(db);
       const newHistoryDAO = new HistoryDAO(db);

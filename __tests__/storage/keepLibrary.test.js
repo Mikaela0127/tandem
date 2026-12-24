@@ -98,7 +98,7 @@ beforeEach(async () => {
   jest.spyOn(console, 'log').mockImplementation(() => {});
   await database.close();
   mockDb = phoneDb();
-  db = await database.open();
+  db = Object.assign(await database.open(), { raw: mockDb.raw });
 });
 afterEach(() => jest.restoreAllMocks());
 

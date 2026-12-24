@@ -101,7 +101,7 @@ beforeEach(async () => {
   jest.spyOn(global, 'setTimeout').mockImplementation(fn => { fn(); });
   await database.close();
   mockDb = phoneDb();
-  db = await database.open();
+  db = Object.assign(await database.open(), { raw: mockDb.raw });
   await new LibraryDAO(db).add('7', 'Mine');
 });
 afterEach(() => jest.restoreAllMocks());
@@ -171,6 +171,22 @@ it.each([
   ao3Has(3);
   await run();
   expect(all('SELECT id FROM chapters')).toHaveLength(3);
+});
+
+it('stops when a backup is restored meanwhile, and writes nothing into its library', async () => {
+  await new WorkDAO(db).add(work(3));
+  await new WorkDAO(db).add({ ...work(3), id: '8' });
+  await new LibraryDAO(db).add('8', 'Mine');
+  fetchWorkFromWorkID.mockImplementation(async (id, workDAO) => {
+    (await database.hold())();
+    database.libraryReplaced();
+    await workDAO.add({ ...work(5), id });
+  });
+  await run();
+  expect(fetchWorkFromWorkID).toHaveBeenCalledTimes(1);
+  expect(all('SELECT currentChapter AS n FROM works').map(w => w.n)).toEqual([3, 3]);
+  expect(shown()).not.toContain('updateError');
+  expect(notifee.cancelNotification).toHaveBeenCalledWith('scanning_progress');
 });
 
 describe('new bookmarks go to the category the reader chose', () => {

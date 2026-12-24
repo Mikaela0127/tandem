@@ -24,6 +24,7 @@ import { backupNeedsSaveDialog, exportBackup, importBackup } from '../../storage
 import {
   errorCodes,
   isErrorWithCode,
+  keepLocalCopy,
   pick,
   saveDocuments,
   types,
@@ -261,8 +262,18 @@ export default function StorageScreen({ route }) {
                 type: [types.zip],
               });
 
-              const zipPath = file.uri.replace('file://', '');
-              await importBackup(zipPath);
+              // The picked file may be in another app: only a copy can be read in parts.
+              const [copy] = await keepLocalCopy({
+                files: [{ uri: file.uri, fileName: 'restore.zip' }],
+                destination: 'cachesDirectory',
+              });
+              if (copy.status !== 'success') throw new Error(copy.copyError);
+              const zipPath = decodeURIComponent(copy.localUri.replace('file://', ''));
+              try {
+                await importBackup(zipPath);
+              } finally {
+                await RNFS.unlink(zipPath).catch(() => {});
+              }
 
               showToast({
                 type: 'success',

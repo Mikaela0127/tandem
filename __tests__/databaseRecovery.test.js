@@ -1,6 +1,6 @@
 // Startup recovery of a backup restore that was interrupted between its two file moves
-// (storage/Backups.js replaceFile): library.db -> library.db.old, then
-// library.db.restore -> library.db.
+// (storage/restoreSteps.js): library.db -> library.db.old, then library.db.restore ->
+// library.db. Without the restore's `ready` file, as versions up to 0.1.6 left it.
 
 const mockFs = { files: new Set(), failMove: false, failExists: false, events: [] };
 
@@ -19,6 +19,7 @@ jest.mock('react-native-sqlite-storage', () => ({
     };
   },
 }));
+jest.mock('@react-native-async-storage/async-storage', () => ({}));
 jest.mock('react-native-fs', () => ({
   DocumentDirectoryPath: '/data/files',
   LibraryDirectoryPath: '/data/Library',
@@ -100,12 +101,12 @@ test('a close before the first open leaves the recovery on', async () => {
   expect(mockFs.events).toEqual([`move ${DB}.old -> ${DB}`, 'open']);
 });
 
-test('a hold before the first open runs the recovery but keeps the staged restore file', async () => {
+test('a hold before the first open runs the recovery', async () => {
   const database = load();
   mockFs.files = new Set([`${DB}.old`, `${DB}.restore`]);
   const release = await database.hold();
   expect(mockFs.events).toEqual([`move ${DB}.old -> ${DB}`]);
-  expect([...mockFs.files].sort()).toEqual([DB, `${DB}.restore`]);
+  expect([...mockFs.files]).toEqual([DB]);
   release();
   await database.open();
   // It ran once: the open does not run it again.
@@ -222,7 +223,7 @@ describe('hold', () => {
     expect(opened).toBe(false);
     release();
     await waiting;
-    expect(await legacy.open()).toBe(database.db);
+    expect(await legacy.open()).toBe(await database.open());
     // It exposes no handle that could be taken mid-migration or outlive a hold.
     expect('db' in legacy).toBe(false);
   });
@@ -283,5 +284,49 @@ describe('hold', () => {
     mockFs.events = [];
     await database.open();
     expect(mockFs.events).toEqual([`move ${DB}.old -> ${DB}`, 'open']);
+  });
+
+  test('waits for the statements under way, and later ones wait for the release', async () => {
+    const database = load();
+    mockFs.files = new Set([DB]);
+    const db = await database.open();
+    let finish;
+    database.db.transaction = () =>
+      new Promise(resolve => {
+        finish = resolve;
+      });
+    database.db.executeSql = async sql => mockFs.events.push(sql);
+    mockFs.events = [];
+    const writing = db.transaction(() => {});
+    const holding = database.hold();
+    await tick();
+    expect(mockFs.events).toEqual([]);
+    finish();
+    await writing;
+    const release = await holding;
+    let ran = false;
+    const waiting = db.executeSql('late').catch(e => e).then(() => {
+      ran = true;
+    });
+    await tick();
+    expect(mockFs.events).toEqual(['close']);
+    expect(ran).toBe(false);
+    release();
+    await waiting;
+    expect(mockFs.events).toEqual(['close', 'open']);
+  });
+
+  test('the same handle works again after a backup, and not after a restore', async () => {
+    const database = load();
+    mockFs.files = new Set([DB]);
+    const db = await database.open();
+    (await database.hold())();
+    await database.open();
+    database.db.executeSql = async () => 'rows';
+    await expect(db.executeSql('SELECT 1')).resolves.toBe('rows');
+    database.libraryReplaced();
+    await expect(db.executeSql('SELECT 1')).rejects.toThrow('replaced by a backup');
+    database.db.executeSql = async () => 'new rows';
+    await expect((await database.open()).executeSql('SELECT 1')).resolves.toBe('new rows');
   });
 });

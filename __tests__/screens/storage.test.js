@@ -3,10 +3,10 @@ import React from 'react';
 import { act, create } from 'react-test-renderer';
 import { Alert, Platform } from 'react-native';
 import RNFS from 'react-native-fs';
-import { saveDocuments } from '@react-native-documents/picker';
+import { keepLocalCopy, pick, saveDocuments } from '@react-native-documents/picker';
 import Toast from 'react-native-toast-message';
 import StorageScreen from '../../main/screens/more/StorageScreen';
-import { backupNeedsSaveDialog, exportBackup } from '../../main/storage/Backups';
+import { backupNeedsSaveDialog, exportBackup, importBackup } from '../../main/storage/Backups';
 
 global.IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -41,12 +41,15 @@ jest.mock('@react-native-documents/picker', () => ({
   errorCodes: { OPERATION_CANCELED: 'OPERATION_CANCELED' },
   isErrorWithCode: error => error instanceof Error && 'code' in error,
   saveDocuments: jest.fn(),
+  pick: jest.fn(),
+  keepLocalCopy: jest.fn(),
 }));
 jest.mock('../../main/downloads/Downloader', () => ({ countDownloads: async () => ({ chapterCount: 0 }) }));
 jest.mock('../../main/storage/Database', () => ({}));
 jest.mock('../../main/storage/Backups', () => ({
   backupNeedsSaveDialog: jest.fn(),
   exportBackup: jest.fn(),
+  importBackup: jest.fn(),
 }));
 jest.mock('../../main/app', () => ({
   AppContext: require('react').createContext({
@@ -73,6 +76,48 @@ test('cancelling a backup import says so at the bottom', async () => {
   expect(message.bottomOffset).toBeGreaterThan(34);
   act(() => tree.unmount());
   jest.restoreAllMocks();
+});
+
+describe('importing a backup', () => {
+  let tree;
+  beforeEach(async () => {
+    jest.clearAllMocks();
+    jest.useFakeTimers();
+    jest.spyOn(console, 'log').mockImplementation(() => {});
+    pick.mockResolvedValue([{ uri: 'content://cloud/17', name: 'Tandem-backup-17.zip' }]);
+    await act(async () => {
+      tree = create(<StorageScreen route={{ params: { currentTheme: {} } }} />);
+    });
+  });
+  afterEach(() => {
+    act(() => tree.unmount());
+    jest.useRealTimers();
+    console.log.mockRestore();
+  });
+  const importIt = async () => {
+    const button = tree.root
+      .findAllByType('TouchableOpacity')
+      .find(b => b.findAllByProps({ children: 'screen_storage_button_import_backup' }).length);
+    await act(async () => button.props.onPress());
+    await act(async () => Alert.alert.mock.calls[0][2].find(choice => choice.style !== 'cancel').onPress());
+  };
+
+  test('reads a copy of the picked file and deletes it, also when the import fails', async () => {
+    keepLocalCopy.mockResolvedValue([{ status: 'success', localUri: 'file:///cache/a%20b/restore.zip' }]);
+    importBackup.mockRejectedValue(new Error('damaged'));
+    await importIt();
+    expect(keepLocalCopy.mock.calls[0][0].files[0].uri).toBe('content://cloud/17');
+    expect(importBackup).toHaveBeenCalledWith('/cache/a b/restore.zip');
+    expect(RNFS.unlink).toHaveBeenCalledWith('/cache/a b/restore.zip');
+    expect(Toast.show.mock.calls[0][0].text1).toBe('screen_storage_button_import_backup_err_1');
+  });
+
+  test('says so when the file cannot be copied', async () => {
+    keepLocalCopy.mockResolvedValue([{ status: 'error', copyError: 'no space' }]);
+    await importIt();
+    expect(importBackup).not.toHaveBeenCalled();
+    expect(Toast.show.mock.calls[0][0].text1).toBe('screen_storage_button_import_backup_err_1');
+  });
 });
 
 describe('creating a backup on Android', () => {

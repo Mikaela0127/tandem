@@ -16,18 +16,13 @@
 
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { bindingFor, CONFIG_ID, deleteKey, listKeyConfigIds, normalizeKey, saveKey } from './keys';
+import { INSTALL_MARKER_KEY, TRANSLATION_SETTINGS_KEY } from './deviceOnlyKeys';
 import { MODEL_ID } from './providers/http';
 import { PRESETS } from './providers/presets';
 import { checkConfig } from './providers/registry';
 import { Limits, Preset, ProviderConfig, TargetLang, TranslationError } from './providers/types';
 
-export const TRANSLATION_SETTINGS_KEY = 'TranslationSettings';
-export const INSTALL_MARKER_KEY = 'TranslationInstallMarker';
-
-// AsyncStorage keys that stay with this device: a backup neither carries them nor
-// replaces them (storage/Backups.js). The settings name hosts and may hold header
-// values such as gateway tokens; the marker vouches for this install's keychain items.
-export const DEVICE_ONLY_STORAGE_KEYS: readonly string[] = [TRANSLATION_SETTINGS_KEY, INSTALL_MARKER_KEY];
+export { DEVICE_ONLY_STORAGE_KEYS, INSTALL_MARKER_KEY, TRANSLATION_SETTINGS_KEY } from './deviceOnlyKeys';
 
 export const MAX_INSTRUCTIONS = 2000;
 

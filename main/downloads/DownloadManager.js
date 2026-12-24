@@ -1,5 +1,5 @@
 import notifee, { AndroidImportance } from 'react-native-notify-kit';
-import { getDownloadQueue, popNextDownload } from './DownloadQueue';
+import { getDownloadQueue, removeDownload } from './DownloadQueue';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { DeviceEventEmitter } from 'react-native';
 import i18n from 'i18next';
@@ -106,7 +106,7 @@ export async function processQueue() {
         failedCount++;
         await handleDownloadFailure(item, error.message);
       } finally {
-        await popNextDownload();
+        await removeDownload(item);
         processed++;
       }
     }

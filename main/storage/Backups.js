@@ -3,21 +3,22 @@ import { Platform } from 'react-native';
 import RNFS from 'react-native-fs';
 import JSZip from 'jszip';
 import { database } from './DatabaseManager';
-import { databasePath } from './dbPath';
-import { DEVICE_ONLY_STORAGE_KEYS } from '../translation/configStore';
+import { bytesToBase64, CHUNK_BYTES, readBytes, writeBytes } from './fileChunks';
+import {
+  commitRestore,
+  discardRestore,
+  isDeviceOnlyKey,
+  moveDownloads,
+  restorePaths,
+  restoreStorage,
+  swapDatabase,
+} from './restoreSteps';
 
 const STORAGE_ENTRY = 'async-storage.json';
 const DB_ENTRY = 'library.db';
 const DOWNLOADS_ENTRY_PREFIX = 'downloads/';
 
 const SQLITE_HEADER = 'SQLite format 3\u0000';
-// Files SQLite keeps next to the database. Left beside a replaced file, a stale one
-// would be applied to it and corrupt it.
-const DB_SIDE_FILE_SUFFIXES = ['-wal', '-shm', '-journal'];
-
-function getDbPath() {
-  return databasePath('library.db');
-}
 
 // Android 10 and older: without a storage permission the app cannot write to the public
 // Download folder, so the reader picks the place in the system's save dialog.
@@ -36,17 +37,15 @@ function getBackupDir() {
   });
 }
 
-function getDownloadsDir() {
-  return `${RNFS.DocumentDirectoryPath}/CO3/downloads`;
+// Where only the app can look, and the system may clear.
+function getPrivateDir() {
+  return Platform.OS === 'android' ? RNFS.CachesDirectoryPath : getBackupDir();
 }
 
-const isDeviceOnlyKey = key => DEVICE_ONLY_STORAGE_KEYS.includes(key);
-
-// library.db is closed and reopened through DatabaseManager, which owns the connection;
-// screens only hold the raw handle it returned. A closed database has everything in its
-// file (WAL checkpointed), so it is safe to copy or replace. database.hold() keeps it
-// closed until released, so no other task reopens it meanwhile. Handles opened earlier
-// work again after the reopen, since the SQLite plugin tracks open databases by name.
+// library.db is closed and reopened through DatabaseManager, which owns the connection.
+// A closed database has everything in its file (WAL checkpointed), so it is safe to copy or
+// replace. database.hold() keeps it closed until released, so no other task reopens it
+// meanwhile; the statements of other tasks wait.
 async function reopenDb() {
   try {
     await database.open();
@@ -55,88 +54,33 @@ async function reopenDb() {
   }
 }
 
-async function readDbBase64() {
+async function hasContent(path) {
+  return (await RNFS.exists(path)) && Number((await RNFS.stat(path)).size) > 0;
+}
+
+// A rollback journal that is finished may stay, with its header cleared.
+async function isHotJournal(path) {
+  if (!(await hasContent(path))) return false;
+  return (await readBytes(path))[0] !== 0;
+}
+
+// A copy to read from, so the library is closed only for a moment.
+async function copyDb(to) {
+  const { db } = restorePaths();
   const release = await database.hold();
   try {
-    return await RNFS.readFile(getDbPath(), 'base64');
+    // Changes that are not in the file would be missing from the backup.
+    if ((await hasContent(`${db}-wal`)) || (await isHotJournal(`${db}-journal`))) {
+      throw new Error('The library was not closed completely. Restart the app and try again');
+    }
+    await RNFS.copyFile(db, to);
   } finally {
     release();
     await reopenDb();
   }
 }
 
-// Moves `from` onto `to`. iOS refuses to move onto an existing file, so the old one is
-// moved aside first and put back if the move fails.
-async function replaceFile(from, to) {
-  const aside = `${to}.old`;
-  if (await RNFS.exists(aside)) await RNFS.unlink(aside);
-  const hadOld = await RNFS.exists(to);
-  if (hadOld) await RNFS.moveFile(to, aside);
-  try {
-    await RNFS.moveFile(from, to);
-  } catch (error) {
-    if (hadOld) {
-      await RNFS.moveFile(aside, to).catch(restoreError => {
-        console.error('Failed to put the old database back:', restoreError);
-      });
-    }
-    throw error;
-  }
-  if (hadOld) await RNFS.unlink(aside).catch(() => {});
-}
-
-// Puts the checked file at `tmpPath` in place of library.db. On success the database
-// stays held until the restarted app mounts (restartHold above).
-async function swapInDb(tmpPath) {
-  const dbPath = getDbPath();
-  const release = await database.hold();
-  try {
-    for (const suffix of DB_SIDE_FILE_SUFFIXES) {
-      if (await RNFS.exists(dbPath + suffix)) await RNFS.unlink(dbPath + suffix);
-    }
-    await replaceFile(tmpPath, dbPath);
-  } catch (error) {
-    // If library.db is gone (the old file could not be put back either), a plain open
-    // would make SQLite create an empty one and strand library.db.old. The first open
-    // after the restart runs the recovery again instead, which moves the old file back
-    // or rejects.
-    if (!(await RNFS.exists(dbPath).catch(() => false))) {
-      database.recheckInterruptedRestore();
-      restartHold = release;
-      const err = error instanceof Error ? error : new Error(String(error));
-      err.restartNeeded = true;
-      throw err;
-    }
-    release();
-    await reopenDb();
-    throw error;
-  }
-  restartHold = release;
-}
-
 const SAFE_NAME_PART = /^[A-Za-z0-9._-]+$/;
-
-const BASE64_DIGITS =
-  'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/';
-
-// The first `count` bytes of base64 `text`, one character per byte.
-function base64Head(text, count) {
-  let out = '';
-  let buffer = 0;
-  let bits = 0;
-  for (let i = 0; i < text.length && out.length < count; i++) {
-    const digit = BASE64_DIGITS.indexOf(text[i]);
-    if (digit < 0) break;
-    // Kept small: at most the low 12 bits are ever read.
-    buffer = (buffer * 64 + digit) % 65536;
-    bits += 6;
-    if (bits >= 8) {
-      bits -= 8;
-      out += String.fromCharCode(Math.floor(buffer / 2 ** bits) % 256);
-    }
-  }
-  return out;
-}
 
 async function addDirToZip(zip, dirPath, entryPrefix) {
   const exists = await RNFS.exists(dirPath);
@@ -150,18 +94,17 @@ async function addDirToZip(zip, dirPath, entryPrefix) {
     if (item.isDirectory()) {
       await addDirToZip(zip, item.path, `${entryPath}/`);
     } else {
-      // html/css are utf8; if you ever store binary downloads, branch on extension
-      const content = await RNFS.readFile(item.path, 'utf8');
-      zip.file(entryPath, content);
+      // As bytes: one file that is not valid UTF-8 would fail the whole backup.
+      zip.file(entryPath, await readBytes(item.path));
     }
   }
 }
 
 // Temporary backups left behind when the system ended the app under the save dialog or the
 // share sheet.
-async function deleteLeftoverBackups(dir) {
+async function deleteLeftoverBackups(dir, name = /^Tandem-backup-\d+\.(zip|zip\.part|db)$/) {
   for (const item of await RNFS.readDir(dir).catch(() => [])) {
-    if (/^Tandem-backup-\d+\.zip$/.test(item.name)) await RNFS.unlink(item.path).catch(() => {});
+    if (name.test(item.name)) await RNFS.unlink(item.path).catch(() => {});
   }
 }
 
@@ -172,7 +115,7 @@ let leftoversDeleted = false;
 export async function deleteOldTemporaryBackups() {
   if (leftoversDeleted || Platform.OS === 'web') return;
   leftoversDeleted = true;
-  await deleteLeftoverBackups(Platform.OS === 'android' ? RNFS.CachesDirectoryPath : getBackupDir());
+  await deleteLeftoverBackups(getPrivateDir());
 }
 
 // One backup or restore at a time, in the order asked: two restores would share
@@ -210,48 +153,80 @@ export function importBackup(zipPath) {
   return oneAtATime(() => importBackupNow(zipPath));
 }
 
+// Writes the zip as it is made, a part at a time.
+function writeZip(zip, path) {
+  return new Promise((resolve, reject) => {
+    let parts = [];
+    let size = 0;
+    const flush = async () => {
+      const bytes = new Uint8Array(size);
+      let at = 0;
+      for (const part of parts) {
+        bytes.set(part, at);
+        at += part.length;
+      }
+      parts = [];
+      size = 0;
+      if (bytes.length) await RNFS.appendFile(path, bytesToBase64(bytes), 'base64');
+    };
+    const stream = zip.generateInternalStream({ type: 'uint8array' });
+    stream
+      .on('data', part => {
+        parts.push(part);
+        size += part.length;
+        if (size < CHUNK_BYTES) return;
+        stream.pause();
+        flush().then(() => stream.resume(), reject);
+      })
+      .on('error', reject)
+      .on('end', () => flush().then(resolve, reject));
+    RNFS.writeFile(path, '', 'utf8').then(() => stream.resume(), reject);
+  });
+}
+
 async function exportBackupNow() {
+  const name = `Tandem-backup-${Date.now()}`;
+  const dbCopy = `${getPrivateDir()}/${name}.db`;
+  let part = null;
   try {
     const keys = (await AsyncStorage.getAllKeys()).filter(key => !isDeviceOnlyKey(key));
     const pairs = await AsyncStorage.multiGet(keys);
     const storageDump = Object.fromEntries(pairs.filter(([, value]) => value != null));
 
-    const dbBytes = await readDbBase64();
-
     const zip = new JSZip();
     zip.file(STORAGE_ENTRY, JSON.stringify(storageDump, null, 2));
-    zip.file(DB_ENTRY, dbBytes, { base64: true });
-
-    await addDirToZip(zip, getDownloadsDir(), DOWNLOADS_ENTRY_PREFIX);
-
-    const zipBase64 = await zip.generateAsync({ type: 'base64' });
+    await copyDb(dbCopy);
+    zip.file(DB_ENTRY, await readBytes(dbCopy));
+    await addDirToZip(zip, restorePaths().downloads, DOWNLOADS_ENTRY_PREFIX);
 
     const backupDir = getBackupDir();
     await RNFS.mkdir(backupDir);
     if (backupNeedsSaveDialog()) await deleteLeftoverBackups(backupDir);
+    else await deleteLeftoverBackups(backupDir, /^Tandem-backup-\d+\.zip\.part$/);
 
-    const fileName = `Tandem-backup-${Date.now()}.zip`;
-    const outputPath = `${backupDir}/${fileName}`;
-
-    try {
-      await RNFS.writeFile(outputPath, zipBase64, 'base64');
-    } catch (error) {
-      if (backupNeedsSaveDialog()) await RNFS.unlink(outputPath).catch(() => {});
-      throw error;
+    // Half a backup never has the name of a whole one.
+    const outputPath = `${backupDir}/${name}.zip`;
+    part = `${outputPath}.part`;
+    await writeZip(zip, part);
+    await RNFS.moveFile(part, outputPath);
+    // Under its new name it is missing from the "Recent files" of Android's file picker.
+    if (Platform.OS === 'android' && !backupNeedsSaveDialog()) {
+      await RNFS.scanFile(outputPath).catch(() => {});
     }
-
     return outputPath;
   } catch (error) {
+    if (part) await RNFS.unlink(part).catch(() => {});
     console.error('Backup export failed:', error);
     throw error;
+  } finally {
+    await RNFS.unlink(dbCopy).catch(() => {});
   }
 }
 
 // Reads and checks every part of a backup without changing anything.
 async function readBackup(zipPath) {
-  const zipBase64 = await RNFS.readFile(zipPath, 'base64');
-  // checkCRC32: a damaged entry is refused here, not found after the swap.
-  const zip = await JSZip.loadAsync(zipBase64, { base64: true, checkCRC32: true });
+  // checkCRC32: inflates every entry once and refuses a damaged one.
+  const zip = await JSZip.loadAsync(await readBytes(zipPath), { checkCRC32: true });
 
   const storageFile = zip.file(STORAGE_ENTRY);
   const dbFile = zip.file(DB_ENTRY);
@@ -273,10 +248,10 @@ async function readBackup(zipPath) {
       .map(([key, value]) => [key, typeof value === 'string' ? value : JSON.stringify(value)]);
   }
 
-  let dbBase64 = null;
+  let db = null;
   if (dbFile) {
-    dbBase64 = await dbFile.async('base64');
-    if (base64Head(dbBase64, SQLITE_HEADER.length) !== SQLITE_HEADER) {
+    db = await dbFile.async('uint8array');
+    if (String.fromCharCode(...db.subarray(0, SQLITE_HEADER.length)) !== SQLITE_HEADER) {
       throw new Error(`${DB_ENTRY} is not an SQLite database`);
     }
   }
@@ -300,77 +275,105 @@ async function readBackup(zipPath) {
         throw new Error(`Bad entry name: ${name}`);
       }
     }
-    // Inflated here only to prove it can be; the restore inflates each entry again,
-    // so the downloads are never all in memory at once.
-    await zip.file(name).async('string');
   }
 
-  return { zip, storagePairs, dbBase64, downloads };
+  return { zip, storagePairs, db, downloads };
 }
 
-async function writeDownloads(zip, entryNames) {
-  const destDir = getDownloadsDir();
-  await RNFS.mkdir(destDir);
-  for (const entryName of entryNames) {
-    const outPath = `${destDir}/${entryName.slice(DOWNLOADS_ENTRY_PREFIX.length)}`;
-    await RNFS.mkdir(outPath.substring(0, outPath.lastIndexOf('/')));
-    await RNFS.writeFile(outPath, await zip.file(entryName).async('string'), 'utf8');
+// Writes the checked backup beside the live data (restoreSteps.js). Nothing has changed yet.
+async function stageRestore(backup) {
+  const { dir, stagedDb, stagedStorage, stagedDownloads } = restorePaths();
+  await RNFS.mkdir(dir);
+  if (backup.db) {
+    await RNFS.mkdir(stagedDb.substring(0, stagedDb.lastIndexOf('/')));
+    await writeBytes(stagedDb, backup.db);
+    backup.db = null;
+    await database.checkLibraryFile(stagedDb.split('/').pop());
+  }
+  for (const entryName of backup.downloads) {
+    const path = `${stagedDownloads}/${entryName.slice(DOWNLOADS_ENTRY_PREFIX.length)}`;
+    await RNFS.mkdir(path.substring(0, path.lastIndexOf('/')));
+    await writeBytes(path, await backup.zip.file(entryName).async('uint8array'));
+  }
+  if (backup.storagePairs) {
+    await RNFS.writeFile(stagedStorage, JSON.stringify(backup.storagePairs), 'utf8');
   }
 }
 
-// Writes the backup's keys, then removes the device's other keys, except the ones
-// that stay with the device. Writing first means a failure leaves the old values.
-async function replaceStorage(pairs) {
-  if (pairs.length) await AsyncStorage.multiSet(pairs);
-  const restored = new Set(pairs.map(([key]) => key));
-  const stale = (await AsyncStorage.getAllKeys()).filter(
-    key => !restored.has(key) && !isDeviceOnlyKey(key),
-  );
-  if (stale.length) await AsyncStorage.multiRemove(stale);
+function needsRestart(error) {
+  const err = error instanceof Error ? error : new Error(String(error));
+  err.restartNeeded = true;
+  return err;
 }
 
-// Everything is checked before anything changes. Then, from least to most disruptive:
-// the database goes to a temporary file, downloads are added (they only add or
-// replace chapter files), the database file is swapped in, and AsyncStorage is last.
 async function importBackupNow(zipPath) {
   try {
     const backup = await readBackup(zipPath);
-
-    let tmpDbPath = null;
+    const hasDb = !!backup.db;
+    // What an earlier restore left is cleared away now, not over the files staged here.
+    await database.ensureRecovered();
     try {
-      if (backup.dbBase64) {
-        // An open during the steps below must not run the recovery: it would remove
-        // the file staged here.
-        await database.ensureRecovered();
-        const dbPath = getDbPath();
-        await RNFS.mkdir(dbPath.substring(0, dbPath.lastIndexOf('/')));
-        tmpDbPath = `${dbPath}.restore`;
-        await RNFS.writeFile(tmpDbPath, backup.dbBase64, 'base64');
-        backup.dbBase64 = null;
-      }
-      await writeDownloads(backup.zip, backup.downloads);
-      if (tmpDbPath) await swapInDb(tmpDbPath);
+      await stageRestore(backup);
+      await commitRestore();
     } catch (error) {
-      if (tmpDbPath) await RNFS.unlink(tmpDbPath).catch(() => {});
+      await discardRestore().catch(() => {});
       throw error;
     }
 
-    if (backup.storagePairs) {
-      try {
-        await replaceStorage(backup.storagePairs);
-      } catch (error) {
-        // The database is already replaced and closed: the app has to restart to
-        // open it, whether or not the settings came through.
-        if (!tmpDbPath) throw error;
-        const err = error instanceof Error ? error : new Error(String(error));
-        err.restartNeeded = true;
-        throw err;
+    if (hasDb) await swapInDb();
+    try {
+      await moveDownloads();
+      await restoreStorage();
+    } catch (error) {
+      if (!hasDb) {
+        await discardRestore().catch(() => {});
+        throw error;
       }
+      // The library is already the new one: the start of the app does the rest.
+      database.recheckInterruptedRestore();
+      throw needsRestart(error);
     }
-
+    await discardRestore().catch(e => console.error('Could not clear up after the restore:', e));
     return true;
   } catch (error) {
     console.error('Backup import failed:', error);
     throw error;
   }
+}
+
+// On success library.db stays held until the restarted app mounts (restartHold above).
+async function swapInDb() {
+  let release;
+  try {
+    release = await database.hold();
+  } catch (error) {
+    await discardRestore().catch(() => {});
+    throw error;
+  }
+  try {
+    await swapDatabase();
+  } catch (error) {
+    if (!(await RNFS.exists(restorePaths().db).catch(() => false))) {
+      // The old library could not be put back either. A plain open would make SQLite create
+      // an empty one; the first open after the restart runs the recovery instead.
+      database.recheckInterruptedRestore();
+      restartHold = release;
+      throw needsRestart(error);
+    }
+    await discardRestore().catch(() => {});
+    release();
+    await reopenDb();
+    throw error;
+  }
+  database.libraryReplaced();
+  restartHold = release;
+}
+
+// At the start of the app, before it reads its settings. True when a restore that was
+// interrupted has been finished now: the settings read so far are the old ones.
+export async function finishInterruptedRestore() {
+  if (Platform.OS === 'web') return false;
+  endRestoreHold();
+  await database.ensureRecovered();
+  return database.takeRestoreFinished();
 }

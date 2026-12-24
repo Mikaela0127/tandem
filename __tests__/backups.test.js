@@ -39,6 +39,12 @@ jest.mock('../main/storage/DatabaseManager', () => ({
       mockDb.open = false;
       return () => mockFs.events.push('release');
     }),
+    checkLibraryFile: jest.fn(async name => {
+      mockFs.events.push(`check ${name}`);
+      if (mockDb.badLibrary) throw new Error(mockDb.badLibrary);
+    }),
+    libraryReplaced: jest.fn(() => mockFs.events.push('replaced')),
+    takeRestoreFinished: jest.fn(() => false),
     recheckInterruptedRestore: jest.fn(() => mockFs.events.push('recheck')),
     ensureRecovered: jest.fn(async () => mockFs.events.push('ensureRecovered')),
   },
@@ -56,6 +62,31 @@ jest.mock('react-native-fs', () => {
     LibraryDirectoryPath: '/var/app/Library',
     exists: async p => has(p) || [...mockFs.files.keys()].some(k => k.startsWith(`${p}/`)),
     mkdir: async () => {},
+    scanFile: async p => {
+      mockFs.events.push(`scan ${p}`);
+    },
+    stat: async p => {
+      if (!has(p)) throw missing(p);
+      return { size: mockFs.files.get(p).length };
+    },
+    read: async (p, length, position) => {
+      if (require('react-native').Platform.OS === 'ios') {
+        throw new Error('Error while converting JavaScript argument 1 to Objective C type NSInteger');
+      }
+      if (!has(p)) throw missing(p);
+      if (position === 0) mockFs.events.push(`read ${p}${mockDb.open ? ' (db open)' : ''}`);
+      mockFs.largestRead = Math.max(mockFs.largestRead, length);
+      return mockFs.files.get(p).subarray(position, position + length).toString('base64');
+    },
+    appendFile: async (p, content, encoding) => {
+      if (/\.zip\.part$/.test(p) && mockFs.failZipWrite) throw new Error('ENOSPC');
+      mockFs.files.set(p, Buffer.concat([mockFs.files.get(p), Buffer.from(content, encoding)]));
+    },
+    copyFile: async (from, to) => {
+      if (!has(from)) throw missing(from);
+      mockFs.events.push(`copy ${from}${mockDb.open ? ' (db open)' : ''}`);
+      mockFs.files.set(to, mockFs.files.get(from));
+    },
     readFile: async (p, encoding) => {
       if (!has(p)) throw missing(p);
       mockFs.events.push(`read ${p}${mockDb.open ? ' (db open)' : ''}`);
@@ -64,12 +95,11 @@ jest.mock('react-native-fs', () => {
     writeFile: async (p, content, encoding) => {
       mockFs.events.push(`write ${p}`);
       mockFs.files.set(p, Buffer.from(content, encoding === 'base64' ? 'base64' : 'utf8'));
-      // Fails half way: a part of the file is there.
-      if (p.endsWith('.zip') && mockFs.failZipWrite) throw new Error('ENOSPC');
     },
     unlink: async p => {
-      if (!has(p)) throw missing(p);
-      mockFs.files.delete(p);
+      const inside = [...mockFs.files.keys()].filter(k => k === p || k.startsWith(`${p}/`));
+      if (!inside.length) throw missing(p);
+      for (const key of inside) mockFs.files.delete(key);
     },
     moveFile: async (from, to) => {
       if (from === mockFs.failMoveFrom || from === mockFs.failMoveFrom2) throw new Error('move failed');
@@ -101,7 +131,8 @@ import { Platform } from 'react-native';
 import { database } from '../main/storage/DatabaseManager';
 import { backupNeedsSaveDialog, deleteOldTemporaryBackups, endRestoreHold, exportBackup, importBackup } from '../main/storage/Backups';
 
-const DB_PATH = '/data/user/0/app.example/databases/library.db';
+const ANDROID_DB_PATH = '/data/user/0/app.example/databases/library.db';
+const DB_PATH = ANDROID_DB_PATH;
 const DOWNLOADS = '/data/user/0/app.example/files/CO3/downloads';
 const PICKED = '/picked/backup.zip';
 
@@ -130,6 +161,8 @@ beforeEach(async () => {
   mockFs.failMoveFrom = '';
   mockFs.failMoveFrom2 = '';
   mockFs.failZipWrite = false;
+  mockFs.largestRead = 0;
+  mockDb.badLibrary = '';
   mockDb.open = true;
   Platform.OS = 'android';
   Platform.Version = 35;
@@ -170,14 +203,50 @@ describe('exportBackup', () => {
 
   test('reads library.db only while the database is closed, then reopens it', async () => {
     await exportBackup();
-    const events = mockFs.events.filter(e => ['close', 'release', 'open'].includes(e) || e.startsWith(`read ${DB_PATH}`));
-    expect(events).toEqual(['close', `read ${DB_PATH}`, 'release', 'open']);
+    const events = mockFs.events.filter(e => ['close', 'release', 'open'].includes(e) || e.startsWith(`copy ${DB_PATH}`));
+    expect(events).toEqual(['close', `copy ${DB_PATH}`, 'release', 'open']);
   });
 
   test('a failed read still reopens the database', async () => {
     mockFs.files.delete(DB_PATH);
     await expect(exportBackup()).rejects.toThrow('ENOENT');
     expect(mockDb.open).toBe(true);
+  });
+
+  test('a chapter that is not valid UTF-8 is backed up as it is', async () => {
+    const bytes = Buffer.from([0x3c, 0xff, 0xfe, 0x80, 0x00, 0x3e]);
+    mockFs.files.set(`${DOWNLOADS}/123/2.html`, bytes);
+    const zip = await JSZip.loadAsync(mockFs.files.get(await exportBackup()));
+    expect(Buffer.from(await zip.file('downloads/123/2.html').async('uint8array'))).toEqual(bytes);
+  });
+
+  test('a library not closed cleanly is not backed up without its last changes', async () => {
+    mockFs.files.set(`${DB_PATH}-wal`, Buffer.from('changes'));
+    await expect(exportBackup()).rejects.toThrow('not closed completely');
+    mockFs.files.delete(`${DB_PATH}-wal`);
+    mockFs.files.set(`${DB_PATH}-journal`, Buffer.from([0xd9, 0xd5, 5]));
+    await expect(exportBackup()).rejects.toThrow('not closed completely');
+    // Some devices keep the journal and only clear its header.
+    mockFs.files.set(`${DB_PATH}-journal`, Buffer.alloc(512));
+    await expect(exportBackup()).resolves.toBeTruthy();
+  });
+
+  test.each(['android', 'ios'])('%s: a large backup is the same after both ways', async os => {
+    Platform.OS = os;
+    const DB_PATH = os === 'ios' ? '/var/app/Library/LocalDatabase/library.db' : ANDROID_DB_PATH;
+    const big = Buffer.alloc(2_500_001);
+    for (let i = 0; i < big.length; i++) big[i] = (i * 31) % 251;
+    const library = Buffer.concat([sqlite(''), big]);
+    mockFs.files.set(DB_PATH, library);
+    mockFs.files.set(`${DOWNLOADS}/123/1.html`, big);
+    const out = await exportBackup();
+    mockFs.files.set(PICKED, mockFs.files.get(out));
+    mockFs.files.set(DB_PATH, sqlite('other'));
+    mockFs.files.delete(`${DOWNLOADS}/123/1.html`);
+    await importBackup(PICKED);
+    expect(mockFs.files.get(DB_PATH).equals(library)).toBe(true);
+    expect(mockFs.files.get(`${DOWNLOADS}/123/1.html`).equals(big)).toBe(true);
+    expect(mockFs.largestRead).toBeLessThanOrEqual(768 * 1024);
   });
 
   test('iOS: writes to the temporary folder, not Documents', async () => {
@@ -191,7 +260,9 @@ describe('exportBackup', () => {
   test('Android 11 and later: the Download folder, without the save dialog', async () => {
     Platform.Version = 30;
     expect(backupNeedsSaveDialog()).toBe(false);
-    expect(await exportBackup()).toMatch(/^\/storage\/emulated\/0\/Download\//);
+    const out = await exportBackup();
+    expect(out).toMatch(/^\/storage\/emulated\/0\/Download\//);
+    expect(mockFs.events).toContain(`scan ${out}`);
   });
 
   describe('Android 10 and older', () => {
@@ -286,7 +357,7 @@ describe('importBackup', () => {
     await importBackup(PICKED);
 
     expect(mockFs.events).toContain(`move ${DB_PATH}.restore -> ${DB_PATH}`);
-    expect(mockFs.events.filter(e => e.startsWith('move') && e.includes('(db open)'))).toEqual([]);
+    expect(mockFs.events.filter(e => e.startsWith('move') && e.includes('library.db') && e.includes('(db open)'))).toEqual([]);
     for (const suffix of ['-wal', '-shm', '-journal', '.restore', '.old']) {
       expect(mockFs.files.has(`${DB_PATH}${suffix}`)).toBe(false);
     }
@@ -349,6 +420,25 @@ describe('importBackup', () => {
     expect(database.hold).not.toHaveBeenCalled();
   });
 
+  test.each(['is damaged', 'was made by a newer version'])('a library that %s: refused before anything changes', async why => {
+    await putZip(goodBackup);
+    mockDb.badLibrary = why;
+    const filesBefore = fsState();
+    const storageBefore = await storageState();
+    await expect(importBackup(PICKED)).rejects.toThrow(why);
+    expect(fsState()).toEqual(filesBefore);
+    expect(await storageState()).toEqual(storageBefore);
+    expect(database.hold).not.toHaveBeenCalled();
+  });
+
+  test('a library that does not close: refused, and not restored at the next start either', async () => {
+    await putZip(goodBackup);
+    const filesBefore = fsState();
+    database.hold.mockRejectedValueOnce(new Error('close failed'));
+    await expect(importBackup(PICKED)).rejects.toThrow('close failed');
+    expect(fsState()).toEqual(filesBefore);
+  });
+
   test('a second restore asked for meanwhile does not start before the restart', async () => {
     await putZip(goodBackup);
     const [first, second] = await Promise.allSettled([importBackup(PICKED), importBackup(PICKED)]);
@@ -362,15 +452,18 @@ describe('importBackup', () => {
   });
 
   test('a backup asked for during a failed restore waits for it', async () => {
+    for (const suffix of ['-wal', '-shm', '-journal']) mockFs.files.delete(DB_PATH + suffix);
     await putZip(goodBackup);
     mockFs.failMoveFrom = `${DB_PATH}.restore`;
     const restore = importBackup(PICKED).catch(e => e);
     const backup = exportBackup();
     await restore;
     await backup;
-    const order = mockFs.events.filter(e => e.startsWith('move') || e.startsWith(`read ${DB_PATH}`));
-    // The restore's moves (and rollback) all come before the backup reads library.db.
-    expect(order[order.length - 1]).toMatch(`read ${DB_PATH}`);
+    const order = mockFs.events.filter(e => e.startsWith('move') || e.startsWith(`copy ${DB_PATH}`));
+    // The restore's moves (and rollback) all come before the backup copies library.db.
+    const copied = order.indexOf(`copy ${DB_PATH}`);
+    expect(copied).toBeGreaterThan(0);
+    expect(order.slice(copied + 1).filter(e => e.includes('library.db'))).toEqual([]);
   });
 
   test('a failed swap puts the old database back, reopens it, and leaves storage alone', async () => {

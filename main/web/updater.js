@@ -1,7 +1,7 @@
 import { AppRegistry, NativeModules, Platform } from 'react-native';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { fetchWorkFromWorkID } from './worksScreen/fetchWork';
-import { database } from '../storage/DatabaseManager';
+import { database, LibraryReplacedError } from '../storage/DatabaseManager';
 import { WorkDAO } from '../storage/dao/WorkDAO';
 import { UpdateDAO } from '../storage/dao/UpdateDAO';
 import { Update } from '../storage/models/update';
@@ -174,6 +174,9 @@ export const run = () => {
 };
 
 const runOnce = async () => {
+  // Before the settings are read: the first open finishes an interrupted restore. A failure
+  // is reported by the open in runUpdate.
+  await database.open().catch(() => {});
   const settings = await getJsonSettings();
   const useCompactNotification = settings.compactNotifications;
 
@@ -371,6 +374,8 @@ const runUpdate = async (useCompactNotification, settings) => {
           }
         }
       } catch (error) {
+        // A backup was restored: the works checked here were those of the library before.
+        if (error instanceof LibraryReplacedError) throw error;
         console.log(error);
         errorWork.push(uwork);
         // A pause AO3 asked for ends the run at once; a work that is gone (404, 410)
@@ -438,6 +443,7 @@ const runUpdate = async (useCompactNotification, settings) => {
       });
     }
   } catch (error) {
+    if (error instanceof LibraryReplacedError) await notifee.cancelNotification('scanning_progress');
     console.log('[LibraryScheduler] Task error:', error);
   }
 };

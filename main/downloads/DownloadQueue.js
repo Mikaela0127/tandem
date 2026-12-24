@@ -36,17 +36,17 @@ export async function addToDownloadQueue(items) {
   }
 }
 
-export async function popNextDownload() {
+// Takes `item` off the queue. By name: a restored backup can bring another queue meanwhile.
+export async function removeDownload(item) {
   try {
     const queue = await getDownloadQueue();
-    if (queue.length === 0) return null;
+    const at = queue.findIndex(q => q.workId === item.workId && q.chapterId === item.chapterId);
+    if (at < 0) return;
 
-    const nextItem = queue.shift();
+    queue.splice(at, 1);
     await AsyncStorage.setItem(QUEUE_KEY, JSON.stringify(queue));
 
     DeviceEventEmitter.emit('queue_updated', queue);
-
-    return nextItem;
   } catch (error) {
     console.error('Error popping from queue:', error);
   }
