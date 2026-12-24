@@ -20,7 +20,7 @@ jest.mock('react-native', () => ({
   TouchableOpacity: 'TouchableOpacity',
   View: 'View',
 }));
-jest.mock('react-native-fs', () => ({ unlink: jest.fn(async () => {}) }));
+jest.mock('react-native-fs', () => ({ unlink: jest.fn(async () => {}), copyFile: jest.fn(async () => {}) }));
 jest.mock('react-native-vector-icons/MaterialIcons', () => 'Icon');
 jest.mock('../../main/components/common/BackButton', () => 'BackButton');
 jest.mock('react-native-toast-message', () => ({ show: jest.fn() }));
@@ -146,6 +146,39 @@ describe('creating a backup on Android', () => {
     expect(Toast.show).toHaveBeenCalledTimes(1);
     expect(Toast.show.mock.calls[0][0]).toMatchObject({ type: 'error', text1: FAILURE });
     expect(RNFS.unlink).toHaveBeenCalledWith(FILE);
+  });
+
+  describe('Android 10, where the picker leaves the end of a larger file it writes over', () => {
+    beforeEach(() => {
+      Platform.Version = 29;
+      saveDocuments.mockResolvedValue([{ uri: 'content://x', name: 'Tandem-backup-17.zip', error: null }]);
+    });
+    afterEach(() => {
+      delete Platform.Version;
+      RNFS.copyFile.mockImplementation(async () => {});
+    });
+
+    test('the file is written whole before anything is said or deleted', async () => {
+      let finish;
+      RNFS.copyFile.mockReturnValue(new Promise(resolve => { finish = resolve; }));
+      await createBackup();
+      expect(RNFS.copyFile).toHaveBeenCalledWith(FILE, 'content://x');
+      expect(Toast.show).not.toHaveBeenCalled();
+      expect(RNFS.unlink).not.toHaveBeenCalled();
+      await act(async () => finish());
+      expect(Toast.show.mock.calls[0][0]).toMatchObject({ type: 'success', text1: SUCCESS });
+      expect(RNFS.unlink).toHaveBeenCalledWith(FILE);
+    });
+
+    test.each([
+      ['a place that cannot be written that way keeps the copy of the picker', 'ENOENT', 'success'],
+      ['a write that breaks off is a failure', 'EUNSPECIFIED', 'error'],
+    ])('%s', async (_, code, type) => {
+      RNFS.copyFile.mockRejectedValue(Object.assign(new Error('x'), { code }));
+      await createBackup();
+      expect(Toast.show.mock.calls.map(([toast]) => toast.type)).toEqual([type]);
+      expect(RNFS.unlink).toHaveBeenCalledWith(FILE);
+    });
   });
 
   test('Android 11 and later: no dialog, the message names the Download folder, the file stays', async () => {

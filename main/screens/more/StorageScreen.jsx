@@ -152,6 +152,18 @@ export default function StorageScreen({ route }) {
   const busy = useRef(false);
   const backupButton = useRef(null);
 
+  // Android 10 does not empty a file the picker writes to: a backup saved over a larger one
+  // kept the end of the old one and could not be read. RNFS empties the file first.
+  async function replaceWhole(path, uri) {
+    try {
+      await RNFS.copyFile(path, uri);
+    } catch (err) {
+      // The place (a cloud folder, say) cannot open its files that way; nothing was changed,
+      // and the picker's copy is complete.
+      if (err?.code !== 'ENOENT') throw err;
+    }
+  }
+
   // Android's "save as" dialog. Returns false when the reader closes it without saving.
   async function saveBackupAs(path) {
     try {
@@ -162,6 +174,7 @@ export default function StorageScreen({ route }) {
       });
       // A failed copy can come back as a field instead of a rejection.
       if (saved.error) throw new Error(saved.error);
+      if (Platform.Version === 29) await replaceWhole(path, saved.uri);
       return true;
     } catch (err) {
       if (isErrorWithCode(err) && err.code === errorCodes.OPERATION_CANCELED) return false;
