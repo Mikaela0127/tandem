@@ -27,7 +27,8 @@ import { useTextScale } from '../utils/windowSize';
 import { IS_TABLET, READER_LINE, WEB_CONTENT_MODE } from '../utils/tablet';
 import { EDGE_TO_EDGE } from '../utils/edgeToEdge';
 import { useTranslation } from 'react-i18next';
-import { useNavigation } from '@react-navigation/native';
+import { useIsFocused, useNavigation } from '@react-navigation/native';
+import { useKeyCommands } from '../utils/keyCommands';
 import InAppBrowser from 'react-native-inappbrowser-reborn';
 import { positionScript } from '../reader/positionScript';
 import { pageThemeJs } from '../reader/pageTheme';
@@ -538,6 +539,31 @@ const ChapterReader = ({
     }
   }, [hasPreviousChapter, onPreviousChapter, isIncognitoMode, scrollProgress, workId, chapterID, progressDAO]);
 
+  const scroll = payload => () => sendWebViewCommand('scrollBy', payload);
+  const page = { pages: 0.88 };
+  const pageBack = { pages: -0.88 };
+  useKeyCommands(
+    [
+      { input: ' ', title: t('keys_page_down'), run: scroll(page) },
+      { input: ' ', shift: true, title: t('keys_page_up'), run: scroll(pageBack) },
+      { input: 'pageDown', run: scroll(page) },
+      { input: 'pageUp', run: scroll(pageBack) },
+      { input: 'right', run: scroll(page) },
+      { input: 'left', run: scroll(pageBack) },
+      { input: 'down', run: scroll({ pages: 0.15 }) },
+      { input: 'up', run: scroll({ pages: -0.15 }) },
+      { input: 'home', run: scroll({ end: 'top' }) },
+      { input: 'end', run: scroll({ end: 'bottom' }) },
+      { input: 'up', command: true, run: scroll({ end: 'top' }) },
+      { input: 'down', command: true, run: scroll({ end: 'bottom' }) },
+      { input: 'right', command: true, title: t('screen_work_next_chapter'), run: handleForwardButton },
+      { input: 'left', command: true, title: t('reader_previous_chapter'), run: handleBackButton },
+      // The app's search would leave the chapter.
+      { input: 'f', command: true, run: () => {} },
+    ],
+    { active: useIsFocused() },
+  );
+
   const injectedJavaScript = `
     ${positionScript(chapterKey)}
     ${translation.script}
@@ -569,6 +595,15 @@ const ChapterReader = ({
           document.documentElement.scrollTop = message.payload.progress * maxScroll;
           webViewLog('WebView: Scrolled to progress ' + message.payload.progress);
           break;
+        case 'scrollBy': {
+          // By parts of the window, or to one end of the chapter.
+          tdmUserTookOver();
+          const { pages, end } = message.payload;
+          const top = end === 'top' ? 0 : end === 'bottom' ? document.body.scrollHeight : window.scrollY + pages * window.innerHeight;
+          const calm = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+          window.scrollTo({ top, behavior: calm ? 'auto' : 'smooth' });
+          break;
+        }
         // Add more cases for other commands as needed
         default:
           webViewLog('WebView: Unknown command from RN: ' + message.action);

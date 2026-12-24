@@ -1105,5 +1105,8 @@
   "sidebar_fold": "侧边栏只显示图标",
   "sidebar_unfold": "展开侧边栏",
   "sidebar_hide": "隐藏侧边栏",
-  "sidebar_show": "显示侧边栏"
+  "sidebar_show": "显示侧边栏",
+  "keys_search": "搜索",
+  "keys_page_down": "向下翻页",
+  "keys_page_up": "向上翻页"
 }

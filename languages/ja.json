@@ -1047,5 +1047,8 @@
   "sidebar_fold": "サイドバーをアイコンだけにする",
   "sidebar_unfold": "サイドバー全体を表示",
   "sidebar_hide": "サイドバーを隠す",
-  "sidebar_show": "サイドバーを表示"
+  "sidebar_show": "サイドバーを表示",
+  "keys_search": "検索",
+  "keys_page_down": "1ページ下へ",
+  "keys_page_up": "1ページ上へ"
 }

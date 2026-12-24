@@ -1047,5 +1047,8 @@
   "sidebar_fold": "側邊欄只顯示圖示",
   "sidebar_unfold": "展開側邊欄",
   "sidebar_hide": "隱藏側邊欄",
-  "sidebar_show": "顯示側邊欄"
+  "sidebar_show": "顯示側邊欄",
+  "keys_search": "搜尋",
+  "keys_page_down": "向下翻頁",
+  "keys_page_up": "向上翻頁"
 }

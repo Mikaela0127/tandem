@@ -8,6 +8,7 @@ import { AppContext } from '../../app';
 import { co3Version } from '../../constant';
 import { onLibraryChanged } from '../../storage/dao/LibraryDAO';
 import { hiddenFromScreenReader } from '../../utils/accessibility';
+import { useEscape } from '../../utils/keyCommands';
 import { fitsBeside, RAIL_WIDTH, setSidebar, useShell } from '../../utils/shell';
 import { backdropColor, dialogShadow, hairline, mono, radius } from '../../utils/tokens';
 import { useDisplaySettings } from '../../utils/useDisplaySettings';
@@ -138,6 +139,8 @@ export default function Sidebar({ covered, goTo }) {
     if (kind !== 'rail' || beside || covered) setOver(false);
     if (kind !== 'rail' || covered) setOptionsOpen(false);
   }, [kind, beside, covered]);
+
+  useEscape(() => setOver(false), { active: over, blocks: true });
 
   const shown = !covered && inset > 0;
   const away = useSharedValue(shown ? 0 : 1);

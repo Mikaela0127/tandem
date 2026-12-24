@@ -4,9 +4,10 @@
 import React, { createContext, useContext, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { StyleSheet, View } from 'react-native';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
-import { CommonActions, StackActions } from '@react-navigation/native';
+import { CommonActions, StackActions, useIsFocused } from '@react-navigation/native';
 import { createNativeStackNavigator } from '@react-navigation/native-stack';
 import { BesideList, moreListWidth, withPage } from '../utils/morePane';
+import { useKeyCommands } from '../utils/keyCommands';
 import { ShellInset, useContentWidth } from '../utils/shell';
 import { hairline } from '../utils/tokens';
 import { useTextScale } from '../utils/windowSize';
@@ -30,7 +31,7 @@ const ListPage = () => {
 };
 
 const Split = ({ state, navigation, children }) => {
-  const { list: List, params, wide, listWidth, textScale, opened, open } = useContext(Shared);
+  const { list: List, params, wide, listWidth, textScale, opened, open, focused } = useContext(Shared);
   const { currentTheme } = params;
   const inset = useContext(ShellInset);
   // A page that nobody asked for goes away again when the window has room for one part only.
@@ -64,6 +65,11 @@ const Split = ({ state, navigation, children }) => {
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [ready, wide, empty]);
+
+  // Beside the list the first page has nowhere to go back to.
+  useKeyCommands([{ input: '[', command: true, run: () => {} }], {
+    active: focused && wide && state.index === 1,
+  });
 
   return (
     <View style={[styles.fill, styles.row]}>
@@ -107,9 +113,10 @@ export default function MoreSplit({ list, pages, params, barHeight = 0 }) {
   const wide = listWidth > 0;
   const opened = useRef(() => {});
   const open = useRef(name => opened.current(name)).current;
+  const focused = useIsFocused();
 
   return (
-    <Shared.Provider value={{ list, params, wide, listWidth, textScale, opened, open }}>
+    <Shared.Provider value={{ list, params, wide, listWidth, textScale, opened, open, focused }}>
       {/* The bar at the bottom of a small window lies over the pages. */}
       <View style={[styles.fill, { paddingBottom: barHeight }]}>
         <Stack.Navigator

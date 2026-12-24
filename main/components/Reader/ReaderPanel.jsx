@@ -1,8 +1,10 @@
 import React from 'react';
 import { Pressable, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
 import Icon from 'react-native-vector-icons/MaterialIcons';
+import { useIsFocused } from '@react-navigation/native';
 import { useTranslation } from 'react-i18next';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { useEscape } from '../../utils/keyCommands';
 import { ShellInset } from '../../utils/shell';
 import { backdropColor, dialogShadow, hairline } from '../../utils/tokens';
 import { useWindowWidth } from '../../utils/windowSize';
@@ -17,6 +19,8 @@ export default function ReaderPanel({ side, panel, onClose, theme, children }) {
   // What lies over the text covers the status bar's strip too. The chapters are placed from
   // the top of the window; the right panel is inside the reader, which starts below the strip.
   const { top } = useSafeAreaInsets();
+  const seen = panel.where === 'beside' || panel.where === 'over';
+  useEscape(onClose, { active: useIsFocused() && seen });
   const cover = { top: side === 'left' ? 0 : -top };
   if (panel.where === 'closed') return null;
   const over = panel.where === 'over';

@@ -12,6 +12,7 @@ import { isWorkComplete } from '../../utils/workStatus';
 import { chaptersText, kudosText, readingOf, readingText, wordsText } from '../../utils/workFacts';
 import FourSquare from '../common/FourSquare';
 import TagLine from './TagLine';
+import { useSecondaryClick } from '../../utils/keyCommands';
 import { IS_TABLET } from '../../utils/tablet';
 import { useReading } from './useReading';
 import {
@@ -44,6 +45,8 @@ const BookCard = ({ book, reading: loadedReading, viewMode, theme, onUpdate, set
     } else if (kind === 'details') setIsMainModalOpen(true);
     else setIsQuickActionsOpen(true);
   };
+
+  const menuId = useSecondaryClick(event => openDialog('quickActions', event));
 
   useEffect(() => {
     if (!jsonSettings?.showStatusBadge) {
@@ -339,6 +342,7 @@ const BookCard = ({ book, reading: loadedReading, viewMode, theme, onUpdate, set
   return (
     <TouchableOpacity
       ref={card}
+      nativeID={menuId}
       onPress={handleClick}
       onLongPress={event => openDialog('quickActions', event)}
       activeOpacity={0.7}

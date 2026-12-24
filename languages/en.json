@@ -1072,5 +1072,8 @@
   "sidebar_fold": "Fold the sidebar to icons",
   "sidebar_unfold": "Show the whole sidebar",
   "sidebar_hide": "Hide the sidebar",
-  "sidebar_show": "Show the sidebar"
+  "sidebar_show": "Show the sidebar",
+  "keys_search": "Search",
+  "keys_page_down": "Down one page",
+  "keys_page_up": "Up one page"
 }

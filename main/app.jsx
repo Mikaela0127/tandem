@@ -42,7 +42,8 @@ import { SettingsDAO } from './storage/dao/SettingsDAO';
 import { AUTOMATIC, schemeFor, themeFor } from './utils/themeChoice';
 import { withLiveTheme } from './utils/withLiveTheme';
 import { useTextScale } from './utils/windowSize';
-import { loadSidebar, useOwnTitle, useShell } from './utils/shell';
+import { useKeyCommands } from './utils/keyCommands';
+import { loadSidebar, setSidebar, useOwnTitle, useShell } from './utils/shell';
 import { useDisplaySettings } from './utils/useDisplaySettings';
 import { hairline, radius } from './utils/tokens';
 import { column, IS_TABLET } from './utils/tablet';
@@ -335,6 +336,7 @@ const AppWrapper = () => {
           linkingUrl,
           setLinkingUrl,
           setBooks,
+          goTo,
           t,
         }}
       >
@@ -444,6 +446,7 @@ const TopBar = ({
   searchTerm,
   setSearchTerm,
   setActiveScreen,
+  fieldRef,
 }) => {
   const insets = useSafeAreaInsets();
   const { columns } = useWideLayout();
@@ -482,6 +485,7 @@ const TopBar = ({
         <View style={[styles.searchContainer, content, !bar && styles.searchBesideSidebar]}>
           <Icon name="search" size={20} color={currentTheme.iconColor} />
           <TextInput
+            ref={fieldRef}
             style={[
               styles.searchInput,
               {
@@ -671,6 +675,7 @@ const App = () => {
     linkingUrl,
     setLinkingUrl,
     setBooks,
+    goTo,
   } = useContext(AppContext);
 
   // The search panel of Browse lies over the bottom navigation.
@@ -861,6 +866,47 @@ const App = () => {
     const backHandler = BackHandler.addEventListener('hardwareBackPress', () => backAction.current());
     return () => backHandler.remove();
   }, []);
+
+  const searchField = useRef(null);
+  const wantsSearch = useRef(false);
+  const holdSearchField = useCallback(field => {
+    searchField.current = field;
+    if (field && wantsSearch.current) field.focus();
+    if (field) wantsSearch.current = false;
+  }, []);
+  const startSearch = () => {
+    closePages();
+    if (searchField.current) {
+      searchField.current.focus();
+    } else {
+      wantsSearch.current = true;
+      setActiveScreen('search');
+    }
+  };
+  const goBack = () => {
+    if (navigationRef.isReady() && navigationRef.canGoBack()) navigationRef.goBack();
+    else if (activeScreen === 'search') setActiveScreen('library');
+  };
+  useKeyCommands([
+    ...PLACES.map((place, index) => ({
+      input: String(index + 1),
+      command: true,
+      title: t(place.label),
+      run: () => {
+        Keyboard.dismiss();
+        goTo(place.key, null);
+      },
+    })),
+    { input: 'f', command: true, title: t('keys_search'), run: startSearch },
+    { input: '[', command: true, title: t('general_back'), run: goBack },
+    shell.kind !== 'bar' && {
+      input: 's',
+      command: true,
+      control: true,
+      title: t(shell.kind === 'hidden' ? 'sidebar_show' : 'sidebar_hide'),
+      run: () => setSidebar(shell.kind === 'hidden' ? 'full' : 'hidden'),
+    },
+  ]);
 
   // The sidebar has the settings of the menu.
   useEffect(() => {
@@ -1107,6 +1153,7 @@ const App = () => {
             searchTerm={searchTerm}
             setSearchTerm={setSearchTerm}
             setActiveScreen={setActiveScreen}
+            fieldRef={holdSearchField}
           />
         )}
 

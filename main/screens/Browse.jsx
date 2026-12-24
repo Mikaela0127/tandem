@@ -26,6 +26,8 @@ import Icon from 'react-native-vector-icons/MaterialIcons';
 import { useTranslation } from 'react-i18next';
 import { formatDate } from '../utils/dates';
 import { hairline, radius } from '../utils/tokens';
+import { useIsFocused } from '@react-navigation/native';
+import { useEscape } from '../utils/keyCommands';
 import { IS_TABLET } from '../utils/tablet';
 import { useWideLayout } from '../utils/wideLayout';
 import { NO_FILTERS, searchesFor } from '../utils/searchForm';
@@ -140,6 +142,7 @@ const BrowseScreen = ({
       useNativeDriver: true,
     }).start(({ finished }) => finished && setSearchOpen(false));
   };
+  useEscape(closeSearch, { active: useIsFocused() && searchOpen && !beside });
 
   const [currentPage, setCurrentPage] = useState(1);
   const [hasMore, setHasMore] = useState(true);

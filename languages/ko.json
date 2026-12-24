@@ -1047,5 +1047,8 @@
   "sidebar_fold": "사이드바를 아이콘만 표시",
   "sidebar_unfold": "사이드바 전체 표시",
   "sidebar_hide": "사이드바 숨기기",
-  "sidebar_show": "사이드바 표시"
+  "sidebar_show": "사이드바 표시",
+  "keys_search": "검색",
+  "keys_page_down": "한 페이지 아래로",
+  "keys_page_up": "한 페이지 위로"
 }

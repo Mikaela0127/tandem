@@ -30,6 +30,7 @@ import { glossaryStore, loadGlossary, workContext } from './glossaryShared';
 import { estimateLines } from './estimateText';
 import { nameCandidates } from '../../translation/glossary/candidates';
 import { providerNeedsGoogleAttribution } from '../../translation/attribution';
+import { useSecondaryClick } from '../../utils/keyCommands';
 import { bottomSheet, IS_TABLET } from '../../utils/tablet';
 import { backdropColor, dialogShadow, hairline, radius } from '../../utils/tokens';
 
@@ -431,8 +432,10 @@ export function useChapterTranslation({ webViewRef, workId, chapterID, chapterKe
     if (onOpenMenu) onOpenMenu();
     else setMenuOpen(true);
   };
+  const menuId = useSecondaryClick(openMenu);
   const button = (
     <TouchableOpacity
+      nativeID={menuId}
       onPress={onButtonPress}
       onLongPress={openMenu}
       style={styles.topButton}
