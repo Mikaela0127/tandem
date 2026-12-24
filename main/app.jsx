@@ -807,12 +807,9 @@ const App = () => {
 
     checkInitialNotification();
 
-    return () => {
-      if (database) {
-        database.close();
-      }
-      unsubscribeForeground();
-    };
+    // The database stays open: on Android the next activity uses the same one, and may be
+    // opening it already.
+    return () => unsubscribeForeground();
   }, []);
 
   const handleDoubleTap = screenId => {

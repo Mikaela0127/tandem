@@ -185,6 +185,9 @@ beforeEach(() => {
 });
 afterEach(() => jest.restoreAllMocks());
 
+// Starts the app some sixty times.
+jest.setTimeout(30000);
+
 test('killed after any of its changes, the restore is finished or never happened', async () => {
   const { app: whole } = startProcess();
   await whole.database.open();
