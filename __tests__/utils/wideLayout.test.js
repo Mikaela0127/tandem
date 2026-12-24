@@ -78,20 +78,20 @@ test('cards, gaps and margins fill the width', () => {
 });
 
 test('larger text gets fewer, wider cards, and one part instead of two', () => {
-  const { cardColumns, sideParts } = load(IPAD);
+  const { cardColumns, leftParts } = load(IPAD);
   expect(cardColumns(1376, 1.6).columns).toBe(2);
   expect(cardColumns(1376, 3).columns).toBe(1);
-  expect(sideParts(1376, 1.3).filterPanel).toBeGreaterThan(360);
-  expect(sideParts(1376, 1.6)).toEqual({ filterPanel: 0, workDetails: 0 });
+  expect(leftParts(1376, 1.3).filterPanel).toBeGreaterThan(360);
+  expect(leftParts(1376, 1.6)).toEqual({ filterPanel: 0, workDetails: 0 });
   // Smaller text leaves the cards as they are.
   expect(cardColumns(1376, 0.8)).toEqual(cardColumns(1376, 1));
 });
 
 test('there is room for a card beside the filters', () => {
-  const { cardColumns, sideParts } = load(IPAD);
-  const results = 900 - sideParts(900).filterPanel;
+  const { cardColumns, leftParts } = load(IPAD);
+  const results = 900 - leftParts(900).filterPanel;
   expect(results).toBeGreaterThan(375);
-  expect(cardColumns(1376 - sideParts(1376).filterPanel).columns).toBe(2);
+  expect(cardColumns(1376 - leftParts(1376).filterPanel).columns).toBe(2);
 });
 
 test('every list of work cards uses the same list', () => {
@@ -118,7 +118,7 @@ test('days stand beside their cards only where two cards still fit there', () =>
 });
 
 test('a mini held sideways has the details of a work beside its chapters, also beside the sidebar', () => {
-  const { sideParts } = load(IPAD);
-  expect(sideParts(879)).toEqual({ filterPanel: 0, workDetails: 404 });
-  expect(sideParts(869).workDetails).toBe(0);
+  const { leftParts } = load(IPAD);
+  expect(leftParts(879)).toEqual({ filterPanel: 0, workDetails: 404 });
+  expect(leftParts(869).workDetails).toBe(0);
 });
