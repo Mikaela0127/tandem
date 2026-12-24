@@ -107,9 +107,9 @@ export default function WebviewFetcher({ theme, onChallenge }) {
 
   const onWarningDismiss = () => {
     setShowCFWarning(false);
-    // Said once: if the page comes with a check again, the check itself is shown.
-    currentRef.current.cfWarning = false;
-    loadCurrent();
+    // The check is loaded behind the notice. It may have passed by itself meanwhile:
+    // then this request is done, and the next one has nothing to show.
+    if (currentRef.current?.announced) setVisible(true);
   };
 
   const settle = (value, error) => {
@@ -157,7 +157,9 @@ export default function WebviewFetcher({ theme, onChallenge }) {
     try {
       const data = JSON.parse(nativeEvent.data);
       if (data.type === 'challenge') {
-        if (currentRef.current?.cfWarning) {
+        const item = currentRef.current;
+        if (item?.cfWarning && !item.announced) {
+          item.announced = true;
           setShowCFWarning(true);
         } else {
           setVisible(true);

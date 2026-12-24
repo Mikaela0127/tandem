@@ -124,15 +124,33 @@ test('a check passed on a busy AO3 ends with its error', async () => {
   expect(outcome.error).toMatchObject({ status: 503 });
 });
 
-test('the first check is announced once; then it is shown', async () => {
+const closeNotice = () => act(async () => tree.root.findByType('Modal').props.onRequestClose());
+
+test('the first check is announced once, then shown without another load', async () => {
   const outcome = await ask({ cfWarning: true });
   await loads(CHALLENGE);
   expect(warning()).toBe(true);
-  await act(async () => tree.root.findByType('Modal').props.onRequestClose());
+  expect(checkShown()).toBe(false);
+  const { source } = mockWebView.props;
+  await closeNotice();
   expect(warning()).toBe(false);
-  await loads(CHALLENGE);
+  expect(checkShown()).toBe(true);
+  // The WebView does not load the same address again, so nothing may wait for that.
+  expect(mockWebView.props.source).toBe(source);
+  await loads(CHALLENGE); // not passed: another check
   expect(warning()).toBe(false);
   expect(checkShown()).toBe(true);
   await loads(WORK);
   expect(outcome.html).toBe(WORK.html);
+  expect(checkShown()).toBe(false);
+});
+
+test('a check that passes by itself behind the notice: closing it shows nothing', async () => {
+  const outcome = await ask({ cfWarning: true });
+  await loads(CHALLENGE);
+  await loads(WORK);
+  expect(outcome.html).toBe(WORK.html);
+  await closeNotice();
+  expect(warning()).toBe(false);
+  expect(checkShown()).toBe(false);
 });

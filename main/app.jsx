@@ -349,6 +349,7 @@ const AppWrapper = () => {
           setLinkingUrl,
           setBooks,
           goTo,
+          challengeShown,
           t,
         }}
       >
@@ -463,6 +464,7 @@ const TopBar = ({
   setSearchTerm,
   setActiveScreen,
   fieldRef,
+  challengeShown,
 }) => {
   const insets = useSafeAreaInsets();
   const { columns } = useWideLayout();
@@ -514,6 +516,9 @@ const TopBar = ({
             accessibilityLabel={t('general_global_search_placeholder')}
             placeholderTextColor={currentTheme.placeholderColor}
             value={searchTerm}
+            // Android gives the focus to the first field when the page of a check goes
+            // away: that must not open the search.
+            editable={!challengeShown}
             onFocus={() => {
               setActiveScreen('search');
             }}
@@ -693,6 +698,7 @@ const App = () => {
     setBooks,
     goTo,
     readerOpen,
+    challengeShown,
   } = useContext(AppContext);
 
   // The search panel of Browse lies over the bottom navigation.
@@ -1182,6 +1188,7 @@ const App = () => {
             setSearchTerm={setSearchTerm}
             setActiveScreen={setActiveScreen}
             fieldRef={holdSearchField}
+            challengeShown={challengeShown}
           />
         )}
 
