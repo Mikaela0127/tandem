@@ -28,8 +28,9 @@ import { useTranslation } from 'react-i18next';
 import { formatAO3Date } from '../utils/dates';
 import { hairline, radius } from '../utils/tokens';
 import { useIsFocused } from '@react-navigation/native';
+import { useBack } from '../utils/useBack';
 import { useEscape } from '../utils/keyCommands';
-import { IS_TABLET } from '../utils/tablet';
+import { IS_ANDROID_TABLET, IS_TABLET } from '../utils/tablet';
 import { useWideLayout } from '../utils/wideLayout';
 import { useTextScale } from '../utils/windowSize';
 import { NO_FILTERS, searchesFor } from '../utils/searchForm';
@@ -107,8 +108,11 @@ const BrowseScreen = ({
     if (wasBeside.current === beside) return;
     wasBeside.current = beside;
     slideAnim.stopAnimation();
-    // A form in use stays on show, over the results where it has no room beside them.
-    const inUse = openedByHand.current || (typing.current && !!TextInput.State.currentlyFocusedInput());
+    // A form in use stays on show, over the results where it has no room beside them. On
+    // Android a field keeps the focus when Back puts the keyboard away.
+    const keyboard = IS_ANDROID_TABLET ? Keyboard.isVisible() : true;
+    const inUse =
+      openedByHand.current || (typing.current && keyboard && !!TextInput.State.currentlyFocusedInput());
     slideAnim.setValue(beside || inUse ? 0 : belowScreen());
     setSearchOpen(!beside && inUse);
   }, [beside, slideAnim]);
@@ -124,7 +128,11 @@ const BrowseScreen = ({
     }).start(({ finished }) => finished && setSearchOpen(true));
   };
 
+  const focused = useIsFocused();
+  // On a tablet the sidebar beside the open form can open too, and then Back is for it.
+  useBack(() => closeSearch(), IS_ANDROID_TABLET && focused && searchOpen && !beside);
   useEffect(() => {
+    if (IS_ANDROID_TABLET) return undefined;
     const subscription = BackHandler.addEventListener(
       'hardwareBackPress',
       () => {
@@ -149,7 +157,7 @@ const BrowseScreen = ({
       useNativeDriver: true,
     }).start(({ finished }) => finished && setSearchOpen(false));
   };
-  useEscape(closeSearch, { active: useIsFocused() && searchOpen && !beside });
+  useEscape(closeSearch, { active: focused && searchOpen && !beside });
 
   const [currentPage, setCurrentPage] = useState(1);
   const [hasMore, setHasMore] = useState(true);

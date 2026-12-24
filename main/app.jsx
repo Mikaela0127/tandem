@@ -1,5 +1,6 @@
 import React, {
   createContext,
+  Fragment,
   useCallback,
   useContext,
   useEffect,
@@ -41,12 +42,12 @@ import { SettingsDAO } from './storage/dao/SettingsDAO';
 
 import { AUTOMATIC, schemeFor, themeFor } from './utils/themeChoice';
 import { withLiveTheme } from './utils/withLiveTheme';
-import { useTextScale } from './utils/windowSize';
+import { onAppLayout, useTextScale } from './utils/windowSize';
 import { useKeyCommands } from './utils/keyCommands';
 import { loadSidebar, ShellReady, showSidebar, useOwnTitle, useShell } from './utils/shell';
 import { useDisplaySettings } from './utils/useDisplaySettings';
 import { hairline, radius } from './utils/tokens';
-import { column, IS_TABLET } from './utils/tablet';
+import { column, IS_ANDROID_TABLET, IS_TABLET } from './utils/tablet';
 import { PAGE_PADDING, useWideLayout } from './utils/wideLayout';
 import { hiddenFromScreenReader, TAB_ROLE } from './utils/accessibility';
 
@@ -165,6 +166,9 @@ const onHomeShown = event => {
   focusWhenShown = null;
 };
 
+// A view of its own only where the screen reader has to be kept out of the pages.
+const Pages = IS_ANDROID_TABLET ? View : Fragment;
+
 const AppWrapper = () => {
   const wrapperStyle =
     Platform.OS === 'web'
@@ -270,8 +274,10 @@ const AppWrapper = () => {
     openSearch();
   }, []);
 
-  // The page on top has the window for itself, so the sidebar of an iPad is away.
+  // The page on top has the window for itself, so the sidebar of a tablet is away.
   const [covered, setCovered] = useState(false);
+  // The whole sidebar lies over the pages. iOS keeps VoiceOver in it by itself.
+  const [sidebarOver, setSidebarOver] = useState(false);
   const ready = !loading && !!jsonSettings?.finishedOnboarding;
   const goTo = useCallback((place, category) => {
     closePages();
@@ -288,7 +294,7 @@ const AppWrapper = () => {
   }, [theme]);
 
   return (
-    <View style={wrapperStyle}>
+    <View style={wrapperStyle} onLayout={onAppLayout}>
       <AppContext.Provider
         value={{
           currentTheme,
@@ -358,6 +364,7 @@ const AppWrapper = () => {
             <SafeAreaProvider style={{ flex: 1 }}>
               <JSErrorScreen currentTheme={currentTheme}>
                 <ShellReady.Provider value={ready}>
+                  <Pages {...(IS_ANDROID_TABLET && { style: styles.container, ...hiddenFromScreenReader(sidebarOver) })}>
                   <NavigationContainer
                     ref={navigationRef}
                     onStateChange={state =>
@@ -437,7 +444,8 @@ const AppWrapper = () => {
                       />
                     </Stack.Navigator>
                   </NavigationContainer>
-                  {IS_TABLET && ready ? <Sidebar covered={covered} goTo={goTo} /> : null}
+                  </Pages>
+                  {IS_TABLET && ready ? <Sidebar covered={covered} goTo={goTo} onOver={setSidebarOver} /> : null}
                 </ShellReady.Provider>
               </JSErrorScreen>
             </SafeAreaProvider>
@@ -1192,7 +1200,7 @@ const App = () => {
           />
         )}
 
-        {/* On an iPad the pages look after the text size themselves, and keep their place. */}
+        {/* On a tablet the pages look after the text size themselves, and keep their place. */}
         <View
           key={IS_TABLET ? 'page' : `page ${textScale}`}
           style={[

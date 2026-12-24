@@ -1,12 +1,16 @@
 const IPAD = { OS: 'ios', isPad: true };
 
-const load = (platform, window = { width: 1376, height: 1032 }, saved = null) => {
+const ANDROID = { OS: 'android' };
+const TABLET_SCREEN = { width: 1280, height: 800 };
+const PHONE_SCREEN = { width: 914, height: 411 };
+
+const load = (platform, window = { width: 1376, height: 1032 }, saved = null, screen = TABLET_SCREEN) => {
   const storage = { getItem: jest.fn(async () => saved), setItem: jest.fn(async () => {}) };
   let shell;
   jest.isolateModules(() => {
     jest.doMock('react-native', () => ({
       Platform: platform,
-      Dimensions: { get: () => window, addEventListener: () => ({ remove: () => {} }) },
+      Dimensions: { get: which => (which === 'screen' ? screen : window), addEventListener: () => ({ remove: () => {} }) },
       PixelRatio: { getFontScale: () => 1 },
     }));
     jest.doMock('@react-native-async-storage/async-storage', () => storage);
@@ -38,9 +42,20 @@ test.each([
   expect(load(IPAD, { width, height: 1000 }).useShell().kind).toBe(kind);
 });
 
+test.each([
+  ['11 inch, sideways', 1280, 'full'],
+  ['11 inch, upright', 800, 'rail'],
+  ['8 inch, sideways', 960, 'rail'],
+  ['8 inch, upright', 600, 'bar'],
+  ['half of the screen', 632, 'bar'],
+  ['a third of the screen', 411, 'bar'],
+])('the frame of an Android tablet window: %s', (_name, width, kind) => {
+  expect(load(ANDROID, { width, height: 800 }).useShell().kind).toBe(kind);
+});
+
 test('a phone keeps the bar, however wide', () => {
-  for (const platform of [{ OS: 'ios', isPad: false }, { OS: 'android' }]) {
-    const { useShell, useContentWidth } = load(platform, { width: 1376, height: 1000 });
+  for (const platform of [{ OS: 'ios', isPad: false }, ANDROID]) {
+    const { useShell, useContentWidth } = load(platform, { width: 1376, height: 1000 }, null, PHONE_SCREEN);
     expect(useShell()).toMatchObject({ kind: 'bar', inset: 0 });
     expect(useContentWidth()).toBe(1376);
   }

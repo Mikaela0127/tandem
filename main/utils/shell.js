@@ -1,4 +1,4 @@
-// The frame around the pages: a bar at the bottom, or on a wider iPad window a sidebar.
+// The frame around the pages: a bar at the bottom, or in a wider window of a tablet a sidebar.
 import { createContext, useContext, useSyncExternalStore } from 'react';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { IS_TABLET } from './tablet';
@@ -8,7 +8,7 @@ export const RAIL_WIDTH = 72;
 const FULL_WIDTH = 260;
 // Every iPad that shows the app on its whole screen gets the icons, the mini too (744
 // upright), whatever the text size: they do not grow with it. Only a smaller window has
-// the bar.
+// the bar, and an 8 inch Android tablet held upright (600).
 const RAIL_FROM = 700;
 const FULL_FROM = 1000;
 
@@ -72,7 +72,7 @@ export const ShellReady = createContext(true);
 
 const BAR = { kind: 'bar', inset: 0, fullWidth: 0 };
 
-/** The frame of the window as it is now. Phones and Android always have the bar. */
+/** The frame of the window as it is now. Phones always have the bar. */
 export const useShell = () => {
   const width = useWindowWidth();
   const textScale = useTextScale();
@@ -84,7 +84,10 @@ export const useShell = () => {
 /** Whether the pages of the places show their title themselves: beside the sidebar. */
 export const useOwnTitle = () => useShell().kind !== 'bar';
 
-/** What the sidebar takes from the page it is read in: nothing on a phone or in the reader. */
+/**
+ * What the sidebar and the edges of the screen take from the page it is read in: nothing on
+ * a phone, and no sidebar in the reader.
+ */
 export const ShellInset = createContext(0);
 
 /** The width a page has. */

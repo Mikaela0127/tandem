@@ -6,6 +6,7 @@ import React from 'react';
 import { act, create } from 'react-test-renderer';
 
 jest.mock('react-native', () => ({
+  Dimensions: { get: () => ({ width: 400, height: 800 }) },
   KeyboardAvoidingView: 'KeyboardAvoidingView',
   Modal: 'Modal',
   Platform: { OS: 'android', select: o => o.default },

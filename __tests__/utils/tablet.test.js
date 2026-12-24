@@ -1,10 +1,13 @@
 import fs from 'fs';
 import path from 'path';
 
-const load = platform => {
+const load = (platform, screen = { width: 411, height: 914 }, window = screen) => {
   let tablet;
   jest.isolateModules(() => {
-    jest.doMock('react-native', () => ({ Platform: platform }));
+    jest.doMock('react-native', () => ({
+      Platform: platform,
+      Dimensions: { get: which => (which === 'screen' ? screen : window) },
+    }));
     tablet = require('../../main/utils/tablet');
   });
   return tablet;
@@ -12,11 +15,13 @@ const load = platform => {
 afterEach(() => jest.dontMock('react-native'));
 
 test.each([
-  ['an iPhone', { OS: 'ios', isPad: false }],
-  ['Android', { OS: 'android' }],
-  ['the web', { OS: 'web' }],
-])('%s keeps its layout', (_name, platform) => {
-  const { IS_TABLET, column, bottomSheet, WEB_CONTENT_MODE } = load(platform);
+  ['an iPhone', { OS: 'ios', isPad: false }, { width: 440, height: 956 }],
+  ['an Android phone', { OS: 'android' }, { width: 411, height: 914 }],
+  ['an Android phone held sideways', { OS: 'android' }, { width: 914, height: 411 }],
+  ['a large Android phone', { OS: 'android' }, { width: 599.4, height: 1100 }],
+  ['the web', { OS: 'web' }, { width: 1920, height: 1080 }],
+])('%s keeps its layout', (_name, platform, screen) => {
+  const { IS_TABLET, column, bottomSheet, WEB_CONTENT_MODE } = load(platform, screen);
   expect(IS_TABLET).toBe(false);
   expect([column, bottomSheet]).toEqual([null, null]);
   expect(WEB_CONTENT_MODE).toBeUndefined();
@@ -27,6 +32,32 @@ test('an iPad gets centred columns that shrink with the window', () => {
   expect(IS_TABLET).toBe(true);
   expect(column).toEqual({ width: '100%', maxWidth: 760, alignSelf: 'center' });
   expect(bottomSheet.maxWidth).toBeLessThan(column.maxWidth);
+});
+
+test('an iPad keeps what only it has', () => {
+  // Its window says nothing: it is an iPad in the smallest one too.
+  const { IS_TABLET, IS_IPAD, WEB_CONTENT_MODE } = load({ OS: 'ios', isPad: true }, { width: 320, height: 500 });
+  expect([IS_TABLET, IS_IPAD, WEB_CONTENT_MODE]).toEqual([true, true, 'mobile']);
+});
+
+test.each([
+  ['8 inch, upright', { width: 600, height: 960 }],
+  ['8 inch, sideways', { width: 960, height: 600 }],
+  ['11 inch', { width: 800, height: 1280 }],
+  // 800 pixels at 213 dpi, and a side that falls just short of the limit in binary.
+  ['7 inch', { width: 600.94, height: 961.5 }],
+  ['rounded as Android does', { width: 599.6, height: 1000 }],
+])('an Android tablet has the columns of an iPad: %s', (_name, screen) => {
+  const { IS_TABLET, IS_IPAD, column, bottomSheet, WEB_CONTENT_MODE } = load({ OS: 'android' }, screen);
+  const ipad = load({ OS: 'ios', isPad: true });
+  expect([IS_TABLET, IS_IPAD]).toEqual([true, false]);
+  expect([column, bottomSheet]).toEqual([ipad.column, ipad.bottomSheet]);
+  expect(WEB_CONTENT_MODE).toBeUndefined();
+});
+
+test('an app that starts in a part of the screen is still on a tablet', () => {
+  const { IS_TABLET } = load({ OS: 'android' }, { width: 1280, height: 800 }, { width: 400, height: 800 });
+  expect(IS_TABLET).toBe(true);
 });
 
 // Without all four, iPadOS does not let the window be resized.

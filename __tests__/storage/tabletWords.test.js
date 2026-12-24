@@ -36,3 +36,28 @@ describe('the words of an iPad', () => {
     });
   });
 });
+
+describe('the words of an Android tablet', () => {
+  const android = (code, phrases) => tabletWords(code, phrases, { ipad: false });
+
+  test.each(LANGUAGES)('%s speaks of no phone, and of no iPad', (code, phrases) => {
+    const words = android(code, phrases);
+    expect(Object.keys(words)).toEqual(Object.keys(phrases));
+    // What is said of an iPhone is about Apple's translation, and stays as on an Android phone.
+    const phone = { ...PHONE, en: /\bphone\b(?! number)/i, ja: /携帯|スマートフォン/, ko: /휴대폰|휴대전화|스마트폰/ }[code];
+    expect(Object.entries(words).filter(([, text]) => phone.test(text))).toEqual([]);
+    const changed = Object.keys(phrases).filter(key => words[key] !== phrases[key]);
+    expect(changed.filter(key => /iPad/.test(words[key]))).toEqual([]);
+    changed.forEach(key => expect(words[key].match(/{{\w+}}/g)).toEqual(phrases[key].match(/{{\w+}}/g)));
+  });
+
+  test('a sentence of each language', () => {
+    expect(android('en', { a: 'This phone keeps it. Kept on this phone.', b: 'on-phone translation' })).toEqual({
+      a: 'This tablet keeps it. Kept on this tablet.',
+      b: 'on-device translation',
+    });
+    expect(android('fr', { a: 'Enregistré sur ce téléphone' }).a).toBe('Enregistré sur cette tablette');
+    expect(android('zh-Hans', { a: '译文只保存在这部手机上，不会发布。' }).a).toBe('译文只保存在这台平板上，不会发布。');
+    expect(android('zh-Hant', { a: '機器翻譯和手機上翻譯只能讀英文。' }).a).toBe('機器翻譯和平板上翻譯只能讀英文。');
+  });
+});

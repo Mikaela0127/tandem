@@ -9,7 +9,7 @@ import zhHant from '../../languages/zh-Hant.json';
 import ja from '../../languages/ja.json';
 import ko from '../../languages/ko.json';
 import { setDefaultTargetLang } from '../translation/configStore';
-import { IS_TABLET } from '../utils/tablet';
+import { IS_IPAD, IS_TABLET } from '../utils/tablet';
 import { defaultTargetFor, pickLanguage } from './deviceLanguage';
 import { tabletWords } from './tabletWords';
 
@@ -89,7 +89,7 @@ const DEVICE_LANGUAGE = pickLanguage(DEVICE_LOCALES);
 const resources = {};
 availableLanguages.forEach(lang => {
   resources[lang.code] = {
-    translation: IS_TABLET ? tabletWords(lang.code, lang.translation) : lang.translation,
+    translation: IS_TABLET ? tabletWords(lang.code, lang.translation, { ipad: IS_IPAD }) : lang.translation,
   };
 });
 

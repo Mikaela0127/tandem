@@ -1,20 +1,29 @@
 import React, { Fragment, useCallback, useEffect, useRef, useState } from 'react';
-import { Pressable, ScrollView, StyleSheet, useWindowDimensions, View } from 'react-native';
+import { Platform, Pressable, ScrollView, StyleSheet, useWindowDimensions, View } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import Modal from './AppModal';
+import { EDGE_TO_EDGE } from '../../utils/edgeToEdge';
+import { placeOf } from '../../utils/placeOf';
 import { placePopover } from '../../utils/placePopover';
 import { useDialogInsets } from '../../utils/dialogInsets';
 import { dialogShadow, hairline, radius } from '../../utils/tokens';
 import { useTextScale } from '../../utils/windowSize';
 
 const LATER = 500;
+const ANDROID = Platform.OS === 'android';
 
 /**
- * A panel next to the button that opened it (`anchorRef`), for an iPad. It follows the
+ * A panel next to the button that opened it (`anchorRef`), for a tablet. It follows the
  * button when the window changes, and closes if the button is gone by then.
  */
 export default function Popover({ visible, onClose, onDismiss, anchorRef, side, width = 320, theme, children }) {
   const window = useWindowDimensions();
-  const insets = useDialogInsets();
+  const dialogInsets = useDialogInsets();
+  const safeArea = useSafeAreaInsets();
+  // Under the system bars like the app, from which the place of the button is taken.
+  const insets = EDGE_TO_EDGE ? safeArea : dialogInsets;
+  // On Android the height of the window can hold bars that this panel has no part in.
+  const [area, setArea] = useState(null);
   const textScale = useTextScale();
   const [anchor, setAnchor] = useState(null);
   const [height, setHeight] = useState(0);
@@ -27,7 +36,7 @@ export default function Popover({ visible, onClose, onDismiss, anchorRef, side, 
       close.current();
       return;
     }
-    button.measureInWindow((x, y, w, h) => {
+    placeOf(button, (x, y, w, h) => {
       if (w > 0 && h > 0) setAnchor({ x, y, width: w, height: h });
       else close.current();
     });
@@ -48,13 +57,23 @@ export default function Popover({ visible, onClose, onDismiss, anchorRef, side, 
     };
   }, [visible, window.width, window.height, textScale, measure]);
 
+  const room = ANDROID ? area : window;
   const place =
-    anchor && placePopover({ anchor, size: { width, height }, window, insets, side });
+    anchor && room && placePopover({ anchor, size: { width, height }, window: room, insets, side });
 
   return (
-    <Modal visible={visible} transparent animationType="fade" onRequestClose={onClose} onDismiss={onDismiss}>
+    <Modal
+      visible={visible}
+      transparent
+      statusBarTranslucent={EDGE_TO_EDGE}
+      navigationBarTranslucent={EDGE_TO_EDGE}
+      animationType="fade"
+      onRequestClose={onClose}
+      onDismiss={onDismiss}
+    >
       <Pressable
         style={StyleSheet.absoluteFill}
+        onLayout={ANDROID ? event => setArea(event.nativeEvent.layout) : undefined}
         onPress={onClose}
         accessible={false}
         importantForAccessibility="no"

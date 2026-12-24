@@ -1,12 +1,13 @@
-// "More" on an iPad: a navigator of its own, so that a page opens beside the list and not
+// "More" on a tablet: a navigator of its own, so that a page opens beside the list and not
 // over the whole window. In a small window it covers the list instead, and the same page
 // stays open when the window changes between the two.
 import React, { createContext, useContext, useEffect, useLayoutEffect, useRef, useState } from 'react';
-import { StyleSheet, View } from 'react-native';
+import { BackHandler, StyleSheet, View } from 'react-native';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { CommonActions, StackActions, useIsFocused } from '@react-navigation/native';
 import { createNativeStackNavigator } from '@react-navigation/native-stack';
 import { BesideList, moreListWidth, withPage } from '../utils/morePane';
+import { useBack } from '../utils/useBack';
 import { useKeyCommands } from '../utils/keyCommands';
 import { ShellInset, useContentWidth } from '../utils/shell';
 import { hairline } from '../utils/tokens';
@@ -67,9 +68,10 @@ const Split = ({ state, navigation, children }) => {
   }, [ready, wide, empty]);
 
   // Beside the list the first page has nowhere to go back to.
-  useKeyCommands([{ input: '[', command: true, run: () => {} }], {
-    active: focused && wide && state.index === 1,
-  });
+  const first = focused && wide && state.index === 1;
+  useKeyCommands([{ input: '[', command: true, run: () => {} }], { active: first });
+  // Android's Back leaves the app from here, as it does from the other places.
+  useBack(() => BackHandler.exitApp(), first);
 
   return (
     <View style={[styles.fill, styles.row]}>

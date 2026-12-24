@@ -8,6 +8,7 @@ import { AppContext } from '../../app';
 import { co3Version } from '../../constant';
 import { onLibraryChanged } from '../../storage/dao/LibraryDAO';
 import { hiddenFromScreenReader } from '../../utils/accessibility';
+import { useBack } from '../../utils/useBack';
 import { useEscape } from '../../utils/keyCommands';
 import { fitsBeside, RAIL_WIDTH, setSidebar, useShell } from '../../utils/shell';
 import { backdropColor, dialogShadow, hairline, mono, radius } from '../../utils/tokens';
@@ -117,12 +118,12 @@ const Version = ({ theme }) => {
 };
 
 /**
- * The places of the app at the left of a wide iPad window, over the navigation. Whole, as
+ * The places of the app at the left of a wide window on a tablet, over the navigation. Whole, as
  * a rail of icons, or away. Where the window has no room for the whole of it beside a page,
  * it opens over the page until the reader has chosen. `covered`: a page has the window for
- * itself.
+ * itself. `onOver(open)`: whether it lies over a page now.
  */
-export default function Sidebar({ covered, goTo }) {
+export default function Sidebar({ covered, goTo, onOver }) {
   const { currentTheme: theme, activeScreen, libraryDAO, selectedCollection } = useContext(AppContext);
   const { t } = useTranslation();
   const insets = useSafeAreaInsets();
@@ -142,6 +143,10 @@ export default function Sidebar({ covered, goTo }) {
   }, [kind, beside, covered]);
 
   useEscape(() => setOver(false), { active: over, blocks: true });
+  useBack(() => setOver(false), over);
+  useEffect(() => {
+    onOver?.(over);
+  }, [over, onOver]);
 
   const shown = !covered && inset > 0;
   const away = useSharedValue(shown ? 0 : 1);
@@ -151,7 +156,8 @@ export default function Sidebar({ covered, goTo }) {
   // Its last width, so that it does not shrink while it slides away.
   const width = useRef(inset);
   if (inset > 0) width.current = inset;
-  const shift = width.current + 1;
+  // The camera of an Android tablet can lie at this edge.
+  const shift = width.current + insets.left + 1;
   const slide = useAnimatedStyle(() => ({ transform: [{ translateX: -shift * away.value }] }), [shift]);
 
   const open = useCallback(
@@ -268,7 +274,7 @@ export default function Sidebar({ covered, goTo }) {
   return (
     <>
       <Animated.View
-        style={[styles.sidebar, panel, { width: width.current }, slide]}
+        style={[styles.sidebar, panel, { width: width.current + insets.left, paddingLeft: insets.left }, slide]}
         pointerEvents={shown ? 'auto' : 'none'}
         {...hiddenFromScreenReader(!shown || over)}
       >
@@ -282,7 +288,7 @@ export default function Sidebar({ covered, goTo }) {
             accessibilityRole="button"
             accessibilityLabel={t('general_close')}
           />
-          <View style={[styles.sidebar, styles.over, panel, { width: fullWidth }]}>{whole}</View>
+          <View style={[styles.sidebar, styles.over, panel, { width: fullWidth + insets.left, paddingLeft: insets.left }]}>{whole}</View>
         </View>
       ) : null}
       <Popover

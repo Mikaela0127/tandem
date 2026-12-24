@@ -1,6 +1,6 @@
-// The language files speak of "this phone". On an iPad the same sentences are used with the
+// The language files speak of "this phone". On a tablet the same sentences are used with the
 // words below in their place, so that the files need no second set of them.
-const WORDS = {
+const IPAD_WORDS = {
   en: [
     [/\b(on )this phone\b/gi, '$1this iPad'],
     [/\b(from )this phone\b/gi, '$1this iPad'],
@@ -23,8 +23,27 @@ const WORDS = {
   ko: [[/iPhone은 iOS 18/, 'iPadOS 18']],
 };
 
-export function tabletWords(code, phrases) {
-  const words = WORDS[code];
+// Japanese and Korean speak of a device, which a tablet is too. What is said of an iPhone
+// stays: it is about Apple's own translation.
+const ANDROID_WORDS = {
+  en: [
+    [/\bthis phone\b/g, 'this tablet'],
+    [/\bThis phone\b/g, 'This tablet'],
+    [/\bon-phone\b/g, 'on-device'],
+  ],
+  fr: [[/\bce téléphone\b/g, 'cette tablette']],
+  'zh-Hans': [
+    [/这部手机/g, '这台平板'],
+    [/手机上翻译/g, '平板上翻译'],
+  ],
+  'zh-Hant': [
+    [/這部手機/g, '這台平板'],
+    [/手機上翻譯/g, '平板上翻譯'],
+  ],
+};
+
+export function tabletWords(code, phrases, { ipad = true } = {}) {
+  const words = (ipad ? IPAD_WORDS : ANDROID_WORDS)[code];
   if (!words) return phrases;
   const result = {};
   Object.keys(phrases).forEach(key => {

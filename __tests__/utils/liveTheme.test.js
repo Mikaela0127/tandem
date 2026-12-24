@@ -7,6 +7,7 @@ import { AppContext } from '../../main/app';
 let mockTextScale = 1;
 const mockListeners = new Set();
 jest.mock('react-native', () => ({
+  Platform: { OS: 'ios', isPad: false },
   Dimensions: {
     get: () => ({ width: 400 }),
     addEventListener: (_, listener) => {

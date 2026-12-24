@@ -2,12 +2,12 @@ import fs from 'fs';
 import path from 'path';
 
 // `inset`: what the sidebar takes from the page.
-const load = (platform, window = { width: 1376, height: 1032 }, fontScale = 1, inset = 0) => {
+const load = (platform, window = { width: 1376, height: 1032 }, fontScale = 1, inset = 0, screen = window) => {
   let layout;
   jest.isolateModules(() => {
     jest.doMock('react-native', () => ({
       Platform: platform,
-      Dimensions: { get: () => window, addEventListener: () => ({ remove: () => {} }) },
+      Dimensions: { get: which => (which === 'screen' ? screen : window), addEventListener: () => ({ remove: () => {} }) },
       PixelRatio: { getFontScale: () => fontScale },
     }));
     jest.doMock('react', () => ({
@@ -62,9 +62,35 @@ test.each([
 
 test.each([
   ['an iPhone', { OS: 'ios', isPad: false }],
-  ['Android', { OS: 'android' }],
+  ['an Android phone', { OS: 'android' }],
 ])('%s keeps one column, however wide', (_name, platform) => {
-  expect(load(platform).useWideLayout()).toMatchObject({ columns: 1, cardWidth: undefined, filterPanel: 0, workDetails: 0 });
+  expect(load(platform, undefined, 1, 0, { width: 914, height: 411 }).useWideLayout()).toMatchObject({ columns: 1, cardWidth: undefined, filterPanel: 0, workDetails: 0 });
+});
+
+// 1280 x 800 and 960 x 600 dp, as their windows are beside the sidebar.
+test.each([
+  ['11 inch, sideways, beside the sidebar', 1280, 260, 2, true, true],
+  ['11 inch, sideways, beside the icons', 1280, 72, 3, true, true],
+  ['11 inch, upright, beside the icons', 800, 72, 2, false, false],
+  ['8 inch, sideways, beside the icons', 960, 72, 2, false, true],
+  ['8 inch, upright', 600, 0, 1, false, false],
+  ['half of an 11 inch', 632, 0, 1, false, false],
+])('a page on an Android tablet: %s', (_name, width, inset, columns, filters, details) => {
+  const layout = load({ OS: 'android' }, { width, height: 800 }, 1, inset, { width: 1280, height: 800 }).useWideLayout();
+  expect(layout.columns).toBe(columns);
+  expect(layout.filterPanel > 0).toBe(filters);
+  expect(layout.workDetails > 0).toBe(details);
+});
+
+test('cards by day fit their row also where a window is not a whole number wide', () => {
+  const { dayColumns, CARD_GAP, PAGE_PADDING } = load({ OS: 'android' }, undefined, 1, 0, { width: 1204.7, height: 753 });
+  // 2560 pixels at 340 dpi, and half of them.
+  for (const width of [1204.7059, 944.7059, 684.2353]) {
+    const { rail, cardWidth } = dayColumns(width);
+    const row = Math.fround(Math.fround(width) - 2 * PAGE_PADDING - rail);
+    expect(2 * cardWidth + CARD_GAP).toBeLessThan(row);
+    expect(2 * cardWidth + CARD_GAP).toBeGreaterThan(row - 1);
+  }
 });
 
 test('cards, gaps and margins fill the width', () => {

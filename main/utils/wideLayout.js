@@ -1,4 +1,4 @@
-import { IS_TABLET, column } from './tablet';
+import { IS_ANDROID_TABLET, IS_TABLET, column } from './tablet';
 import { useContentWidth } from './shell';
 import { useTextScale } from './windowSize';
 
@@ -30,6 +30,10 @@ export const cardColumns = (width, textScale = 1) => {
   return { columns, cardWidth: (room - (columns - 1) * CARD_GAP) / columns };
 };
 
+// These cards wrap where the next one does not fit. Android's windows are not whole numbers
+// wide, and a sum that is too large by a rounding would leave one card in a row.
+const ROUNDING = IS_ANDROID_TABLET ? 0.1 : 0;
+
 /**
  * A list by day: the width of the days at the left, or 0 where they stand above their
  * cards, and how wide each card is, or undefined where the cards are a single list.
@@ -37,9 +41,10 @@ export const cardColumns = (width, textScale = 1) => {
 export const dayColumns = (width, textScale = 1) => {
   const { cardWidth } = cardColumns(width, textScale);
   if (!cardWidth) return { rail: 0, cardWidth: undefined };
+  const wrapping = card => card - ROUNDING;
   const rail = Math.round(DAY_RAIL * Math.min(Math.max(1, textScale), 1.4));
   const beside = cardColumns(width - rail, textScale);
-  return beside.cardWidth ? { rail, cardWidth: beside.cardWidth } : { rail: 0, cardWidth };
+  return beside.cardWidth ? { rail, cardWidth: wrapping(beside.cardWidth) } : { rail: 0, cardWidth: wrapping(cardWidth) };
 };
 
 /** The width of the filters (right) and of a work's details (left), or 0 where there is no room beside. */
@@ -53,7 +58,7 @@ export const sideParts = (width, textScale = 1) => {
 
 const NARROW = { width: 0, columns: 1, cardWidth: undefined, filterPanel: 0, workDetails: 0 };
 
-/** The layout of the page in the window as it is now. Phones and Android always have the narrow one. */
+/** The layout of the page in the window as it is now. Phones always have the narrow one. */
 export const useWideLayout = () => {
   const width = useContentWidth();
   const textScale = useTextScale();

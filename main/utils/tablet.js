@@ -1,10 +1,27 @@
-import { Platform } from 'react-native';
+import { Dimensions, Platform } from 'react-native';
+
+// Android has no word for a tablet, only this limit: the smallest width of its own layouts
+// for tablets, in dp.
+const SMALLEST_SIDE = 600;
 
 /**
- * On an iPad, also while its window is narrow. Phones and Android keep their layout:
+ * Whether an Android device is a tablet, by its whole screen and not by the window: one that
+ * starts in half of the screen is one too, and a phone held sideways is not. Rounded as
+ * Android rounds the smallest width of a screen.
+ */
+export const isAndroidTablet = ({ width, height }) => Math.round(Math.min(width, height)) >= SMALLEST_SIDE;
+
+/** On an iPad, also while its window is narrow. For what only iPadOS has. */
+export const IS_IPAD = Platform.OS === 'ios' && Platform.isPad === true;
+
+/** On an Android tablet, as the screen was when the app started. For what only Android has. */
+export const IS_ANDROID_TABLET = Platform.OS === 'android' && isAndroidTablet(Dimensions.get('screen'));
+
+/**
+ * On an iPad or an Android tablet, also while its window is narrow. Phones keep their layout:
  * everything here is null for them, and a null in a style array changes nothing.
  */
-export const IS_TABLET = Platform.OS === 'ios' && Platform.isPad === true;
+export const IS_TABLET = IS_IPAD || IS_ANDROID_TABLET;
 
 const centred = maxWidth => (IS_TABLET ? { width: '100%', maxWidth, alignSelf: 'center' } : null);
 
@@ -22,4 +39,4 @@ export const READER_LINE = '40em';
 
 // An iPad's web view asks for desktop pages by default: it then calls itself a Mac, unlike
 // the app's own requests (web/userAgent.js), and may shrink a page to fit the window.
-export const WEB_CONTENT_MODE = IS_TABLET ? 'mobile' : undefined;
+export const WEB_CONTENT_MODE = IS_IPAD ? 'mobile' : undefined;

@@ -1,9 +1,10 @@
-// The menu and the sheets of a work card, one set for a whole list. On an iPad the number
+// The menu and the sheets of a work card, one set for a whole list. On a tablet the number
 // of columns changes with the window, and then a card is made anew: a sheet of its own
 // would close with it.
 import React, { createContext, useCallback, useContext, useLayoutEffect, useMemo, useState } from 'react';
 import BookDetailsModal from './BookDetailsModal';
 import QuickActionsModal from './QuickActionsModal';
+import { placeOf } from '../../utils/placeOf';
 
 /** `open({ kind, anchorRef, book, ... })` and `cards`, by work; null where a card has its own. */
 export const CardDialogs = createContext(null);
@@ -75,24 +76,27 @@ export const touchedPoint = (find, event) => {
   const { pageX, pageY } = event?.nativeEvent ?? {};
   let offset = null;
   let last = [0, 0, 0, 0];
+  const place = report => {
+    const card = find()?.current;
+    if (!card) {
+      report(...last);
+      return;
+    }
+    placeOf(card, (x, y, width, height) => {
+      if (!width) {
+        report(...last);
+        return;
+      }
+      offset ??= pageX == null ? { x: width / 2, y: height / 2 } : { x: pageX - x, y: pageY - y };
+      last = [x + Math.min(offset.x, width), y + Math.min(offset.y, height), 1, 1];
+      report(...last);
+    });
+  };
   return {
     current: {
-      measureInWindow: report => {
-        const card = find()?.current;
-        if (!card) {
-          report(...last);
-          return;
-        }
-        card.measureInWindow((x, y, width, height) => {
-          if (!width) {
-            report(...last);
-            return;
-          }
-          offset ??= pageX == null ? { x: width / 2, y: height / 2 } : { x: pageX - x, y: pageY - y };
-          last = [x + Math.min(offset.x, width), y + Math.min(offset.y, height), 1, 1];
-          report(...last);
-        });
-      },
+      measureInWindow: place,
+      // The place on the page comes last here.
+      measure: report => place((x, y, width, height) => report(0, 0, width, height, x, y)),
     },
   };
 };
