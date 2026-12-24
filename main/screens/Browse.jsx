@@ -738,7 +738,7 @@ const BrowseScreen = ({
     <View style={{ flex: 1, backgroundColor: currentTheme.backgroundColor }}>
       {/* Not collapsable: a view that is dropped and put back would rebuild the list. */}
       <View
-        style={[styles.page, beside && { marginLeft: filterPanel }]}
+        style={[styles.page, beside && { marginRight: filterPanel }]}
         collapsable={false}
         {...hiddenFromScreenReader(searchOpen)}
       >
@@ -827,7 +827,7 @@ const BrowseScreen = ({
             // Under the bottom navigation, which stays in reach.
             beside && [
               styles.panelBeside,
-              { width: filterPanel, borderRightColor: currentTheme.borderColor },
+              { width: filterPanel, borderLeftColor: currentTheme.borderColor },
             ],
           ]}
         >
@@ -848,7 +848,8 @@ const styles = StyleSheet.create({
   page: {
     flex: 1,
   },
-  panelBeside: { right: undefined, borderRightWidth: hairline, zIndex: 0 },
+  // The works stand in the middle, the form at the right.
+  panelBeside: { left: undefined, borderLeftWidth: hairline, zIndex: 0 },
   contentContainer: {
     padding: 16,
     paddingBottom: 150,
