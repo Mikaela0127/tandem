@@ -281,9 +281,9 @@ const AppWrapper = () => {
   //TODO: Make the app not load till it get that theme to avoid flash bangs
   const currentTheme = themeFor(theme, systemScheme);
 
-  // The keyboard, alerts and menus of iOS follow the app's theme, not the phone's.
+  // The system's own dialogs, and the keyboard of iOS, follow the app's theme, not the phone's.
   useEffect(() => {
-    if (Platform.OS === 'ios') Appearance.setColorScheme(schemeFor(theme));
+    if (Platform.OS !== 'web') Appearance.setColorScheme(schemeFor(theme));
   }, [theme]);
 
   return (

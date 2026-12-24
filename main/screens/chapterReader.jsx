@@ -319,6 +319,15 @@ const ChapterReader = ({
     if (webViewReady) webViewRef.current?.injectJavaScript(pageThemeJs(currentTheme));
   }, [currentTheme, webViewReady]);
 
+  // The page is as large as the system's text size when it opens; textZoom follows a later
+  // change on Android, and the place in the text is kept.
+  const pageScale = useRef(textScale);
+  useEffect(() => {
+    if (Platform.OS !== 'android' || pageScale.current === textScale) return;
+    pageScale.current = textScale;
+    webViewRef.current?.injectJavaScript('window.tdmTextResized && window.tdmTextResized(); true;');
+  }, [textScale]);
+
   // Reset state when chapter changes
   useEffect(() => {
     setScrollProgress(0);
@@ -926,6 +935,7 @@ const ChapterReader = ({
         <WebView
           ref={webViewRef}
           contentMode={WEB_CONTENT_MODE}
+          textZoom={Platform.OS === 'android' ? Math.round(textScale * 100) : undefined}
           originWhitelist={['*']}
           allowFileAccess={true}
           source={{ html: modifiedHtmlContent || `<p>${t('reader_error_fallback')}</p>` }}

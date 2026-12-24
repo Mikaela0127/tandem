@@ -126,7 +126,7 @@ export const CommentsScreen = ({
   });
 
   const renderItem = ({ item }) => {
-    return <Fragment key={IS_TABLET ? textScale : undefined}>{renderComment(item)}</Fragment>;
+    return <Fragment key={textScale}>{renderComment(item)}</Fragment>;
   };
 
   const renderComment = (comment, depth = 0) => (
@@ -295,7 +295,7 @@ export const CommentsScreen = ({
   );
 
   const renderError = () => (
-    <View key={IS_TABLET ? textScale : undefined} style={styles.centerContainer}>
+    <View key={textScale} style={styles.centerContainer}>
       <View
         style={[
           styles.errorContainer,

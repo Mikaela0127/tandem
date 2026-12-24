@@ -1,8 +1,10 @@
 package io.github.mikaela0127.tandem
 
+import android.content.res.Configuration
 import android.os.Build
 import android.os.Bundle
 import android.view.View
+import androidx.core.view.OneShotPreDrawListener
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsCompat
 import com.facebook.react.ReactActivity
@@ -10,6 +12,7 @@ import com.facebook.react.ReactActivityDelegate
 import com.facebook.react.ReactApplication
 import com.facebook.react.defaults.DefaultNewArchitectureEntryPoint.fabricEnabled
 import com.facebook.react.defaults.DefaultReactActivityDelegate
+import com.facebook.react.uimanager.DisplayMetricsHolder
 
 class MainActivity : ReactActivity() {
 
@@ -26,8 +29,11 @@ class MainActivity : ReactActivity() {
   override fun createReactActivityDelegate(): ReactActivityDelegate =
       DefaultReactActivityDelegate(this, mainComponentName, fabricEnabled)
 
+  private var fontScale = 1f
+
   override fun onCreate(savedInstanceState: Bundle?) {
     super.onCreate(null)
+    fontScale = resources.configuration.fontScale
 
     // From Android 15 the system no longer shrinks the window for the keyboard
     // (adjustResize), which then covers the field being filled in.
@@ -36,6 +42,19 @@ class MainActivity : ReactActivity() {
         view.setPadding(0, 0, 0, insets.getInsets(WindowInsetsCompat.Type.ime()).bottom)
         insets
       }
+    }
+  }
+
+  // React Native lays the page out again for a new text size, but tells JavaScript only when
+  // the app comes back from the background, and the size can change while it is open. Told
+  // after that layout, so that the pages drawn again are measured with the new size.
+  override fun onConfigurationChanged(newConfig: Configuration) {
+    super.onConfigurationChanged(newConfig)
+    if (newConfig.fontScale == fontScale) return
+    fontScale = newConfig.fontScale
+    OneShotPreDrawListener.add(window.decorView) {
+      (application as ReactApplication).reactHost?.currentReactContext?.emitDeviceEvent(
+          "didUpdateDimensions", DisplayMetricsHolder.getDisplayMetricsWritableMap(fontScale.toDouble()))
     }
   }
 
