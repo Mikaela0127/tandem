@@ -28,6 +28,8 @@ tbvns, licensed under GPL-3.0. It is free: no paid tiers and no ads.
 - Themes that can follow the phone's light or dark mode, including true black for AMOLED
   screens, custom fonts and a word replacer.
 - Controls labelled for screen readers.
+- A layout of its own on an iPad: a sidebar, works in columns, chapters and comments beside
+  the text, keyboard shortcuts, and windows of any size.
 
 **Bilingual translation:**
 
