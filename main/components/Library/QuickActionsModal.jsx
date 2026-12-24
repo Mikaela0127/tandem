@@ -10,13 +10,14 @@ import {
 } from 'react-native';
 import Modal from '../common/AppModal';
 import Icon from 'react-native-vector-icons/MaterialIcons';
-import AsyncStorage from '@react-native-async-storage/async-storage';
 import Toast from 'react-native-toast-message';
 import CategorySelectionModal from '../WorkScreen/CategorySelectionModal';
+import { confirmRemoval } from '../WorkScreen/confirmRemoval';
 import { markForLater } from '../../web/other/markedLater';
 import { bookmark } from '../../web/other/bookmarks';
 import { askBookmarkVisibility } from '../../web/other/bookmarkVisibility';
 import { normalizeWorkData } from '../../storage/dao/WorkDAO';
+import { loadCategories } from '../../storage/categories';
 import { useTranslation } from 'react-i18next';
 import { useDialogInsets } from '../../utils/dialogInsets';
 import { IS_TABLET } from '../../utils/tablet';
@@ -39,25 +40,7 @@ const QuickActionsModal = ({
   const dialogInsets = useDialogInsets();
 
   useEffect(() => {
-    const loadCategories = async () => {
-      try {
-        const res = await AsyncStorage.getItem('Categories');
-        if (res) {
-          const loadedCategories = JSON.parse(res);
-          setCategories(
-            loadedCategories.includes('Default')
-              ? loadedCategories
-              : ['Default', ...loadedCategories],
-          );
-        } else {
-          setCategories(['Default']);
-        }
-      } catch (error) {
-        console.error('Error loading categories:', error);
-        setCategories(['Default']);
-      }
-    };
-    loadCategories();
+    loadCategories().then(setCategories);
   }, []);
 
   useEffect(() => {
@@ -105,6 +88,8 @@ const QuickActionsModal = ({
 
   const handleAddToLibrary = useCallback(async () => {
     if (inLibrary) {
+      // Asked while this dialog is open: iOS drops an alert shown while one is closing.
+      if (!(await confirmRemoval(t))) return;
       onClose();
       try {
         await libraryDAO.remove(work.id);

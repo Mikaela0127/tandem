@@ -13,7 +13,7 @@ import Icon from 'react-native-vector-icons/MaterialIcons';
 import Toast from 'react-native-toast-message';
 import { useTranslation } from 'react-i18next';
 import { useNavigation } from '@react-navigation/native';
-import { SafeAreaView } from 'react-native-safe-area-context';
+import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Bar } from 'react-native-progress';
 import { useContext, useEffect, useRef, useState } from 'react';
 import DeviceInfo from 'react-native-device-info';
@@ -44,6 +44,12 @@ export default function StorageScreen({ route }) {
   }
 
   const { t } = useTranslation();
+
+  // At the bottom: at the top it covers the Back arrow while it shows. High enough to clear
+  // the tab bar of the screen that Back leads to.
+  const { bottom } = useSafeAreaInsets();
+  const showToast = message =>
+    Toast.show({ ...message, position: 'bottom', bottomOffset: bottom + 64 });
 
   const [storageData, setStorageData] = useState();
   const [downloadedCount, setDownloadedCount] = useState();
@@ -85,7 +91,7 @@ export default function StorageScreen({ route }) {
   async function clearCache() {
     clearUnusedCache(databaseObj)
       .then(count => {
-        Toast.show({
+        showToast({
           text1: t('screen_storage_button_clear_unused_cache_success_1'),
           text2: t(`screen_storage_button_clear_unused_cache_success_2`, {
             count: count,
@@ -93,7 +99,7 @@ export default function StorageScreen({ route }) {
           type: 'success',
         });
     }).catch(err => {
-      Toast.show({
+      showToast({
         text1: t('screen_storage_button_clear_unused_cache_err_1'),
         text2: t(`screen_storage_button_clear_unused_cache_err_2`, {
           error: err.message,
@@ -120,13 +126,13 @@ export default function StorageScreen({ route }) {
   async function deleteDownloads() {
     await deleteAllDownloads().then(res => {
       if (!res) {
-        Toast.show({
+        showToast({
           type: 'success',
           text1: t('screen_storage_button_delete_downloaded_success_1'),
           text2: t('screen_storage_button_delete_downloaded_success_2'),
         });
       } else {
-        Toast.show({
+        showToast({
           type: 'error',
           text1: t('screen_storage_button_delete_downloaded_err_1'),
           text2: t('screen_storage_button_delete_downloaded_err_2', { error: res.message }),
@@ -157,14 +163,14 @@ export default function StorageScreen({ route }) {
           RNFS.unlink(path).catch(() => {});
         }
         if (result.action === Share.sharedAction) {
-          Toast.show({
+          showToast({
             type: 'success',
             text1: t('screen_storage_button_create_backup_success_1'),
           });
         }
         return;
       }
-      Toast.show({
+      showToast({
         type: 'success',
         text1: t('screen_storage_button_create_backup_success_1'),
         text2: t('screen_storage_button_create_backup_success_2'),
@@ -172,7 +178,7 @@ export default function StorageScreen({ route }) {
     } catch (err) {
       // Android 10 and older cannot write to the Download folder this way; the reason
       // is shown rather than hidden.
-      Toast.show({
+      showToast({
         type: 'error',
         text1: t('screen_storage_button_create_backup_err_1'),
         text2: t('screen_storage_button_create_backup_err_2', {
@@ -192,7 +198,7 @@ export default function StorageScreen({ route }) {
         {
           text: t('general_cancel'),
           onPress: () => {
-            Toast.show({
+            showToast({
               type: 'error',
               text1: t('screen_storage_button_import_backup_cancel_1'),
               text2: t('screen_storage_button_import_backup_cancel_2'),
@@ -214,7 +220,7 @@ export default function StorageScreen({ route }) {
               const zipPath = file.uri.replace('file://', '');
               await importBackup(zipPath);
 
-              Toast.show({
+              showToast({
                 type: 'success',
                 text1: t('screen_storage_button_import_backup_success_1'),
                 text2: t('screen_storage_button_import_backup_success_2'),
@@ -226,13 +232,13 @@ export default function StorageScreen({ route }) {
               }, 1200);
             } catch (err) {
               if (isErrorWithCode(err) && err.code === errorCodes.OPERATION_CANCELED) {
-                Toast.show({
+                showToast({
                   type: 'error',
                   text1: t('screen_storage_button_import_backup_cancel_1'),
                   text2: t('screen_storage_button_import_backup_cancel_2'),
                 });
               } else {
-                Toast.show({
+                showToast({
                   type: 'error',
                   text1: t('screen_storage_button_import_backup_err_1'),
                   text2: t('screen_storage_button_import_backup_err_2', { error: err.message }),

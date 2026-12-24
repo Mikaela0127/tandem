@@ -39,7 +39,7 @@ import {
 } from '../../storage/LanguageManager';
 import { useNavigation } from '@react-navigation/native';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import AsyncStorage from '@react-native-async-storage/async-storage';
+import { DEFAULT_CATEGORY, loadCategories } from '../../storage/categories';
 
 const PreferencesScreen = ({ route }) => {
   const {
@@ -71,7 +71,7 @@ const PreferencesScreen = ({ route }) => {
   const [showStatusBadge, setShowStatusBadge] = useState(false);
   const [syncBookmarksToLibrary, setSyncBookmarksToLibrary] = useState(false);
   const [syncBookmarksToLibraryCategory, setSyncBookmarksToLibraryCategory] =
-    useState('default');
+    useState(DEFAULT_CATEGORY);
   const [showChapterDate, setShowChapterDate] = useState(false);
   const [compactNotifications, setCompactNotifications] = useState(false);
   const [updateTime, setUpdateTime] = useState(1440);
@@ -82,7 +82,7 @@ const PreferencesScreen = ({ route }) => {
 
   useEffect(() => {
     loadSettings();
-    loadCategories();
+    loadCategories().then(setCategories);
   }, []);
 
   const loadSettings = async () => {
@@ -127,19 +127,6 @@ const PreferencesScreen = ({ route }) => {
       console.error('Error loading settings:', error);
     }
   };
-
-  async function loadCategories() {
-    try {
-      const res = await AsyncStorage.getItem('Categories');
-      if (res) {
-        setCategories(JSON.parse(res));
-      } else {
-        setCategories(['default']);
-      }
-    } catch (error) {
-      console.error('Error loading categories:', error);
-    }
-  }
 
   const saveDbSettings = async newSettings => {
     try {

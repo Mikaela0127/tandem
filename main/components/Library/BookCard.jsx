@@ -180,7 +180,7 @@ const BookCard = ({ book, reading: loadedReading, viewMode, theme, onUpdate, set
             isSmall && styles.smallTitle,
           ]}
         />
-        <TouchableOpacity onPress={openAuthor} accessibilityRole="button">
+        <TouchableOpacity style={styles.authorButton} onPress={openAuthor} accessibilityRole="button">
           <Text
             style={[
               styles.author,
@@ -429,6 +429,10 @@ const styles = StyleSheet.create({
   },
   smallTitle: {
     fontSize: 16,
+  },
+  // As wide as its text: a tap beside the name opens the work.
+  authorButton: {
+    alignSelf: 'flex-start',
   },
   author: {
     fontSize: 14,
