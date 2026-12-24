@@ -7,9 +7,11 @@ jest.mock('../../main/web/browse/fetchWorks', () => ({ parseWorkElements: jest.f
 jest.mock('../../main/web/requestManager', () => ({ __esModule: true, default: jest.fn() }));
 jest.mock('../../main/web/pacedFetch', () => ({ pacedFetch: jest.fn() }));
 
-import { bookmark, bookmarkFormFields } from '../../main/web/other/bookmarks';
+import { bookmark, bookmarkFormFields, fetchBookmarks } from '../../main/web/other/bookmarks';
 import { askBookmarkVisibility } from '../../main/web/other/bookmarkVisibility';
 import { pacedFetch } from '../../main/web/pacedFetch';
+import getUrl from '../../main/web/requestManager';
+import { parseWorkElements } from '../../main/web/browse/fetchWorks';
 
 const NEW_BOOKMARK_PAGE =
   '<form><input name="authenticity_token" value="TOKEN" /><input type="hidden" name="bookmark[pseud_id]" value="42" /></form>';
@@ -73,5 +75,26 @@ describe('askBookmarkVisibility', () => {
     const answer = askBookmarkVisibility({ alert, t: key => key });
     alert.mock.calls[0][3].onDismiss();
     await expect(answer).resolves.toBeNull();
+  });
+});
+
+describe('fetchBookmarks', () => {
+  const PAGES = '<ol class="pagination actions" role="navigation"><li>1</li><li>2</li></ol>';
+  const list = ids =>
+    `<ol class="bookmark index group">${ids.map(id => `<li id="bookmark_${id}" class="bookmark blurb group work-${id}"><ul><li>tag</li></ul></li>`).join('')}</ol>`;
+  const found = async body => {
+    getUrl.mockResolvedValueOnce(`<html><body><div id="main">${body}</div></body></html>`);
+    parseWorkElements.mockImplementationOnce(items => items.map(item => item.getAttribute('id')));
+    return fetchBookmarks(1, 'someone');
+  };
+
+  test('a reader without bookmarks has an empty list, not an error', async () => {
+    expect(await found(list([]))).toEqual([]);
+    expect(await found('<p>No bookmarks</p>')).toEqual([]);
+  });
+
+  test('finds the bookmarks with and without page links above them', async () => {
+    expect(await found(list([7, 8]))).toEqual(['bookmark_7', 'bookmark_8']);
+    expect(await found(PAGES + list([7, 8]) + PAGES)).toEqual(['bookmark_7', 'bookmark_8']);
   });
 });

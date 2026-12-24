@@ -1,12 +1,15 @@
 // Search across everything: what the page says while it waits, and what counts as a result.
 import React from 'react';
 import { act, create } from 'react-test-renderer';
+import { Keyboard } from 'react-native';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import GlobalSearchScreen from '../../main/screens/GlobalSearchScreen';
+import { searchJsonPreset } from '../../main/storage/jsonSearches';
 import { fetchFilteredWorks } from '../../main/web/browse/fetchWorks';
 
 jest.mock('react-native', () => ({
   ActivityIndicator: 'ActivityIndicator',
+  Keyboard: { dismiss: jest.fn() },
   Platform: { select: options => options.default },
   ScrollView: 'ScrollView',
   StyleSheet: { create: styles => styles, hairlineWidth: 1 },
@@ -146,4 +149,27 @@ test('a library search that ends late does not replace a newer one', async () =>
   await act(async () => late([{ work: { id: 1 }, library: {} }]));
   expect(tree.root.findAllByType('SmallBookCard')).toHaveLength(0);
   found.mockRestore();
+});
+
+test('the keyboard goes away with the search page', async () => {
+  fetchFilteredWorks.mockResolvedValue({ works: [] });
+  searchJsonPreset.mockResolvedValueOnce([{ name: 'Long ones' }]);
+  const open = jest.fn();
+  const page = (
+    <GlobalSearchScreen
+      currentTheme={{}} searchTerm="long" libraryDAO={libraryDAO}
+      setActiveScreen={open} setSelectedPreset={jest.fn()} setSelectedCollection={jest.fn()}
+    />
+  );
+  await act(async () => { tree = create(page); });
+  await pass(700);
+  Keyboard.dismiss.mockClear();
+  const rowWith = text =>
+    tree.root.findAllByType('TouchableOpacity').find(row => row.findAllByProps({ children: text }).length);
+  act(() => rowWith('Long ones').props.onPress());
+  expect(open).toHaveBeenLastCalledWith('browse');
+  expect(Keyboard.dismiss).toHaveBeenCalledTimes(1);
+  act(() => rowWith('global_search_search_in_library').props.onPress());
+  expect(open).toHaveBeenLastCalledWith('library');
+  expect(Keyboard.dismiss).toHaveBeenCalledTimes(2);
 });

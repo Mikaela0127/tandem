@@ -1,5 +1,6 @@
 import {
   ActivityIndicator,
+  Keyboard,
   ScrollView,
   StyleSheet,
   Text,
@@ -438,6 +439,12 @@ export default function GlobalSearchScreen({ currentTheme, searchTerm, setActive
     chars.length > 0 ||
     freeform.length > 0;
 
+  // The search field is in the header and stays: its keyboard would cover the page.
+  const openPage = name => {
+    Keyboard.dismiss();
+    setActiveScreen(name);
+  };
+
   return (
     <ScrollView
       style={{ backgroundColor: currentTheme.backgroundColor }}
@@ -447,7 +454,7 @@ export default function GlobalSearchScreen({ currentTheme, searchTerm, setActive
       <TouchableOpacity
         style={[styles.libraryRow, { backgroundColor: currentTheme.cardBackground, borderColor: currentTheme.borderColor }]}
         activeOpacity={0.7}
-        onPress={() => setActiveScreen("library")}
+        onPress={() => openPage("library")}
         accessibilityRole="button"
       >
         <View style={[styles.sectionIconWrap, { backgroundColor: currentTheme.tagBackground }]}>
@@ -485,7 +492,7 @@ export default function GlobalSearchScreen({ currentTheme, searchTerm, setActive
             title={t('global_search_section_categories')}
             values={categoriesResults}
             currentTheme={currentTheme}
-            setActiveScreen={setActiveScreen}
+            setActiveScreen={openPage}
             openCategory={setSelectedCollection}
           />
           <PresetList
@@ -493,7 +500,7 @@ export default function GlobalSearchScreen({ currentTheme, searchTerm, setActive
             title={t('global_search_section_presets')}
             values={presetResults}
             currentTheme={currentTheme}
-            setActiveScreen={setActiveScreen}
+            setActiveScreen={openPage}
             openPreset={setSelectedPreset}
           />
           <WorksList

@@ -242,13 +242,8 @@ export default function UserWorkScreen({ route }) {
   }
 
   return (
-    <SafeAreaView style={{ flex: 1 }}>
-      <View
-        style={[
-          styles.container,
-          { flex: 1, backgroundColor: currentTheme.backgroundColor },
-        ]}
-      >
+    <SafeAreaView style={{ flex: 1, backgroundColor: currentTheme.backgroundColor }}>
+      <View style={styles.container}>
         {renderHeader()}
 
         {bookmarks.length === 0 ? (

@@ -98,6 +98,7 @@ export default function ReadLaterScreen({ route }) {
 
     try {
       setLoading(true);
+      setError(null);
       setCurrentPage(1);
       const res = await fetchMarkedLater(1);
       setentries(res || []);

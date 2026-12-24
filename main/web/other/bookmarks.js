@@ -27,19 +27,10 @@ export async function fetchBookmarks(page, username, pseud, noWebview = false) {
       return null;
     }
 
-    const olElements = mainDiv.getElementsByTagName("ol");
-    if (!olElements || olElements.length === 0) {
-      console.log("No ol element found");
-      return null;
-    }
-
-    let workElements = Array.from(olElements[0].getElementsByTagName("li"))
+    // Not by the place of the list: page links may stand before it, and a reader without
+    // bookmarks has no second list to look in.
+    const workElements = Array.from(mainDiv.getElementsByTagName("li"))
       .filter(li => li.getAttribute("class")?.includes("bookmark blurb"));
-
-    if (workElements.length === 0) {
-      workElements = Array.from(olElements[1].getElementsByTagName("li"))
-        .filter(li => li.getAttribute("class")?.includes("bookmark blurb"));
-    }
 
     return parseWorkElements(workElements);
 

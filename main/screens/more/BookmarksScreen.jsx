@@ -97,6 +97,7 @@ export default function BookmarksScreen({ route }) {
 
     try {
       setLoading(true);
+      setError(null);
       setCurrentPage(1);
       const res = pseud
         ? await fetchBookmarks(1, username, pseud)
