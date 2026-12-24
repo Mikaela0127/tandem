@@ -106,7 +106,7 @@ const ChapterReader = ({
                          kudoHistoryDAO,
                          chapterDAO,
                          workDAO,
-                         // Of an iPad (utils/readerPanels.js); the chapters stand in ReaderWrapper.
+                         // Of a tablet (utils/readerPanels.js); the chapters stand in ReaderWrapper.
                          panels,
                        }) => {
   const { t } = useTranslation();

@@ -13,7 +13,7 @@ const RETRY = 60;
 const SETTLE = 500;
 
 /**
- * A list of work cards, on an iPad in as many columns as fit. Takes the props of FlatList.
+ * A list of work cards, on a tablet in as many columns as fit. Takes the props of FlatList.
  * `renderItem` also gets `cardWidth`, for the card: undefined in a single column.
  * `besideWidth`: what stands beside the list on its page. `theme`: for the menus of the cards.
  */

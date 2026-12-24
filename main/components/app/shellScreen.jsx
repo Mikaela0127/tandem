@@ -1,8 +1,9 @@
-import React, { useMemo } from 'react';
+import React from 'react';
 import { View } from 'react-native';
-import { SafeAreaInsetsContext, useSafeAreaInsets } from 'react-native-safe-area-context';
-import { IS_TABLET } from '../../utils/tablet';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { IS_ANDROID_TABLET, IS_TABLET } from '../../utils/tablet';
 import { ShellInset, useShell } from '../../utils/shell';
+import { WindowInsets } from '../../utils/windowInsets';
 
 // The text has the window for itself.
 export const COVERS_SIDEBAR = ['Reader'];
@@ -13,18 +14,18 @@ export const COVERS_SIDEBAR = ['Reader'];
  * when the sidebar folds.
  *
  * On an Android tablet the camera can lie at the left or right edge (all zero on an iPad).
- * At the left it is the sidebar that keeps clear of it, where there is one.
+ * A page keeps clear of it by itself, as on a phone held sideways, and the sidebar is
+ * wider by as much.
  */
 const ShellScreen = ({ route, children }) => {
   const { inset } = useShell();
   const insets = useSafeAreaInsets();
   const sidebar = COVERS_SIDEBAR.includes(route.name) ? 0 : inset;
-  const pageInsets = useMemo(() => (sidebar ? { ...insets, left: 0 } : insets), [insets, sidebar]);
   return (
     <ShellInset.Provider value={sidebar + insets.left + insets.right}>
-      <SafeAreaInsetsContext.Provider value={pageInsets}>
-        <View style={{ flex: 1, paddingLeft: sidebar && sidebar + insets.left }}>{children}</View>
-      </SafeAreaInsetsContext.Provider>
+      <WindowInsets.Provider value={IS_ANDROID_TABLET ? insets : null}>
+        <View style={{ flex: 1, paddingLeft: sidebar }}>{children}</View>
+      </WindowInsets.Provider>
     </ShellInset.Provider>
   );
 };

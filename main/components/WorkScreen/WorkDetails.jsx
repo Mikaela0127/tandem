@@ -12,7 +12,7 @@ const number = value => (typeof value === 'number' ? value.toLocaleString() : va
 
 /**
  * What the "More info" sheet says of a work, laid out in the page: for the part beside the
- * chapters, on a wide iPad window. A tap on a tag searches for it, as in the sheet.
+ * chapters, on a wide tablet window. A tap on a tag searches for it, as in the sheet.
  */
 const WorkDetails = ({ work, theme, openTagSearch, onShowAllTags }) => {
   const { t } = useTranslation();

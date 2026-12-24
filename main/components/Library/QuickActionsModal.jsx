@@ -28,7 +28,7 @@ import { backdropColor, dialogShadow, hairline, radius } from '../../utils/token
 const QuickActionsModal = ({
   isOpen,
   onClose,
-  // A menu at this place, on an iPad; without it a dialog.
+  // A menu at this place, on a tablet; without it a dialog.
   anchorRef,
   work,
   theme,

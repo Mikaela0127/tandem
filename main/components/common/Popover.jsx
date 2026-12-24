@@ -1,12 +1,12 @@
 import React, { Fragment, useCallback, useEffect, useRef, useState } from 'react';
 import { Platform, Pressable, ScrollView, StyleSheet, useWindowDimensions, View } from 'react-native';
-import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import Modal from './AppModal';
 import { EDGE_TO_EDGE } from '../../utils/edgeToEdge';
 import { placeOf } from '../../utils/placeOf';
 import { placePopover } from '../../utils/placePopover';
 import { useDialogInsets } from '../../utils/dialogInsets';
 import { dialogShadow, hairline, radius } from '../../utils/tokens';
+import { useWindowInsets } from '../../utils/windowInsets';
 import { useTextScale } from '../../utils/windowSize';
 
 const LATER = 500;
@@ -19,9 +19,9 @@ const ANDROID = Platform.OS === 'android';
 export default function Popover({ visible, onClose, onDismiss, anchorRef, side, width = 320, theme, children }) {
   const window = useWindowDimensions();
   const dialogInsets = useDialogInsets();
-  const safeArea = useSafeAreaInsets();
+  const windowInsets = useWindowInsets();
   // Under the system bars like the app, from which the place of the button is taken.
-  const insets = EDGE_TO_EDGE ? safeArea : dialogInsets;
+  const insets = EDGE_TO_EDGE ? windowInsets : dialogInsets;
   // On Android the height of the window can hold bars that this panel has no part in.
   const [area, setArea] = useState(null);
   const textScale = useTextScale();

@@ -10,7 +10,7 @@ import { backdropColor, dialogShadow, hairline } from '../../utils/tokens';
 import { useTextScale, useWindowWidth } from '../../utils/windowSize';
 
 /**
- * One panel of the reader on an iPad (utils/readerPanels.js). It keeps its content while
+ * One panel of the reader on a tablet (utils/readerPanels.js). It keeps its content while
  * it moves between beside the text, over it and away.
  */
 export default function ReaderPanel({ side, panel, onClose, theme, children }) {

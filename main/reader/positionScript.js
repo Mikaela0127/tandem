@@ -13,7 +13,7 @@
 //   place does not depend on whether the translation is there.
 // - `progress` keeps CO3's meaning, the scroll fraction (scrollY / maxScroll), which the
 //   slider also uses and which reaches 1 at the end of the chapter.
-// - When the page changes width (the device is turned, an iPad window is resized) every
+// - When the page changes width (the device is turned, a tablet window is resized) every
 //   line breaks anew. The place read before the change is held and put back, and it stays
 //   the reported one until the reader moves, so repeated changes do not add up.
 //

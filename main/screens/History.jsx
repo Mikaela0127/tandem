@@ -428,7 +428,7 @@ const HistoryScreen = ({
         </View>
       </ScrollView>
 
-      {/* Calendar Filter Button: over the list on a phone, in the header on an iPad, where
+      {/* Calendar Filter Button: over the list on a phone, in the header on a tablet, where
           it would cover the cards at the right. */}
       {!IS_TABLET && <TouchableOpacity
         style={[

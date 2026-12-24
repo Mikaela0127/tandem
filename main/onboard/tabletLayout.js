@@ -1,7 +1,7 @@
 import { bottomSheet, column, IS_TABLET } from '../utils/tablet';
 
 // Narrower than other pages: the language cards are squares of half the width.
-// All of these are null on phones and Android.
+// All of these are null on phones.
 const maxWidth = bottomSheet?.maxWidth;
 const PAGE_PADDING = 32;
 const contentWidth = maxWidth - 2 * PAGE_PADDING;

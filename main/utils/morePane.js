@@ -1,4 +1,4 @@
-// "More" on an iPad: the list at the left, and the chosen page beside it where there is room.
+// "More" on a tablet: the list at the left, and the chosen page beside it where there is room.
 import { createContext } from 'react';
 import { TEXT_COLUMN } from './tablet';
 

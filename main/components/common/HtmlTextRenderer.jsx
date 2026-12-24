@@ -4,7 +4,7 @@ import { column, IS_TABLET } from '../../utils/tablet';
 import { radius } from '../../utils/tokens';
 import { useContentWidth } from '../../utils/shell';
 
-// `tabletInset`: on an iPad, how much narrower than the page's column the text is. An
+// `tabletInset`: on a tablet, how much narrower than the page's column the text is. An
 // image as wide as `contentWidth` would otherwise stick out of its card. `contentWidth`:
 // the width itself, where the text is not in that column.
 export default function HtmlTextRenderer({

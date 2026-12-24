@@ -81,7 +81,7 @@ const PreferencesScreen = ({ route }) => {
 
   const { t, i18n } = useTranslation(); // i18n is reactive
 
-  // Beside this page the sidebar of an iPad has the same two settings.
+  // Beside this page the sidebar of a tablet has the same two settings.
   useEffect(() => {
     if (route.params.theme) setLocalTheme(route.params.theme);
   }, [route.params.theme]);
@@ -394,7 +394,7 @@ const PreferencesScreen = ({ route }) => {
           ]}
           accessibilityRole="header"
         >
-          {/* On an iPad the list with the name of the page stands beside it. */}
+          {/* On a tablet the list with the name of the page stands beside it. */}
           {t(IS_TABLET ? 'screen_more_nav_preference' : 'screen_preferences_title')}
         </Text>
       </View>

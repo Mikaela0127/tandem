@@ -1,4 +1,4 @@
-// The panels beside the text of the reader on an iPad: the chapters at the left, comments
+// The panels beside the text of the reader on a tablet: the chapters at the left, comments
 // or the display of translations at the right.
 import { useCallback, useEffect, useState } from 'react';
 import { useTextScale, useWindowWidth } from './windowSize';

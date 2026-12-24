@@ -40,7 +40,7 @@ import { hiddenFromScreenReader } from '../utils/accessibility';
 const belowScreen = () => {
   const { width, height } = Dimensions.get('window');
   if (!IS_TABLET) return Math.max(width, height);
-  // An iPad window can also grow meanwhile, up to the whole screen.
+  // A tablet window can also grow meanwhile, up to the whole screen.
   const screen = Dimensions.get('screen');
   return Math.max(width, height, screen.width, screen.height);
 };
@@ -259,7 +259,7 @@ const BrowseScreen = ({
     [tagMode, appliedFilters, currentPage, hasMore, loadingMore],
   );
 
-  // An iPad shows the form beside the results, and the form keeps the last search: the
+  // A tablet shows the form beside the results, and the form keeps the last search: the
   // page starts with that search too, not with works the form says nothing about.
   const [restoring, setRestoring] = useState(IS_TABLET);
   // Something else to show by now: it wins over the last search.
@@ -835,7 +835,7 @@ const BrowseScreen = ({
             // Under the bottom navigation, which stays in reach.
             beside && [
               styles.panelBeside,
-              { width: filterPanel, borderLeftColor: currentTheme.borderColor },
+              { width: filterPanel + insets.right, borderLeftColor: currentTheme.borderColor },
             ],
           ]}
         >

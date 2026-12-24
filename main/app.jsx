@@ -142,7 +142,7 @@ const themed = {
   GlossaryList: withLiveTheme(GlossaryListScreen, { keepsState: true }),
 };
 
-// What opens beside the list of More on an iPad, with the pages that these open.
+// What opens beside the list of More on a tablet, with the pages that these open.
 const morePages = {
   ...themed,
   TranslationSetup: TranslationSetupScreen,
@@ -151,7 +151,7 @@ const morePages = {
 ['Work', 'Reader', 'User', 'UserWork'].forEach(name => delete morePages[name]);
 
 // Closes the pages over the places. By name of the navigator: More has one of its own on
-// an iPad, which would take the action.
+// a tablet, which would take the action.
 const closePages = () => {
   const state = navigationRef.isReady() ? navigationRef.getRootState() : null;
   if (state?.index > 0) navigationRef.dispatch({ ...StackActions.popToTop(), target: state.key });
@@ -166,7 +166,8 @@ const onHomeShown = event => {
   focusWhenShown = null;
 };
 
-// A view of its own only where the screen reader has to be kept out of the pages.
+// A view of its own only where the screen reader has to be kept out of the pages. Never
+// collapsed: the pages would be taken out of the window and put back when that changes.
 const Pages = IS_ANDROID_TABLET ? View : Fragment;
 
 const AppWrapper = () => {
@@ -364,7 +365,7 @@ const AppWrapper = () => {
             <SafeAreaProvider style={{ flex: 1 }}>
               <JSErrorScreen currentTheme={currentTheme}>
                 <ShellReady.Provider value={ready}>
-                  <Pages {...(IS_ANDROID_TABLET && { style: styles.container, ...hiddenFromScreenReader(sidebarOver) })}>
+                  <Pages {...(IS_ANDROID_TABLET && { style: styles.container, collapsable: false, ...hiddenFromScreenReader(sidebarOver) })}>
                   <NavigationContainer
                     ref={navigationRef}
                     onStateChange={state =>

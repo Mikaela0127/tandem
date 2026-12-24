@@ -35,7 +35,7 @@ const BookCard = ({ book, reading: loadedReading, viewMode, theme, onUpdate, set
   const [isQuickActionsOpen, setIsQuickActionsOpen] = useState(false);
   const [badgeColor, setBadgeColor] = useState();
 
-  // In a list of an iPad the list has them (CardDialogs).
+  // In a list of a tablet the list has them (CardDialogs).
   const card = useRef(null);
   const dialogs = useCardDialogs(book.id, card);
   const openDialog = (kind, event) => {

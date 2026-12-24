@@ -166,14 +166,25 @@ describe('the place of a view', () => {
 
 describe('a popover', () => {
   const button = { measure: report => report(0, 0, 40, 40, 100, 730), measureInWindow: report => report(100, 706, 40, 40) };
-  const open = platform => {
+  // `page`: the insets of a page with a part of the window, inside a page with all of it.
+  const open = (platform, page = mockInsets) => {
     jest.useFakeTimers();
     global.requestAnimationFrame = callback => setTimeout(callback, 0);
     global.cancelAnimationFrame = clearTimeout;
-    const Popover = load(platform, TABLET, () => require('../../main/components/common/Popover').default);
+    const { Popover, layout } = load(platform, TABLET, () => ({
+      Popover: require('../../main/components/common/Popover').default,
+      layout: require('../../main/components/app/shellScreen').shellScreenLayout,
+    }));
     const tree = render(
       <mockContext.Provider value={mockInsets}>
-        <Popover visible onClose={() => {}} anchorRef={{ current: button }} side="right" theme={{ name: 'light' }} />
+        {layout({
+          route: { name: 'Home' },
+          children: (
+            <mockContext.Provider value={page}>
+              <Popover visible onClose={() => {}} anchorRef={{ current: button }} side="right" theme={{ name: 'light' }} />
+            </mockContext.Provider>
+          ),
+        })}
       </mockContext.Provider>,
     );
     act(() => jest.advanceTimersByTime(1));
@@ -191,6 +202,12 @@ describe('a popover', () => {
     expect(top).toBeGreaterThanOrEqual(24);
     expect(top).toBeLessThanOrEqual(760 - 16);
     expect(maxHeight).toBe(760 - 24 - 16 - 2 * 12);
+  });
+
+  test('keeps clear of the bars of the window from a page that ends before them', () => {
+    const tree = open(ANDROID, NONE);
+    act(() => tree.root.findByType('Pressable').props.onLayout({ nativeEvent: { layout: { width: 1280, height: 760 } } }));
+    expect(panel(tree).props.style[1].maxHeight).toBe(760 - 24 - 16 - 2 * 12);
   });
 
   test('stands on an iPad as before, without waiting for a layout', () => {
@@ -224,9 +241,9 @@ describe('the edges of the screen', () => {
     expect(page(IPAD, NONE)).toEqual(page(ANDROID, NONE));
   });
 
-  test('the sidebar keeps clear of a camera at the left, the page of one at the right', () => {
+  test('a page keeps clear of the camera by itself, at either side', () => {
     const insets = { ...NONE, left: 40, right: 30 };
-    expect(page(ANDROID, insets)).toEqual({ insets: { ...insets, left: 0 }, width: 1280 - 260 - 70, padding: 300 });
+    expect(page(ANDROID, insets)).toEqual({ insets, width: 1280 - 260 - 70, padding: 260 });
   });
 
   test('without a sidebar the page keeps clear of both itself', () => {

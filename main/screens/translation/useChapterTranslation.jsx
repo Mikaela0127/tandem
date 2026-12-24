@@ -4,7 +4,7 @@
 // the reader WebView (main/reader/translationScript.js) and a reader session
 // (main/translation/readerSession.ts). chapterReader.jsx only forwards `tr:` messages,
 // calls onPageReady, injects `script`, and renders `button`, `overlay` and, in a panel
-// of its own on an iPad, `menu`.
+// of its own on a tablet, `menu`.
 //
 // Nothing here logs: chapter text and translations must not reach a device log.
 
@@ -433,7 +433,7 @@ export function useChapterTranslation({ webViewRef, workId, chapterID, chapterKe
 
   const openMenu = () => {
     sheetOpenedAtRef.current = Date.now();
-    // The reader of an iPad shows `menu` in a panel of its own.
+    // The reader of a tablet shows `menu` in a panel of its own.
     if (onOpenMenu) onOpenMenu();
     else setMenuOpen(true);
   };
@@ -475,7 +475,7 @@ export function useChapterTranslation({ webViewRef, workId, chapterID, chapterKe
     }
   }
 
-  // On an iPad the reader can put away what only informs; anything new shows again.
+  // On a tablet the reader can put away what only informs; anything new shows again.
   const dismissible = IS_TABLET && line != null && ['settings', 'resume', null].includes(line.action);
   const lineText = line?.text ?? null;
   useEffect(() => {
@@ -524,7 +524,7 @@ export function useChapterTranslation({ webViewRef, workId, chapterID, chapterKe
     </TouchableOpacity>
   );
 
-  // The panel of an iPad stays open: a second tap would send the work again, and over the
+  // The panel of a tablet stays open: a second tap would send the work again, and over the
   // text it would hide the question about the cost.
   const act = action => () => {
     if (onOpenMenu) sheetOpenedAtRef.current = Date.now();

@@ -136,7 +136,7 @@ const HistoryItem = ({
 
 const styles = StyleSheet.create({
   historyItem: {
-    // As high as the others in its row on an iPad.
+    // As high as the others in its row on a tablet.
     flexGrow: 1,
     padding: 16,
     borderRadius: radius.inset,

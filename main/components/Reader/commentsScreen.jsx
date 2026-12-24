@@ -34,7 +34,7 @@ export const CommentsScreen = ({
   progressDAO,
   kudoHistoryDAO,
   chapterDAO,
-  // Beside the text on an iPad, not over the whole window.
+  // Beside the text on a tablet, not over the whole window.
   panel = false,
 }) => {
   const navigation = useNavigation();

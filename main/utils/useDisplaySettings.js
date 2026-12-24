@@ -3,7 +3,7 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import { AppContext } from '../app';
 import { STORAGE_KEYS } from './constants';
 
-/** The settings of the menu, and of the sidebar of an iPad: each is saved as it changes. */
+/** The settings of the menu, and of the sidebar of a tablet: each is saved as it changes. */
 export function useDisplaySettings() {
   const {
     settingsDAO,

@@ -10,10 +10,10 @@ import {
   View,
 } from 'react-native';
 import Modal from './AppModal';
-import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { backdropColor, dialogShadow, hairline, radius } from '../../utils/tokens';
 import { hiddenFromScreenReader } from '../../utils/accessibility';
 import { EDGE_TO_EDGE } from '../../utils/edgeToEdge';
+import { useWindowInsets } from '../../utils/windowInsets';
 
 const CustomDropdown = ({
                           selectedValue,
@@ -29,7 +29,7 @@ const CustomDropdown = ({
   const [isVisible, setIsVisible] = useState(false);
   const [dropdownLayout, setDropdownLayout] = useState({ x: 0, y: 0, width: 0, height: 0 });
   const dropdownRef = useRef(null);
-  const insets = useSafeAreaInsets();
+  const insets = useWindowInsets();
 
   const options = React.Children.map(children, (child) => {
     if (React.isValidElement(child) && child.props) {

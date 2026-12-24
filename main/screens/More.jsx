@@ -48,7 +48,7 @@ const GROUPS = [
   },
 ];
 
-/** The entries by topic. `selected` is the page that is open beside them, on an iPad. */
+/** The entries by topic. `selected` is the page that is open beside them, on a tablet. */
 export const MoreList = ({ currentTheme, onPress, selected }) => {
   const insets = useSafeAreaInsets();
   const { t } = useTranslation();

@@ -20,7 +20,7 @@ const CategorySelectionModal = ({
   categories,
   onSelect,
   onCancel,
-  // The button that opened it: beside this on an iPad, on a phone from the bottom.
+  // The button that opened it: beside this on a tablet, on a phone from the bottom.
   anchorRef,
   theme,
   title,

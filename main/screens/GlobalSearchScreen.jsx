@@ -496,7 +496,7 @@ export default function GlobalSearchScreen({ currentTheme, searchTerm, setActive
       style={{ backgroundColor: currentTheme.backgroundColor }}
       contentContainerStyle={[styles.container, pageSides]}
       keyboardShouldPersistTaps="handled"
-      // An iPad's keyboard covers half of the results.
+      // A tablet's keyboard covers half of the results.
       keyboardDismissMode={IS_TABLET ? 'on-drag' : undefined}
     >
       <TouchableOpacity
@@ -535,7 +535,7 @@ export default function GlobalSearchScreen({ currentTheme, searchTerm, setActive
         </View>
       ) : (
         <>
-          {/* The works beside the tags on a wide iPad, else one above the other. */}
+          {/* The works beside the tags on a wide tablet, else one above the other. */}
           <View style={inTwo && styles.two}>
             <View style={half}>
               <CategoryList

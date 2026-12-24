@@ -1,4 +1,6 @@
 import { tabletWords } from '../../main/storage/tabletWords';
+import PRESETS from '../../main/translation/presets/providers.json';
+import { presetName, presetNotice } from '../../main/translation/presetText';
 
 const LANGUAGES = ['en', 'fr', 'ja', 'ko', 'zh-Hans', 'zh-Hant'].map(code => [
   code,
@@ -42,7 +44,7 @@ describe('the words of an Android tablet', () => {
 
   test.each(LANGUAGES)('%s speaks of no phone, and of no iPad', (code, phrases) => {
     const words = android(code, phrases);
-    expect(Object.keys(words)).toEqual(Object.keys(phrases));
+    expect(Object.keys(words)).toEqual(expect.arrayContaining(Object.keys(phrases)));
     // What is said of an iPhone is about Apple's translation, and stays as on an Android phone.
     const phone = { ...PHONE, en: /\bphone\b(?! number)/i, ja: /携帯|スマートフォン/, ko: /휴대폰|휴대전화|스마트폰/ }[code];
     expect(Object.entries(words).filter(([, text]) => phone.test(text))).toEqual([]);
@@ -51,8 +53,16 @@ describe('the words of an Android tablet', () => {
     changed.forEach(key => expect(words[key].match(/{{\w+}}/g)).toEqual(phrases[key].match(/{{\w+}}/g)));
   });
 
+  test('the providers too, whose English is not in the language files', () => {
+    const words = android('en', require('../../languages/en.json'));
+    const t = (key, { defaultValue }) => words[key] ?? defaultValue;
+    const shown = PRESETS.flatMap(preset => [presetName(preset, t), ...(preset.notices ?? []).map(text => presetNotice(text, t))]);
+    expect(shown.filter(text => /this phone/i.test(text))).toEqual([]);
+    expect(shown).toContain('On this tablet');
+  });
+
   test('a sentence of each language', () => {
-    expect(android('en', { a: 'This phone keeps it. Kept on this phone.', b: 'on-phone translation' })).toEqual({
+    expect(android('en', { a: 'This phone keeps it. Kept on this phone.', b: 'on-phone translation' })).toMatchObject({
       a: 'This tablet keeps it. Kept on this tablet.',
       b: 'on-device translation',
     });

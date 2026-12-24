@@ -1,3 +1,6 @@
+import PRESETS from '../translation/presets/providers.json';
+import { noticeKey, presetNameKey } from '../translation/presetText';
+
 // The language files speak of "this phone". On a tablet the same sentences are used with the
 // words below in their place, so that the files need no second set of them.
 const IPAD_WORDS = {
@@ -42,9 +45,20 @@ const ANDROID_WORDS = {
   ],
 };
 
+// Names and notices of providers are in English in providers.json, and only there.
+const presetPhrases = () => {
+  const phrases = {};
+  PRESETS.forEach(({ id, name, notices = [] }) => {
+    if (/this phone/i.test(name)) phrases[presetNameKey(id)] = name;
+    notices.filter(text => /this phone/i.test(text)).forEach(text => (phrases[noticeKey(text)] = text));
+  });
+  return phrases;
+};
+
 export function tabletWords(code, phrases, { ipad = true } = {}) {
   const words = (ipad ? IPAD_WORDS : ANDROID_WORDS)[code];
   if (!words) return phrases;
+  if (!ipad && code === 'en') phrases = { ...presetPhrases(), ...phrases };
   const result = {};
   Object.keys(phrases).forEach(key => {
     const text = words.reduce((t, [from, to]) => t.replace(from, to), phrases[key]);

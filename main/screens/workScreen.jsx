@@ -639,7 +639,7 @@ export const ReaderWrapper = ({ route }) => {
   );
 };
 
-// The menus of the header: beside their button on an iPad, in the corner under it on a phone.
+// The menus of the header: beside their button on a tablet, in the corner under it on a phone.
 const WorkMenu = ({ visible, onClose, onDismiss, anchorRef, room, theme, children }) =>
   IS_TABLET ? (
     <Popover
@@ -773,7 +773,7 @@ const ChapterInfoScreen = ({ route }) => {
   }, [results.revision]);
   useEffect(() => setChaptersFailed(false), [translating, asked]);
   const pageWidth = useContentWidth();
-  // On a wide iPad page the work stands at the left, its chapters beside it.
+  // On a wide tablet page the work stands at the left, its chapters beside it.
   const { workDetails: detailsWidth } = useWideLayout();
   const beside = detailsWidth > 0;
   // Of the list of chapters.

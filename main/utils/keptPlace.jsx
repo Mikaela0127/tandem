@@ -1,5 +1,5 @@
 // Keeps the place in a scrolling page of cards while the window changes: the card that was
-// at the top stays there, in however many columns the cards stand by then. For an iPad.
+// at the top stays there, in however many columns the cards stand by then. For a tablet.
 import React, { createContext, useContext, useLayoutEffect, useMemo, useRef } from 'react';
 import { IS_TABLET } from './tablet';
 

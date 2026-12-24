@@ -181,7 +181,7 @@ const styles = StyleSheet.create({
   },
   languageCard: {
     width: '47%',
-    // On an iPad a square leaves the flags at different heights, and the list too long.
+    // On a tablet a square leaves the flags at different heights, and the list too long.
     ...(IS_TABLET ? { minHeight: 160 } : { aspectRatio: 1 }),
     borderRadius: radius.surface,
     alignItems: 'center',

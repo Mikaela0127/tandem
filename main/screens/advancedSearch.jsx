@@ -445,7 +445,7 @@ const ToggleCheckbox = ({ label, checked, onToggle, theme }) => {
   );
 };
 
-// Without `onClose` it stands beside the results (Browse, on a wide iPad window) and
+// Without `onClose` it stands beside the results (Browse, on a wide tablet window) and
 // leaves out the close button.
 const AdvancedSearchScreen = ({
   currentTheme,
@@ -456,7 +456,9 @@ const AdvancedSearchScreen = ({
 }) => {
   const { t } = useTranslation();
   const textScale = useTextScale();
-  const { bottom: bottomInset, left, right } = useSafeAreaInsets();
+  const { bottom: bottomInset, left: leftInset, right } = useSafeAreaInsets();
+  // Beside the results it is not at the left edge of the screen.
+  const left = onClose ? leftInset : 0;
   const dialogInsets = useDialogInsets();
   const dialogRoom = { paddingTop: dialogInsets.top, paddingBottom: dialogInsets.bottom };
 

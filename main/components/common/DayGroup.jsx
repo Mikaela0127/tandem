@@ -5,7 +5,7 @@ import { CARD_GAP, useDayColumns } from '../../utils/wideLayout';
 
 /**
  * One day and its cards, the newest first: under the day in a single list, or on a wide
- * iPad beside it in rows. The cards stay mounted when that changes.
+ * tablet beside it in rows. The cards stay mounted when that changes.
  */
 export default function DayGroup({ title, theme, style, titleStyle, children }) {
   const { rail, cardWidth } = useDayColumns();
