@@ -116,3 +116,9 @@ test('days stand beside their cards only where two cards still fit there', () =>
     else expect(rail).toBe(0);
   }
 });
+
+test('a mini held sideways has the details of a work beside its chapters, also beside the sidebar', () => {
+  const { leftParts } = load(IPAD);
+  expect(leftParts(879)).toEqual({ filterPanel: 0, workDetails: 404 });
+  expect(leftParts(869).workDetails).toBe(0);
+});

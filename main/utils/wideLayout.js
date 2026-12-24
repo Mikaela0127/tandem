@@ -12,6 +12,8 @@ const MIN_CARD = 340;
 const MIN_CARD_OF_TWO = 300;
 // From here on a page has room for a second part beside the first.
 const TWO_PARTS = 900;
+// The details of a work need less: a mini held sideways has them beside the sidebar.
+const WORK_PARTS = 870;
 const FILTER_PANEL = 360;
 const WORK_DETAILS = 0.46;
 const DAY_RAIL = 204;
@@ -43,10 +45,9 @@ export const dayColumns = (width, textScale = 1) => {
 /** The width of the part at the left, or 0 where the window has no room for two. */
 export const leftParts = (width, textScale = 1) => {
   const scale = Math.max(1, textScale);
-  if (width < TWO_PARTS * scale) return { filterPanel: 0, workDetails: 0 };
   return {
-    filterPanel: Math.round(FILTER_PANEL * Math.min(scale, 1.4)),
-    workDetails: Math.round(width * WORK_DETAILS),
+    filterPanel: width < TWO_PARTS * scale ? 0 : Math.round(FILTER_PANEL * Math.min(scale, 1.4)),
+    workDetails: width < WORK_PARTS * scale ? 0 : Math.round(width * WORK_DETAILS),
   };
 };
 

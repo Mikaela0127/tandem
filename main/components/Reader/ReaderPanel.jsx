@@ -2,6 +2,7 @@ import React from 'react';
 import { Pressable, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
 import Icon from 'react-native-vector-icons/MaterialIcons';
 import { useTranslation } from 'react-i18next';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { ShellInset } from '../../utils/shell';
 import { backdropColor, dialogShadow, hairline } from '../../utils/tokens';
 import { useWindowWidth } from '../../utils/windowSize';
@@ -13,6 +14,10 @@ import { useWindowWidth } from '../../utils/windowSize';
 export default function ReaderPanel({ side, panel, onClose, theme, children }) {
   const { t } = useTranslation();
   const window = useWindowWidth();
+  // What lies over the text covers the status bar's strip too. The chapters are placed from
+  // the top of the window; the right panel is inside the reader, which starts below the strip.
+  const { top } = useSafeAreaInsets();
+  const cover = { top: side === 'left' ? 0 : -top };
   if (panel.where === 'closed') return null;
   const over = panel.where === 'over';
   return (
@@ -20,7 +25,7 @@ export default function ReaderPanel({ side, panel, onClose, theme, children }) {
       {over ? (
         <Pressable
           key="backdrop"
-          style={[StyleSheet.absoluteFill, styles.backdrop]}
+          style={[StyleSheet.absoluteFill, styles.backdrop, cover]}
           onPress={onClose}
           accessibilityRole="button"
           accessibilityLabel={t('general_close')}
@@ -32,7 +37,7 @@ export default function ReaderPanel({ side, panel, onClose, theme, children }) {
           styles.panel,
           { width: panel.width, backgroundColor: theme.backgroundColor, borderColor: theme.borderColor },
           side === 'left' ? styles.left : styles.right,
-          over && [styles.over, side === 'left' ? styles.overLeft : styles.overRight],
+          over && [styles.over, side === 'left' ? styles.overLeft : styles.overRight, cover, { paddingTop: top }],
           panel.where === 'away' && styles.away,
         ]}
         accessibilityViewIsModal={over}
