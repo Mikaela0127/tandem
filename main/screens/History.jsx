@@ -346,6 +346,7 @@ const HistoryScreen = ({
   if (loading) {
     return (
       <LoadingSpinner
+        key={textScale}
         currentTheme={currentTheme}
         message={t('screen_history_loading')}
       />

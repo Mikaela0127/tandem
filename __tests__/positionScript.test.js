@@ -340,6 +340,14 @@ describe('a change of the page width', () => {
     expect(api.tdmReportedPosition().anchor.seg).toBe(20);
   });
 
+  test('the first report after a restored place reads it again', () => {
+    const { win, api, grow } = load(paragraphs(40));
+    api.tdmRestorePosition({ key: 'w1:7', progress: 0.3, anchor: { seg: 10, offset: 0.5 } });
+    grow(120); // a font that arrives late
+    const { anchor } = api.tdmReportedPosition();
+    expect(anchor.seg * 120 + anchor.offset * 120).toBeCloseTo(win.scrollY + 1, 5);
+  });
+
   test('a window that grows step by step at the end of the chapter keeps the place', () => {
     jest.useFakeTimers();
     const { win, api } = load(paragraphs(20), { scrollY: 1450 });

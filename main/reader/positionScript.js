@@ -232,10 +232,11 @@ export const POSITION_SCRIPT_BODY = `
       }
     }
 
-    // Held at once: the window can change before the scroll reports.
+    // Held at once: the window can change before the scroll reports. That report reads the
+    // place again, since the heights can have changed by then.
     function tdmHoldRestored() {
       tdmHeld = tdmCurrentPosition();
-      tdmHeldAt = window.scrollY;
+      tdmHeldAt = null;
     }
 
     // Applies a saved position once per page, never after the reader has moved, and

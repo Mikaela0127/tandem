@@ -21,6 +21,7 @@ import { formatDate } from '../utils/dates';
 import { useNavigation } from '@react-navigation/native';
 import { backdropColor, dialogShadow, hairline, radius } from '../utils/tokens';
 import { useShell } from '../utils/shell';
+import { useTextScale } from '../utils/windowSize';
 import { IS_TABLET } from '../utils/tablet';
 import Popover from '../components/common/Popover';
 
@@ -88,6 +89,7 @@ const LibraryScreen = ({
   const [loadingMore, setLoadingMore] = useState(false);
   const [refreshing, setRefreshing] = useState(false);
   const [error, setError] = useState(null);
+  const textScale = useTextScale();
   const [isSearching, setIsSearching] = useState(false);
 
   const [totalCount, setTotalCount] = useState(0);
@@ -698,6 +700,7 @@ const LibraryScreen = ({
   if (loading) {
     return (
       <View
+        key={textScale}
         style={[
           styles.centerContainer,
           { backgroundColor: currentTheme.backgroundColor },
@@ -714,6 +717,7 @@ const LibraryScreen = ({
   if (error) {
     return (
       <View
+        key={textScale}
         style={[
           styles.centerContainer,
           { backgroundColor: currentTheme.backgroundColor },

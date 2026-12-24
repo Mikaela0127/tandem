@@ -170,6 +170,7 @@ const UpdateScreen = ({
   if (loading) {
     return (
       <View
+        key={textScale}
         style={[
           styles.centerContainer,
           { backgroundColor: currentTheme.backgroundColor },
