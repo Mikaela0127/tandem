@@ -17,8 +17,9 @@ import { hiddenFromScreenReader } from '../../utils/accessibility';
 const COLLAPSED_HEIGHT = 110;
 
 // `translation`: the summary's translation, shown in its place with a switch back to
-// the original; null when there is none.
-export const WorkDescription = React.memo(({ work, currentTheme, jsonSettings, translation = null }) => {
+// the original; null when there is none. `whole`: all of it at once, without the button
+// that opens it. `contentWidth`: how wide it is, where that is not the page's column.
+export const WorkDescription = React.memo(({ work, currentTheme, jsonSettings, translation = null, whole = false, contentWidth }) => {
   const { t } = useTranslation();
   const [showOriginal, setShowOriginal] = useState(false);
   const hasTranslation = !!translation;
@@ -89,6 +90,7 @@ export const WorkDescription = React.memo(({ work, currentTheme, jsonSettings, t
             currentTheme={currentTheme}
             html={work?.descriptionHTML}
             extraTagsStyles={HTML_TAG_STYLES}
+            contentWidth={contentWidth}
           />
         ) : (
           <Text style={[styles.description, { color: currentTheme.textColor }]}>
@@ -97,11 +99,31 @@ export const WorkDescription = React.memo(({ work, currentTheme, jsonSettings, t
         )}
       </View>
     );
-  }, [work?.descriptionHTML, work?.description, currentTheme, jsonSettings?.preferHtml, translated]);
+  }, [work?.descriptionHTML, work?.description, currentTheme, jsonSettings?.preferHtml, translated, contentWidth]);
 
   if (!work?.description) return null;
 
   const isActuallyTall = fullHeight > COLLAPSED_HEIGHT;
+  const originalSwitch = translation ? (
+    <TouchableOpacity
+      onPress={() => setShowOriginal(v => !v)}
+      accessibilityRole="button"
+      hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
+    >
+      <Text style={[styles.toggle, { color: currentTheme.primaryColor }]}>
+        {t(showOriginal ? 'translation_results_show_translation' : 'translation_results_show_original')}
+      </Text>
+    </TouchableOpacity>
+  ) : null;
+
+  if (whole) {
+    return (
+      <View style={styles.descriptionContainer}>
+        {renderedContent}
+        {originalSwitch}
+      </View>
+    );
+  }
 
   return (
     <View style={styles.descriptionContainer}>
@@ -152,17 +174,7 @@ export const WorkDescription = React.memo(({ work, currentTheme, jsonSettings, t
         </TouchableOpacity>
       )}
 
-      {translation ? (
-        <TouchableOpacity
-          onPress={() => setShowOriginal(v => !v)}
-          accessibilityRole="button"
-          hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
-        >
-          <Text style={[styles.toggle, { color: currentTheme.primaryColor }]}>
-            {t(showOriginal ? 'translation_results_show_translation' : 'translation_results_show_original')}
-          </Text>
-        </TouchableOpacity>
-      ) : null}
+      {originalSwitch}
     </View>
   );
 });

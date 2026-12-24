@@ -1,7 +1,6 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import {
   ActivityIndicator,
-  FlatList,
   Linking,
   RefreshControl,
   StyleSheet,
@@ -12,6 +11,7 @@ import {
 import Icon from 'react-native-vector-icons/MaterialIcons';
 import { fetchBookmarks } from '../../web/other/bookmarks';
 import BookCard from '../../components/Library/BookCard';
+import WorkList from '../../components/Library/WorkList';
 import LoadingSpinner from '../../components/History/Spinner';
 import { getUsername } from '../../storage/Credentials';
 import EmptyState from '../../components/History/Empty';
@@ -20,6 +20,7 @@ import { formatDate } from '../../utils/dates';
 import { useNavigation } from '@react-navigation/native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import InAppBrowser from 'react-native-inappbrowser-reborn';
+import { IS_TABLET } from '../../utils/tablet';
 import { hairline, radius } from '../../utils/tokens';
 
 export default function BookmarksScreen({ route }) {
@@ -153,8 +154,9 @@ export default function BookmarksScreen({ route }) {
     navigation.goBack();
   };
 
-  const renderBookmark = ({ item, index }) => (
+  const renderBookmark = ({ item, index, cardWidth }) => (
     <BookCard
+      cardWidth={cardWidth}
       key={index}
       book={formatWork(item)}
       viewMode={viewMode}
@@ -241,6 +243,7 @@ export default function BookmarksScreen({ route }) {
         <View
           style={[
             styles.errorContainer,
+            IS_TABLET && { maxWidth: 480 },
             {
               backgroundColor: currentTheme.cardBackground,
               borderColor: currentTheme.borderColor,
@@ -317,7 +320,7 @@ export default function BookmarksScreen({ route }) {
           textLine2={t('screen_bookmarks_empty_subtitle')}
         />
       ) : (
-        <FlatList
+        <WorkList
           data={bookmarks}
           renderItem={renderBookmark}
           keyExtractor={(item, index) => `${item.id || index}`}

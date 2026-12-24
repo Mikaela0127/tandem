@@ -8,6 +8,7 @@ import {
 import { useContext, useState } from 'react';
 import { useNavigation } from '@react-navigation/native';
 import { AppContext } from '../../app';
+import { column } from '../../utils/tablet';
 import { hairline, radius } from '../../utils/tokens';
 
 export default function DebugScreen({ route }) {
@@ -32,6 +33,7 @@ export default function DebugScreen({ route }) {
         padding: 12,
         backgroundColor: currentTheme.backgroundColor,
       }}
+      contentContainerStyle={column}
     >
       <Text style={{ fontSize: 25, color: currentTheme.textColor }} accessibilityRole="header">
         Debug Screen

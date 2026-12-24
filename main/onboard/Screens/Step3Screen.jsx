@@ -10,6 +10,7 @@ import { useTranslation } from 'react-i18next';
 import { themes } from '../../utils/themes';
 import { AUTOMATIC, choiceFor, themeOption } from '../../utils/themeChoice';
 import { hairline, radius } from '../../utils/tokens';
+import { buttonInRow, buttonRow, onboardColumn } from '../tabletLayout';
 
 // The automatic card shows both of its themes, side by side.
 const previews = key => (key === AUTOMATIC ? [themes.light, themes.dark] : [themes[key]]);
@@ -43,7 +44,7 @@ export default function Step3({ currentTheme, setScreen, theme, setTheme }) {
   return (
     <View style={styles.container}>
       <ScrollView
-        contentContainerStyle={styles.scrollContent}
+        contentContainerStyle={[styles.scrollContent, onboardColumn]}
         showsVerticalScrollIndicator={false}
         bounces={true}
       >
@@ -116,7 +117,7 @@ export default function Step3({ currentTheme, setScreen, theme, setTheme }) {
         </View>
       </ScrollView>
 
-      <View style={[styles.navRow, { borderTopColor: currentTheme.borderColor }]}>
+      <View style={[styles.navRow, buttonRow, { borderTopColor: currentTheme.borderColor }]}>
         <TouchableOpacity
           style={[styles.backButton, { borderColor: currentTheme.borderColor }]}
           onPress={() => setScreen(prev => prev - 1)}
@@ -128,7 +129,7 @@ export default function Step3({ currentTheme, setScreen, theme, setTheme }) {
         </TouchableOpacity>
 
         <TouchableOpacity
-          style={[styles.nextButton, { backgroundColor: currentTheme.accentFill }]}
+          style={[styles.nextButton, buttonInRow, { backgroundColor: currentTheme.accentFill }]}
           onPress={() => setScreen(prev => prev + 1)}
           activeOpacity={0.85}
           accessibilityRole="button"

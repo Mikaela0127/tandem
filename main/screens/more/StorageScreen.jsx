@@ -28,6 +28,7 @@ import {
   types,
 } from '@react-native-documents/picker';
 import RNRestart from 'react-native-restart';
+import { column } from '../../utils/tablet';
 import { hairline, radius } from '../../utils/tokens';
 
 export default function StorageScreen({ route }) {
@@ -270,7 +271,7 @@ export default function StorageScreen({ route }) {
           {t('screen_storage_title')}
         </Text>
       </View>
-      <ScrollView style={styles.content}>
+      <ScrollView style={styles.content} contentContainerStyle={column}>
         <View
           style={[
             styles.pageSection,

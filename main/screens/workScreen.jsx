@@ -48,6 +48,8 @@ import {
 } from '../downloads/DownloadQueue';
 import { deleteDownloaded, isDownloaded } from '../downloads/Downloader';
 import { WorkDescription } from '../components/WorkScreen/DescriptionComponent';
+import WorkDetails from '../components/WorkScreen/WorkDetails';
+import FourSquare from '../components/common/FourSquare';
 import { exportWork } from '../web/download/exportWork';
 import { RateLimitedError } from '../web/ao3Pace';
 import { noticeUnlessShown, showPauseNotice } from '../web/pauseNotice';
@@ -58,6 +60,8 @@ import { chaptersText, wordsText } from '../utils/workFacts';
 import { onProgressSaved } from '../storage/dao/ProgressDAO';
 import { useTranslation } from 'react-i18next';
 import { formatDate } from '../utils/dates';
+import { column, IS_TABLET } from '../utils/tablet';
+import { PAGE_PADDING, useWideLayout } from '../utils/wideLayout';
 import { useWindowWidth } from '../utils/windowSize';
 import { useDialogInsets } from '../utils/dialogInsets';
 import { StackActions, useFocusEffect, useNavigation } from '@react-navigation/native';
@@ -702,7 +706,12 @@ const ChapterInfoScreen = ({ route }) => {
     revisionRef.current = results.revision;
   }, [results.revision]);
   useEffect(() => setChaptersFailed(false), [translating, asked]);
-  const width = useWindowWidth();
+  const windowWidth = useWindowWidth();
+  // On a wide iPad window the work stands at the left, its chapters beside it.
+  const { workDetails: detailsWidth } = useWideLayout();
+  const beside = detailsWidth > 0;
+  // Of the list of chapters.
+  const width = Math.min(windowWidth - detailsWidth, column?.maxWidth ?? windowWidth);
   const fontScale = PixelRatio.getFontScale();
   const { bottom: bottomInset } = useSafeAreaInsets();
   const dialogInsets = useDialogInsets();
@@ -1673,7 +1682,7 @@ const ChapterInfoScreen = ({ route }) => {
           selected: liked,
           busy: likeLoading,
         })}
-        {renderRoundButton({
+        {!beside && renderRoundButton({
           icon: 'info-outline',
           label: t('screen_work_more_info'),
           onPress: handleMoreInfo,
@@ -1691,6 +1700,36 @@ const ChapterInfoScreen = ({ route }) => {
       t(isWorkComplete(work) ? 'screen_work_complete' : 'screen_work_in_progress'),
     ].join(' · ');
   };
+
+  // The chapters on show stay on show when the work above them goes to their side or back.
+  const chapterList = useRef(null);
+  const chapterScroll = useRef(0);
+  const infoHeight = useRef(0);
+  const wasBeside = useRef(beside);
+  const backUnderInfo = useRef(false);
+  const onChapterScroll = useCallback(event => {
+    chapterScroll.current = event.nativeEvent.contentOffset.y;
+  }, []);
+  useEffect(() => {
+    if (wasBeside.current === beside) return;
+    wasBeside.current = beside;
+    backUnderInfo.current = !beside && chapterScroll.current > 0;
+    if (beside) {
+      chapterList.current?.scrollToOffset({
+        offset: Math.max(0, chapterScroll.current - infoHeight.current),
+        animated: false,
+      });
+    }
+  }, [beside]);
+  const onInfoLayout = useCallback(event => {
+    infoHeight.current = event.nativeEvent.layout.height;
+    if (!backUnderInfo.current) return;
+    backUnderInfo.current = false;
+    chapterList.current?.scrollToOffset({
+      offset: chapterScroll.current + infoHeight.current,
+      animated: false,
+    });
+  }, []);
 
   const renderChapterItem = useCallback(
     ({ item }) => (
@@ -1712,117 +1751,114 @@ const ChapterInfoScreen = ({ route }) => {
     [currentTheme, handleChapterPress, chapterProgress, showDate, workId, wholeWork.translated, chapterTranslate, fontScale],
   );
 
-  const ListHeaderComponent = useMemo(
-    () => (
-      <View style={styles.workInfo}>
-        <ResultTitle
-          original={work?.title}
-          translation={pageTranslation.title}
-          style={[styles.workTitle, { color: currentTheme.textColor }]}
-          accessibilityRole="header"
-        />
-        <TouchableOpacity
-          onPress={() => {
-            navigation.push('User', {
-              username: work?.author,
-              currentTheme: currentTheme,
-              setScreens: setScreens,
-              onBack: () => navigation.goBack(),
-              settingsDAO: settingsDAO,
-              historyDAO: historyDAO,
-              progressDAO: progressDAO,
-              kudoHistoryDAO: kudoHistoryDAO,
-              libraryDAO: libraryDAO,
-              workDAO: workDAO,
-              chapterDAO: chapterDAO,
-            });
-          }}
-          accessibilityRole="button"
-        >
-          <Text
-            style={[
-              styles.workAuthor,
-              { color: currentTheme.secondaryTextColor },
-            ]}
-          >
-            {t('screen_work_by_author', { author: work?.author })}
-          </Text>
-        </TouchableOpacity>
-
-        <Text style={[styles.facts, { color: currentTheme.secondaryTextColor }]}>{factsLine()}</Text>
-        {renderActionButtons()}
-        <WorkDescription
-          work={work}
-          currentTheme={currentTheme}
-          jsonSettings={jsonSettings}
-          translation={showsResult(work?.description, pageTranslation.summary) ? pageTranslation.summary : null}
-        />
-        {translating ? (
-          <ResultAttribution
-            madeBy={[...pageMadeBy.split('\n'), ...chaptersMadeBy]}
-            style={{ color: currentTheme.secondaryTextColor }}
-          />
-        ) : null}
-
-        <View
+  const titleAndAuthor = (
+    <>
+      <ResultTitle
+        original={work?.title}
+        translation={pageTranslation.title}
+        style={[styles.workTitle, { color: currentTheme.textColor }]}
+        accessibilityRole="header"
+      />
+      <TouchableOpacity
+        onPress={() => {
+          navigation.push('User', {
+            username: work?.author,
+            currentTheme: currentTheme,
+            setScreens: setScreens,
+            onBack: () => navigation.goBack(),
+            settingsDAO: settingsDAO,
+            historyDAO: historyDAO,
+            progressDAO: progressDAO,
+            kudoHistoryDAO: kudoHistoryDAO,
+            libraryDAO: libraryDAO,
+            workDAO: workDAO,
+            chapterDAO: chapterDAO,
+          });
+        }}
+        accessibilityRole="button"
+      >
+        <Text
           style={[
-            styles.sectionHeader,
-            { borderBottomColor: currentTheme.borderColor, marginTop: 8 },
+            styles.workAuthor,
+            { color: currentTheme.secondaryTextColor },
           ]}
         >
-          <Text
-            style={[styles.sectionTitle, { color: currentTheme.textColor }]}
-            accessibilityRole="header"
-          >
-            {t('screen_work_chapters_header')}
-          </Text>
-          <View style={styles.chapterHeaderRight}>
-            <Text
-              style={[
-                styles.chapterCount,
-                { color: currentTheme.secondaryTextColor },
-              ]}
-            >
-              {t('screen_work_chapters_count', { count: chapters.length })}
-            </Text>
-            {chapters.length > 1 ? (
-              <TouchableOpacity
-                style={styles.orderButton}
-                onPress={toggleChapterOrder}
-                accessibilityRole="button"
-                accessibilityHint={t('screen_work_chapter_order_change')}
-                hitSlop={{ top: 12, bottom: 12, left: 8, right: 8 }}
-              >
-                <Icon name="swap-vert" size={18} color={currentTheme.primaryColor} />
-                <Text style={[styles.orderText, { color: currentTheme.primaryColor }]}>
-                  {t(`screen_work_chapter_order_${chapterOrder}`)}
-                </Text>
-              </TouchableOpacity>
-            ) : null}
-          </View>
+          {t('screen_work_by_author', { author: work?.author })}
+        </Text>
+      </TouchableOpacity>
+    </>
+  );
+  const info = (
+    <>
+      {beside && work ? (
+        <View style={styles.titleRow}>
+          <FourSquare work={work} size={64} theme={currentTheme} />
+          <View style={styles.titleBeside}>{titleAndAuthor}</View>
         </View>
+      ) : (
+        titleAndAuthor
+      )}
+
+      {/* In the table of details beside the chapters. */}
+      {!beside && (
+        <Text style={[styles.facts, { color: currentTheme.secondaryTextColor }]}>{factsLine()}</Text>
+      )}
+      {renderActionButtons()}
+      <WorkDescription
+        work={work}
+        currentTheme={currentTheme}
+        jsonSettings={jsonSettings}
+        whole={beside}
+        contentWidth={beside ? detailsWidth - 2 * PAGE_PADDING : undefined}
+        translation={showsResult(work?.description, pageTranslation.summary) ? pageTranslation.summary : null}
+      />
+      {translating ? (
+        <ResultAttribution
+          madeBy={[...pageMadeBy.split('\n'), ...chaptersMadeBy]}
+          style={{ color: currentTheme.secondaryTextColor }}
+        />
+      ) : null}
+    </>
+  );
+
+  const chapterHeader = (
+    <View
+      style={[
+        styles.sectionHeader,
+        { borderBottomColor: currentTheme.borderColor, marginTop: 8 },
+      ]}
+    >
+      <Text
+        style={[styles.sectionTitle, { color: currentTheme.textColor }]}
+        accessibilityRole="header"
+      >
+        {t('screen_work_chapters_header')}
+      </Text>
+      <View style={styles.chapterHeaderRight}>
+        <Text
+          style={[
+            styles.chapterCount,
+            { color: currentTheme.secondaryTextColor },
+          ]}
+        >
+          {t('screen_work_chapters_count', { count: chapters.length })}
+        </Text>
+        {chapters.length > 1 ? (
+          <TouchableOpacity
+            style={styles.orderButton}
+            onPress={toggleChapterOrder}
+            accessibilityRole="button"
+            accessibilityHint={t('screen_work_chapter_order_change')}
+            hitSlop={{ top: 12, bottom: 12, left: 8, right: 8 }}
+          >
+            <Icon name="swap-vert" size={18} color={currentTheme.primaryColor} />
+            <Text style={[styles.orderText, { color: currentTheme.primaryColor }]}>
+              {t(`screen_work_chapter_order_${chapterOrder}`)}
+            </Text>
+          </TouchableOpacity>
+        ) : null}
       </View>
-    ),
-    [
-      work,
-      currentTheme,
-      chapters,
-      chapterOrder,
-      toggleChapterOrder,
-      jsonSettings,
-      inLibrary,
-      liked,
-      likeLoading,
-      setScreens,
-      t,
-      translating,
-      pageTranslation.title,
-      pageTranslation.summary,
-      pageMadeBy,
-      chaptersMadeBy,
-      upNext,
-      isLoadingContinue,
-    ],
+    </View>
   );
 
   if (loading) {
@@ -2113,27 +2149,57 @@ const ChapterInfoScreen = ({ route }) => {
       />
       <WholeWorkStrip workId={workId} state={wholeWork} theme={currentTheme} t={t} />
 
-      <FlatList
-        data={orderedChapters}
-        renderItem={renderChapterItem}
-        keyExtractor={item =>
-          item.id ? String(item.id) : String(item.originalIndex)
-        }
-        ListHeaderComponent={ListHeaderComponent}
-        initialNumToRender={10}
-        // Rows mounted together have their titles translated in one request, and rows
-        // far from the screen are not mounted, so not asked for.
-        maxToRenderPerBatch={20}
-        windowSize={7}
-        contentContainerStyle={{ paddingBottom: 16 + bottomInset }}
-        showsVerticalScrollIndicator={false}
-        refreshControl={
-          <RefreshControl
-            refreshing={loading}
-            onRefresh={() => handleRefresh()}
+      <View style={[styles.page, beside && styles.pageBeside]}>
+        {beside ? (
+          <ScrollView
+            style={[styles.details, { width: detailsWidth, borderRightColor: currentTheme.borderColor }]}
+            contentContainerStyle={{ padding: PAGE_PADDING, paddingBottom: PAGE_PADDING + bottomInset }}
+            refreshControl={<RefreshControl refreshing={loading} onRefresh={() => handleRefresh()} />}
+          >
+            {info}
+            <WorkDetails
+              work={work}
+              theme={currentTheme}
+              openTagSearch={openTagSearch}
+              onShowAllTags={handleShowAllTags}
+            />
+          </ScrollView>
+        ) : null}
+        <View style={styles.page}>
+          {beside ? <View style={styles.workInfo}>{chapterHeader}</View> : null}
+          <FlatList
+            ref={chapterList}
+            onScroll={IS_TABLET ? onChapterScroll : undefined}
+            scrollEventThrottle={100}
+            data={orderedChapters}
+            renderItem={renderChapterItem}
+            keyExtractor={item =>
+              item.id ? String(item.id) : String(item.originalIndex)
+            }
+            ListHeaderComponent={
+              beside ? null : (
+                <View style={styles.workInfo} onLayout={IS_TABLET ? onInfoLayout : undefined}>
+                  {info}
+                  {chapterHeader}
+                </View>
+              )
+            }
+            initialNumToRender={10}
+            // Rows mounted together have their titles translated in one request, and rows
+            // far from the screen are not mounted, so not asked for.
+            maxToRenderPerBatch={20}
+            windowSize={7}
+            contentContainerStyle={[{ paddingBottom: 16 + bottomInset }, column]}
+            showsVerticalScrollIndicator={false}
+            refreshControl={
+              <RefreshControl
+                refreshing={loading}
+                onRefresh={() => handleRefresh()}
+              />
+            }
           />
-        }
-      />
+        </View>
+      </View>
 
       <BookDetailsModal
         book={work ? formatWork(work) : null}
@@ -2174,6 +2240,11 @@ const styles = StyleSheet.create({
     marginRight: 8,
   },
   headerSpace: { flex: 1 },
+  page: { flex: 1 },
+  pageBeside: { flexDirection: 'row' },
+  details: { flexGrow: 0, borderRightWidth: hairline },
+  titleRow: { flexDirection: 'row', alignItems: 'center', gap: 16, marginBottom: 16 },
+  titleBeside: { flex: 1 },
   workInfo: {
     padding: 16,
     paddingBottom: 0,
@@ -2279,6 +2350,7 @@ const styles = StyleSheet.create({
     fontSize: 16,
     textAlign: 'center',
     marginVertical: 16,
+    ...(IS_TABLET && { maxWidth: 480 }),
   },
   retryButton: {
     paddingHorizontal: 24,

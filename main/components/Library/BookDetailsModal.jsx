@@ -13,6 +13,8 @@ import Icon from 'react-native-vector-icons/MaterialIcons';
 import { useTranslation } from 'react-i18next';
 import { getTempPreset, setTempPreset } from '../../storage/jsonSearches';
 import { AppContext } from '../../app';
+import { useDialogInsets } from '../../utils/dialogInsets';
+import { IS_TABLET } from '../../utils/tablet';
 import { backdropColor, dialogShadow, hairline, radius } from '../../utils/tokens';
 import { TagAttribution, TagText, useTagTranslations } from '../../screens/translation/tagTranslation';
 import { ResultAttribution, showsResult, useResultTranslation } from '../../screens/translation/resultTranslation';
@@ -54,6 +56,7 @@ const BookDetailsModal = ({
   });
 
   const { t } = useTranslation();
+  const dialogInsets = useDialogInsets();
   // "Translate search results": the summary while the sheet shows it.
   const summaryShown = isOpen && showDescriptionSection && !!book?.description;
   // The title is not shown here, so it is not asked for.
@@ -176,7 +179,10 @@ const BookDetailsModal = ({
         <SafeAreaView style={styles.overlay}>
           <Pressable style={styles.backdrop} onPress={onClose} accessible={false} importantForAccessibility="no" />
 
-          <View style={styles.modalContainerWrapper} pointerEvents="box-none">
+          <View
+            style={[styles.modalContainerWrapper, IS_TABLET && { paddingTop: Math.max(16, dialogInsets.top) }]}
+            pointerEvents="box-none"
+          >
             <View style={[styles.modalContainer, { backgroundColor: theme.cardBackground }]}>
               <View
                 style={[
@@ -607,6 +613,7 @@ const styles = StyleSheet.create({
   // As high as its content, within the screen.
   modalContainer: {
     width: '90%',
+    ...(IS_TABLET && { maxWidth: 560 }),
     flexShrink: 1,
     borderRadius: radius.surface,
     // Here and not on `modal`, whose overflow: 'hidden' would clip it on iOS.

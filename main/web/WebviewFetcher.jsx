@@ -5,6 +5,7 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import WebView from 'react-native-webview';
 import { backdropColor, dialogShadow, hairline, radius } from '../utils/tokens';
 import { useTranslation } from 'react-i18next';
+import { WEB_CONTENT_MODE } from '../utils/tablet';
 import { hiddenFromScreenReader } from '../utils/accessibility';
 
 // --- Queue ---
@@ -192,6 +193,7 @@ export default function WebviewFetcher({ theme, onChallenge }) {
         >
           <WebView
             ref={webViewRef}
+            contentMode={WEB_CONTENT_MODE}
             source={source}
             onLoadEnd={onLoadEnd}
             onHttpError={onHttpError}

@@ -13,6 +13,7 @@ import Icon from 'react-native-vector-icons/MaterialIcons';
 import { useTranslation } from 'react-i18next';
 import { useNavigation } from '@react-navigation/native';
 import { SafeAreaView } from 'react-native-safe-area-context';
+import { column, IS_TABLET } from '../../utils/tablet';
 import { hairline, radius } from '../../utils/tokens';
 import { useTextScale } from '../../utils/windowSize';
 
@@ -247,7 +248,7 @@ export default function CategoryScreen({ route }) {
         </View>
       </View>
 
-      <ScrollView style={styles.container} keyboardShouldPersistTaps="handled">
+      <ScrollView automaticallyAdjustKeyboardInsets={IS_TABLET} style={styles.container} contentContainerStyle={column} keyboardShouldPersistTaps="handled">
         {categories.length === 0 ? (
           <View style={styles.emptyState}>
             <Text style={styles.emptyText}>
@@ -329,7 +330,7 @@ export default function CategoryScreen({ route }) {
 
       <View style={{ paddingHorizontal: 16, paddingBottom: 16 }}>
         <TouchableOpacity
-          style={styles.addButton}
+          style={[styles.addButton, column]}
           onPress={addCategories}
           accessibilityRole="button"
         >

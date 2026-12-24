@@ -68,7 +68,37 @@ class SceneDelegate: UIResponder, UIWindowSceneDelegate {
   }
 }
 
+// From iPadOS 26 a window that does not fill the screen has buttons of its own in the top left
+// corner, and the safe area does not cover them. The app draws its own headers with Back or
+// Search in that corner, so the safe area is made to end below the buttons.
+class RootViewController: UIViewController {
+  override func viewDidLayoutSubviews() {
+    super.viewDidLayoutSubviews()
+    keepClearOfWindowControls()
+  }
+
+  override func viewSafeAreaInsetsDidChange() {
+    super.viewSafeAreaInsetsDidChange()
+    keepClearOfWindowControls()
+  }
+
+  private func keepClearOfWindowControls() {
+    guard #available(iOS 26.0, *), UIDevice.current.userInterfaceIdiom == .pad,
+          let window = view.window else { return }
+    // Asked of the window, whose own safe area does not include what is added here.
+    let clear = window.edgeInsets(for: .safeArea(cornerAdaptation: .vertical)).top
+    let extra = max(0, clear - window.safeAreaInsets.top)
+    if abs(extra - additionalSafeAreaInsets.top) > 0.5 {
+      additionalSafeAreaInsets.top = extra
+    }
+  }
+}
+
 class ReactNativeDelegate: RCTDefaultReactNativeFactoryDelegate {
+  override func createRootViewController() -> UIViewController {
+    RootViewController()
+  }
+
   override func sourceURL(for bridge: RCTBridge) -> URL? {
     self.bundleURL()
   }

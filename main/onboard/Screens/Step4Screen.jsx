@@ -9,6 +9,7 @@ import {
 import Icon from 'react-native-vector-icons/MaterialIcons';
 import { useTranslation } from 'react-i18next';
 import { hairline, radius } from '../../utils/tokens';
+import { buttonInRow, buttonRow, onboardColumn } from '../tabletLayout';
 
 const SUPPORT_ITEMS = [
   {
@@ -27,7 +28,7 @@ export default function Step4({ currentTheme, setScreen, onFinish }) {
   return (
     <View style={styles.container}>
       <ScrollView
-        contentContainerStyle={styles.scrollContent}
+        contentContainerStyle={[styles.scrollContent, onboardColumn]}
         showsVerticalScrollIndicator={false}
         bounces={true}
       >
@@ -76,7 +77,7 @@ export default function Step4({ currentTheme, setScreen, onFinish }) {
         </View>
       </ScrollView>
 
-      <View style={[styles.navRow, { borderTopColor: currentTheme.borderColor }]}>
+      <View style={[styles.navRow, buttonRow, { borderTopColor: currentTheme.borderColor }]}>
         <TouchableOpacity
           style={[styles.backButton, { borderColor: currentTheme.borderColor }]}
           onPress={() => setScreen(prev => prev - 1)}
@@ -88,7 +89,7 @@ export default function Step4({ currentTheme, setScreen, onFinish }) {
         </TouchableOpacity>
 
         <TouchableOpacity
-          style={[styles.nextButton, { backgroundColor: currentTheme.accentFill }]}
+          style={[styles.nextButton, buttonInRow, { backgroundColor: currentTheme.accentFill }]}
           onPress={onFinish}
           activeOpacity={0.85}
           accessibilityRole="button"

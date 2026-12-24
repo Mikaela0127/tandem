@@ -1,14 +1,22 @@
 import React, { useMemo } from 'react';
 import RenderHtml from 'react-native-render-html';
+import { column, IS_TABLET } from '../../utils/tablet';
 import { radius } from '../../utils/tokens';
 import { useWindowWidth } from '../../utils/windowSize';
 
+// `tabletInset`: on an iPad, how much narrower than the page's column the text is. An
+// image as wide as `contentWidth` would otherwise stick out of its card. `contentWidth`:
+// the width itself, where the text is not in that column.
 export default function HtmlTextRenderer({
   html,
   currentTheme,
   extraTagsStyles = {},
+  tabletInset = 40,
+  contentWidth: givenWidth,
 }) {
   const width = useWindowWidth();
+  const contentWidth =
+    givenWidth ?? (IS_TABLET ? Math.min(width, column.maxWidth) - tabletInset : width - 40);
 
   const tagsStyles = useMemo(
     () => ({
@@ -44,7 +52,7 @@ export default function HtmlTextRenderer({
 
   return (
     <RenderHtml
-      contentWidth={width - 40}
+      contentWidth={contentWidth}
       source={{ html: typeof html === 'string' ? html : html.toString() }}
       baseStyle={{
         color: currentTheme.textColor,

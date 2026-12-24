@@ -16,6 +16,7 @@ import { useTranslation } from 'react-i18next';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import Icon from 'react-native-vector-icons/MaterialIcons';
 import { AppContext } from '../../app';
+import { IS_TABLET } from '../../utils/tablet';
 import { switchColors } from '../../utils/tokens';
 import { baseDeps } from '../../translation/appDeps';
 import { presetName, presetNotice } from '../../translation/presetText';
@@ -769,7 +770,7 @@ export default function TranslationSetupScreen({ route }) {
         title={step === 'provider' ? t('translation_setup_choose') : t('translation_setup_title')}
         onBack={onBack}
       />
-      <ScrollView contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
+      <ScrollView automaticallyAdjustKeyboardInsets={IS_TABLET} contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
         {step === 'intro' ? renderIntro() : null}
         {step === 'provider' ? renderProviders() : null}
         {step === 'configure' && preset && form ? renderConfigure() : null}

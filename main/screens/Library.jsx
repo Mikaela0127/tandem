@@ -2,7 +2,6 @@ import React, { useCallback, useEffect, useRef, useState } from 'react';
 import {
   ActivityIndicator,
   DeviceEventEmitter,
-  FlatList,
   RefreshControl,
   ScrollView,
   StyleSheet,
@@ -13,6 +12,7 @@ import {
 import Modal from '../components/common/AppModal';
 import Icon from 'react-native-vector-icons/MaterialIcons';
 import BookCard from '../components/Library/BookCard';
+import WorkList from '../components/Library/WorkList';
 import { useLibraryRefresh } from '../components/Library/useLibraryRefresh';
 import CategorySelectionModal from '../components/WorkScreen/CategorySelectionModal.jsx';
 import { getJsonSettings } from '../storage/jsonSettings';
@@ -20,6 +20,7 @@ import { useTranslation } from 'react-i18next';
 import { formatDate } from '../utils/dates';
 import { useNavigation } from '@react-navigation/native';
 import { backdropColor, dialogShadow, hairline, radius } from '../utils/tokens';
+import { IS_TABLET } from '../utils/tablet';
 
 const SortIcon = ({ color, size }) => (
   <View
@@ -569,8 +570,9 @@ const LibraryScreen = ({
     );
   };
 
-  const renderItem = ({ item }) => (
+  const renderItem = ({ item, cardWidth }) => (
     <BookCard
+      cardWidth={cardWidth}
       book={formatWork(item)}
       reading={item.reading}
       viewMode={viewMode}
@@ -709,6 +711,7 @@ const LibraryScreen = ({
             style={[
               styles.errorMessage,
               { color: currentTheme.secondaryTextColor },
+              IS_TABLET && styles.errorMessageTablet,
             ]}
           >
             {error.message}
@@ -730,7 +733,7 @@ const LibraryScreen = ({
 
   return (
     <View style={{ flex: 1, backgroundColor: currentTheme.backgroundColor }}>
-      <FlatList
+      <WorkList
         data={works}
         renderItem={renderItem}
         keyExtractor={(item) => item.work.id}
@@ -848,6 +851,9 @@ const styles = StyleSheet.create({
     fontSize: 14,
     textAlign: 'center',
     marginBottom: 16,
+  },
+  errorMessageTablet: {
+    maxWidth: 480,
   },
   retryButton: {
     paddingHorizontal: 20,

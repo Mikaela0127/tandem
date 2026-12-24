@@ -13,6 +13,7 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { useTranslation } from 'react-i18next';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import RuleEditModal from '../../components/WordReplacer/RuleEditModal';
+import { column } from '../../utils/tablet';
 import { hairline, radius } from '../../utils/tokens';
 import { useTextScale } from '../../utils/windowSize';
 
@@ -242,7 +243,7 @@ export default function WordReplacer({ route }) {
         </View>
       </View>
 
-      <ScrollView style={styles.container}>
+      <ScrollView style={styles.container} contentContainerStyle={column}>
         {rules.length === 0 ? (
           <View style={styles.emptyState}>
             <Text style={styles.emptyText}>
@@ -283,7 +284,7 @@ export default function WordReplacer({ route }) {
 
       <View style={{ paddingHorizontal: 16, paddingBottom: 16 }}>
         <TouchableOpacity
-          style={styles.addButton}
+          style={[styles.addButton, column]}
           onPress={addRule}
           accessibilityRole="button"
         >

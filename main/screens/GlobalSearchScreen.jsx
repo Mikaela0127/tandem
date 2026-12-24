@@ -21,6 +21,7 @@ import { useNavigation } from '@react-navigation/native';
 import { useLibraryRefresh } from '../components/Library/useLibraryRefresh';
 import { TagText, useTagTranslations } from './translation/tagTranslation';
 import { hairline, radius } from '../utils/tokens';
+import { column } from '../utils/tablet';
 
 const SECTION_META = {
   categories: { icon: 'bookmark-box-multiple-outline' },
@@ -441,7 +442,7 @@ export default function GlobalSearchScreen({ currentTheme, searchTerm, setActive
   return (
     <ScrollView
       style={{ backgroundColor: currentTheme.backgroundColor }}
-      contentContainerStyle={styles.container}
+      contentContainerStyle={[styles.container, column]}
       keyboardShouldPersistTaps="handled"
     >
       <TouchableOpacity

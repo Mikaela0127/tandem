@@ -19,6 +19,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useTranslation } from 'react-i18next';
 import { useNavigation } from '@react-navigation/native';
 import { radius } from '../utils/tokens';
+import { column } from '../utils/tablet';
 
 const HistoryScreen = ({
   currentTheme,
@@ -352,7 +353,7 @@ const HistoryScreen = ({
           />
         }
       >
-        <View style={styles.contentContainer}>
+        <View style={[styles.contentContainer, column]}>
           <HistoryHeader
             currentTheme={currentTheme}
             totalCount={totalCount}

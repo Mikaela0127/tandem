@@ -19,6 +19,7 @@ import { useNavigation } from '@react-navigation/native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import InAppBrowser from 'react-native-inappbrowser-reborn';
 import { hiddenFromScreenReader } from '../../utils/accessibility';
+import { column } from '../../utils/tablet';
 import { hairline, radius } from '../../utils/tokens';
 
 export default function AboutScreen({ route }) {
@@ -50,7 +51,7 @@ export default function AboutScreen({ route }) {
           {t('screen_about_title')}
         </Text>
       </View>
-      <ScrollView style={{ height: '100%' }}>
+      <ScrollView style={{ height: '100%' }} contentContainerStyle={column}>
         <View style={styles.mainContent}>
           {/* The way to the debug screen is hidden from everybody. */}
           <TouchableOpacity

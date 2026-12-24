@@ -14,6 +14,8 @@ import {
 } from '../../storage/LanguageManager';
 import { getFlagImage } from '../../utils/FlagUtils';
 import { hairline, radius } from '../../utils/tokens';
+import { IS_TABLET } from '../../utils/tablet';
+import { buttonInRow, buttonRow, onboardColumn } from '../tabletLayout';
 
 export default function Step2({ currentTheme, setScreen }) {
   const { t, i18n } = useTranslation(); // i18n is reactive
@@ -33,7 +35,7 @@ export default function Step2({ currentTheme, setScreen }) {
   return (
     <View style={styles.container}>
       <ScrollView
-        contentContainerStyle={styles.scrollContent}
+        contentContainerStyle={[styles.scrollContent, onboardColumn]}
         showsVerticalScrollIndicator={false}
         bounces={true}
       >
@@ -121,7 +123,7 @@ export default function Step2({ currentTheme, setScreen }) {
       </ScrollView>
 
       <View
-        style={[styles.navRow, { borderTopColor: currentTheme.borderColor }]}
+        style={[styles.navRow, buttonRow, { borderTopColor: currentTheme.borderColor }]}
       >
         <TouchableOpacity
           style={[styles.backButton, { borderColor: currentTheme.borderColor }]}
@@ -136,6 +138,7 @@ export default function Step2({ currentTheme, setScreen }) {
         <TouchableOpacity
           style={[
             styles.nextButton,
+            buttonInRow,
             { backgroundColor: currentTheme.accentFill },
           ]}
           onPress={() => setScreen(prev => prev + 1)}
@@ -178,7 +181,8 @@ const styles = StyleSheet.create({
   },
   languageCard: {
     width: '47%',
-    aspectRatio: 1,
+    // On an iPad a square leaves the flags at different heights, and the list too long.
+    ...(IS_TABLET ? { minHeight: 160 } : { aspectRatio: 1 }),
     borderRadius: radius.surface,
     alignItems: 'center',
     justifyContent: 'center',

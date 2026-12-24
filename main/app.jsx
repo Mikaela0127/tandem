@@ -41,6 +41,8 @@ import { withLiveTheme } from './utils/withLiveTheme';
 import { useTextScale } from './utils/windowSize';
 import { STORAGE_KEYS } from './utils/constants';
 import { hairline, radius } from './utils/tokens';
+import { column, IS_TABLET } from './utils/tablet';
+import { PAGE_PADDING, useWideLayout } from './utils/wideLayout';
 import { hiddenFromScreenReader, TAB_ROLE } from './utils/accessibility';
 
 import LibraryScreen from './screens/Library';
@@ -397,6 +399,10 @@ const AppWrapper = () => {
   );
 };
 
+// The header lines up with the page under it: the column without its padding (2 x 16), the
+// menu button (38) and the space before the button (12).
+const headerContent = column && { maxWidth: column.maxWidth - 2 * 16 - 38 - 12 };
+
 const TopBar = ({
   currentTheme,
   activeScreen,
@@ -406,6 +412,12 @@ const TopBar = ({
   setActiveScreen,
 }) => {
   const insets = useSafeAreaInsets();
+  const { columns } = useWideLayout();
+  // Over the full width with pages of several columns, and then on every page, so the
+  // buttons stay in place from one to the next.
+  const wide = columns > 1;
+  const content = wide ? null : headerContent;
+  const side = wide ? PAGE_PADDING : 16;
   const showSearch =
     activeScreen === 'library' ||
     activeScreen === 'search' ||
@@ -417,17 +429,18 @@ const TopBar = ({
     <View
       style={[
         styles.header,
+        IS_TABLET && styles.centredRow,
         {
           backgroundColor: currentTheme.headerBackground,
           paddingTop: Math.max(insets.top, 8),
-          paddingLeft: 16 + insets.left,
-          paddingRight: 16 + insets.right,
+          paddingLeft: side + insets.left,
+          paddingRight: side + insets.right,
           borderColor: currentTheme.borderColor,
         },
       ]}
     >
       {showSearch ? (
-        <View style={styles.searchContainer}>
+        <View style={[styles.searchContainer, content]}>
           <Icon name="search" size={20} color={currentTheme.iconColor} />
           <TextInput
             style={[
@@ -449,7 +462,7 @@ const TopBar = ({
           />
         </View>
       ) : (
-        <View style={styles.titleHeader}>
+        <View style={[styles.titleHeader, content]}>
           <Text
             style={[styles.headerTitle, { color: currentTheme.textColor }]}
             accessibilityRole="header"
@@ -498,6 +511,7 @@ const BottomNavigation = ({
     <View
       style={[
         styles.bottomNav,
+        IS_TABLET && styles.centredRow,
         {
           backgroundColor: currentTheme.headerBackground,
           paddingBottom: insets.bottom,
@@ -512,7 +526,7 @@ const BottomNavigation = ({
       {navItems.map(item => (
         <TouchableOpacity
           key={item.key}
-          style={styles.navItemContainer}
+          style={[styles.navItemContainer, IS_TABLET && styles.navItemTablet]}
           onPress={() => {
             if (activeScreen === item.key) {
               onDoubleTap(item.key);
@@ -1201,6 +1215,9 @@ const styles = StyleSheet.create({
     marginTop: 40,
     fontSize: 16,
   },
+  centredRow: {
+    justifyContent: 'center',
+  },
   bottomNav: {
     position: 'absolute',
     bottom: 0,
@@ -1217,6 +1234,9 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     paddingVertical: 8,
     paddingHorizontal: 4,
+  },
+  navItemTablet: {
+    maxWidth: 120,
   },
   navItemContent: {
     alignItems: 'center',

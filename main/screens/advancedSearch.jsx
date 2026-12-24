@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import React, { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import {
   ActivityIndicator,
   DeviceEventEmitter,
@@ -25,6 +25,7 @@ import {
 import Icon from 'react-native-vector-icons/MaterialIcons';
 import { useTranslation } from 'react-i18next';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { column, IS_TABLET } from '../utils/tablet';
 import { backdropColor, dialogShadow, hairline, radius } from '../utils/tokens';
 
 const AO3_BASE_URL = 'https://archiveofourown.org/autocomplete';
@@ -83,6 +84,11 @@ export const fetchRelationshipSuggestions = term =>
 export const fetchFreeformSuggestions = term =>
   fetchAutocompleteSuggestions('freeform', term);
 
+// Kept above a field for its label.
+const LABEL_ROOM = 48;
+// Brings a field to the top of the form (AdvancedSearchScreen); nothing on phones.
+const BringToTop = createContext(undefined);
+
 /**
  * A reusable component for text inputs with autocomplete and tag-style multi-selection.
  */
@@ -100,6 +106,15 @@ const AutocompleteInput = ({
   const [loading, setLoading] = useState(false);
   const [isFocused, setIsFocused] = useState(false);
   const { t } = useTranslation();
+  const input = useRef(null);
+  const bringToTop = useContext(BringToTop);
+  const suggesting = isFocused && suggestions.length > 0;
+
+  // The keyboard would lie over the suggestions: the form keeps only the field itself
+  // above it.
+  useEffect(() => {
+    if (suggesting) bringToTop?.(input.current);
+  }, [suggesting, bringToTop]);
 
   const debouncedFetch = useMemo(
     () =>
@@ -204,6 +219,7 @@ const AutocompleteInput = ({
           ))}
         </View>
         <TextInput
+          ref={input}
           style={[styles.autocompleteInput, { color: theme.textColor }]}
           placeholder={selectedItems.length === 0 ? placeholder : ''}
           placeholderTextColor={theme.placeholderColor}
@@ -222,7 +238,7 @@ const AutocompleteInput = ({
           style={{ marginTop: 8 }}
         />
       )}
-      {isFocused && suggestions.length > 0 && (
+      {suggesting && (
         <View
           style={[
             styles.suggestionsContainer,
@@ -415,6 +431,8 @@ const ToggleCheckbox = ({ label, checked, onToggle, theme }) => {
   );
 };
 
+// Without `onClose` it stands beside the results (Browse, on a wide iPad window) and
+// leaves out the close button.
 const AdvancedSearchScreen = ({
   currentTheme,
   onClose,
@@ -730,6 +748,19 @@ const AdvancedSearchScreen = ({
   const activeCanonicalTag = canonicalTagDismissed
     ? null
     : restoredCanonicalTag;
+
+  const form = useRef(null);
+  const formOffset = useRef(0);
+  const onFormScroll = useCallback(event => {
+    formOffset.current = event.nativeEvent.contentOffset.y;
+  }, []);
+  const bringToTop = useCallback(field => {
+    form.current?.getNativeScrollRef()?.measureInWindow((_x, top) =>
+      field?.measureInWindow((_fieldX, fieldTop) =>
+        form.current?.scrollTo({ y: Math.max(0, formOffset.current + fieldTop - top - LABEL_ROOM) }),
+      ),
+    );
+  }, []);
 
   const [presets, setPresets] = useState([]);
   const [showAddModal, setShowAddModal] = useState(false);
@@ -1369,43 +1400,55 @@ const AdvancedSearchScreen = ({
         </View>
       </Modal>
 
-      <View
-        style={[styles.header, { borderBottomColor: currentTheme.borderColor }]}
-      >
-        <Text
-          style={[styles.headerTitle, { color: currentTheme.textColor }]}
-          accessibilityRole="header"
-        >
-          {t('screen_advancedSearch_title')}
-        </Text>
-        <TouchableOpacity onPress={() => setShowPresetModal(true)} accessibilityRole="button">
+      <View style={[styles.panelHeader, { borderBottomColor: currentTheme.borderColor }]}>
+        <View style={[styles.header, styles.panelHeaderRow, column, IS_TABLET && styles.tabletHeader]}>
           <Text
-            style={[styles.closeButton, { color: currentTheme.primaryColor }]}
+            style={[
+              styles.headerTitle,
+              { color: currentTheme.textColor },
+              IS_TABLET && styles.tabletHeaderTitle,
+            ]}
+            accessibilityRole="header"
           >
-            {t('screen_advancedSearch_presets_button')}
+            {t('screen_advancedSearch_title')}
           </Text>
-        </TouchableOpacity>
-        <TouchableOpacity onPress={() => setShowAddModal(true)} accessibilityRole="button">
-          <Text
-            style={[styles.closeButton, { color: currentTheme.primaryColor }]}
-          >
-            {t('screen_advancedSearch_save_button')}
-          </Text>
-        </TouchableOpacity>
-        <TouchableOpacity onPress={onClose} accessibilityRole="button">
-          <Text
-            style={[styles.closeButton, { color: currentTheme.primaryColor }]}
-          >
-            {t('screen_advancedSearch_close_button')}
-          </Text>
-        </TouchableOpacity>
+          <TouchableOpacity onPress={() => setShowPresetModal(true)} accessibilityRole="button">
+            <Text
+              style={[styles.closeButton, { color: currentTheme.primaryColor }]}
+            >
+              {t('screen_advancedSearch_presets_button')}
+            </Text>
+          </TouchableOpacity>
+          <TouchableOpacity onPress={() => setShowAddModal(true)} accessibilityRole="button">
+            <Text
+              style={[styles.closeButton, { color: currentTheme.primaryColor }]}
+            >
+              {t('screen_advancedSearch_save_button')}
+            </Text>
+          </TouchableOpacity>
+          {onClose && (
+            <TouchableOpacity onPress={onClose} accessibilityRole="button">
+              <Text
+                style={[styles.closeButton, { color: currentTheme.primaryColor }]}
+              >
+                {t('screen_advancedSearch_close_button')}
+              </Text>
+            </TouchableOpacity>
+          )}
+        </View>
       </View>
 
+      <BringToTop.Provider value={IS_TABLET ? bringToTop : undefined}>
       <ScrollView
+        ref={form}
+        onScroll={IS_TABLET ? onFormScroll : undefined}
+        scrollEventThrottle={100}
         style={styles.container}
         contentContainerStyle={[
           styles.contentContainer,
-          { paddingBottom: 16 + bottomInset },
+          // Beside the results the bottom navigation lies over its end.
+          { paddingBottom: (onClose ? 16 : 100) + bottomInset },
+          column,
         ]}
         automaticallyAdjustKeyboardInsets
         keyboardShouldPersistTaps="handled"
@@ -1969,6 +2012,7 @@ const AdvancedSearchScreen = ({
           </Text>
         </TouchableOpacity>
       </ScrollView>
+      </BringToTop.Provider>
     </View>
   );
 };
@@ -1983,7 +2027,14 @@ const styles = StyleSheet.create({
     paddingVertical: 12,
     borderBottomWidth: hairline,
   },
+  // The line under it runs over the full width, also where the row is a centred column.
+  panelHeader: { borderBottomWidth: hairline },
+  panelHeaderRow: { borderBottomWidth: 0 },
   headerTitle: { fontSize: 20, fontWeight: '600' },
+  // The buttons stay together at the end instead of spreading over a wide window, and go
+  // to a second line where a narrow one has no room for them.
+  tabletHeader: { flexWrap: 'wrap', justifyContent: 'flex-end', columnGap: 16, rowGap: 8 },
+  tabletHeaderTitle: { flexGrow: 1 },
   closeButton: { fontSize: 16, fontWeight: '600' },
   container: { flex: 1 },
   contentContainer: { padding: 16 },

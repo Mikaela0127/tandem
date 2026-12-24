@@ -29,6 +29,7 @@ import { glossaryStore, loadGlossary, workContext } from './glossaryShared';
 import { estimateLines } from './estimateText';
 import { nameCandidates } from '../../translation/glossary/candidates';
 import { providerNeedsGoogleAttribution } from '../../translation/attribution';
+import { bottomSheet, IS_TABLET } from '../../utils/tablet';
 import { backdropColor, dialogShadow, hairline, radius } from '../../utils/tokens';
 
 const MODES = ['bilingual', 'translation', 'original'];
@@ -475,7 +476,7 @@ export function useChapterTranslation({ webViewRef, workId, chapterID, chapterKe
           accessible={false}
           importantForAccessibility="no"
         />
-        <View style={[styles.sheet, { backgroundColor: theme.cardBackground, borderColor: theme.borderColor }]}>
+        <View style={[styles.sheet, bottomSheet, { backgroundColor: theme.cardBackground, borderColor: theme.borderColor }]}>
           <ScrollView
             style={styles.sheetScroll}
             contentContainerStyle={{ paddingLeft: dialogInsets.left, paddingRight: dialogInsets.right }}
@@ -504,7 +505,7 @@ export function useChapterTranslation({ webViewRef, workId, chapterID, chapterKe
   const overlay = (
     <>
       {line && line.action === 'approve' ? (
-        <View style={[styles.line, { bottom: lineBottom }, styles.lineColumn, { backgroundColor: theme.cardBackground, borderColor: theme.borderColor }]}>
+        <View style={[styles.line, { bottom: lineBottom }, IS_TABLET && styles.lineTablet, styles.lineColumn, { backgroundColor: theme.cardBackground, borderColor: theme.borderColor }]}>
           <Text style={[styles.estimateText, { color: theme.textColor }]}>{line.text}</Text>
           {line.notes.map(note => (
             <Text key={note} style={[styles.estimateNote, { color: theme.secondaryTextColor }]}>
@@ -521,7 +522,7 @@ export function useChapterTranslation({ webViewRef, workId, chapterID, chapterKe
           </View>
         </View>
       ) : line ? (
-        <View style={[styles.line, { bottom: lineBottom }, { backgroundColor: theme.cardBackground, borderColor: theme.borderColor }]}>
+        <View style={[styles.line, { bottom: lineBottom }, IS_TABLET && styles.lineTablet, { backgroundColor: theme.cardBackground, borderColor: theme.borderColor }]}>
           <Text style={[styles.lineText, { color: theme.textColor }]} numberOfLines={2}>
             {line.text}
           </Text>
@@ -679,6 +680,8 @@ const styles = StyleSheet.create({
     borderRadius: radius.inset,
     borderWidth: hairline,
   },
+  // Centred. A left and a right edge would win over the greatest width and hold it on the left.
+  lineTablet: { ...bottomSheet, left: 'auto', right: 'auto', width: '92%' },
   lineText: { flex: 1, fontSize: 14 },
   lineAction: { fontSize: 14, fontWeight: '600', marginLeft: 12 },
   lineColumn: { flexDirection: 'column', alignItems: 'stretch' },

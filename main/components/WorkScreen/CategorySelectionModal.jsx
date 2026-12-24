@@ -10,6 +10,7 @@ import Modal from '../common/AppModal';
 import Icon from 'react-native-vector-icons/MaterialIcons';
 import { useTranslation } from 'react-i18next';
 import { useDialogInsets } from '../../utils/dialogInsets';
+import { bottomSheet } from '../../utils/tablet';
 import { backdropColor, dialogShadow, hairline, radius } from '../../utils/tokens';
 
 const CategorySelectionModal = ({
@@ -36,6 +37,7 @@ const CategorySelectionModal = ({
           style={[
             styles.container,
             { backgroundColor: theme.cardBackground, borderColor: theme.borderColor, paddingLeft: left, paddingRight: right },
+            bottomSheet,
           ]}
           onAccessibilityEscape={onCancel}
         >

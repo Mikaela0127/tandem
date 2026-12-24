@@ -1,7 +1,6 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import {
   ActivityIndicator,
-  FlatList,
   Linking,
   RefreshControl,
   StyleSheet,
@@ -11,6 +10,7 @@ import {
 } from 'react-native';
 import Icon from 'react-native-vector-icons/MaterialIcons';
 import BookCard from '../../components/Library/BookCard';
+import WorkList from '../../components/Library/WorkList';
 import LoadingSpinner from '../../components/History/Spinner';
 import { getUsername } from '../../storage/Credentials';
 import { fetchUserWorks } from '../../web/user/userWorks';
@@ -140,8 +140,9 @@ export default function UserWorkScreen({ route }) {
     navigation.goBack();
   };
 
-  const renderWork = ({ item, index }) => (
+  const renderWork = ({ item, index, cardWidth }) => (
     <BookCard
+      cardWidth={cardWidth}
       key={index}
       book={formatWork(item)}
       viewMode={viewMode}
@@ -257,7 +258,7 @@ export default function UserWorkScreen({ route }) {
             textLine2={t('screen_user_works_empty_sub')}
           />
         ) : (
-          <FlatList
+          <WorkList
             data={bookmarks}
             renderItem={renderWork}
             keyExtractor={(item, index) => `${item.id || index}`}

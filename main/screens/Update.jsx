@@ -13,6 +13,7 @@ import { run } from '../web/updater';
 import { useTranslation } from 'react-i18next';
 import { useNavigation } from '@react-navigation/native';
 import { hairline, radius } from '../utils/tokens';
+import { column } from '../utils/tablet';
 
 const UpdateScreen = ({
   currentTheme,
@@ -189,43 +190,46 @@ const UpdateScreen = ({
           },
         ]}
       >
-        <View style={styles.headerLeft}>
-          {lastUpdate && (
-            <Text
-              style={[
-                styles.lastUpdateText,
-                { color: currentTheme.secondaryTextColor },
-              ]}
-            >
-              {t('screen_update_last_updated', { last_update: lastUpdate })}
-            </Text>
-          )}
+        <View style={[styles.headerContent, column]}>
+          <View style={styles.headerLeft}>
+            {lastUpdate && (
+              <Text
+                style={[
+                  styles.lastUpdateText,
+                  { color: currentTheme.secondaryTextColor },
+                ]}
+              >
+                {t('screen_update_last_updated', { last_update: lastUpdate })}
+              </Text>
+            )}
+          </View>
+          <TouchableOpacity
+            style={[
+              styles.refreshButton,
+              { backgroundColor: currentTheme.buttonBackground },
+            ]}
+            onPress={handleManualUpdate}
+            disabled={refreshing}
+            accessibilityRole="button"
+            accessibilityLabel={t('screen_work_refresh')}
+            accessibilityState={{ busy: refreshing }}
+          >
+            <Icon
+              name="refresh"
+              size={24}
+              color={
+                refreshing
+                  ? currentTheme.placeholderColor
+                  : currentTheme.iconColor
+              }
+            />
+          </TouchableOpacity>
         </View>
-        <TouchableOpacity
-          style={[
-            styles.refreshButton,
-            { backgroundColor: currentTheme.buttonBackground },
-          ]}
-          onPress={handleManualUpdate}
-          disabled={refreshing}
-          accessibilityRole="button"
-          accessibilityLabel={t('screen_work_refresh')}
-          accessibilityState={{ busy: refreshing }}
-        >
-          <Icon
-            name="refresh"
-            size={24}
-            color={
-              refreshing
-                ? currentTheme.placeholderColor
-                : currentTheme.iconColor
-            }
-          />
-        </TouchableOpacity>
       </View>
 
       <ScrollView
         style={styles.scrollView}
+        contentContainerStyle={column}
         refreshControl={
           <RefreshControl
             refreshing={refreshing}
@@ -345,12 +349,14 @@ const styles = StyleSheet.create({
     alignItems: 'center',
   },
   headerBar: {
+    borderBottomWidth: hairline,
+  },
+  headerContent: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
     paddingHorizontal: 16,
     paddingVertical: 12,
-    borderBottomWidth: hairline,
   },
   headerLeft: {
     flex: 1,

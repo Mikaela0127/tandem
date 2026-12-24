@@ -1,0 +1,84 @@
+import fs from 'fs';
+import path from 'path';
+
+const load = (platform, window = { width: 1376, height: 1032 }, fontScale = 1) => {
+  let layout;
+  jest.isolateModules(() => {
+    jest.doMock('react-native', () => ({
+      Platform: platform,
+      Dimensions: { get: () => window, addEventListener: () => ({ remove: () => {} }) },
+      PixelRatio: { getFontScale: () => fontScale },
+    }));
+    jest.doMock('react', () => ({
+      ...jest.requireActual('react'),
+      useSyncExternalStore: (_subscribe, read) => read(),
+    }));
+    layout = require('../../main/utils/wideLayout');
+  });
+  return layout;
+};
+afterEach(() => {
+  jest.dontMock('react-native');
+  jest.dontMock('react');
+});
+const IPAD = { OS: 'ios', isPad: true };
+
+test.each([
+  ['mini, upright', 744, 2, false],
+  ['mini, sideways', 1133, 3, true],
+  ['11 inch, upright', 834, 2, false],
+  ['11 inch, sideways', 1210, 3, true],
+  ['13 inch, upright', 1032, 2, true],
+  ['13 inch, sideways', 1376, 3, true],
+  ['half of a 13 inch', 682, 1, false],
+  ['the smallest window', 375, 1, false],
+])('an iPad window: %s', (_name, width, columns, twoParts) => {
+  const layout = load(IPAD, { width, height: 1000 }).useWideLayout();
+  expect(layout.columns).toBe(columns);
+  expect(layout.workDetails > 0).toBe(twoParts);
+  expect(layout.filterPanel > 0).toBe(twoParts);
+});
+
+test.each([
+  ['an iPhone', { OS: 'ios', isPad: false }],
+  ['Android', { OS: 'android' }],
+])('%s keeps one column, however wide', (_name, platform) => {
+  expect(load(platform).useWideLayout()).toMatchObject({ columns: 1, cardWidth: undefined, filterPanel: 0, workDetails: 0 });
+});
+
+test('cards, gaps and margins fill the width', () => {
+  const { cardColumns, CARD_GAP, PAGE_PADDING } = load(IPAD);
+  for (let width = 700; width < 2000; width += 13) {
+    const { columns, cardWidth } = cardColumns(width);
+    if (columns === 1) continue;
+    expect(columns * cardWidth + (columns - 1) * CARD_GAP + 2 * PAGE_PADDING).toBeCloseTo(width);
+    expect(cardWidth).toBeGreaterThanOrEqual(340);
+  }
+});
+
+test('larger text gets fewer, wider cards, and one part instead of two', () => {
+  const { cardColumns, leftParts } = load(IPAD);
+  expect(cardColumns(1376, 1.6).columns).toBe(2);
+  expect(cardColumns(1376, 3).columns).toBe(1);
+  expect(leftParts(1376, 1.3).filterPanel).toBeGreaterThan(360);
+  expect(leftParts(1376, 1.6)).toEqual({ filterPanel: 0, workDetails: 0 });
+  // Smaller text leaves the cards as they are.
+  expect(cardColumns(1376, 0.8)).toEqual(cardColumns(1376, 1));
+});
+
+test('there is room for a card beside the filters', () => {
+  const { cardColumns, leftParts } = load(IPAD);
+  const results = 1000 - leftParts(1000).filterPanel;
+  expect(results).toBeGreaterThan(375);
+  expect(cardColumns(1376 - leftParts(1376).filterPanel).columns).toBe(2);
+});
+
+test('every list of work cards uses the same list', () => {
+  const screens = path.join(__dirname, '../../main/screens');
+  for (const file of ['Library', 'Browse', 'more/BookmarksScreen', 'more/ReadLaterScreen', 'more/UserWorkScreen']) {
+    const source = fs.readFileSync(path.join(screens, `${file}.jsx`), 'utf8');
+    expect(source).toContain('<WorkList');
+    expect(source).toContain('cardWidth={cardWidth}');
+    expect(source).not.toContain('<FlatList');
+  }
+});
