@@ -15,6 +15,7 @@ import { useTranslation } from 'react-i18next';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { projectLink } from '../constant';
 import { hairline, radius } from '../utils/tokens';
+import { column } from '../utils/tablet';
 
 function ErrButton({ currentTheme, onClick, title, accessibilityRole = 'button' }) {
   return (
@@ -84,7 +85,7 @@ class JSErrorScreenInner extends React.Component {
               {t('screen_js_error_h2')}
             </Text>
           </View>
-          <View style={[styles.container]}>
+          <View style={[styles.container, column]}>
             <View
               style={[
                 styles.errorMsg,

@@ -12,6 +12,7 @@ import * as Stats from '../../storage/Stats';
 import { useTranslation } from 'react-i18next';
 import { useNavigation } from '@react-navigation/native';
 import { SafeAreaView } from 'react-native-safe-area-context';
+import { column } from '../../utils/tablet';
 import { hairline, radius } from '../../utils/tokens';
 
 function StatCard({ icon, label, value, currentTheme, accent }) {
@@ -249,7 +250,7 @@ export default function StatsScreen({ route }) {
         <Text style={[styles.title, { color: currentTheme.textColor }]} accessibilityRole="header">{t("screen_stats_title")}</Text>
       </View>
 
-      <ScrollView contentContainerStyle={styles.content} showsVerticalScrollIndicator={false}>
+      <ScrollView contentContainerStyle={[styles.content, column]} showsVerticalScrollIndicator={false}>
 
         <Text style={[styles.sectionLabel, { color: currentTheme.secondaryTextColor }]} accessibilityRole="header">
           {t("screen_stats_reading_activity")}

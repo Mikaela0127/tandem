@@ -20,6 +20,7 @@ import { formatDate } from '../../utils/dates';
 import { useNavigation } from '@react-navigation/native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import InAppBrowser from 'react-native-inappbrowser-reborn';
+import { column, IS_TABLET } from '../../utils/tablet';
 import { hairline, radius } from '../../utils/tokens';
 
 export default function BookmarksScreen({ route }) {
@@ -241,6 +242,7 @@ export default function BookmarksScreen({ route }) {
         <View
           style={[
             styles.errorContainer,
+            IS_TABLET && { maxWidth: 480 },
             {
               backgroundColor: currentTheme.cardBackground,
               borderColor: currentTheme.borderColor,
@@ -332,7 +334,7 @@ export default function BookmarksScreen({ route }) {
               tintColor={currentTheme.primaryColor}
             />
           }
-          contentContainerStyle={styles.contentContainer}
+          contentContainerStyle={[styles.contentContainer, column]}
           scrollEventThrottle={16}
           removeClippedSubviews={true}
           maxToRenderPerBatch={10}

@@ -20,6 +20,7 @@ import { useTranslation } from 'react-i18next';
 import { formatDate } from '../utils/dates';
 import { useNavigation } from '@react-navigation/native';
 import { backdropColor, dialogShadow, hairline, radius } from '../utils/tokens';
+import { column, IS_TABLET } from '../utils/tablet';
 
 const SortIcon = ({ color, size }) => (
   <View
@@ -709,6 +710,7 @@ const LibraryScreen = ({
             style={[
               styles.errorMessage,
               { color: currentTheme.secondaryTextColor },
+              IS_TABLET && styles.errorMessageTablet,
             ]}
           >
             {error.message}
@@ -734,7 +736,7 @@ const LibraryScreen = ({
         data={works}
         renderItem={renderItem}
         keyExtractor={(item) => item.work.id}
-        contentContainerStyle={styles.contentContainer}
+        contentContainerStyle={[styles.contentContainer, column]}
         ListHeaderComponent={renderHeader}
         ListFooterComponent={renderFooter}
         ListEmptyComponent={renderEmpty}
@@ -848,6 +850,9 @@ const styles = StyleSheet.create({
     fontSize: 14,
     textAlign: 'center',
     marginBottom: 16,
+  },
+  errorMessageTablet: {
+    maxWidth: 480,
   },
   retryButton: {
     paddingHorizontal: 20,

@@ -15,6 +15,7 @@ import LoadingSpinner from '../components/History/Spinner';
 import { useTranslation } from 'react-i18next';
 import { useNavigation } from '@react-navigation/native';
 import { SafeAreaView } from 'react-native-safe-area-context';
+import { column } from '../utils/tablet';
 import { hairline, radius } from '../utils/tokens';
 
 export default function UserInfoScreen({ route }) {
@@ -153,7 +154,7 @@ export default function UserInfoScreen({ route }) {
             {t('screen_user_profile_title')}
           </Text>
         </View>
-        <ScrollView>
+        <ScrollView contentContainerStyle={column}>
           {userInfo ? (
             <>
               <View style={styles.headerContainer}>

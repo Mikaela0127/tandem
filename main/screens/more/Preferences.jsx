@@ -26,6 +26,7 @@ import {
   themeOption,
   themeOptions,
 } from '../../utils/themeChoice';
+import { column } from '../../utils/tablet';
 import { hairline, radius, switchColors } from '../../utils/tokens';
 import CustomDropdown from '../../components/common/CustomDropdown';
 import Segmented from '../../components/common/Segmented';
@@ -407,7 +408,7 @@ const PreferencesScreen = ({ route }) => {
         </Text>
       </View>
 
-      <ScrollView style={styles.content}>
+      <ScrollView style={styles.content} contentContainerStyle={column}>
         <View
           style={[
             styles.section,

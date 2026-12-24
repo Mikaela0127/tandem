@@ -23,6 +23,7 @@ import {
   switchColors,
 } from '../../utils/tokens';
 import { AUTOMATIC, choiceFor, themeOption, themeOptions } from '../../utils/themeChoice';
+import { bottomSheet } from '../../utils/tablet';
 
 const SideMenu = ({
   isOpen,
@@ -110,6 +111,7 @@ const SideMenu = ({
           <View
             style={[
               styles.sideMenu,
+              bottomSheet,
               {
                 backgroundColor: currentTheme.cardBackground,
                 borderColor: currentTheme.borderColor,

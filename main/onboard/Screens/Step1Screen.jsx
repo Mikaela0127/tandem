@@ -8,6 +8,7 @@ import {
 } from 'react-native';
 import { useTranslation } from 'react-i18next';
 import { hairline, radius } from '../../utils/tokens';
+import { onboardColumn, singleButton } from '../tabletLayout';
 
 export default function Step1({ currentTheme, setScreen }) {
   const { t } = useTranslation();
@@ -15,7 +16,7 @@ export default function Step1({ currentTheme, setScreen }) {
   return (
     <View style={styles.container}>
       <ScrollView
-        contentContainerStyle={styles.scrollContent}
+        contentContainerStyle={[styles.scrollContent, onboardColumn]}
         showsVerticalScrollIndicator={false}
         bounces={true}
       >
@@ -72,6 +73,7 @@ export default function Step1({ currentTheme, setScreen }) {
         <TouchableOpacity
           style={[
             styles.nextButton,
+            singleButton,
             { backgroundColor: currentTheme.accentFill },
           ]}
           onPress={() => setScreen(prev => prev + 1)}

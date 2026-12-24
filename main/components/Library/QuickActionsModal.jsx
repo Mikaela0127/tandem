@@ -18,6 +18,8 @@ import { bookmark } from '../../web/other/bookmarks';
 import { askBookmarkVisibility } from '../../web/other/bookmarkVisibility';
 import { normalizeWorkData } from '../../storage/dao/WorkDAO';
 import { useTranslation } from 'react-i18next';
+import { useDialogInsets } from '../../utils/dialogInsets';
+import { IS_TABLET } from '../../utils/tablet';
 import { backdropColor, dialogShadow, hairline, radius } from '../../utils/tokens';
 
 const QuickActionsModal = ({
@@ -34,6 +36,7 @@ const QuickActionsModal = ({
   const [showCategoryModal, setShowCategoryModal] = useState(false);
 
   const { t } = useTranslation();
+  const dialogInsets = useDialogInsets();
 
   useEffect(() => {
     const loadCategories = async () => {
@@ -225,7 +228,10 @@ const QuickActionsModal = ({
       <SafeAreaView style={styles.overlay}>
         <Pressable style={styles.backdrop} onPress={onClose} accessible={false} importantForAccessibility="no" />
 
-        <View style={styles.modalContainerWrapper} pointerEvents="box-none">
+        <View
+          style={[styles.modalContainerWrapper, IS_TABLET && { paddingVertical: dialogInsets.top }]}
+          pointerEvents="box-none"
+        >
           <View style={styles.modalContainer}>
             <View
               style={[styles.modal, { backgroundColor: theme.cardBackground, borderColor: theme.borderColor }]}

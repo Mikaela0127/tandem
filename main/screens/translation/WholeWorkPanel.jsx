@@ -8,6 +8,7 @@ import Modal from '../../components/common/AppModal';
 import { useDialogInsets } from '../../utils/dialogInsets';
 import Icon from 'react-native-vector-icons/MaterialIcons';
 import { AppContext } from '../../app';
+import { column } from '../../utils/tablet';
 import { backdropColor, dialogShadow, hairline, radius } from '../../utils/tokens';
 import { translationCache } from '../../translation/cacheDb';
 import { recentOutputRatios, translatedChapters, usageTotals } from '../../translation/cache';
@@ -139,27 +140,29 @@ export function WholeWorkStrip({ workId, state, theme, t }) {
       accessibilityLiveRegion="polite"
       testID={`whole-work-${workId}`}
     >
-      <View style={styles.stripText}>
-        <View style={styles.titleRow}>
-          {job.state === 'running' ? (
-            <ActivityIndicator size="small" color={theme.primaryColor} style={styles.spinner} />
-          ) : (
-            <Icon
-              name={job.state === 'done' ? 'check-circle' : 'pause-circle-outline'}
-              size={18}
-              color={job.state === 'done' ? theme.primaryColor : theme.secondaryTextColor}
-              style={styles.spinner}
-            />
-          )}
-          <Text style={[styles.title, { color: theme.textColor }]}>{title}</Text>
+      <View style={[styles.stripRow, column]}>
+        <View style={styles.stripText}>
+          <View style={styles.titleRow}>
+            {job.state === 'running' ? (
+              <ActivityIndicator size="small" color={theme.primaryColor} style={styles.spinner} />
+            ) : (
+              <Icon
+                name={job.state === 'done' ? 'check-circle' : 'pause-circle-outline'}
+                size={18}
+                color={job.state === 'done' ? theme.primaryColor : theme.secondaryTextColor}
+                style={styles.spinner}
+              />
+            )}
+            <Text style={[styles.title, { color: theme.textColor }]}>{title}</Text>
+          </View>
+          {reason ? <Text style={[styles.note, { color: theme.secondaryTextColor }]}>{reason}</Text> : null}
+          {spent ? <Text style={[styles.note, { color: theme.secondaryTextColor }]}>{spent}</Text> : null}
         </View>
-        {reason ? <Text style={[styles.note, { color: theme.secondaryTextColor }]}>{reason}</Text> : null}
-        {spent ? <Text style={[styles.note, { color: theme.secondaryTextColor }]}>{spent}</Text> : null}
-      </View>
-      <View style={styles.actions}>
-        {job.state === 'running' ? button(t('whole_work_pause'), pause, true) : null}
-        {job.state === 'paused' ? button(t('whole_work_resume'), resume, true) : null}
-        {job.state === 'done' ? button(t('whole_work_close'), stop, false) : button(t('whole_work_stop'), stop, false)}
+        <View style={styles.actions}>
+          {job.state === 'running' ? button(t('whole_work_pause'), pause, true) : null}
+          {job.state === 'paused' ? button(t('whole_work_resume'), resume, true) : null}
+          {job.state === 'done' ? button(t('whole_work_close'), stop, false) : button(t('whole_work_stop'), stop, false)}
+        </View>
       </View>
     </View>
   );
@@ -348,13 +351,8 @@ export function WholeWorkDialog({ visible, onClose, workId, chapterIds, words, s
 }
 
 const styles = StyleSheet.create({
-  strip: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    paddingHorizontal: 16,
-    paddingVertical: 10,
-    borderBottomWidth: StyleSheet.hairlineWidth,
-  },
+  strip: { borderBottomWidth: StyleSheet.hairlineWidth },
+  stripRow: { flexDirection: 'row', alignItems: 'center', paddingHorizontal: 16, paddingVertical: 10 },
   stripText: { flex: 1, paddingRight: 8 },
   titleRow: { flexDirection: 'row', alignItems: 'center' },
   spinner: { marginRight: 8 },

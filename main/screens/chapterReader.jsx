@@ -22,6 +22,7 @@ import Toast from 'react-native-toast-message';
 import { hairline, mono } from '../utils/tokens';
 import { useScreenReader } from '../utils/accessibility';
 import { useTextScale } from '../utils/windowSize';
+import { IS_TABLET, READER_LINE, WEB_CONTENT_MODE } from '../utils/tablet';
 import { EDGE_TO_EDGE } from '../utils/edgeToEdge';
 import { useTranslation } from 'react-i18next';
 import { useNavigation } from '@react-navigation/native';
@@ -579,6 +580,7 @@ const ChapterReader = ({
     ${pageThemeJs(currentTheme)}
     document.body.style.padding = '20px';
     document.body.style.paddingBottom = '120px';
+    ${IS_TABLET ? `document.body.style.maxWidth = '${READER_LINE}';` : ''}
     ${ jsonSettings && !jsonSettings.allowSelectingText &&
     "document.body.style.webkitUserSelect = 'none'; document.body.style.userSelect = 'none'"
     }
@@ -587,10 +589,11 @@ const ChapterReader = ({
     // Handle scroll events and send progress to RN
     let scrollTimeout;
     function handleScroll() {
+      tdmScrolling();
       clearTimeout(scrollTimeout);
       scrollTimeout = setTimeout(() => {
-        const position = tdmCurrentPosition();
-        if (window.ReactNativeWebView) {
+        const position = tdmReportedPosition();
+        if (position && window.ReactNativeWebView) {
           window.ReactNativeWebView.postMessage(JSON.stringify({
             type: 'scroll',
             key: TDM_CHAPTER_KEY,
@@ -601,6 +604,7 @@ const ChapterReader = ({
       }, 50);
     }
     window.addEventListener('scroll', handleScroll, { passive: true });
+    tdmOnSettled = handleScroll;
 
     // Handle tap events and send to RN
     document.addEventListener('click', (e) => {
@@ -758,6 +762,7 @@ const ChapterReader = ({
           backgroundColor: currentTheme.backgroundColor,
           borderTopColor: currentTheme.borderColor,
         },
+        IS_TABLET && styles.bottomBarTablet,
       ]}
       pointerEvents={barsVisible ? 'auto' : 'none'}
     >
@@ -771,7 +776,7 @@ const ChapterReader = ({
         {Math.round(scrollProgress * 100)}%
       </Text>
       <AccessibleSlider
-        style={styles.slider}
+        style={[styles.slider, IS_TABLET && styles.sliderTablet]}
         minimumValue={0}
         maximumValue={1}
         value={scrollProgress}
@@ -837,6 +842,7 @@ const ChapterReader = ({
 
         <WebView
           ref={webViewRef}
+          contentMode={WEB_CONTENT_MODE}
           originWhitelist={['*']}
           allowFileAccess={true}
           source={{ html: modifiedHtmlContent || `<p>${t('reader_error_fallback')}</p>` }}
@@ -875,7 +881,8 @@ const ChapterReader = ({
             style={[
               styles.root,
               { backgroundColor: currentTheme.backgroundColor },
-              EDGE_TO_EDGE && {
+              // On an iPad `insets` also keep clear of the window's own buttons (AppDelegate).
+              (EDGE_TO_EDGE || IS_TABLET) && {
                 paddingTop: insets.top,
                 paddingRight: insets.right,
                 paddingBottom: insets.bottom,
@@ -962,6 +969,9 @@ const styles = StyleSheet.create({
     paddingHorizontal: 8,
     borderTopWidth: hairline,
   },
+  bottomBarTablet: {
+    justifyContent: 'center',
+  },
   step: {
     width: 44,
     height: BOTTOM_BAR_HEIGHT - 6,
@@ -985,6 +995,9 @@ const styles = StyleSheet.create({
     flex: 1,
     height: 32,
     marginHorizontal: 8,
+  },
+  sliderTablet: {
+    maxWidth: 560,
   },
   pullContainer: {
     position: 'absolute',

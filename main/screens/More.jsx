@@ -12,6 +12,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useTranslation } from 'react-i18next';
 import { useNavigation } from '@react-navigation/native';
 import { hairline, radius } from '../utils/tokens';
+import { column } from '../utils/tablet';
 
 // Grouped by topic. The two names need no translation.
 const GROUPS = [
@@ -241,6 +242,7 @@ const MoreScreen = ({
         styles.contentContainer,
         // The bottom navigation lies over the end of the list.
         { paddingBottom: 96 + insets.bottom },
+        column,
       ]}
     >
       {GROUPS.map(group => (

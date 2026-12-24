@@ -58,6 +58,7 @@ import { chaptersText, wordsText } from '../utils/workFacts';
 import { onProgressSaved } from '../storage/dao/ProgressDAO';
 import { useTranslation } from 'react-i18next';
 import { formatDate } from '../utils/dates';
+import { column, IS_TABLET } from '../utils/tablet';
 import { useWindowWidth } from '../utils/windowSize';
 import { useDialogInsets } from '../utils/dialogInsets';
 import { StackActions, useFocusEffect, useNavigation } from '@react-navigation/native';
@@ -702,7 +703,8 @@ const ChapterInfoScreen = ({ route }) => {
     revisionRef.current = results.revision;
   }, [results.revision]);
   useEffect(() => setChaptersFailed(false), [translating, asked]);
-  const width = useWindowWidth();
+  const windowWidth = useWindowWidth();
+  const width = Math.min(windowWidth, column?.maxWidth ?? windowWidth);
   const fontScale = PixelRatio.getFontScale();
   const { bottom: bottomInset } = useSafeAreaInsets();
   const dialogInsets = useDialogInsets();
@@ -2125,7 +2127,7 @@ const ChapterInfoScreen = ({ route }) => {
         // far from the screen are not mounted, so not asked for.
         maxToRenderPerBatch={20}
         windowSize={7}
-        contentContainerStyle={{ paddingBottom: 16 + bottomInset }}
+        contentContainerStyle={[{ paddingBottom: 16 + bottomInset }, column]}
         showsVerticalScrollIndicator={false}
         refreshControl={
           <RefreshControl
@@ -2279,6 +2281,7 @@ const styles = StyleSheet.create({
     fontSize: 16,
     textAlign: 'center',
     marginVertical: 16,
+    ...(IS_TABLET && { maxWidth: 480 }),
   },
   retryButton: {
     paddingHorizontal: 24,

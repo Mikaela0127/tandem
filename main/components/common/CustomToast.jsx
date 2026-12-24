@@ -2,6 +2,7 @@ import { AccessibilityInfo, Platform } from 'react-native';
 import { initialWindowMetrics } from 'react-native-safe-area-context';
 import Toast, { BaseToast, ErrorToast } from 'react-native-toast-message';
 import { hairline, radius } from '../../utils/tokens';
+import { IS_TABLET } from '../../utils/tablet';
 
 // BaseToast brings its own radius, shadow and fixed height.
 const toastShape = {
@@ -11,6 +12,8 @@ const toastShape = {
   height: undefined,
   minHeight: 60,
   paddingVertical: 10,
+  // BaseToast is 340 wide, more than the narrowest iPad window.
+  ...(IS_TABLET ? { maxWidth: '95%' } : null),
 };
 // A longer message is not cut after its first line.
 const lines = { text1NumberOfLines: 2, text2NumberOfLines: 3 };

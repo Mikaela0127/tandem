@@ -18,6 +18,7 @@ import KudoHistoryList from '../../components/History/KudoList';
 import { useTranslation } from 'react-i18next';
 import { useNavigation } from '@react-navigation/native';
 import { SafeAreaView } from 'react-native-safe-area-context';
+import { column } from '../../utils/tablet';
 import { radius } from '../../utils/tokens';
 
 const KudoHistoryScreen = ({ route }) => {
@@ -346,7 +347,7 @@ const KudoHistoryScreen = ({ route }) => {
           />
         }
       >
-        <View style={styles.contentContainer}>
+        <View style={[styles.contentContainer, column]}>
           <HistoryHeader
             currentTheme={currentTheme}
             totalCount={totalCount}

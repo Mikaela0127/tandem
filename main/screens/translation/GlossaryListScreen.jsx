@@ -22,6 +22,7 @@ import Icon from 'react-native-vector-icons/MaterialIcons';
 import RNFS from 'react-native-fs';
 import { errorCodes, isErrorWithCode, keepLocalCopy, pick, types } from '@react-native-documents/picker';
 import { AppContext } from '../../app';
+import { IS_TABLET } from '../../utils/tablet';
 import { switchColors } from '../../utils/tokens';
 import {
   fetchGlossaryText,
@@ -188,7 +189,7 @@ export default function GlossaryListScreen() {
   return (
     <SafeAreaView style={[styles.container, { backgroundColor: theme.backgroundColor }]} edges={['top', 'left', 'right']}>
       <Header theme={theme} title={t('glossary_title')} onBack={() => navigation.goBack()} />
-      <ScrollView contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
+      <ScrollView automaticallyAdjustKeyboardInsets={IS_TABLET} contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
         <Text style={[styles.paragraph, secondary]}>{t('glossary_note')}</Text>
         {error ? (
           <Message theme={theme} kind="warn">

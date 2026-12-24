@@ -25,6 +25,7 @@ import {
 import Icon from 'react-native-vector-icons/MaterialIcons';
 import { useTranslation } from 'react-i18next';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { column, IS_TABLET } from '../utils/tablet';
 import { backdropColor, dialogShadow, hairline, radius } from '../utils/tokens';
 
 const AO3_BASE_URL = 'https://archiveofourown.org/autocomplete';
@@ -1369,36 +1370,40 @@ const AdvancedSearchScreen = ({
         </View>
       </Modal>
 
-      <View
-        style={[styles.header, { borderBottomColor: currentTheme.borderColor }]}
-      >
-        <Text
-          style={[styles.headerTitle, { color: currentTheme.textColor }]}
-          accessibilityRole="header"
-        >
-          {t('screen_advancedSearch_title')}
-        </Text>
-        <TouchableOpacity onPress={() => setShowPresetModal(true)} accessibilityRole="button">
+      <View style={[styles.panelHeader, { borderBottomColor: currentTheme.borderColor }]}>
+        <View style={[styles.header, styles.panelHeaderRow, column, IS_TABLET && styles.tabletHeader]}>
           <Text
-            style={[styles.closeButton, { color: currentTheme.primaryColor }]}
+            style={[
+              styles.headerTitle,
+              { color: currentTheme.textColor },
+              IS_TABLET && styles.tabletHeaderTitle,
+            ]}
+            accessibilityRole="header"
           >
-            {t('screen_advancedSearch_presets_button')}
+            {t('screen_advancedSearch_title')}
           </Text>
-        </TouchableOpacity>
-        <TouchableOpacity onPress={() => setShowAddModal(true)} accessibilityRole="button">
-          <Text
-            style={[styles.closeButton, { color: currentTheme.primaryColor }]}
-          >
-            {t('screen_advancedSearch_save_button')}
-          </Text>
-        </TouchableOpacity>
-        <TouchableOpacity onPress={onClose} accessibilityRole="button">
-          <Text
-            style={[styles.closeButton, { color: currentTheme.primaryColor }]}
-          >
-            {t('screen_advancedSearch_close_button')}
-          </Text>
-        </TouchableOpacity>
+          <TouchableOpacity onPress={() => setShowPresetModal(true)} accessibilityRole="button">
+            <Text
+              style={[styles.closeButton, { color: currentTheme.primaryColor }]}
+            >
+              {t('screen_advancedSearch_presets_button')}
+            </Text>
+          </TouchableOpacity>
+          <TouchableOpacity onPress={() => setShowAddModal(true)} accessibilityRole="button">
+            <Text
+              style={[styles.closeButton, { color: currentTheme.primaryColor }]}
+            >
+              {t('screen_advancedSearch_save_button')}
+            </Text>
+          </TouchableOpacity>
+          <TouchableOpacity onPress={onClose} accessibilityRole="button">
+            <Text
+              style={[styles.closeButton, { color: currentTheme.primaryColor }]}
+            >
+              {t('screen_advancedSearch_close_button')}
+            </Text>
+          </TouchableOpacity>
+        </View>
       </View>
 
       <ScrollView
@@ -1406,6 +1411,7 @@ const AdvancedSearchScreen = ({
         contentContainerStyle={[
           styles.contentContainer,
           { paddingBottom: 16 + bottomInset },
+          column,
         ]}
         automaticallyAdjustKeyboardInsets
         keyboardShouldPersistTaps="handled"
@@ -1983,7 +1989,14 @@ const styles = StyleSheet.create({
     paddingVertical: 12,
     borderBottomWidth: hairline,
   },
+  // The line under it runs over the full width, also where the row is a centred column.
+  panelHeader: { borderBottomWidth: hairline },
+  panelHeaderRow: { borderBottomWidth: 0 },
   headerTitle: { fontSize: 20, fontWeight: '600' },
+  // The buttons stay together at the end instead of spreading over a wide window, and go
+  // to a second line where a narrow one has no room for them.
+  tabletHeader: { flexWrap: 'wrap', justifyContent: 'flex-end', columnGap: 16, rowGap: 8 },
+  tabletHeaderTitle: { flexGrow: 1 },
   closeButton: { fontSize: 16, fontWeight: '600' },
   container: { flex: 1 },
   contentContainer: { padding: 16 },

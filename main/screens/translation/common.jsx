@@ -4,6 +4,7 @@ import React from 'react';
 import { ActivityIndicator, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
 import { useTranslation } from 'react-i18next';
 import Icon from 'react-native-vector-icons/MaterialIcons';
+import { column } from '../../utils/tablet';
 import { hairline, radius } from '../../utils/tokens';
 
 export function Header({ theme, title, onBack }) {
@@ -102,7 +103,7 @@ export const styles = StyleSheet.create({
   container: { flex: 1 },
   header: { flexDirection: 'row', alignItems: 'center', padding: 16, borderBottomWidth: hairline },
   headerTitle: { fontSize: 24, fontWeight: '600', marginLeft: 16, flexShrink: 1 },
-  content: { padding: 16, paddingBottom: 48 },
+  content: { padding: 16, paddingBottom: 48, ...column },
   section: { marginBottom: 24, paddingBottom: 16, borderBottomWidth: hairline },
   sectionHeader: { flexDirection: 'row', alignItems: 'center', marginBottom: 12 },
   sectionTitle: { fontSize: 18, fontWeight: '600' },

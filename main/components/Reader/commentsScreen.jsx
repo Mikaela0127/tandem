@@ -16,6 +16,7 @@ import { CommentTranslation } from './CommentTranslation';
 import Icon from 'react-native-vector-icons/MaterialIcons';
 import { useTranslation } from 'react-i18next';
 import { useNavigation } from '@react-navigation/native';
+import { column, IS_TABLET } from '../../utils/tablet';
 import { hairline, radius } from '../../utils/tokens';
 
 export const CommentsScreen = ({
@@ -236,6 +237,8 @@ export const CommentsScreen = ({
                     }}
                     html={comment.html}
                     currentTheme={currentTheme}
+                    // The page's and the card's padding, the picture, and a step for each level.
+                    tabletInset={106 + depth * 13}
                   />
                 ) : (
                   <Text
@@ -329,7 +332,7 @@ export const CommentsScreen = ({
         onEndReachedThreshold={0.5}
         data={comments}
         renderItem={renderItem}
-        contentContainerStyle={styles.commentsContainer}
+        contentContainerStyle={[styles.commentsContainer, column, IS_TABLET && styles.commentsColumn]}
         ListFooterComponent={
           cannotNext && (
             <View style={styles.loadingContainer}>
@@ -385,6 +388,8 @@ const styles = StyleSheet.create({
     gap: 12,
     paddingHorizontal: 16,
   },
+  // In the flow, since `left: 0` would keep it from being centred.
+  commentsColumn: { position: 'relative', flex: 0 },
   commentContainer: {
     flex: 1,
     gap: 8,

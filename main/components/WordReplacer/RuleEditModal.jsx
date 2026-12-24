@@ -14,6 +14,7 @@ import Icon from 'react-native-vector-icons/MaterialIcons';
 import MCIcon from 'react-native-vector-icons/MaterialCommunityIcons';
 import { useTranslation } from 'react-i18next';
 import { useDialogInsets } from '../../utils/dialogInsets';
+import { IS_TABLET } from '../../utils/tablet';
 import { useTextScale } from '../../utils/windowSize';
 import {
   backdropColor,
@@ -72,7 +73,10 @@ const RuleEditModal = ({ visible, currentTheme, rule, onClose, onSave }) => {
       <TouchableWithoutFeedback onPress={handleModalOverlayPress} accessible={false} importantForAccessibility="no">
         <KeyboardAvoidingView
           behavior="padding"
-          style={styles.modalOverlay}
+          style={[
+            styles.modalOverlay,
+            IS_TABLET && { paddingLeft: margins.marginLeft, paddingRight: margins.marginRight },
+          ]}
           onAccessibilityEscape={onClose}
         >
           <TouchableWithoutFeedback onPress={() => {}} accessible={false} importantForAccessibility="no">
@@ -82,6 +86,7 @@ const RuleEditModal = ({ visible, currentTheme, rule, onClose, onSave }) => {
                 styles.basContainer,
                 { backgroundColor: currentTheme?.cardBackground },
                 margins,
+                IS_TABLET && styles.tabletContainer,
               ]}
             >
               <ScrollView
@@ -323,6 +328,14 @@ const styles = StyleSheet.create({
     flexShrink: 1,
     borderRadius: radius.surface,
     ...dialogShadow,
+  },
+  // The overlay has the side margins here: beside a width of 100% they would not fit.
+  tabletContainer: {
+    width: '100%',
+    maxWidth: 480,
+    alignSelf: 'center',
+    marginLeft: 0,
+    marginRight: 0,
   },
   modalContainer: {
     flexGrow: 0,

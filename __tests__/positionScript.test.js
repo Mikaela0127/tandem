@@ -1,12 +1,13 @@
 import { positionScript } from '../main/reader/positionScript';
 
 // Runs the injected script against stub blocks: visible block i spans
-// [i*100, i*100+100) in document coordinates; viewport 300 px.
-function load(specs, { scrollY = 0, readyState = 'complete' } = {}) {
+// [i*h, i*h+h), h = 100 until resize(), in document coordinates; viewport 300 px.
+function load(specs, { scrollY = 0, readyState = 'complete', width = 400 } = {}) {
   const posted = [];
   const win = {
     scrollY,
     innerHeight: 300,
+    innerWidth: width,
     ReactNativeWebView: { postMessage: m => posted.push(JSON.parse(m)) },
     scrollTo: (_x, y) => {
       win.scrollY = y;
@@ -18,9 +19,10 @@ function load(specs, { scrollY = 0, readyState = 'complete' } = {}) {
   };
   const root = { querySelectorAll: () => elements };
   let row = 0;
+  let h = 100;
   const elements = specs.map(spec => {
     const visible = spec.hidden !== true;
-    const y = visible ? row++ * 100 : 0;
+    const place = visible ? row++ : 0;
     const el = {
       tagName: spec.tag || 'P',
       parentElement: root,
@@ -29,7 +31,7 @@ function load(specs, { scrollY = 0, readyState = 'complete' } = {}) {
       getClientRects: () => (visible ? [1] : []),
       getBoundingClientRect: () =>
         visible
-          ? { top: y - win.scrollY, bottom: y + 100 - win.scrollY, height: 100 }
+          ? { top: place * h - win.scrollY, bottom: (place + 1) * h - win.scrollY, height: h }
           : { top: 0, bottom: 0, height: 0 },
     };
     return el;
@@ -37,14 +39,24 @@ function load(specs, { scrollY = 0, readyState = 'complete' } = {}) {
   specs.forEach((spec, i) => {
     if (spec.parent !== undefined) elements[i].parentElement = elements[spec.parent];
   });
-  const doc = { readyState, getElementById: () => root, body: { scrollHeight: row * 100 } };
+  const doc = { readyState, getElementById: () => root, body: { scrollHeight: row * h } };
+  const grow = newHeight => {
+    h = newHeight;
+    doc.body.scrollHeight = row * h;
+  };
+  // The lines break anew: every block gets another height, the scroll offset stays.
+  const resize = (newWidth, newHeight) => {
+    win.innerWidth = newWidth;
+    grow(newHeight);
+    win.listeners.resize();
+  };
   const api = new Function(
     'window',
     'document',
     `${positionScript('w1:7')}
-     return { tdmCurrentPosition, tdmRestorePosition, tdmBlocks, tdmUserTookOver, setMoved: v => { tdmUserMoved = v; } };`,
+     return { tdmCurrentPosition, tdmReportedPosition, tdmScrolling, tdmHeightsChanged, tdmRestorePosition, tdmBlocks, tdmUserTookOver, setMoved: v => { tdmUserMoved = v; } };`,
   )(win, doc);
-  return { win, api, posted, doc };
+  return { win, api, posted, doc, resize, grow };
 }
 
 const paragraphs = n => Array.from({ length: n }, () => ({ tag: 'P' }));
@@ -155,5 +167,138 @@ describe('position script', () => {
     api.tdmRestorePosition(position);
     expect(win.scrollY).toBe(700);
     expect(posted).toEqual([]);
+  });
+});
+
+describe('a change of the page width', () => {
+  beforeEach(() => jest.useFakeTimers());
+  afterEach(() => jest.useRealTimers());
+
+  test('keeps the paragraph at the top, and the anchor that is reported', () => {
+    const { win, api, resize } = load(paragraphs(40), { scrollY: 1050 });
+    const before = api.tdmReportedPosition();
+    resize(1000, 40);
+    jest.runAllTimers();
+    expect(api.tdmCurrentPosition().anchor.seg).toBe(before.anchor.seg);
+    expect(api.tdmReportedPosition().anchor).toEqual(before.anchor);
+    resize(400, 100);
+    jest.runAllTimers();
+    expect(win.scrollY).toBeCloseTo(1050, 5);
+  });
+
+  test.each([30, 150, 250, 390, 600])('puts the place back when iOS moves the page %i ms later', delay => {
+    const { win, api, resize } = load(paragraphs(40), { scrollY: 1050 });
+    api.tdmReportedPosition();
+    resize(1000, 40);
+    const place = win.scrollY;
+    jest.advanceTimersByTime(delay);
+    win.scrollTo(0, 0);
+    api.tdmScrolling();
+    jest.advanceTimersByTime(50);
+    api.tdmReportedPosition(); // the page's own report after a scroll
+    jest.runAllTimers();
+    expect(win.scrollY).toBe(place);
+    expect(api.tdmReportedPosition().anchor.seg).toBe(10);
+  });
+
+  test('a turn in the middle of a fling moves nothing', () => {
+    const { win, api, resize } = load(paragraphs(40), { scrollY: 200 });
+    api.tdmReportedPosition();
+    api.tdmScrolling();
+    win.scrollTo(0, 2000);
+    jest.advanceTimersByTime(300);
+    resize(1000, 40);
+    jest.runAllTimers();
+    expect(win.scrollY).toBe(2000);
+  });
+
+  test('a paragraph that grew is held by its new height', () => {
+    const { win, api, resize, grow } = load(paragraphs(40), { scrollY: 80 });
+    api.tdmReportedPosition();
+    grow(200);
+    api.tdmHeightsChanged();
+    resize(1000, 100);
+    expect(Math.abs(win.scrollY - 40)).toBeLessThan(1);
+  });
+
+  test('stops as soon as the reader moves', () => {
+    const { win, api, resize } = load(paragraphs(40), { scrollY: 1050 });
+    api.tdmReportedPosition();
+    resize(1000, 40);
+    api.tdmUserTookOver();
+    win.scrollTo(0, 700);
+    jest.runAllTimers();
+    expect(win.scrollY).toBe(700);
+    expect(api.tdmReportedPosition().anchor.seg).toBe(17);
+  });
+
+  test('the start stays the start and the end stays the end', () => {
+    const start = load(paragraphs(40), { scrollY: 0 });
+    start.api.tdmReportedPosition();
+    start.resize(1000, 40);
+    expect(start.win.scrollY).toBe(0);
+
+    const end = load(paragraphs(40), { scrollY: 3700 });
+    end.api.tdmReportedPosition();
+    end.resize(1000, 40);
+    jest.runAllTimers();
+    expect(end.win.scrollY).toBe(1300);
+    // The anchor of the old width would open the chapter before its end.
+    const { progress, anchor } = end.api.tdmReportedPosition();
+    expect(progress).toBe(1);
+    expect(anchor.seg).toBe(32);
+  });
+
+  // An iPhone turned back upright: the last width arrives after the last resize event.
+  test('a width that changes after the resize event is taken over', () => {
+    const { win, api, resize, grow } = load(paragraphs(40), { scrollY: 1050 });
+    api.tdmReportedPosition();
+    resize(1000, 40);
+    jest.advanceTimersByTime(300);
+    win.innerWidth = 420;
+    grow(90);
+    jest.runAllTimers();
+    expect(api.tdmReportedPosition().anchor.seg).toBe(10);
+
+    api.tdmUserTookOver();
+    win.scrollTo(0, 1845);
+    expect(api.tdmReportedPosition().anchor.seg).toBe(20);
+  });
+
+  test('a scroll by the reader counts even if no resize event came', () => {
+    const { win, api, grow, resize } = load(paragraphs(40), { scrollY: 1050 });
+    api.tdmReportedPosition();
+    win.innerWidth = 1000;
+    grow(40);
+    api.tdmUserTookOver();
+    win.scrollTo(0, 805);
+    expect(api.tdmReportedPosition().anchor.seg).toBe(20);
+    jest.runAllTimers();
+    expect(win.scrollY).toBe(805);
+    // The next turn starts from there, not from the place before.
+    resize(400, 100);
+    jest.runAllTimers();
+    expect(api.tdmCurrentPosition().anchor.seg).toBe(20);
+  });
+
+  test('without a resize event and without the reader, the place is put back', () => {
+    const { win, api, grow } = load(paragraphs(40), { scrollY: 1050 });
+    api.tdmReportedPosition();
+    win.innerWidth = 1000;
+    grow(40);
+    expect(api.tdmReportedPosition()).toBeNull(); // iOS moved the page
+    jest.runAllTimers();
+    expect(api.tdmReportedPosition().anchor.seg).toBe(10);
+  });
+
+  test('nothing is reported between two widths, or moved when only the height changes', () => {
+    const { win, api, resize } = load(paragraphs(40), { scrollY: 1050 });
+    api.tdmReportedPosition();
+    win.innerWidth = 1000;
+    expect(api.tdmReportedPosition()).toBeNull();
+    win.innerWidth = 400;
+    win.innerHeight = 200;
+    resize(400, 100);
+    expect(win.scrollY).toBe(1050);
   });
 });

@@ -26,12 +26,16 @@ import Icon from 'react-native-vector-icons/MaterialIcons';
 import { useTranslation } from 'react-i18next';
 import { formatDate } from '../utils/dates';
 import { hairline, radius } from '../utils/tokens';
+import { column, IS_TABLET } from '../utils/tablet';
 import { hiddenFromScreenReader } from '../utils/accessibility';
 
 // Out of sight whichever way the phone is held: it may be turned while the panel is closed.
 const belowScreen = () => {
   const { width, height } = Dimensions.get('window');
-  return Math.max(width, height);
+  if (!IS_TABLET) return Math.max(width, height);
+  // An iPad window can also grow meanwhile, up to the whole screen.
+  const screen = Dimensions.get('screen');
+  return Math.max(width, height, screen.width, screen.height);
 };
 
 const FilterIcon = ({ color, size }) => (
@@ -631,6 +635,7 @@ const BrowseScreen = ({
             style={[
               styles.errorMessage,
               { color: currentTheme.secondaryTextColor },
+              IS_TABLET && styles.errorMessageTablet,
             ]}
           >
             {error.message}
@@ -663,7 +668,7 @@ const BrowseScreen = ({
             data={works}
             renderItem={renderItem}
             keyExtractor={item => item.id}
-            contentContainerStyle={styles.contentContainer}
+            contentContainerStyle={[styles.contentContainer, column]}
             ListHeaderComponent={renderHeader}
             ListFooterComponent={renderFooter}
             onEndReached={handleLoadMore}
@@ -799,6 +804,9 @@ const styles = StyleSheet.create({
     fontSize: 14,
     textAlign: 'center',
     marginBottom: 8,
+  },
+  errorMessageTablet: {
+    maxWidth: 480,
   },
   retryButton: {
     paddingHorizontal: 20,

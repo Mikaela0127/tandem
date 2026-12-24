@@ -9,6 +9,7 @@ import { useTranslation } from 'react-i18next';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import Icon from 'react-native-vector-icons/MaterialIcons';
 import { AppContext } from '../../app';
+import { IS_TABLET } from '../../utils/tablet';
 import { switchColors } from '../../utils/tokens';
 import { deleteProviderConfig, loadTranslationSettings, setActiveConfig, setTargetLang } from '../../translation/configStore';
 import { hasKey } from '../../translation/keys';
@@ -231,7 +232,7 @@ export default function TranslationSettingsScreen() {
   return (
     <SafeAreaView style={[styles.container, { backgroundColor: theme.backgroundColor }]} edges={['top', 'left', 'right']}>
       <Header theme={theme} title={t('translation_settings_title')} onBack={() => navigation.goBack()} />
-      <ScrollView contentContainerStyle={styles.content}>
+      <ScrollView automaticallyAdjustKeyboardInsets={IS_TABLET} contentContainerStyle={styles.content}>
         <Text style={[styles.paragraph, { color: theme.secondaryTextColor }]}>{t('translation_stance')}</Text>
         {error ? <Message theme={theme} kind="warn">{error}</Message> : null}
 

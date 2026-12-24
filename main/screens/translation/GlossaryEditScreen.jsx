@@ -8,6 +8,7 @@ import { useFocusEffect, useNavigation, useRoute } from '@react-navigation/nativ
 import { useTranslation } from 'react-i18next';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { AppContext } from '../../app';
+import { IS_TABLET } from '../../utils/tablet';
 import { switchColors } from '../../utils/tokens';
 import { formatGlossaryText } from '../../translation/glossary/textFormat';
 import { GlossaryImportError, importErrorKey, updateFromSource } from '../../translation/glossary/importer';
@@ -199,7 +200,7 @@ export default function GlossaryEditScreen() {
   return (
     <SafeAreaView style={[styles.container, { backgroundColor: theme.backgroundColor }]} edges={['top', 'left', 'right']}>
       <Header theme={theme} title={glossary?.name || t('glossary_new')} onBack={() => navigation.goBack()} />
-      <ScrollView contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
+      <ScrollView automaticallyAdjustKeyboardInsets={IS_TABLET} contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
         {error ? (
           <Message theme={theme} kind="warn">
             {error}

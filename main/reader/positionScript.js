@@ -11,6 +11,9 @@
 //   past; restoring scrolls back to that point.
 // - `progress` keeps CO3's meaning, the scroll fraction (scrollY / maxScroll), which the
 //   slider also uses and which reaches 1 at the end of the chapter.
+// - When the page changes width (the device is turned, an iPad window is resized) every
+//   line breaks anew. The place read before the change is held and put back, and it stays
+//   the reported one until the reader moves, so repeated changes do not add up.
 //
 // Kept as source text: Hermes does not keep function source, so these cannot be
 // written as functions and serialised with toString().
@@ -104,6 +107,88 @@ export const POSITION_SCRIPT_BODY = `
       }
     }
 
+    let tdmWidth = window.innerWidth;
+    let tdmHeld = null; // the place read after the last scroll
+    let tdmHeldAt = null; // the scroll offset where it was put back
+    let tdmHolding = false;
+    let tdmHoldTimers = [];
+    let tdmScrollingSince = null;
+    let tdmReaderMoved = false; // since the last report
+    let tdmOnSettled = null;
+
+    // Called for every scroll event; tdmReportedPosition() once the scroll has stopped.
+    function tdmScrolling() {
+      if (tdmScrollingSince === null) tdmScrollingSince = Date.now();
+    }
+
+    // The place to report after a scroll; null while the page settles into a new width.
+    function tdmReportedPosition() {
+      tdmScrollingSince = null;
+      if (tdmHolding) return null;
+      if (window.innerWidth !== tdmWidth) {
+        // An iPhone turned back upright reaches its last width after the last resize event.
+        if (!tdmReaderMoved) {
+          tdmWidthChanged();
+          return null;
+        }
+        tdmWidth = window.innerWidth;
+        tdmHeldAt = null;
+      }
+      tdmReaderMoved = false;
+      const position = tdmCurrentPosition();
+      if (tdmHeld && tdmHeldAt !== null && Math.abs(window.scrollY - tdmHeldAt) < 2) {
+        if (position.progress < 1) position.anchor = tdmHeld.anchor;
+        return position;
+      }
+      tdmHeldAt = null;
+      tdmHeld = position;
+      return position;
+    }
+
+    // A translation changes the height of the paragraph at the top, without a scroll.
+    function tdmHeightsChanged() {
+      if (!tdmHeld || tdmHolding || window.innerWidth !== tdmWidth) return;
+      tdmHeld = tdmCurrentPosition();
+      tdmHeldAt = null;
+    }
+
+    function tdmPutBack() {
+      if (tdmHeld.progress <= 0) window.scrollTo(0, 0);
+      else if (tdmHeld.progress >= 1) window.scrollTo(0, Math.max(0, document.body.scrollHeight - window.innerHeight));
+      else tdmScrollToPosition(tdmHeld);
+      tdmHeldAt = window.scrollY;
+    }
+
+    function tdmStopHolding() {
+      tdmHoldTimers.forEach(clearTimeout);
+      tdmHoldTimers = [];
+      tdmHolding = false;
+    }
+
+    // iOS can move the page again while its turning animation runs, hence the repeats.
+    function tdmWidthChanged() {
+      if (window.innerWidth === tdmWidth) return;
+      tdmWidth = window.innerWidth;
+      if (!tdmHeld) return;
+      // In the middle of a fling the held place is an old one.
+      if (!tdmHolding && tdmScrollingSince !== null && Date.now() - tdmScrollingSince > 150) return;
+      tdmStopHolding();
+      tdmHolding = true;
+      tdmPutBack();
+      tdmHoldTimers = [100, 400, 700].map(function (delay, i, all) {
+        return setTimeout(function () {
+          tdmWidth = window.innerWidth;
+          tdmPutBack();
+          if (i < all.length - 1) return;
+          tdmStopHolding();
+          if (tdmOnSettled) tdmOnSettled();
+        }, delay);
+      });
+    }
+    window.addEventListener('resize', tdmWidthChanged);
+    // A trackpad or a mouse scrolls without touching.
+    window.addEventListener('wheel', tdmUserTookOver, { passive: true });
+
     function tdmAcknowledge() {
       tdmAckPending = false;
       if (window.ReactNativeWebView) {
@@ -138,6 +223,8 @@ export const POSITION_SCRIPT_BODY = `
     // starts now even if images are still loading.
     function tdmUserTookOver() {
       tdmUserMoved = true;
+      tdmReaderMoved = true;
+      tdmStopHolding();
       if (tdmAckPending) tdmAcknowledge();
     }
 `;

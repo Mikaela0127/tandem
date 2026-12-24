@@ -162,6 +162,7 @@ export const TRANSLATION_SCRIPT_BODY = `
         const delta = ref.getBoundingClientRect().top - before;
         if (delta) window.scrollBy(0, delta);
       }
+      tdmHeightsChanged();
     }
 
     // Translation-only: the block's own nodes move into a fragment kept aside.

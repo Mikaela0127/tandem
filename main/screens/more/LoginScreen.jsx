@@ -34,6 +34,7 @@ import {
   hairline,
   radius,
 } from '../../utils/tokens';
+import { column, IS_TABLET } from '../../utils/tablet';
 import { useTextScale } from '../../utils/windowSize';
 
 const LoginScreen = ({ route }) => {
@@ -228,7 +229,7 @@ const LoginScreen = ({ route }) => {
           </Text>
         </View>
 
-        <ScrollView contentContainerStyle={styles.scrollContainer}>
+        <ScrollView contentContainerStyle={[styles.scrollContainer, column]}>
           <View style={styles.content}>
             <Text style={[styles.title, { color: currentTheme.textColor }]} accessibilityRole="header">
               {t('screen_account_status')}
@@ -429,7 +430,11 @@ const LoginScreen = ({ route }) => {
           {t('screen_account_title')}
         </Text>
       </View>
-      <ScrollView contentContainerStyle={styles.scrollContainer}>
+      <ScrollView
+        contentContainerStyle={[styles.scrollContainer, column]}
+        // The keyboard of a tablet on its side covers the form.
+        automaticallyAdjustKeyboardInsets={IS_TABLET}
+      >
         <View style={styles.content}>
           <Text style={[styles.title, { color: currentTheme.textColor }]} accessibilityRole="header">
             {t('screen_account_text')}

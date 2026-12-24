@@ -12,6 +12,7 @@ import { useTranslation } from 'react-i18next';
 import { useNavigation } from '@react-navigation/native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { projectLink } from '../../constant';
+import { column } from '../../utils/tablet';
 import { hairline } from '../../utils/tokens';
 
 export default function HelpScreen({ route }) {
@@ -42,7 +43,7 @@ export default function HelpScreen({ route }) {
           {t('screen_help_title')}
         </Text>
       </View>
-      <ScrollView>
+      <ScrollView contentContainerStyle={column}>
         <View style={styles.mainContent}>
           <Image style={styles.image} source={require('../../res/CO3.png')} />
           <View

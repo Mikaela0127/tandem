@@ -20,6 +20,7 @@ import { formatDate } from '../../utils/dates';
 import { useNavigation } from '@react-navigation/native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import InAppBrowser from 'react-native-inappbrowser-reborn';
+import { column } from '../../utils/tablet';
 
 export default function UserWorkScreen({ route }) {
   const [bookmarks, setBookmarks] = useState([]);
@@ -272,7 +273,7 @@ export default function UserWorkScreen({ route }) {
                 tintColor={currentTheme.primaryColor}
               />
             }
-            contentContainerStyle={styles.contentContainer}
+            contentContainerStyle={[styles.contentContainer, column]}
             scrollEventThrottle={16}
             removeClippedSubviews={true}
             maxToRenderPerBatch={10}
