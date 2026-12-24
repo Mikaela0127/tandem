@@ -42,8 +42,8 @@ export const dayColumns = (width, textScale = 1) => {
   return beside.cardWidth ? { rail, cardWidth: beside.cardWidth } : { rail: 0, cardWidth };
 };
 
-/** The width of the part at the left, or 0 where the window has no room for two. */
-export const leftParts = (width, textScale = 1) => {
+/** The width of the filters (left) and of a work's details (right), or 0 where there is no room beside. */
+export const sideParts = (width, textScale = 1) => {
   const scale = Math.max(1, textScale);
   return {
     filterPanel: width < TWO_PARTS * scale ? 0 : Math.round(FILTER_PANEL * Math.min(scale, 1.4)),
@@ -58,7 +58,7 @@ export const useWideLayout = () => {
   const width = useContentWidth();
   const textScale = useTextScale();
   if (!IS_TABLET) return NARROW;
-  return { width, ...cardColumns(width, textScale), ...leftParts(width, textScale) };
+  return { width, ...cardColumns(width, textScale), ...sideParts(width, textScale) };
 };
 
 export const useDayColumns = () => {

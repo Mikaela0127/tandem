@@ -773,7 +773,7 @@ const ChapterInfoScreen = ({ route }) => {
   }, [results.revision]);
   useEffect(() => setChaptersFailed(false), [translating, asked]);
   const pageWidth = useContentWidth();
-  // On a wide iPad page the work stands at the left, its chapters beside it.
+  // On a wide iPad page the chapters stand in the middle, the work at the right.
   const { workDetails: detailsWidth } = useWideLayout();
   const beside = detailsWidth > 0;
   // Of the list of chapters.
@@ -2174,23 +2174,6 @@ const ChapterInfoScreen = ({ route }) => {
       <WholeWorkStrip workId={workId} state={wholeWork} theme={currentTheme} t={t} />
 
       <View style={[styles.page, beside && styles.pageBeside]}>
-        {beside ? (
-          <ScrollView
-            style={[styles.details, { width: detailsWidth, borderRightColor: currentTheme.borderColor }]}
-            contentContainerStyle={{ padding: PAGE_PADDING, paddingBottom: PAGE_PADDING + bottomInset }}
-            refreshControl={<RefreshControl refreshing={loading} onRefresh={() => handleRefresh()} />}
-          >
-            {info}
-            {work ? (
-              <WorkDetails
-                work={work}
-                theme={currentTheme}
-                openTagSearch={openTagSearch}
-                onShowAllTags={handleShowAllTags}
-              />
-            ) : null}
-          </ScrollView>
-        ) : null}
         <View style={styles.page}>
           {beside ? <View style={styles.workInfo}>{chapterHeader}</View> : null}
           <FlatList
@@ -2225,6 +2208,23 @@ const ChapterInfoScreen = ({ route }) => {
             }
           />
         </View>
+        {beside ? (
+          <ScrollView
+            style={[styles.details, { width: detailsWidth, borderLeftColor: currentTheme.borderColor }]}
+            contentContainerStyle={{ padding: PAGE_PADDING, paddingBottom: PAGE_PADDING + bottomInset }}
+            refreshControl={<RefreshControl refreshing={loading} onRefresh={() => handleRefresh()} />}
+          >
+            {info}
+            {work ? (
+              <WorkDetails
+                work={work}
+                theme={currentTheme}
+                openTagSearch={openTagSearch}
+                onShowAllTags={handleShowAllTags}
+              />
+            ) : null}
+          </ScrollView>
+        ) : null}
       </View>
 
       <BookDetailsModal
@@ -2270,7 +2270,7 @@ const styles = StyleSheet.create({
   headerSpace: { flex: 1 },
   page: { flex: 1 },
   pageBeside: { flexDirection: 'row' },
-  details: { flexGrow: 0, borderRightWidth: hairline },
+  details: { flexGrow: 0, borderLeftWidth: hairline },
   titleRow: { flexDirection: 'row', alignItems: 'center', gap: 16, marginBottom: 16 },
   titleBeside: { flex: 1 },
   workInfo: {
