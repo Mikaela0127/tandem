@@ -1,5 +1,6 @@
 import React from 'react';
 import { StyleSheet, Text, View } from 'react-native';
+import { useCardRef } from '../../utils/keptPlace';
 import { CARD_GAP, useDayColumns } from '../../utils/wideLayout';
 
 /**
@@ -8,6 +9,7 @@ import { CARD_GAP, useDayColumns } from '../../utils/wideLayout';
  */
 export default function DayGroup({ title, theme, style, titleStyle, children }) {
   const { rail, cardWidth } = useDayColumns();
+  const cardRef = useCardRef();
   return (
     <View style={[style, rail > 0 && styles.beside]}>
       <Text
@@ -18,7 +20,9 @@ export default function DayGroup({ title, theme, style, titleStyle, children }) 
       </Text>
       <View style={cardWidth && styles.rows}>
         {React.Children.map(children, child => (
-          <View style={cardWidth && { width: cardWidth }}>{child}</View>
+          <View ref={cardRef(child.key)} style={cardWidth && { width: cardWidth }}>
+            {child}
+          </View>
         ))}
       </View>
     </View>

@@ -2,18 +2,22 @@ import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { FlatList, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useTranslation } from 'react-i18next';
+import { onProgressSaved } from '../../storage/dao/ProgressDAO';
 import { READ_AT } from '../../utils/readingProgress';
 import { hairline, mono } from '../../utils/tokens';
+import { useTextScale } from '../../utils/windowSize';
 import { useChapterTitle } from '../WorkScreen/useChapterTitle';
 import { PanelHeader } from './ReaderPanel';
 
 const ChapterRow = React.memo(({ index, title: name, progress, selected, titles, onOpen, theme }) => {
   const { t } = useTranslation();
   const title = useChapterTitle(name, titles);
+  const textScale = useTextScale();
   const read = progress >= READ_AT;
   const state = read ? t('screen_work_chapter_read') : progress > 0 ? `${Math.round(progress * 100)}%` : '';
   return (
     <TouchableOpacity
+      key={textScale}
       style={[styles.row, { borderColor: theme.borderColor }, selected && { backgroundColor: theme.inputBackground }]}
       onPress={() => onOpen(index)}
       accessibilityRole="button"
@@ -71,6 +75,15 @@ export default function ReaderChapters({
       live = false;
     };
   }, [workId, current, shown, progressDAO]);
+  // The place in the chapter just left is saved a moment after the next one opens.
+  useEffect(
+    () =>
+      onProgressSaved(save => {
+        if (String(save.workId) !== String(workId)) return;
+        setProgress(before => new Map(before).set(String(save.chapterID), save.progress));
+      }),
+    [workId],
+  );
 
   const list = useRef(null);
   const latest = useRef(onOpen);

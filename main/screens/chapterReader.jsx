@@ -987,7 +987,7 @@ const ChapterReader = ({
                 theme={currentTheme}
               />
               <ScrollView contentContainerStyle={[styles.panelMenu, { paddingBottom: insets.bottom + 12 }]}>
-                {translation.menu}
+                <Fragment key={textScale}>{translation.menu}</Fragment>
               </ScrollView>
             </>
           )}

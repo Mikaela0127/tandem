@@ -26,6 +26,7 @@ import Icon from 'react-native-vector-icons/MaterialIcons';
 import { useTranslation } from 'react-i18next';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { column, IS_TABLET } from '../utils/tablet';
+import { useTextScale } from '../utils/windowSize';
 import { backdropColor, dialogShadow, hairline, radius } from '../utils/tokens';
 
 const AO3_BASE_URL = 'https://archiveofourown.org/autocomplete';
@@ -441,6 +442,7 @@ const AdvancedSearchScreen = ({
   tagMode = { active: false, tagName: null },
 }) => {
   const { t } = useTranslation();
+  const textScale = useTextScale();
   const { bottom: bottomInset, left, right } = useSafeAreaInsets();
   const dialogInsets = useDialogInsets();
   const dialogRoom = { paddingTop: dialogInsets.top, paddingBottom: dialogInsets.bottom };
@@ -1203,6 +1205,7 @@ const AdvancedSearchScreen = ({
     // covers the bottom navigation, so the list's end needs the inset, and the sides do
     // when the phone is turned.
     <View
+      key={textScale}
       style={[
         styles.screen,
         { backgroundColor: currentTheme.backgroundColor, paddingLeft: left, paddingRight: right },

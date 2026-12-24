@@ -1,9 +1,10 @@
-import React, { useCallback, useEffect, useRef, useState } from 'react';
+import React, { Fragment, useCallback, useEffect, useRef, useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, useWindowDimensions, View } from 'react-native';
 import Modal from './AppModal';
 import { placePopover } from '../../utils/placePopover';
 import { useDialogInsets } from '../../utils/dialogInsets';
 import { dialogShadow, hairline, radius } from '../../utils/tokens';
+import { useTextScale } from '../../utils/windowSize';
 
 /**
  * A panel next to the button that opened it (`anchorRef`), for an iPad. It follows the
@@ -12,6 +13,7 @@ import { dialogShadow, hairline, radius } from '../../utils/tokens';
 export default function Popover({ visible, onClose, onDismiss, anchorRef, side, width = 320, theme, children }) {
   const window = useWindowDimensions();
   const insets = useDialogInsets();
+  const textScale = useTextScale();
   const [anchor, setAnchor] = useState(null);
   const [height, setHeight] = useState(0);
   const close = useRef(onClose);
@@ -77,7 +79,7 @@ export default function Popover({ visible, onClose, onDismiss, anchorRef, side, 
             keyboardShouldPersistTaps="handled"
             onContentSizeChange={(_width, contentHeight) => setHeight(Math.ceil(contentHeight) + 2)}
           >
-            {children}
+            <Fragment key={textScale}>{children}</Fragment>
           </ScrollView>
         </View>
       ) : null}

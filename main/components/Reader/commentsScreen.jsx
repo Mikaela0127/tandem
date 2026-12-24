@@ -8,7 +8,7 @@ import {
   TouchableOpacity,
   View,
 } from 'react-native';
-import { useEffect, useRef, useState } from 'react';
+import { Fragment, useEffect, useRef, useState } from 'react';
 import { fetchComments } from '../../web/worksScreen/fetchComments';
 import HtmlTextRenderer from '../common/HtmlTextRenderer';
 import { getJsonSettings } from '../../storage/jsonSettings';
@@ -19,6 +19,7 @@ import { useTranslation } from 'react-i18next';
 import { useNavigation } from '@react-navigation/native';
 import { column, IS_TABLET } from '../../utils/tablet';
 import { hairline, radius } from '../../utils/tokens';
+import { useTextScale } from '../../utils/windowSize';
 
 export const CommentsScreen = ({
   setCommentsVisible,
@@ -45,6 +46,7 @@ export const CommentsScreen = ({
   const [preferHTML, setPreferHTML] = useState(false);
   const [minusList, setMinusList] = useState([]);
   const [page, setPage] = useState(1);
+  const textScale = useTextScale();
   const keptTranslations = useRef(new Map()).current;
 
   const { t } = useTranslation();
@@ -99,7 +101,7 @@ export const CommentsScreen = ({
   });
 
   const renderItem = ({ item }) => {
-    return renderComment(item);
+    return <Fragment key={textScale}>{renderComment(item)}</Fragment>;
   };
 
   const renderComment = (comment, depth = 0) => (

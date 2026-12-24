@@ -69,7 +69,8 @@ export const useKeyCommands = (keys, { active = true, blocks = false } = {}) => 
     if (!IS_TABLET || !active) return undefined;
     const mine = scope.current;
     scopes.push(mine);
-    scopes.sort((a, b) => a.order - b.order);
+    // What blocks lies over all that does not, also over a part that comes back under it.
+    scopes.sort((a, b) => a.blocks - b.blocks || a.order - b.order);
     sync();
     return () => {
       scopes.splice(scopes.indexOf(mine), 1);

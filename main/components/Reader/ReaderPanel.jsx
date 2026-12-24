@@ -7,7 +7,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useEscape } from '../../utils/keyCommands';
 import { ShellInset } from '../../utils/shell';
 import { backdropColor, dialogShadow, hairline } from '../../utils/tokens';
-import { useWindowWidth } from '../../utils/windowSize';
+import { useTextScale, useWindowWidth } from '../../utils/windowSize';
 
 /**
  * One panel of the reader on an iPad (utils/readerPanels.js). It keeps its content while
@@ -56,7 +56,7 @@ export default function ReaderPanel({ side, panel, onClose, theme, children }) {
 export const PanelHeader = ({ title, onClose, theme }) => {
   const { t } = useTranslation();
   return (
-    <View style={[styles.header, { borderColor: theme.borderColor }]}>
+    <View key={useTextScale()} style={[styles.header, { borderColor: theme.borderColor }]}>
       <Text style={[styles.title, { color: theme.textColor }]} accessibilityRole="header" numberOfLines={1}>
         {title}
       </Text>

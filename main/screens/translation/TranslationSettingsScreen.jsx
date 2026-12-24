@@ -11,6 +11,7 @@ import Icon from 'react-native-vector-icons/MaterialIcons';
 import { AppContext } from '../../app';
 import { IS_TABLET } from '../../utils/tablet';
 import { switchColors } from '../../utils/tokens';
+import { useTextScale } from '../../utils/windowSize';
 import { deleteProviderConfig, loadTranslationSettings, setActiveConfig, setTargetLang } from '../../translation/configStore';
 import { hasKey } from '../../translation/keys';
 import { presetName } from '../../translation/presetText';
@@ -42,6 +43,7 @@ function LinkRow({ theme, icon, label, detail, onPress }) {
 const budgetShown = b => ({ USD: b.USD ? String(b.USD) : '', CNY: b.CNY ? String(b.CNY) : '' });
 
 export default function TranslationSettingsScreen() {
+  const textScale = useTextScale();
   const { currentTheme: theme } = useContext(AppContext);
   const { t } = useTranslation();
   const navigation = useNavigation();
@@ -230,7 +232,7 @@ export default function TranslationSettingsScreen() {
         : t('translation_settings_no_key_needed');
 
   return (
-    <SafeAreaView style={[styles.container, { backgroundColor: theme.backgroundColor }]} edges={['top', 'left', 'right']}>
+    <SafeAreaView key={textScale} style={[styles.container, { backgroundColor: theme.backgroundColor }]} edges={['top', 'left', 'right']}>
       <Header theme={theme} title={t('translation_settings_title')} onBack={() => navigation.goBack()} />
       <ScrollView automaticallyAdjustKeyboardInsets={IS_TABLET} contentContainerStyle={styles.content}>
         <Text style={[styles.paragraph, { color: theme.secondaryTextColor }]}>{t('translation_stance')}</Text>

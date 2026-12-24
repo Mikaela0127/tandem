@@ -20,7 +20,10 @@ import { useTranslation } from 'react-i18next';
 import { useNavigation } from '@react-navigation/native';
 import { radius } from '../utils/tokens';
 import { IS_TABLET } from '../utils/tablet';
+import { useKeptPlace } from '../utils/keptPlace';
+import { useContentWidth } from '../utils/shell';
 import { usePageSides } from '../utils/wideLayout';
+import { useTextScale } from '../utils/windowSize';
 
 const HistoryScreen = ({
   currentTheme,
@@ -315,7 +318,11 @@ const HistoryScreen = ({
     }
   };
 
+  const textScale = useTextScale();
+  const kept = useKeptPlace(`${useContentWidth()} ${textScale}`);
+
   const handleScroll = event => {
+    kept.props?.onScroll(event);
     const { layoutMeasurement, contentOffset, contentSize } = event.nativeEvent;
     const paddingToBottom = 20;
 
@@ -336,8 +343,10 @@ const HistoryScreen = ({
     );
   }
 
-  return (
+  return kept.wrap(
     <View
+      // Drawn anew for another text size, on a phone from above.
+      key={IS_TABLET ? textScale : undefined}
       style={[
         styles.container,
         { backgroundColor: currentTheme.backgroundColor },
@@ -345,6 +354,8 @@ const HistoryScreen = ({
     >
       <ScrollView
         style={styles.mainContent}
+        {...kept.props}
+        ref={kept.list}
         onScroll={handleScroll}
         scrollEventThrottle={16}
         refreshControl={
@@ -430,7 +441,7 @@ const HistoryScreen = ({
         onApplyFilter={applyDateFilter}
         anchorRef={calendarButton}
       />
-    </View>
+    </View>,
   );
 };
 

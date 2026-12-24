@@ -2,7 +2,7 @@ import React from 'react';
 import { StyleSheet, TouchableOpacity } from 'react-native';
 import Icon from 'react-native-vector-icons/MaterialIcons';
 import { useTranslation } from 'react-i18next';
-import { setSidebar, useShell } from '../../utils/shell';
+import { showSidebar, useShell } from '../../utils/shell';
 import { radius } from '../../utils/tokens';
 
 /** Brings the sidebar back where the reader has put it away; otherwise nothing. */
@@ -12,7 +12,7 @@ export default function SidebarButton({ theme }) {
   return (
     <TouchableOpacity
       style={[styles.button, { backgroundColor: theme.buttonBackground }]}
-      onPress={() => setSidebar('full')}
+      onPress={() => showSidebar(true)}
       hitSlop={5}
       accessibilityRole="button"
       accessibilityLabel={t('sidebar_show')}

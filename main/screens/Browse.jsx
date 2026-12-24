@@ -10,6 +10,7 @@ import {
   RefreshControl,
   StyleSheet,
   Text,
+  TextInput,
   TouchableOpacity,
   View,
 } from 'react-native';
@@ -30,6 +31,7 @@ import { useIsFocused } from '@react-navigation/native';
 import { useEscape } from '../utils/keyCommands';
 import { IS_TABLET } from '../utils/tablet';
 import { useWideLayout } from '../utils/wideLayout';
+import { useTextScale } from '../utils/windowSize';
 import { NO_FILTERS, searchesFor } from '../utils/searchForm';
 import { hiddenFromScreenReader } from '../utils/accessibility';
 
@@ -98,18 +100,20 @@ const BrowseScreen = ({
 
   // The window was turned or resized: the panel goes to its place without a slide.
   const wasBeside = useRef(beside);
+  const openedByHand = useRef(false);
   useLayoutEffect(() => {
     if (wasBeside.current === beside) return;
     wasBeside.current = beside;
     slideAnim.stopAnimation();
-    slideAnim.setValue(beside ? 0 : belowScreen());
-    setSearchOpen(false);
-    // The form goes out of sight, and with it a field that was being filled in.
-    if (!beside) Keyboard.dismiss();
+    // A form in use stays on show, over the results where it has no room beside them.
+    const inUse = openedByHand.current || !!TextInput.State.currentlyFocusedInput();
+    slideAnim.setValue(beside || inUse ? 0 : belowScreen());
+    setSearchOpen(!beside && inUse);
   }, [beside, slideAnim]);
 
   const openSearch = () => {
     if (beside) return;
+    openedByHand.current = true;
     setSearchMounted(true);
     Animated.timing(slideAnim, {
       toValue: 0,
@@ -135,6 +139,7 @@ const BrowseScreen = ({
 
   const closeSearch = () => {
     Keyboard.dismiss();
+    openedByHand.current = false;
     if (beside) return;
     Animated.timing(slideAnim, {
       toValue: belowScreen(),
@@ -655,9 +660,11 @@ const BrowseScreen = ({
     [viewMode, currentTheme, jsonSettings],
   );
 
+  const textScale = useTextScale();
   const renderLoading = () => {
     return (
       <View
+        key={textScale}
         style={[
           styles.centerContainer,
           { backgroundColor: currentTheme.backgroundColor },
@@ -674,6 +681,7 @@ const BrowseScreen = ({
   const rennderError = () => {
     return (
       <View
+        key={textScale}
         style={[
           styles.centerContainer,
           { backgroundColor: currentTheme.backgroundColor },

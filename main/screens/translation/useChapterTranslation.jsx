@@ -9,7 +9,7 @@
 // Nothing here logs: chapter text and translations must not reach a device log.
 
 import React, { useCallback, useEffect, useRef, useState } from 'react';
-import { KeyboardAvoidingView, Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, TouchableOpacity, View } from 'react-native';
+import { KeyboardAvoidingView, Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, TouchableOpacity, useWindowDimensions, View } from 'react-native';
 import Modal from '../../components/common/AppModal';
 import { useDialogInsets } from '../../utils/dialogInsets';
 import Icon from 'react-native-vector-icons/MaterialIcons';
@@ -38,6 +38,8 @@ const MODES = ['bilingual', 'translation', 'original'];
 // A sheet opened by a long press appears under the finger that is still pressing; the
 // lift must not choose an item or close the sheet.
 const SHEET_GUARD_MS = 400;
+// The reader's bar at the top, with some room.
+const TOP_BAR = 64;
 const STYLES = ['plain', 'muted', 'bar'];
 
 // What a session takes from the translation settings: the active configuration and the
@@ -60,6 +62,9 @@ export function useChapterTranslation({ webViewRef, workId, chapterID, chapterKe
   const [startError, setStartError] = useState(null);
   const [menuOpen, setMenuOpen] = useState(false);
   const dialogInsets = useDialogInsets();
+  // Between the bar at the top and the place of the line: large text in a low window can
+  // be higher.
+  const lineRoom = Math.max(140, useWindowDimensions().height - dialogInsets.top - TOP_BAR - lineBottom);
   const [sheetSeg, setSheetSeg] = useState(null);
   const [declinedSeg, setDeclinedSeg] = useState(null);
   // The text of the line that the reader has put away.
@@ -556,13 +561,15 @@ export function useChapterTranslation({ webViewRef, workId, chapterID, chapterKe
   const overlay = (
     <>
       {line && line.action === 'approve' ? (
-        <View style={[styles.line, { bottom: lineBottom }, IS_TABLET && styles.lineTablet, styles.lineColumn, { backgroundColor: theme.cardBackground, borderColor: theme.borderColor }]}>
-          <Text style={[styles.estimateText, { color: theme.textColor }]}>{line.text}</Text>
-          {line.notes.map(note => (
-            <Text key={note} style={[styles.estimateNote, { color: theme.secondaryTextColor }]}>
-              {note}
-            </Text>
-          ))}
+        <View style={[styles.line, { bottom: lineBottom }, IS_TABLET && styles.lineTablet, styles.lineColumn, { maxHeight: lineRoom, backgroundColor: theme.cardBackground, borderColor: theme.borderColor }]}>
+          <ScrollView style={styles.estimate} bounces={false}>
+            <Text style={[styles.estimateText, { color: theme.textColor }]}>{line.text}</Text>
+            {line.notes.map(note => (
+              <Text key={note} style={[styles.estimateNote, { color: theme.secondaryTextColor }]}>
+                {note}
+              </Text>
+            ))}
+          </ScrollView>
           <View style={styles.lineActions}>
             <TouchableOpacity hitSlop={ACTION_HIT_SLOP} accessibilityRole="button" onPress={() => sessionRef.current?.stop()}>
               <Text style={[styles.lineAction, styles.lineActionInPair, { color: theme.secondaryTextColor }]}>{t('translation_estimate_not_now')}</Text>
@@ -711,6 +718,7 @@ const styles = StyleSheet.create({
     borderWidth: hairline,
   },
   // Centred. A left and a right edge would win over the greatest width and hold it on the left.
+  estimate: { alignSelf: 'stretch', flexGrow: 0, flexShrink: 1 },
   lineTablet: { ...bottomSheet, left: 'auto', right: 'auto', width: '92%' },
   lineText: { flex: 1, fontSize: 14 },
   lineAction: { fontSize: 14, fontWeight: '600', marginLeft: 12 },

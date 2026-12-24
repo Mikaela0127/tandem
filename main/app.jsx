@@ -43,7 +43,7 @@ import { AUTOMATIC, schemeFor, themeFor } from './utils/themeChoice';
 import { withLiveTheme } from './utils/withLiveTheme';
 import { useTextScale } from './utils/windowSize';
 import { useKeyCommands } from './utils/keyCommands';
-import { loadSidebar, setSidebar, useOwnTitle, useShell } from './utils/shell';
+import { loadSidebar, ShellReady, showSidebar, useOwnTitle, useShell } from './utils/shell';
 import { useDisplaySettings } from './utils/useDisplaySettings';
 import { hairline, radius } from './utils/tokens';
 import { column, IS_TABLET } from './utils/tablet';
@@ -134,10 +134,10 @@ const themed = {
   About: withLiveTheme(AboutScreen),
   WordReplacer: withLiveTheme(WordReplacer, { keepsState: true }),
   // These read the theme themselves; the setup and the glossary editor hold typed text.
-  TranslationSettings: withLiveTheme(TranslationSettingsScreen),
+  TranslationSettings: withLiveTheme(TranslationSettingsScreen, { keepsState: true }),
   TranslationUsage: withLiveTheme(TranslationUsageScreen),
   TranslationStorage: withLiveTheme(TranslationStorageScreen),
-  GlossaryList: withLiveTheme(GlossaryListScreen),
+  GlossaryList: withLiveTheme(GlossaryListScreen, { keepsState: true }),
 };
 
 // What opens beside the list of More on an iPad, with the pages that these open.
@@ -262,6 +262,7 @@ const AppWrapper = () => {
 
   // The page on top has the window for itself, so the sidebar of an iPad is away.
   const [covered, setCovered] = useState(false);
+  const ready = !loading && !!jsonSettings?.finishedOnboarding;
   const goTo = useCallback((place, category) => {
     closePages();
     if (place === 'library') setSelectedCollection(category);
@@ -344,84 +345,84 @@ const AppWrapper = () => {
           <GestureHandlerRootView {...hiddenFromScreenReader(challengeShown)}>
             <SafeAreaProvider style={{ flex: 1 }}>
               <JSErrorScreen currentTheme={currentTheme}>
-                <NavigationContainer
-                  ref={navigationRef}
-                  onStateChange={state =>
-                    setCovered(COVERS_SIDEBAR.includes(state?.routes[state.index]?.name))
-                  }
-                >
-                  <Stack.Navigator
-                    screenOptions={{ headerShown: false }}
-                    screenLayout={shellScreenLayout}
-                    initialRouteName={'Home'}
+                <ShellReady.Provider value={ready}>
+                  <NavigationContainer
+                    ref={navigationRef}
+                    onStateChange={state =>
+                      setCovered(COVERS_SIDEBAR.includes(state?.routes[state.index]?.name))
+                    }
                   >
-                    <Stack.Screen name={'Home'} component={App} />
-                    <Stack.Screen name={'Work'} component={themed.Work} />
-                    <Stack.Screen name={'Reader'} component={themed.Reader} />
-                    <Stack.Screen name={'User'} component={themed.User} />
-                    <Stack.Screen
-                      name={'UserWork'}
-                      component={themed.UserWork}
-                    />
-                    <Stack.Screen name={'Storage'} component={themed.Storage} />
-                    <Stack.Screen name={'Statistics'} component={themed.Statistics} />
-                    <Stack.Screen
-                      name={'ReadLater'}
-                      component={themed.ReadLater}
-                    />
-                    <Stack.Screen
-                      name={'Preferences'}
-                      component={themed.Preferences}
-                    />
-                    <Stack.Screen name={'Account'} component={themed.Account} />
-                    <Stack.Screen
-                      name={'KudosHistory'}
-                      component={themed.KudosHistory}
-                    />
-                    <Stack.Screen name={'Help'} component={themed.Help} />
-                    <Stack.Screen name={'Debug'} component={themed.Debug} />
-                    <Stack.Screen
-                      name={'Categories'}
-                      component={themed.Categories}
-                    />
-                    <Stack.Screen
-                      name={'Bookmarks'}
-                      component={themed.Bookmarks}
-                    />
-                    <Stack.Screen name={'About'} component={themed.About} />
-                    <Stack.Screen
-                      name={'WordReplacer'}
-                      component={themed.WordReplacer}
-                    />
-                    <Stack.Screen
-                      name={'TranslationSettings'}
-                      component={themed.TranslationSettings}
-                    />
-                    <Stack.Screen
-                      name={'TranslationSetup'}
-                      component={TranslationSetupScreen}
-                    />
-                    <Stack.Screen
-                      name={'TranslationUsage'}
-                      component={themed.TranslationUsage}
-                    />
-                    <Stack.Screen
-                      name={'TranslationStorage'}
-                      component={themed.TranslationStorage}
-                    />
-                    <Stack.Screen
-                      name={'GlossaryList'}
-                      component={themed.GlossaryList}
-                    />
-                    <Stack.Screen
-                      name={'GlossaryEdit'}
-                      component={GlossaryEditScreen}
-                    />
-                  </Stack.Navigator>
-                </NavigationContainer>
-                {IS_TABLET && !loading && jsonSettings?.finishedOnboarding ? (
-                  <Sidebar covered={covered} goTo={goTo} />
-                ) : null}
+                    <Stack.Navigator
+                      screenOptions={{ headerShown: false }}
+                      screenLayout={shellScreenLayout}
+                      initialRouteName={'Home'}
+                    >
+                      <Stack.Screen name={'Home'} component={App} />
+                      <Stack.Screen name={'Work'} component={themed.Work} />
+                      <Stack.Screen name={'Reader'} component={themed.Reader} />
+                      <Stack.Screen name={'User'} component={themed.User} />
+                      <Stack.Screen
+                        name={'UserWork'}
+                        component={themed.UserWork}
+                      />
+                      <Stack.Screen name={'Storage'} component={themed.Storage} />
+                      <Stack.Screen name={'Statistics'} component={themed.Statistics} />
+                      <Stack.Screen
+                        name={'ReadLater'}
+                        component={themed.ReadLater}
+                      />
+                      <Stack.Screen
+                        name={'Preferences'}
+                        component={themed.Preferences}
+                      />
+                      <Stack.Screen name={'Account'} component={themed.Account} />
+                      <Stack.Screen
+                        name={'KudosHistory'}
+                        component={themed.KudosHistory}
+                      />
+                      <Stack.Screen name={'Help'} component={themed.Help} />
+                      <Stack.Screen name={'Debug'} component={themed.Debug} />
+                      <Stack.Screen
+                        name={'Categories'}
+                        component={themed.Categories}
+                      />
+                      <Stack.Screen
+                        name={'Bookmarks'}
+                        component={themed.Bookmarks}
+                      />
+                      <Stack.Screen name={'About'} component={themed.About} />
+                      <Stack.Screen
+                        name={'WordReplacer'}
+                        component={themed.WordReplacer}
+                      />
+                      <Stack.Screen
+                        name={'TranslationSettings'}
+                        component={themed.TranslationSettings}
+                      />
+                      <Stack.Screen
+                        name={'TranslationSetup'}
+                        component={TranslationSetupScreen}
+                      />
+                      <Stack.Screen
+                        name={'TranslationUsage'}
+                        component={themed.TranslationUsage}
+                      />
+                      <Stack.Screen
+                        name={'TranslationStorage'}
+                        component={themed.TranslationStorage}
+                      />
+                      <Stack.Screen
+                        name={'GlossaryList'}
+                        component={themed.GlossaryList}
+                      />
+                      <Stack.Screen
+                        name={'GlossaryEdit'}
+                        component={GlossaryEditScreen}
+                      />
+                    </Stack.Navigator>
+                  </NavigationContainer>
+                  {IS_TABLET && ready ? <Sidebar covered={covered} goTo={goTo} /> : null}
+                </ShellReady.Provider>
               </JSErrorScreen>
             </SafeAreaProvider>
           </GestureHandlerRootView>
@@ -904,7 +905,7 @@ const App = () => {
       command: true,
       control: true,
       title: t(shell.kind === 'hidden' ? 'sidebar_show' : 'sidebar_hide'),
-      run: () => setSidebar(shell.kind === 'hidden' ? 'full' : 'hidden'),
+      run: () => showSidebar(shell.kind === 'hidden'),
     },
   ]);
 
@@ -1157,9 +1158,9 @@ const App = () => {
           />
         )}
 
-        {/* More keeps what was typed in its pages; it looks after the text size itself. */}
+        {/* On an iPad the pages look after the text size themselves, and keep their place. */}
         <View
-          key={IS_TABLET && activeScreen === 'more' ? 'more' : `page ${textScale}`}
+          key={IS_TABLET ? 'page' : `page ${textScale}`}
           style={[
             styles.container,
             { paddingLeft: insets.left, paddingRight: insets.right },

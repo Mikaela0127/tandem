@@ -33,6 +33,8 @@ export const shellLayout = (width, textScale = 1, choice = 'full') => {
 export const fitsBeside = (width, textScale = 1) => width >= FULL_FROM * Math.max(1, textScale);
 
 let choice = 'full';
+// The form the sidebar had before it was hidden, for when it comes back.
+let shown = 'full';
 let chosen = false;
 const listeners = new Set();
 const subscribe = listener => {
@@ -41,6 +43,7 @@ const subscribe = listener => {
 };
 const change = next => {
   choice = next;
+  if (next !== 'hidden') shown = next;
   listeners.forEach(listener => listener());
 };
 
@@ -50,12 +53,18 @@ export const setSidebar = next => {
   AsyncStorage.setItem(SIDEBAR_KEY, next).catch(err => console.warn('Sidebar not remembered:', err));
 };
 
+/** Hides the sidebar, or brings it back in the form it had. */
+export const showSidebar = visible => setSidebar(visible ? shown : 'hidden');
+
 /** Reads the reader's choice, once, while the app starts. */
 export const loadSidebar = async () => {
   if (!IS_TABLET) return;
   const saved = await AsyncStorage.getItem(SIDEBAR_KEY).catch(() => null);
   if (!chosen && CHOICES.includes(saved)) change(saved);
 };
+
+/** Whether the app is past its start and the first steps, which stand in the window alone. */
+export const ShellReady = createContext(true);
 
 const BAR = { kind: 'bar', inset: 0, fullWidth: 0 };
 
@@ -64,7 +73,8 @@ export const useShell = () => {
   const width = useWindowWidth();
   const textScale = useTextScale();
   const current = useSyncExternalStore(subscribe, () => choice);
-  return IS_TABLET ? shellLayout(width, textScale, current) : BAR;
+  const ready = useContext(ShellReady);
+  return IS_TABLET && ready ? shellLayout(width, textScale, current) : BAR;
 };
 
 /** Whether the pages of the places show their title themselves: beside the sidebar. */

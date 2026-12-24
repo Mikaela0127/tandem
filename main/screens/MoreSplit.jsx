@@ -86,7 +86,15 @@ const Split = ({ state, navigation, children }) => {
         </View>
       ) : null}
       <ShellInset.Provider value={inset + listWidth}>
-        <View style={styles.fill} onTouchStart={() => (unasked.current = false)}>
+        <View
+          style={styles.fill}
+          onTouchStart={() => (unasked.current = false)}
+          // A trackpad or a mouse scrolls without touching.
+          onScrollShouldSetResponderCapture={() => {
+            unasked.current = false;
+            return false;
+          }}
+        >
           {/* Its own: the insets are those of this part, not of the window. */}
           <SafeAreaProvider style={styles.fill}>{children}</SafeAreaProvider>
         </View>

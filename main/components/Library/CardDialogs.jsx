@@ -52,24 +52,29 @@ export function CardDialogsHost({ children }) {
   );
 }
 
-/** A stand-in for a ref: the point of `cardRef` that was touched, or its middle. */
+/**
+ * A stand-in for a ref: the point of `cardRef` that was touched, or its middle. The last one
+ * known once the card is gone, made anew in another row.
+ */
 export const touchedPoint = (cardRef, event) => {
   const { pageX, pageY } = event?.nativeEvent ?? {};
   let offset = null;
+  let last = [0, 0, 0, 0];
   return {
     current: {
       measureInWindow: report => {
         if (!cardRef.current) {
-          report(0, 0, 0, 0);
+          report(...last);
           return;
         }
         cardRef.current.measureInWindow((x, y, width, height) => {
           if (!width) {
-            report(0, 0, 0, 0);
+            report(...last);
             return;
           }
           offset ??= pageX == null ? { x: width / 2, y: height / 2 } : { x: pageX - x, y: pageY - y };
-          report(x + Math.min(offset.x, width), y + Math.min(offset.y, height), 1, 1);
+          last = [x + Math.min(offset.x, width), y + Math.min(offset.y, height), 1, 1];
+          report(...last);
         });
       },
     },

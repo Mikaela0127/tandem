@@ -108,6 +108,7 @@ export const POSITION_SCRIPT_BODY = `
     }
 
     let tdmWidth = window.innerWidth;
+    let tdmHeight = window.innerHeight;
     let tdmHeld = null; // the place read after the last scroll
     let tdmHeldAt = null; // the scroll offset where it was put back
     let tdmHolding = false;
@@ -146,10 +147,28 @@ export const POSITION_SCRIPT_BODY = `
     }
 
     // A translation changes the height of the paragraph at the top, without a scroll.
+    // While the place is being put back, the held one is measured again too: it is a part
+    // of the height of that paragraph.
     function tdmHeightsChanged() {
-      if (!tdmHeld || tdmHolding || window.innerWidth !== tdmWidth) return;
+      if (!tdmHeld) return;
+      const settling = tdmSettling();
+      if (!settling && window.innerWidth !== tdmWidth) return;
       tdmHeld = tdmCurrentPosition();
-      tdmHeldAt = null;
+      tdmHeldAt = settling ? window.scrollY : null;
+    }
+
+    // Before such a change: the held place is measured against the heights as they are.
+    function tdmHeightsWillChange() {
+      if (tdmHeld && tdmSettling()) tdmPutBack();
+    }
+
+    function tdmSettling() {
+      return tdmHolding || (window.innerWidth !== tdmWidth && !tdmReaderMoved && !tdmFlinging());
+    }
+
+    // In the middle of a fling the held place is an old one.
+    function tdmFlinging() {
+      return tdmScrollingSince !== null && Date.now() - tdmScrollingSince > 150;
     }
 
     function tdmPutBack() {
@@ -167,11 +186,14 @@ export const POSITION_SCRIPT_BODY = `
 
     // iOS can move the page again while its turning animation runs, hence the repeats.
     function tdmWidthChanged() {
-      if (window.innerWidth === tdmWidth) return;
+      if (window.innerWidth === tdmWidth) {
+        tdmHeightChanged();
+        return;
+      }
       tdmWidth = window.innerWidth;
+      tdmHeight = window.innerHeight;
       if (!tdmHeld) return;
-      // In the middle of a fling the held place is an old one.
-      if (!tdmHolding && tdmScrollingSince !== null && Date.now() - tdmScrollingSince > 150) return;
+      if (!tdmHolding && tdmFlinging()) return;
       tdmStopHolding();
       tdmHolding = true;
       tdmPutBack();
@@ -184,6 +206,14 @@ export const POSITION_SCRIPT_BODY = `
           if (tdmOnSettled) tdmOnSettled();
         }, delay);
       });
+    }
+    // A higher window can reach the end of the chapter before the held place is at its top.
+    // The place is held on to, for when the window is lower again.
+    function tdmHeightChanged() {
+      if (window.innerHeight === tdmHeight) return;
+      tdmHeight = window.innerHeight;
+      if (tdmHolding || !tdmHeld || tdmHeld.progress <= 0 || tdmHeld.progress >= 1 || tdmFlinging()) return;
+      tdmPutBack();
     }
     window.addEventListener('resize', tdmWidthChanged);
     // A tap, such as the one that shows the bars, leaves the page where it was.

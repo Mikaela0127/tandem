@@ -148,6 +148,7 @@ export const TRANSLATION_SCRIPT_BODY = `
 
     // Runs fn, then scrolls so the block at the top of the screen stays where it was.
     function tdmTrKeepPlace(fn) {
+      tdmHeightsWillChange();
       let ref = null;
       let before = 0;
       if (window.scrollY > 0) {

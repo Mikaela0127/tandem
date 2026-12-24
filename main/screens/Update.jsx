@@ -14,8 +14,11 @@ import { run } from '../web/updater';
 import { useTranslation } from 'react-i18next';
 import { useNavigation } from '@react-navigation/native';
 import { hairline, radius } from '../utils/tokens';
-import { useOwnTitle } from '../utils/shell';
+import { useKeptPlace } from '../utils/keptPlace';
+import { useContentWidth, useOwnTitle } from '../utils/shell';
+import { IS_TABLET } from '../utils/tablet';
 import { usePageSides, useWideLayout } from '../utils/wideLayout';
+import { useTextScale } from '../utils/windowSize';
 import SidebarButton from '../components/app/SidebarButton';
 
 const UpdateScreen = ({
@@ -42,6 +45,8 @@ const UpdateScreen = ({
   const pageSides = usePageSides();
   const ownTitle = useOwnTitle();
   const inRows = useWideLayout().columns > 1;
+  const textScale = useTextScale();
+  const kept = useKeptPlace(`${useContentWidth()} ${textScale}`);
 
   const { t } = useTranslation();
 
@@ -179,8 +184,10 @@ const UpdateScreen = ({
 
   const groupedUpdates = groupUpdatesByDate(updates);
 
-  return (
+  return kept.wrap(
     <View
+      // Drawn anew for another text size, on a phone from above.
+      key={IS_TABLET ? textScale : undefined}
       style={[
         styles.container,
         { backgroundColor: currentTheme.backgroundColor },
@@ -241,6 +248,8 @@ const UpdateScreen = ({
 
       <ScrollView
         style={styles.scrollView}
+        {...kept.props}
+        ref={kept.list}
         contentContainerStyle={pageSides}
         refreshControl={
           <RefreshControl
@@ -304,7 +313,7 @@ const UpdateScreen = ({
 
         <View style={styles.bottomPadding} />
       </ScrollView>
-    </View>
+    </View>,
   );
 };
 

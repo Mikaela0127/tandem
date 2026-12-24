@@ -73,3 +73,14 @@ test('the page under a dialog gets no keys, and has them again after it', () => 
   press('command+1');
   expect(log).toEqual(['library']);
 });
+
+test('a panel that comes back under an open dialog leaves Escape to the dialog', () => {
+  const both = shown => (
+    <App>{[<Panel key="a" name="chapters" active={shown} />, <Panel key="b" name="dialog" blocks />]}</App>
+  );
+  show(both(true));
+  show(both(false));
+  show(both(true));
+  press('escape');
+  expect(log).toEqual(['close dialog']);
+});

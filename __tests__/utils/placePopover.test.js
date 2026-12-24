@@ -41,3 +41,14 @@ test('stays inside every window, scrolling where it is too tall', () => {
     }
   }
 });
+
+test('stays in sight when its anchor has left the window', () => {
+  for (const side of ['below', 'start']) {
+    for (const y of [-400, -20, 820, 1500]) {
+      const place = placePopover({ anchor: { x: 300, y, width: 1, height: 1 }, size, window, side });
+      expect(place.top).toBeGreaterThanOrEqual(12);
+      expect(place.top + Math.min(size.height, place.maxHeight)).toBeLessThanOrEqual(788);
+      expect(place.maxHeight).toBeGreaterThan(300);
+    }
+  }
+});

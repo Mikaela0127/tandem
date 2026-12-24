@@ -8,7 +8,7 @@ const clamp = (value, low, high) => Math.max(low, Math.min(value, high));
  * window. `side` 'right' stands beside the anchor; 'below' hangs under it with the right
  * edges in line, or stands above it where there is more room; 'start' does the same with
  * the left edges in line, for a menu at a touched point. `maxHeight` is for content that
- * has to scroll there.
+ * has to scroll there. An anchor that has left the window counts as at its edge.
  */
 export const placePopover = ({ anchor, size, window, insets = {}, side = 'below' }) => {
   const area = {
@@ -32,11 +32,13 @@ export const placePopover = ({ anchor, size, window, insets = {}, side = 'below'
   }
 
   const left = across(side === 'start' ? anchor.x : anchor.x + anchor.width - width);
-  const below = area.bottom - (anchor.y + anchor.height + GAP);
-  const above = anchor.y - GAP - area.top;
+  const from = clamp(anchor.y, area.top, area.bottom);
+  const to = clamp(anchor.y + anchor.height, area.top, area.bottom);
+  const below = area.bottom - (to + GAP);
+  const above = from - GAP - area.top;
   if (size.height <= below || below >= above) {
     const maxHeight = Math.max(0, below);
-    return { left, top: anchor.y + anchor.height + GAP, width, maxHeight };
+    return { left, top: to + GAP, width, maxHeight };
   }
-  return { left, top: anchor.y - GAP - Math.min(size.height, above), width, maxHeight: above };
+  return { left, top: from - GAP - Math.min(size.height, above), width, maxHeight: above };
 };
