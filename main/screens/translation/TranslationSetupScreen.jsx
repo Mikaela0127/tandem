@@ -18,6 +18,7 @@ import Icon from 'react-native-vector-icons/MaterialIcons';
 import { AppContext } from '../../app';
 import { useKeyCommands } from '../../utils/keyCommands';
 import { IS_TABLET } from '../../utils/tablet';
+import { useTextScale } from '../../utils/windowSize';
 import { switchColors } from '../../utils/tokens';
 import { baseDeps } from '../../translation/appDeps';
 import { presetName, presetNotice } from '../../translation/presetText';
@@ -127,6 +128,7 @@ export default function TranslationSetupScreen({ route }) {
   const navigation = useNavigation();
   const editId = route?.params?.configId ?? null;
 
+  const textScale = useTextScale();
   const [step, setStep] = useState(editId ? 'loading' : 'intro');
   const [preset, setPreset] = useState(null);
   const [configId, setConfigId] = useState(null);
@@ -769,7 +771,7 @@ export default function TranslationSetupScreen({ route }) {
   );
 
   return (
-    <SafeAreaView style={[styles.container, { backgroundColor: theme.backgroundColor }]} edges={['top', 'left', 'right']}>
+    <SafeAreaView key={textScale} style={[styles.container, { backgroundColor: theme.backgroundColor }]} edges={['top', 'left', 'right']}>
       <Header
         theme={theme}
         title={step === 'provider' ? t('translation_setup_choose') : t('translation_setup_title')}

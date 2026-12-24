@@ -9,6 +9,7 @@ import { useTranslation } from 'react-i18next';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { AppContext } from '../../app';
 import { IS_TABLET } from '../../utils/tablet';
+import { useTextScale } from '../../utils/windowSize';
 import { switchColors } from '../../utils/tokens';
 import { formatGlossaryText } from '../../translation/glossary/textFormat';
 import { GlossaryImportError, importErrorKey, updateFromSource } from '../../translation/glossary/importer';
@@ -25,6 +26,7 @@ export default function GlossaryEditScreen() {
   const navigation = useNavigation();
   const params = useRoute().params ?? {};
   const work = params.workId ? { id: String(params.workId), title: params.workTitle, tags: params.tags ?? [] } : null;
+  const textScale = useTextScale();
   const [id, setId] = useState(params.id ?? null);
 
   const [glossary, setGlossary] = useState(null);
@@ -174,7 +176,7 @@ export default function GlossaryEditScreen() {
   // name and scope.
   if (id != null && !glossary) {
     return (
-      <SafeAreaView style={[styles.container, { backgroundColor: theme.backgroundColor }]} edges={['top', 'left', 'right']}>
+      <SafeAreaView key={textScale} style={[styles.container, { backgroundColor: theme.backgroundColor }]} edges={['top', 'left', 'right']}>
         <Header theme={theme} title={t('glossary_title')} onBack={() => navigation.goBack()} />
         {error ? (
           <View style={styles.content}>
@@ -200,7 +202,7 @@ export default function GlossaryEditScreen() {
   }
 
   return (
-    <SafeAreaView style={[styles.container, { backgroundColor: theme.backgroundColor }]} edges={['top', 'left', 'right']}>
+    <SafeAreaView key={textScale} style={[styles.container, { backgroundColor: theme.backgroundColor }]} edges={['top', 'left', 'right']}>
       <Header theme={theme} title={glossary?.name || t('glossary_new')} onBack={() => navigation.goBack()} />
       <ScrollView automaticallyAdjustKeyboardInsets={IS_TABLET} contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
         {error ? (

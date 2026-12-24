@@ -212,8 +212,6 @@ const runUpdate = async (useCompactNotification, settings) => {
     if ((await getUsername()) && settings.addBookmarksToCategory) {
       const bookmarks = await fetchBookmarks(1, undefined, undefined, true);
 
-      const category = await loadCategories();
-
       for (let i = 0; i < bookmarks.length; i++) {
         const bookmark = bookmarks[i];
         if (await libraryDAO.isInLibrary(bookmark.id)) continue;
@@ -223,7 +221,10 @@ const runUpdate = async (useCompactNotification, settings) => {
         if (!(await workDAO.get(bookmark.id))) {
           await workDAO.add({ ...bookmark, currentChapter: 0 });
         }
-        await libraryDAO.add(bookmark.id, category.includes(settings.bookmarksCategory) ? settings.bookmarksCategory : DEFAULT_CATEGORY);
+        // Read now: the reader can rename the category while the check runs.
+        const { bookmarksCategory } = await getJsonSettings();
+        const exists = (await loadCategories()).includes(bookmarksCategory);
+        await libraryDAO.add(bookmark.id, exists ? bookmarksCategory : DEFAULT_CATEGORY);
       }
     }
 

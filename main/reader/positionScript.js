@@ -28,9 +28,13 @@ export const POSITION_SCRIPT_BODY = `
     let tdmAckPending = false;
     let tdmBlockCache = null;
     let tdmAwaited = null; // a place restored within a translation that is not there yet
+    let tdmAwaitedAt = 0; // the scroll offset where this script left the page meanwhile
+    let tdmTouching = false;
 
-    // The translation shown in block i, or null. Set by translationScript.
+    // The translation in block i, and the line that says it is on its way or failed, or
+    // null. Set by translationScript.
     let tdmTranslationOf = function () { return null; };
+    let tdmStateLineOf = function () { return null; };
 
     function tdmHasOwnText(el) {
       for (let n = el.firstChild; n; n = n.nextSibling) {
@@ -98,17 +102,28 @@ export const POSITION_SCRIPT_BODY = `
       return Math.min(1, Math.max(0, (y - part.top) / Math.max(1, part.height)));
     }
 
+    // The space over an added line belongs to neither part.
+    function tdmGapAbove(el) {
+      return parseFloat(window.getComputedStyle(el).marginTop) || 0;
+    }
+
     // Where the original and the translation of a block stand in the window. The original
-    // is null in the display of translations alone.
+    // is null in the display of translations alone. A table row has them side by side: it
+    // counts as one.
     function tdmParts(el, seg) {
       const block = el.getBoundingClientRect();
+      const whole = { original: { top: block.top, height: block.height }, translation: null };
+      if (el.tagName === 'TR') return whole;
       const span = tdmTranslationOf(seg);
       const rect = span ? span.getBoundingClientRect() : null;
       if (!rect || !(rect.height > 0)) {
-        return { original: { top: block.top, height: block.height }, translation: null };
+        const line = tdmStateLineOf(seg);
+        const lineRect = line ? line.getBoundingClientRect() : null;
+        if (lineRect && lineRect.height > 0) whole.original.height = lineRect.top - tdmGapAbove(line) - block.top;
+        return whole;
       }
       return {
-        original: el.firstChild === span ? null : { top: block.top, height: rect.top - block.top },
+        original: el.firstChild === span ? null : { top: block.top, height: rect.top - tdmGapAbove(span) - block.top },
         translation: { top: rect.top, height: rect.height },
       };
     }
@@ -173,7 +188,11 @@ export const POSITION_SCRIPT_BODY = `
       }
       tdmReaderMoved = false;
       const position = tdmCurrentPosition();
-      if (tdmAwaited && position.progress < 1) position.anchor = tdmAwaited.anchor;
+      if (tdmStillAwaited()) {
+        tdmHeld = position;
+        tdmHeldAt = null;
+        return { progress: tdmAwaited.progress || 0, anchor: tdmAwaited.anchor };
+      }
       if (tdmHeld && tdmHeldAt !== null && Math.abs(window.scrollY - tdmHeldAt) < 2) {
         if (position.progress < 1) position.anchor = tdmHeld.anchor;
         return position;
@@ -181,6 +200,23 @@ export const POSITION_SCRIPT_BODY = `
       tdmHeldAt = null;
       tdmHeld = position;
       return position;
+    }
+
+    // Any scroll that is not this script's own ends the wait: by a finger, but also a tap on
+    // the status bar or a screen reader, which send no touch. A tap does not.
+    function tdmStillAwaited() {
+      if (tdmAwaited && Math.abs(window.scrollY - tdmAwaitedAt) >= 2) tdmAwaited = null;
+      return !!tdmAwaited;
+    }
+
+    // Goes to the awaited place if its translation is there now, but not under a finger.
+    function tdmTakeUpAwaited() {
+      if (!tdmAwaited || tdmTouching) return false;
+      const span = tdmTranslationOf(tdmAwaited.anchor.seg);
+      if (!span || !(span.getBoundingClientRect().height > 0)) return false;
+      tdmScrollToPosition(tdmAwaited);
+      tdmAwaited = null;
+      return true;
     }
 
     // A translation changes the height of the paragraph at the top, without a scroll.
@@ -209,10 +245,12 @@ export const POSITION_SCRIPT_BODY = `
     }
 
     function tdmPutBack() {
-      if (tdmHeld.progress <= 0) window.scrollTo(0, 0);
+      if (tdmAwaited) tdmScrollToPosition(tdmAwaited);
+      else if (tdmHeld.progress <= 0) window.scrollTo(0, 0);
       else if (tdmHeld.progress >= 1) window.scrollTo(0, Math.max(0, document.body.scrollHeight - window.innerHeight));
       else tdmScrollToPosition(tdmHeld);
       tdmHeldAt = window.scrollY;
+      tdmAwaitedAt = window.scrollY;
     }
 
     function tdmStopHolding() {
@@ -263,11 +301,16 @@ export const POSITION_SCRIPT_BODY = `
     // Called by the app: Android makes the text of an open page larger without a resize.
     window.tdmTextResized = tdmHold;
     // A tap, such as the one that shows the bars, leaves the page where it was.
-    window.addEventListener('touchend', function () {
-      if (tdmScrollingSince === null) tdmReaderMoved = false;
+    window.addEventListener('touchend', function (e) {
+      tdmTouching = !!(e && e.touches && e.touches.length > 0);
+      if (tdmScrollingSince !== null) return;
+      tdmReaderMoved = false;
+      if (tdmStillAwaited() && tdmTakeUpAwaited()) tdmHoldRestored();
     }, { passive: true });
+    window.addEventListener('touchstart', function () { tdmTouching = true; }, { passive: true });
+    window.addEventListener('touchcancel', function () { tdmTouching = false; }, { passive: true });
     // A trackpad or a mouse scrolls without touching.
-    window.addEventListener('wheel', tdmUserTookOver, { passive: true });
+    window.addEventListener('wheel', tdmReaderScrolls, { passive: true });
 
     function tdmAcknowledge() {
       tdmAckPending = false;
@@ -281,6 +324,7 @@ export const POSITION_SCRIPT_BODY = `
     function tdmHoldRestored() {
       tdmHeld = tdmCurrentPosition();
       tdmHeldAt = null;
+      tdmAwaitedAt = window.scrollY;
     }
 
     // Applies a saved position once per page, never after the reader has moved, and
@@ -294,20 +338,19 @@ export const POSITION_SCRIPT_BODY = `
         return;
       }
       tdmRestoredKey = TDM_CHAPTER_KEY;
-      if (position.anchor && position.anchor.offset > 1 && !tdmTranslationOf(position.anchor.seg)) {
-        tdmAwaited = position;
-      }
-      tdmScrollToPosition(position);
-      tdmHoldRestored();
+      const place = function () {
+        const inTranslation = position.anchor && position.anchor.offset > 1;
+        tdmAwaited = inTranslation && !tdmTranslationOf(position.anchor.seg) ? position : null;
+        tdmScrollToPosition(position);
+        tdmHoldRestored();
+      };
+      place();
       if (document.readyState === 'complete') {
         tdmAcknowledge();
       } else {
         tdmAckPending = true;
         window.addEventListener('load', function () {
-          if (!tdmUserMoved) {
-            tdmScrollToPosition(position);
-            tdmHoldRestored();
-          }
+          if (!tdmUserMoved) place();
           if (tdmAckPending) tdmAcknowledge();
         }, { once: true });
       }
@@ -318,9 +361,14 @@ export const POSITION_SCRIPT_BODY = `
     function tdmUserTookOver() {
       tdmUserMoved = true;
       tdmReaderMoved = true;
-      tdmAwaited = null;
       tdmStopHolding();
       if (tdmAckPending) tdmAcknowledge();
+    }
+
+    // The same for what surely scrolls: the slider, a key, a wheel.
+    function tdmReaderScrolls() {
+      tdmUserTookOver();
+      tdmAwaited = null;
     }
 `;
 

@@ -599,7 +599,7 @@ const ChapterReader = ({
           tdmRestorePosition(message.payload);
           break;
         case 'scrollToProgress':
-          tdmUserTookOver();
+          tdmReaderScrolls();
           // Scroll based on a progress value (0 to 1)
           const contentHeight = document.body.scrollHeight;
           const scrollViewHeight = window.innerHeight;
@@ -609,7 +609,7 @@ const ChapterReader = ({
           break;
         case 'scrollBy': {
           // By parts of the window, or to one end of the chapter.
-          tdmUserTookOver();
+          tdmReaderScrolls();
           const { pages, end } = message.payload;
           const top = end === 'top' ? 0 : end === 'bottom' ? document.body.scrollHeight : window.scrollY + pages * window.innerHeight;
           const calm = window.matchMedia('(prefers-reduced-motion: reduce)').matches;

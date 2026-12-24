@@ -8,14 +8,17 @@ import { TRANSLATION_SCRIPT_BODY } from '../main/reader/translationScript';
 let TEXT = 100;
 let TRANSLATION = 60;
 const COUNT = 20;
+const LINE = 20; // "on its way", under the original
 
-function open() {
+function open({ count = COUNT } = {}) {
   const modes = new Set();
+  const listeners = {};
   const win = {
     scrollY: 0,
     innerHeight: 300,
     innerWidth: 400,
-    addEventListener() {},
+    getComputedStyle: () => ({ marginTop: '0px' }),
+    addEventListener: (type, listener) => { (listeners[type] ??= []).push(listener); },
     scrollTo: (_x, y) => { win.scrollY = Math.min(y, Math.max(0, height() - win.innerHeight)); },
     scrollBy: (_x, y) => win.scrollTo(0, win.scrollY + y),
   };
@@ -46,7 +49,10 @@ function open() {
     tagName: tag.toUpperCase(), className: '', setAttribute() {}, closest: () => null,
     querySelector: () => null, classList: { add() {}, remove() {}, contains: () => false },
     getClientRects() { return this.height > 0 ? [1] : []; },
-    get height() { return this.className === 'tdm-tr' && !modes.has('tdm-mode-original') ? TRANSLATION : 0; },
+    get height() {
+      if (modes.has('tdm-mode-original')) return 0;
+      return this.className === 'tdm-tr' ? TRANSLATION : this.className.startsWith('tdm-st') ? LINE : 0;
+    },
     getBoundingClientRect() {
       const own = this.parentNode.childNodes.some(child => child.nodeType === 3) ? TEXT : 0;
       const top = this.parentNode.getBoundingClientRect().top + own;
@@ -54,7 +60,7 @@ function open() {
     },
   });
   const root = { querySelectorAll: () => paragraphs };
-  const paragraphs = Array.from({ length: COUNT }, (_, i) => {
+  const paragraphs = Array.from({ length: count }, (_, i) => {
     const p = element('p');
     p.parentElement = root;
     p.appendChild(node(3, { nodeValue: `Paragraph ${i}` }));
@@ -88,7 +94,9 @@ function open() {
     win,
     mode: mode => send({ cmd: 'mode', mode }),
     init: mode => send({ cmd: 'init', mode, labels: { retry: 'r', declined: 'd', stale: 's' } }),
-    translate: (from = 0, to = COUNT) => send({
+    waiting: seg => send({ cmd: 'state', items: [{ seg, state: 'waiting' }] }),
+    touch: type => (listeners[type] ?? []).forEach(listener => listener({ touches: type === 'touchstart' ? [1] : [] })),
+    translate: (from = 0, to = count) => send({
       cmd: 'apply',
       items: Array.from({ length: to - from }, (_, i) => ({ seg: from + i, text: '譯文' })),
     }),
@@ -153,6 +161,70 @@ describe('a chapter opened again gets its translations after the place was put b
     after.translate();
     expect(after.win.scrollY).toBeCloseTo(7 * 160 + 20, 1);
   });
+});
+
+describe('while the translation at the saved place is on its way', () => {
+  const SAVED = { seg: 5, offset: 1.5 };
+  const waiting = options => {
+    const page = open(options);
+    page.restore({ key: '1:2', progress: 0.4, anchor: SAVED });
+    page.init('bilingual');
+    return page;
+  };
+
+  test('a scroll without a touch (the status bar, a screen reader) ends the wait', () => {
+    const page = waiting();
+    page.win.scrollTo(0, 1210);
+    expect(page.report().anchor).toEqual({ seg: 12, offset: 0.11 });
+    page.translate(5, 6);
+    expect(page.win.scrollY).toBeCloseTo(1210 + TRANSLATION, 1); // the same text at the top
+  });
+
+  test('a tap does not', () => {
+    const page = waiting();
+    page.touch('touchstart');
+    page.moved();
+    page.touch('touchend');
+    page.translate();
+    expect(page.report().anchor.offset).toBeCloseTo(1.5, 1);
+  });
+
+  test('the page does not go there under a finger', () => {
+    const page = waiting();
+    const { scrollY } = page.win;
+    page.touch('touchstart');
+    page.moved();
+    page.translate(5, 6);
+    expect(page.win.scrollY).toBe(scrollY);
+    page.touch('touchend');
+    expect(page.report().anchor.offset).toBeCloseTo(1.5, 1);
+  });
+
+  test('a larger text or the line that says so does not replace the saved place', () => {
+    const page = waiting();
+    page.waiting(5);
+    TEXT = 150;
+    page.win.tdmTextResized();
+    jest.runAllTimers();
+    expect(page.report()).toEqual({ progress: 0.4, anchor: SAVED });
+    page.translate();
+    expect(page.report().anchor.offset).toBeCloseTo(1.5, 1);
+  });
+
+  test('a place at the end of the shorter page is not the end of the chapter', () => {
+    const page = waiting({ count: 6 });
+    expect(page.report()).toEqual({ progress: 0.4, anchor: SAVED });
+  });
+});
+
+test('the line under a paragraph moves nothing the reader is reading', () => {
+  const page = open();
+  page.init('bilingual');
+  page.scroll(5 * TEXT + 90);
+  page.waiting(5);
+  expect(page.win.scrollY).toBeCloseTo(5 * TEXT + 90, 1);
+  page.translate(5, 6);
+  expect(page.win.scrollY).toBeCloseTo(5 * TEXT + 90, 1);
 });
 
 test('another display of translations keeps the sentence at the top', () => {

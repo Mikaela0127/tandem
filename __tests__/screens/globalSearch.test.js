@@ -240,6 +240,17 @@ describe('tag suggestions', () => {
     expect(texts(tree)).toContain('global_search_no_results');
   });
 
+  test('those of the word before go away with the first answer', async () => {
+    autoComplete.fetchAutocompleteSuggestions.mockResolvedValue([tag('Winter')]);
+    autoComplete.fetchFandomSuggestions.mockResolvedValueOnce([tag('Winterfell')]);
+    await search('winter');
+    await pass(1700);
+    await search('spring');
+    await pass(700);
+    expect(texts(tree)).toContain('global_search_section_all_tags');
+    expect(texts(tree)).not.toContain('global_search_section_fandoms');
+  });
+
   test('AO3 not answering is said once, not once for each kind', async () => {
     Toast.show.mockClear();
     autoComplete.fetchAutocompleteSuggestions.mockRejectedValueOnce(new Error('offline'));

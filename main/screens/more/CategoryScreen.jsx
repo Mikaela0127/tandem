@@ -86,8 +86,9 @@ export default function CategoryScreen({ route }) {
     const updated = categories.filter(category => category !== removedCategory);
     setCategories(updated);
     await saveCategories(updated);
-    await libraryDAO.deleteCollection(removedCategory);
+    // First, for an update check that runs meanwhile and adds new bookmarks.
     await moveBookmarksCategory(removedCategory, DEFAULT_CATEGORY);
+    await libraryDAO.deleteCollection(removedCategory);
   }
 
   async function updateCategory(oldName, newName) {
@@ -121,9 +122,9 @@ export default function CategoryScreen({ route }) {
     setCategories(updated);
 
     await saveCategories(updated);
+    await moveBookmarksCategory(oldName, trimmedName);
 
     await libraryDAO.renameCollection(oldName, trimmedName);
-    await moveBookmarksCategory(oldName, trimmedName);
 
     setEditingId(null);
     setEditValue('');

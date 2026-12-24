@@ -20,6 +20,7 @@ jest.mock('react-native-notify-kit', () => ({
   AndroidForegroundServiceType: {}, AndroidImportance: {}, AndroidStyle: {}, EventType: {},
 }));
 const mockStore = new Map();
+let mockSettings = {};
 jest.mock('@react-native-async-storage/async-storage', () => ({
   __esModule: true,
   default: {
@@ -31,10 +32,10 @@ jest.mock('../../main/storage/dbPath', () => ({ databasePath: name => `/db/${nam
 jest.mock('../../main/downloads/DownloadQueue', () => ({ addToDownloadQueue: jest.fn() }));
 jest.mock('../../main/downloads/DownloadManager', () => ({ processQueue: jest.fn() }));
 jest.mock('../../main/storage/jsonSettings', () => ({
-  getJsonSettings: async () => ({ downloadOnUpdate: true }),
+  getJsonSettings: async () => ({ downloadOnUpdate: true, ...mockSettings }),
 }));
-jest.mock('../../main/storage/Credentials', () => ({ getUsername: async () => null }));
-jest.mock('../../main/web/other/bookmarks', () => ({}));
+jest.mock('../../main/storage/Credentials', () => ({ getUsername: async () => (mockSettings.addBookmarksToCategory ? 'reader' : null) }));
+jest.mock('../../main/web/other/bookmarks', () => ({ fetchBookmarks: jest.fn() }));
 jest.mock('../../main/web/worksScreen/fetchWork', () => ({ fetchWorkFromWorkID: jest.fn() }));
 let mockDb;
 jest.mock('react-native-sqlite-storage', () => ({
@@ -49,6 +50,7 @@ const { LibraryDAO } = require('../../main/storage/dao/LibraryDAO');
 const { ChapterDAO } = require('../../main/storage/dao/ChapterDAO');
 const { addToDownloadQueue } = require('../../main/downloads/DownloadQueue');
 const { fetchWorkFromWorkID } = require('../../main/web/worksScreen/fetchWork');
+const { fetchBookmarks } = require('../../main/web/other/bookmarks');
 const { run } = require('../../main/web/updater');
 
 function phoneDb() {
@@ -94,6 +96,7 @@ let db;
 beforeEach(async () => {
   jest.clearAllMocks();
   mockStore.clear();
+  mockSettings = {};
   jest.spyOn(console, 'log').mockImplementation(() => {});
   jest.spyOn(global, 'setTimeout').mockImplementation(fn => { fn(); });
   await database.close();
@@ -168,4 +171,30 @@ it.each([
   ao3Has(3);
   await run();
   expect(all('SELECT id FROM chapters')).toHaveLength(3);
+});
+
+describe('new bookmarks go to the category the reader chose', () => {
+  const bookmark = { ...work(1), id: '8' };
+  const setTo = (chosen, categories) => {
+    mockSettings = { addBookmarksToCategory: true, bookmarksCategory: chosen };
+    mockStore.set('Categories', JSON.stringify(categories));
+  };
+  const put = () => all("SELECT collection FROM library WHERE workId = '8'").map(row => row.collection);
+
+  it('also when it is renamed while the check asks AO3', async () => {
+    setTo('Winter', ['Default', 'Winter']);
+    fetchBookmarks.mockImplementation(async () => {
+      setTo('Snow', ['Default', 'Snow']);
+      return [bookmark];
+    });
+    await run();
+    expect(put()).toEqual(['Snow']);
+  });
+
+  it('or to the default one when it is gone', async () => {
+    setTo('Winter', ['Default', 'Autumn']);
+    fetchBookmarks.mockResolvedValue([bookmark]);
+    await run();
+    expect(put()).toEqual(['Default']);
+  });
 });

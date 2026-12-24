@@ -30,6 +30,11 @@ test('a page that shows neither tells nothing', async () => {
   expect(await validateCookie('token')).toBeNull();
 });
 
+test('an error page tells nothing, though it links to the login', async () => {
+  page('<a href="/users/login">Log In</a>', 502);
+  expect(await validateCookie('token')).toBeNull();
+});
+
 test('no answer is an error, not a logout', async () => {
   pacedFetch.mockRejectedValueOnce(new Error('offline'));
   await expect(validateCookie('token')).rejects.toThrow('offline');

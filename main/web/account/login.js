@@ -152,6 +152,8 @@ export async function validateCookie(sessionToken) {
       'Cookie': `user_credentials=1; _otwarchive_session=${sessionToken}`,
     },
   });
+  // AO3's error pages are the same for everyone.
+  if (response.status >= 400) return null;
   const html = await response.text();
   if (looksSignedIn(html)) return true;
   return looksSignedOut(html) ? false : null;

@@ -405,29 +405,32 @@ export default function GlobalSearchScreen({ currentTheme, searchTerm, setActive
       const noKinds = keep(() => {
         setFandoms([]); setShips([]); setChars([]); setFreeform([]);
       });
-      const askKinds = () => {
+      const askKinds = () => Promise.all([
         autoComplete.fetchFandomSuggestions(term)
           .then(keep(setFandoms))
-          .catch(failed('global_search_section_fandoms', setFandoms));
+          .catch(failed('global_search_section_fandoms', setFandoms)),
         autoComplete.fetchRelationshipSuggestions(term)
           .then(keep(setShips))
-          .catch(failed('global_search_section_relationships', setShips));
+          .catch(failed('global_search_section_relationships', setShips)),
         autoComplete.fetchCharacterSuggestions(term)
           .then(keep(setChars))
-          .catch(failed('global_search_section_characters', setChars));
+          .catch(failed('global_search_section_characters', setChars)),
         autoComplete.fetchFreeformSuggestions(term)
           .then(keep(setFreeform))
-          .catch(failed('global_search_section_freeform', setFreeform));
-      };
+          .catch(failed('global_search_section_freeform', setFreeform)),
+      ]);
       sources.push(
         // AO3 lists every tag of the four kinds here too: nothing here, nothing there. The
         // kinds are four more requests, sent only once the reader stays with this term.
         autoComplete.fetchAutocompleteSuggestions('tag', term)
           .then(found => {
-            if (!live) return;
+            if (!live) return undefined;
             setTags(found);
-            if (found.length === 0) noKinds();
-            else kindsTimer = setTimeout(askKinds, KINDS_AFTER_MS);
+            noKinds(); // those of the term before
+            if (found.length === 0) return undefined;
+            return new Promise(done => {
+              kindsTimer = setTimeout(() => askKinds().then(done), KINDS_AFTER_MS);
+            });
           })
           .catch(e => {
             noKinds();

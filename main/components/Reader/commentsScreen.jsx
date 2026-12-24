@@ -330,7 +330,7 @@ export const CommentsScreen = ({
       theme={currentTheme}
     />
   ) : (
-    <View style={styles.header}>
+    <View key={`header ${textScale}`} style={styles.header}>
       <TouchableOpacity
         onPress={() => setCommentsVisible(false)}
         accessibilityRole="button"
@@ -354,7 +354,7 @@ export const CommentsScreen = ({
         ]}
       >
         {header}
-        <View style={styles.loadingContainer}>
+        <View key={textScale} style={styles.loadingContainer}>
           <ActivityIndicator size="large" color={currentTheme.primaryColor} />
           <Text style={[styles.loadingText, { color: currentTheme.textColor }]}>
             {t('component_comments_loading')}
@@ -377,7 +377,7 @@ export const CommentsScreen = ({
         {error ? (
           renderError()
         ) : (
-          <View style={styles.loadingContainer}>
+          <View key={textScale} style={styles.loadingContainer}>
             <Text style={[styles.loadingText, { color: currentTheme.textColor }]}>
               {t('component_comments_none')}
             </Text>
@@ -406,7 +406,7 @@ export const CommentsScreen = ({
           error ? renderError() : loading ? (
             <ActivityIndicator size="large" color={currentTheme.primaryColor} />
           ) : cannotNext && (
-            <View style={styles.loadingContainer}>
+            <View key={textScale} style={styles.loadingContainer}>
               <Text
                 style={[styles.loadingText, { color: currentTheme.textColor }]}
               >

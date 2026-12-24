@@ -150,11 +150,16 @@ export const TRANSLATION_SCRIPT_BODY = `
       const s = tdmTr.segs[seg];
       return s && s.tr ? s.tr : null;
     };
+    tdmStateLineOf = function (seg) {
+      const s = tdmTr.segs[seg];
+      return s && s.st ? s.st : null;
+    };
 
     // Runs fn, then scrolls so the text at the top of the screen stays where it was. A
     // place restored within a translation is taken up when that translation arrives.
     function tdmTrKeepPlace(fn) {
       tdmHeightsWillChange();
+      tdmStillAwaited();
       let ref = null;
       let place = null;
       let before = 0;
@@ -167,14 +172,11 @@ export const TRANSLATION_SCRIPT_BODY = `
         }
       }
       fn();
-      const awaited = tdmAwaited && tdmTranslationOf(tdmAwaited.anchor.seg);
-      if (awaited && awaited.getBoundingClientRect().height > 0) {
-        tdmScrollToPosition(tdmAwaited);
-        tdmAwaited = null;
-      } else if (ref) {
+      if (!tdmTakeUpAwaited() && ref) {
         const delta = tdmPlaceTop(ref, place) - before;
         if (delta) window.scrollBy(0, delta);
       }
+      tdmAwaitedAt = window.scrollY;
       tdmHeightsChanged();
     }
 
