@@ -3,7 +3,8 @@
 // the translation menu and the paragraph sheet, plus the glue between
 // the reader WebView (main/reader/translationScript.js) and a reader session
 // (main/translation/readerSession.ts). chapterReader.jsx only forwards `tr:` messages,
-// calls onPageReady, injects `script`, and renders `button` and `overlay`.
+// calls onPageReady, injects `script`, and renders `button`, `overlay` and, in a panel
+// of its own on an iPad, `menu`.
 //
 // Nothing here logs: chapter text and translations must not reach a device log.
 
@@ -47,7 +48,7 @@ function settingsSignature(config, target) {
 // The line's actions are bare text; this brings them to a comfortable touch size.
 const ACTION_HIT_SLOP = { top: 12, bottom: 12, left: 6, right: 6 };
 
-export function useChapterTranslation({ webViewRef, workId, chapterID, chapterKey, workTitle, workDAO, theme, t, lineBottom = 16 }) {
+export function useChapterTranslation({ webViewRef, workId, chapterID, chapterKey, workTitle, workDAO, theme, t, lineBottom = 16, onOpenMenu }) {
   const navigation = useNavigation();
   const [enabled, setEnabled] = useState(false);
   const [mode, setMode] = useState('bilingual');
@@ -423,7 +424,9 @@ export function useChapterTranslation({ webViewRef, workId, chapterID, chapterKe
 
   const openMenu = () => {
     sheetOpenedAtRef.current = Date.now();
-    setMenuOpen(true);
+    // The reader of an iPad shows `menu` in a panel of its own.
+    if (onOpenMenu) onOpenMenu();
+    else setMenuOpen(true);
   };
   const button = (
     <TouchableOpacity
@@ -502,6 +505,44 @@ export function useChapterTranslation({ webViewRef, workId, chapterID, chapterKe
     </TouchableOpacity>
   );
 
+  const menu = (
+    <>
+      {MODES.map(m => item(t(`translation_reader_mode_${m}`), () => choose(m, style), mode === m))}
+      <Text style={[styles.sheetSub, { color: theme.secondaryTextColor }]} accessibilityRole="header">{t('translation_reader_style_title')}</Text>
+      {STYLES.map(s => item(t(`translation_reader_style_${s}`), () => choose(mode, s), style === s))}
+      <View style={[styles.rule, { backgroundColor: theme.borderColor }]} />
+      {enabled && progress?.stale
+        ? item(t('translation_reader_update_stale', { n: progress.stale }), () => {
+            setMenuOpen(false);
+            sessionRef.current?.retranslateStale();
+          })
+        : null}
+      {enabled
+        ? item(t('translation_reader_retranslate_chapter'), () => {
+            setMenuOpen(false);
+            sessionRef.current?.retranslateChapter();
+          })
+        : null}
+      {item(enabled ? t('translation_reader_turn_off') : t('translation_reader_turn_on'), () => {
+        setMenuOpen(false);
+        onButtonPress();
+      })}
+      {item(t('glossary_title'), async () => {
+        setMenuOpen(false);
+        // start() reads the tags, but it has not run while translation is off; the
+        // glossary screen suggests a fandom from them on import.
+        if (!tagsRef.current.length) {
+          tagsRef.current = await workContext(workDAO, workId, workTitle).then(w => w.tags, () => []);
+        }
+        navigation.navigate('GlossaryList', { workId: String(workId), workTitle, tags: tagsRef.current });
+      })}
+      {item(t('translation_reader_settings'), () => {
+        setMenuOpen(false);
+        navigation.navigate('TranslationSettings');
+      })}
+    </>
+  );
+
   const overlay = (
     <>
       {line && line.action === 'approve' ? (
@@ -547,39 +588,7 @@ export function useChapterTranslation({ webViewRef, workId, chapterID, chapterKe
       {sheet(menuOpen, () => setMenuOpen(false), (
         <>
           <Text style={[styles.sheetTitle, { color: theme.textColor }]} accessibilityRole="header">{t('translation_reader_menu_title')}</Text>
-          {MODES.map(m => item(t(`translation_reader_mode_${m}`), () => choose(m, style), mode === m))}
-          <Text style={[styles.sheetSub, { color: theme.secondaryTextColor }]} accessibilityRole="header">{t('translation_reader_style_title')}</Text>
-          {STYLES.map(s => item(t(`translation_reader_style_${s}`), () => choose(mode, s), style === s))}
-          <View style={[styles.rule, { backgroundColor: theme.borderColor }]} />
-          {enabled && progress?.stale
-            ? item(t('translation_reader_update_stale', { n: progress.stale }), () => {
-                setMenuOpen(false);
-                sessionRef.current?.retranslateStale();
-              })
-            : null}
-          {enabled
-            ? item(t('translation_reader_retranslate_chapter'), () => {
-                setMenuOpen(false);
-                sessionRef.current?.retranslateChapter();
-              })
-            : null}
-          {item(enabled ? t('translation_reader_turn_off') : t('translation_reader_turn_on'), () => {
-            setMenuOpen(false);
-            onButtonPress();
-          })}
-          {item(t('glossary_title'), async () => {
-            setMenuOpen(false);
-            // start() reads the tags, but it has not run while translation is off; the
-            // glossary screen suggests a fandom from them on import.
-            if (!tagsRef.current.length) {
-              tagsRef.current = await workContext(workDAO, workId, workTitle).then(w => w.tags, () => []);
-            }
-            navigation.navigate('GlossaryList', { workId: String(workId), workTitle, tags: tagsRef.current });
-          })}
-          {item(t('translation_reader_settings'), () => {
-            setMenuOpen(false);
-            navigation.navigate('TranslationSettings');
-          })}
+          {menu}
         </>
       ))}
 
@@ -664,7 +673,7 @@ export function useChapterTranslation({ webViewRef, workId, chapterID, chapterKe
     </>
   );
 
-  return { script: TRANSLATION_SCRIPT_BODY, onMessage, onPageReady, button, overlay };
+  return { script: TRANSLATION_SCRIPT_BODY, onMessage, onPageReady, button, menu, overlay };
 }
 
 const styles = StyleSheet.create({

@@ -1,139 +1,58 @@
 import { fetchChapterWithTheme } from '../web/worksScreen/fetchChapter';
 
 /**
- * Navigate to the next chapter
+ * Open the chapter at `index`
  * @param {Object} params - Navigation parameters
  * @param {string} params.workId - Current work ID
- * @param {string} params.currentChapterId - Current chapter ID
  * @param {Array} params.chapterList - Array of chapter objects with id and title
- * @param {number} params.currentChapterIndex - Current chapter index
+ * @param {number} params.index - Index of the chapter to open
  * @param {Object} params.currentTheme - Theme object
  * @param {Function} params.onChapterChange - Callback when chapter changes
  * @param {Object} params.historyDAO - History storage access object
- * @returns {Promise<Object|null>} - New chapter data or null if no next chapter
+ * @param {Object} params.settingsDAO - Settings storage access object
+ * @returns {Promise<Object|null>} - New chapter data or null if there is no such chapter
  */
-export const navigateToNextChapter = async ({
-                                              workId,
-                                              currentChapterId,
-                                              chapterList,
-                                              currentChapterIndex,
-                                              currentTheme,
-                                              onChapterChange,
-                                              historyDAO,
-                                              settingsDAO
-                                            }) => {
-  // Check if there's a next chapter
-  if (currentChapterIndex >= chapterList.length - 1) {
-    console.log('Already at the last chapter');
+export const navigateToChapter = async ({
+  workId,
+  chapterList,
+  index,
+  currentTheme,
+  onChapterChange,
+  historyDAO,
+  settingsDAO,
+}) => {
+  const chapter = chapterList[index];
+  if (!chapter) {
+    console.log('Chapter not found in chapter list');
     return null;
   }
 
-  const nextChapterIndex = currentChapterIndex + 1;
-  const nextChapter = chapterList[nextChapterIndex];
+  const htmlContent = await fetchChapterWithTheme(workId, chapter.id, currentTheme, settingsDAO);
 
-  if (!nextChapter) {
-    console.log('Next chapter not found in chapter list');
-    return null;
-  }
-
-  // Fetch the next chapter content
-  const nextChapterContent = await fetchChapterWithTheme(
-    workId,
-    nextChapter.id,
-    currentTheme,
-    settingsDAO
-  );
-
-  // Record in history
   if (historyDAO) {
-    await recordChapterRead(historyDAO, workId, nextChapter.id, nextChapter.title);
+    await recordChapterRead(historyDAO, workId, chapter.id, chapter.title);
   }
 
-  // Prepare chapter data
   const chapterData = {
     workId,
-    chapterId: nextChapter.id,
-    chapterTitle: nextChapter.title,
-    chapterIndex: nextChapterIndex,
-    htmlContent: nextChapterContent,
-    hasNextChapter: nextChapterIndex < chapterList.length - 1,
-    hasPreviousChapter: nextChapterIndex > 0,
+    chapterId: chapter.id,
+    chapterTitle: chapter.title,
+    chapterIndex: index,
+    htmlContent,
+    hasNextChapter: index < chapterList.length - 1,
+    hasPreviousChapter: index > 0,
   };
-
-  // Call the change callback
-  if (onChapterChange) {
-    onChapterChange(chapterData);
-  }
-
+  onChapterChange?.(chapterData);
   return chapterData;
 };
 
-/**
- * Navigate to the previous chapter
- * @param {Object} params - Navigation parameters
- * @param {string} params.workId - Current work ID
- * @param {string} params.currentChapterId - Current chapter ID
- * @param {Array} params.chapterList - Array of chapter objects with id and title
- * @param {number} params.currentChapterIndex - Current chapter index
- * @param {Object} params.currentTheme - Theme object
- * @param {Function} params.onChapterChange - Callback when chapter changes
- * @param {Object} params.historyDAO - History storage access object
- * @returns {Promise<Object|null>} - Previous chapter data or null if no previous chapter
- */
-export const navigateToPreviousChapter = async ({
-                                                  workId,
-                                                  currentChapterId,
-                                                  chapterList,
-                                                  currentChapterIndex,
-                                                  currentTheme,
-                                                  onChapterChange,
-                                                  historyDAO,
-                                                  settingsDAO
-                                                }) => {
-if (currentChapterIndex <= 0) {
-      console.log('Already at the first chapter');
-      return null;
-    }
+/** Open the chapter after `currentChapterIndex`; null at the last one. */
+export const navigateToNextChapter = ({ currentChapterIndex, ...params }) =>
+  navigateToChapter({ ...params, index: currentChapterIndex + 1 });
 
-    const previousChapterIndex = currentChapterIndex - 1;
-    const previousChapter = chapterList[previousChapterIndex];
-
-    if (!previousChapter) {
-      console.log('Previous chapter not found in chapter list');
-      return null;
-    }
-
-    // Fetch the previous chapter content
-    const previousChapterContent = await fetchChapterWithTheme(
-      workId,
-      previousChapter.id,
-      currentTheme,
-      settingsDAO
-    );
-
-    // Record in history
-    if (historyDAO) {
-      await recordChapterRead(historyDAO, workId, previousChapter.id, previousChapter.title);
-    }
-
-    // Prepare chapter data
-    const chapterData = {
-      workId,
-      chapterId: previousChapter.id,
-      chapterTitle: previousChapter.title,
-      chapterIndex: previousChapterIndex,
-      htmlContent: previousChapterContent,
-      hasNextChapter: previousChapterIndex < chapterList.length - 1,
-      hasPreviousChapter: previousChapterIndex > 0,
-    };
-
-    // Call the change callback
-    if (onChapterChange) {
-      onChapterChange(chapterData);
-    }
-
-    return chapterData;
-};
+/** Open the chapter before `currentChapterIndex`; null at the first one. */
+export const navigateToPreviousChapter = ({ currentChapterIndex, ...params }) =>
+  navigateToChapter({ ...params, index: currentChapterIndex - 1 });
 
 /**
  * Record a chapter as read in the history

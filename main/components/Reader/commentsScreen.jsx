@@ -13,6 +13,7 @@ import { fetchComments } from '../../web/worksScreen/fetchComments';
 import HtmlTextRenderer from '../common/HtmlTextRenderer';
 import { getJsonSettings } from '../../storage/jsonSettings';
 import { CommentTranslation } from './CommentTranslation';
+import { PanelHeader } from './ReaderPanel';
 import Icon from 'react-native-vector-icons/MaterialIcons';
 import { useTranslation } from 'react-i18next';
 import { useNavigation } from '@react-navigation/native';
@@ -32,6 +33,8 @@ export const CommentsScreen = ({
   progressDAO,
   kudoHistoryDAO,
   chapterDAO,
+  // Beside the text on an iPad, not over the whole window.
+  panel = false,
 }) => {
   const navigation = useNavigation();
 
@@ -264,7 +267,13 @@ export const CommentsScreen = ({
     </TouchableOpacity>
   );
 
-  const header = (
+  const header = panel ? (
+    <PanelHeader
+      title={t('component_comments_title')}
+      onClose={() => setCommentsVisible(false)}
+      theme={currentTheme}
+    />
+  ) : (
     <View style={styles.header}>
       <TouchableOpacity
         onPress={() => setCommentsVisible(false)}

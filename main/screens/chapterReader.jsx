@@ -3,6 +3,7 @@ import {
   Animated,
   Linking,
   Platform,
+  ScrollView,
   StatusBar,
   StyleSheet,
   Text,
@@ -17,6 +18,7 @@ import Icon from 'react-native-vector-icons/MaterialIcons';
 import Svg, { Circle } from 'react-native-svg';
 import AccessibleSlider from '../components/common/AccessibleSlider';
 import { CommentsScreen } from '../components/Reader/commentsScreen';
+import ReaderPanel, { PanelHeader } from '../components/Reader/ReaderPanel';
 import { getJsonSettings } from '../storage/jsonSettings';
 import Toast from 'react-native-toast-message';
 import { hairline, mono } from '../utils/tokens';
@@ -103,6 +105,8 @@ const ChapterReader = ({
                          kudoHistoryDAO,
                          chapterDAO,
                          workDAO,
+                         // Of an iPad (utils/readerPanels.js); the chapters stand in ReaderWrapper.
+                         panels,
                        }) => {
   const { t } = useTranslation();
   const navigation = useNavigation();
@@ -160,6 +164,7 @@ const ChapterReader = ({
     t,
     // The progress line: near the bottom edge while reading, over the bar while it shows.
     lineBottom: barsVisible ? bottomBarHeight + 8 : insets.bottom + 16,
+    onOpenMenu: IS_TABLET ? () => panels.toggle('right', 'translation') : undefined,
   });
 
   // Apply the word replacer rule
@@ -668,6 +673,22 @@ const ChapterReader = ({
     true;
   `;
 
+  const renderPanelButton = (side, what, icon, label) => {
+    const open = panels[side].what === what && panels[side].where !== 'away';
+    return (
+      <TouchableOpacity
+        style={styles.topBarButton}
+        hitSlop={HIT_SLOP}
+        onPress={() => panels.toggle(side, what)}
+        accessibilityRole="button"
+        accessibilityLabel={label}
+        accessibilityState={{ expanded: open }}
+      >
+        <Icon name={icon} size={22} color={open ? currentTheme.primaryColor : currentTheme.iconColor} />
+      </TouchableOpacity>
+    );
+  };
+
   const renderTopBar = () => (
     <Animated.View
       style={[
@@ -682,7 +703,7 @@ const ChapterReader = ({
       onLayout={({ nativeEvent }) => setTopBarHeight(nativeEvent.layout.height)}
     >
       <Fragment key={textScale}>
-      <View style={styles.topBarSide}>
+      <View style={[styles.topBarSide, IS_TABLET && styles.topBarSideTablet]}>
         <TouchableOpacity
           style={styles.topBarButton}
           hitSlop={HIT_SLOP}
@@ -692,6 +713,7 @@ const ChapterReader = ({
         >
           <Icon name="arrow-back" size={22} color={currentTheme.iconColor} />
         </TouchableOpacity>
+        {IS_TABLET && renderPanelButton('left', 'chapters', 'format-list-bulleted', t('screen_work_chapters_header'))}
       </View>
       <View style={styles.titleContainer}>
         <Text
@@ -723,17 +745,22 @@ const ChapterReader = ({
           </Text>
         )}
       </View>
-      <View style={[styles.topBarSide, styles.topBarActions]}>
-        <TouchableOpacity
-          style={styles.topBarButton}
-          hitSlop={HIT_SLOP}
-          onPress={() => setCommentsVisible(true)}
-          accessibilityRole="button"
-          accessibilityLabel={t('component_comments_title')}
-        >
-          <Icon name="chat-bubble-outline" size={22} color={currentTheme.iconColor} />
-        </TouchableOpacity>
+      <View style={[styles.topBarSide, IS_TABLET && styles.topBarSideTablet, styles.topBarActions]}>
+        {IS_TABLET ? (
+          renderPanelButton('right', 'comments', 'chat-bubble-outline', t('component_comments_title'))
+        ) : (
+          <TouchableOpacity
+            style={styles.topBarButton}
+            hitSlop={HIT_SLOP}
+            onPress={() => setCommentsVisible(true)}
+            accessibilityRole="button"
+            accessibilityLabel={t('component_comments_title')}
+          >
+            <Icon name="chat-bubble-outline" size={22} color={currentTheme.iconColor} />
+          </TouchableOpacity>
+        )}
         {translation.button}
+        {IS_TABLET && renderPanelButton('right', 'translation', 'tune', t('translation_reader_menu_open'))}
       </View>
       </Fragment>
     </Animated.View>
@@ -827,8 +854,26 @@ const ChapterReader = ({
     );
   };
 
+  const comments = (
+    <CommentsScreen
+      panel={IS_TABLET}
+      setCommentsVisible={IS_TABLET ? () => panels.close('right') : setCommentsVisible}
+      currentTheme={currentTheme}
+      singleChapter={totalChapters < 2}
+      workOrChapterId={chapterID || workId}
+      chapterDAO={chapterDAO}
+      historyDAO={historyDAO}
+      kudoHistoryDAO={kudoHistoryDAO}
+      libraryDAO={libraryDAO}
+      progressDAO={progressDAO}
+      setScreens={setScreens}
+      settingsDAO={settingsDAO}
+      workDAO={workDAO}
+    />
+  );
+
   return (
-    <GestureHandlerRootView style={styles.root}>
+    <GestureHandlerRootView style={[styles.root, IS_TABLET && styles.withPanels]}>
       <View
         style={[
           styles.container,
@@ -870,34 +915,49 @@ const ChapterReader = ({
         {renderBottomBar()}
         {translation.overlay}
 
-        <Modal
-          transparent={false}
-          visible={commentsVisible}
-          statusBarTranslucent={EDGE_TO_EDGE}
-          navigationBarTranslucent={EDGE_TO_EDGE}
-          onRequestClose={() => setCommentsVisible(false)}
-        >
-          <View
-            style={[
-              styles.root,
-              { backgroundColor: currentTheme.backgroundColor },
-              // On an iPad `insets` also keep clear of the window's own buttons (AppDelegate).
-              (EDGE_TO_EDGE || IS_TABLET) && {
-                paddingTop: insets.top,
-                paddingRight: insets.right,
-                paddingBottom: insets.bottom,
-                paddingLeft: insets.left,
-              },
-            ]}
+        {IS_TABLET ? null : (
+          <Modal
+            transparent={false}
+            visible={commentsVisible}
+            statusBarTranslucent={EDGE_TO_EDGE}
+            navigationBarTranslucent={EDGE_TO_EDGE}
+            onRequestClose={() => setCommentsVisible(false)}
           >
-          <CommentsScreen
-            setCommentsVisible={setCommentsVisible} currentTheme={currentTheme} singleChapter={totalChapters<2}
-            workOrChapterId={chapterID || workId} chapterDAO={chapterDAO} historyDAO={historyDAO} kudoHistoryDAO={kudoHistoryDAO}
-            libraryDAO={libraryDAO} progressDAO={progressDAO} setScreens={setScreens} settingsDAO={settingsDAO} workDAO={workDAO}
-          />
-          </View>
-        </Modal>
+            <View
+              style={[
+                styles.root,
+                { backgroundColor: currentTheme.backgroundColor },
+                EDGE_TO_EDGE && {
+                  paddingTop: insets.top,
+                  paddingRight: insets.right,
+                  paddingBottom: insets.bottom,
+                  paddingLeft: insets.left,
+                },
+              ]}
+            >
+              {comments}
+            </View>
+          </Modal>
+        )}
       </View>
+      {IS_TABLET ? (
+        <ReaderPanel side="right" panel={panels.right} onClose={() => panels.close('right')} theme={currentTheme}>
+          {panels.right.what === 'comments' ? (
+            comments
+          ) : (
+            <>
+              <PanelHeader
+                title={t('translation_reader_menu_title')}
+                onClose={() => panels.close('right')}
+                theme={currentTheme}
+              />
+              <ScrollView contentContainerStyle={[styles.panelMenu, { paddingBottom: insets.bottom + 12 }]}>
+                {translation.menu}
+              </ScrollView>
+            </>
+          )}
+        </ReaderPanel>
+      ) : null}
     </GestureHandlerRootView>
   );
 };
@@ -932,6 +992,12 @@ const styles = StyleSheet.create({
     width: 80,
     flexDirection: 'row',
   },
+  // Three buttons.
+  topBarSideTablet: {
+    width: 120,
+  },
+  withPanels: { flexDirection: 'row' },
+  panelMenu: { paddingVertical: 8 },
   topBarActions: {
     justifyContent: 'flex-end',
   },

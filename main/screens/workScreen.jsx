@@ -28,6 +28,7 @@ import { fetchWorkFromWorkID } from '../web/worksScreen/fetchWork';
 import { fetchChapterWithTheme } from '../web/worksScreen/fetchChapter';
 import ChapterReader from './chapterReader';
 import {
+  navigateToChapter,
   navigateToNextChapter,
   navigateToPreviousChapter,
 } from '../utils/ChapterNavigationHelpers';
@@ -79,37 +80,15 @@ import {
 } from './translation/resultTranslation';
 import { loadReaderPrefs } from '../translation/readerPrefs';
 import { loadTranslationSettings } from '../translation/configStore';
-import { fitsWithOriginal, numberedChapterTitle, splitChapterName } from '../translation/chapterName';
+import { fitsWithOriginal } from '../translation/chapterName';
+import { useChapterTitle } from '../components/WorkScreen/useChapterTitle';
+import ReaderChapters from '../components/Reader/ReaderChapters';
+import ReaderPanel from '../components/Reader/ReaderPanel';
+import { useReaderPanels } from '../utils/readerPanels';
 import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 import InAppBrowser from 'react-native-inappbrowser-reborn';
 
 const NATIVE_DOWNLOAD_FORMATS = ['azw3', 'epub', 'mobi', 'pdf', 'html'];
-
-// A chapter's translated title with its original, or null while the original is shown
-// alone. `translate`: null, or how to ask for it (chapterTranslate in ChapterInfoScreen).
-const useChapterTitle = (name, translate) => {
-  const parts = splitChapterName(name);
-  const result = useResultTranslation(
-    translate && !parts.numbered ? { title: parts.title, language: translate.language } : null,
-    { asked: translate?.asked, revision: translate?.revision },
-  );
-  const madeBy = result.madeBy[0];
-  const { onMadeBy, onFailed } = translate ?? {};
-  useEffect(() => {
-    if (madeBy) onMadeBy?.(madeBy);
-  }, [madeBy, onMadeBy]);
-  useEffect(() => {
-    if (result.failed) onFailed?.();
-  }, [result.failed, onFailed]);
-
-  const translation = parts.numbered
-    ? translate?.numbered
-      ? numberedChapterTitle(parts.numbered)
-      : null
-    : result.title;
-  if (!showsResult(parts.title, translation)) return null;
-  return { shown: `${parts.prefix}${translation}`, original: parts.title, numbered: parts.numbered };
-};
 
 // A chapter's title in its one-line row: the translation with the original after it, or
 // the translation alone when both do not fit. `title`: what useChapterTitle returned.
@@ -450,9 +429,11 @@ export const ReaderWrapper = ({ route }) => {
     chapterDAO,
     kudoHistoryDAO,
     workDAO,
+    chapterTitles,
   } = route.params;
 
   const { t } = useTranslation();
+  const panels = useReaderPanels();
   const [chapterData, setChapterData] = useState(initialChapterData);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState(undefined);
@@ -544,6 +525,27 @@ export const ReaderWrapper = ({ route }) => {
     settingsDAO,
   ]);
 
+  const openChapter = async index => {
+    if (loading) return;
+    if (panels.left.where === 'over') panels.close('left');
+    if (index === chapterData.chapterIndex) return;
+    try {
+      setLoading(true);
+      await navigateToChapter({
+        workId: chapterData.workId,
+        chapterList,
+        index,
+        currentTheme,
+        onChapterChange: handleChapterChange,
+        historyDAO,
+        settingsDAO,
+      });
+    } catch (error) {
+      console.log(error);
+      setError(error);
+    }
+  };
+
   if (error) {
     return (
       <SafeAreaView
@@ -580,15 +582,36 @@ export const ReaderWrapper = ({ route }) => {
       style={[
         styles.container,
         { backgroundColor: currentTheme.backgroundColor },
+        IS_TABLET && styles.withPanels,
       ]}
     >
       <StatusBar backgroundColor={currentTheme.headerBackground} />
+      {IS_TABLET ? (
+        <ReaderPanel side="left" panel={panels.left} onClose={() => panels.close('left')} theme={currentTheme}>
+          <ReaderChapters
+            workId={chapterData.workId}
+            chapters={chapterList}
+            current={chapterData.chapterIndex}
+            shown={panels.left.where !== 'away'}
+            titles={chapterTitles}
+            progressDAO={progressDAO}
+            onOpen={openChapter}
+            onClose={() => panels.close('left')}
+            theme={currentTheme}
+          />
+        </ReaderPanel>
+      ) : null}
       {loading ? (
-        <View style={styles.loadingContainer}>
-          <ActivityIndicator size="large" color={currentTheme.primaryColor} />
-        </View>
+        <>
+          <View style={styles.loadingContainer}>
+            <ActivityIndicator size="large" color={currentTheme.primaryColor} />
+          </View>
+          {/* The chapter that comes brings its own. */}
+          {panels.right.where === 'beside' ? <View style={{ width: panels.right.width }} /> : null}
+        </>
       ) : (
         <ChapterReader
+          panels={panels}
           currentTheme={currentTheme}
           workId={chapterData.workId}
           workTitle={chapterData.workTitle}
@@ -1184,6 +1207,12 @@ const ChapterInfoScreen = ({ route }) => {
           chapterDAO: chapterDAO,
           kudoHistoryDAO: kudoHistoryDAO,
           workDAO: workDAO,
+          chapterTitles: chapterTranslate && {
+            language: chapterTranslate.language,
+            asked: chapterTranslate.asked,
+            revision: chapterTranslate.revision,
+            numbered: chapterTranslate.numbered,
+          },
         });
       } catch (error) {
         console.error('Error opening chapter reader:', error);
@@ -1200,6 +1229,7 @@ const ChapterInfoScreen = ({ route }) => {
       historyDAO,
       progressDAO,
       workDAO,
+      chapterTranslate,
       t,
     ],
   );
@@ -2212,6 +2242,7 @@ const styles = StyleSheet.create({
   container: {
     flex: 1,
   },
+  withPanels: { flexDirection: 'row' },
   header: {
     flexDirection: 'row',
     alignItems: 'center',
