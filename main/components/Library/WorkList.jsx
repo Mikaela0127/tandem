@@ -15,7 +15,7 @@ const SETTLE = 500;
 /**
  * A list of work cards, on an iPad in as many columns as fit. Takes the props of FlatList.
  * `renderItem` also gets `cardWidth`, for the card: undefined in a single column.
- * `besideWidth`: what stands beside the list on its page.
+ * `besideWidth`: what stands beside the list on its page. `theme`: for the menus of the cards.
  */
 const TabletWorkList = ({
   data,
@@ -23,13 +23,16 @@ const TabletWorkList = ({
   keyExtractor,
   contentContainerStyle,
   besideWidth = 0,
-  ...props
+  theme,
+  ...rest
 }) => {
   const width = useContentWidth() - besideWidth;
   const textScale = useTextScale();
   const { columns, cardWidth } = cardColumns(width, textScale);
   // In the same number of columns the cards get another height all the same.
-  const { list, props: keptProps, cardRef } = useKeptPlace(`${width} ${textScale}`);
+  const { list, props, cardRef } = useKeptPlace(`${width} ${textScale}`);
+  // Its content grows with every row that is drawn, not only after a change.
+  const { onContentSizeChange: _, ...keptProps } = props ?? {};
 
   // Rows of our own and not `numColumns`: FlatList cannot change that without starting
   // over, which would lose the place whenever the window is turned or resized.
@@ -107,10 +110,10 @@ const TabletWorkList = ({
   }, [list]);
 
   return (
-    <CardDialogsHost>
+    <CardDialogsHost theme={theme}>
       <FlatList
         key={textScale}
-        {...props}
+        {...rest}
         {...keptProps}
         ref={list}
         data={rows}
@@ -122,14 +125,14 @@ const TabletWorkList = ({
         onScrollToIndexFailed={onScrollToIndexFailed}
         onScrollBeginDrag={() => {
           letGo();
-          keptProps?.onScrollBeginDrag();
+          keptProps.onScrollBeginDrag?.();
         }}
       />
     </CardDialogsHost>
   );
 };
 
-const PhoneWorkList = ({ besideWidth: _, ...props }) => <FlatList {...props} />;
+const PhoneWorkList = ({ besideWidth: _, theme: _theme, ...props }) => <FlatList {...props} />;
 
 const styles = StyleSheet.create({
   row: { flexDirection: 'row', gap: CARD_GAP },

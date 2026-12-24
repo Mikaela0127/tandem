@@ -14,7 +14,7 @@ jest.mock('react-native', () => {
       createElement(
         'FlatList',
         { onEndReached },
-        ListHeaderComponent(),
+        ListHeaderComponent,
         data.length ? data.map(item => createElement('Row', { key: item.work.id }, renderItem({ item }))) : ListEmptyComponent(),
       ),
     Modal: 'Modal',

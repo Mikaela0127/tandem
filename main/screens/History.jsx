@@ -321,6 +321,15 @@ const HistoryScreen = ({
   const textScale = useTextScale();
   const kept = useKeptPlace(`${useContentWidth()} ${textScale}`);
 
+  // A high window can show the whole first page, with nothing left to scroll.
+  const viewHeight = useRef(0);
+  const contentHeight = useRef(0);
+  const fill = () => {
+    if (IS_TABLET && viewHeight.current > 0 && contentHeight.current > 0 && contentHeight.current <= viewHeight.current) {
+      loadMoreHistory();
+    }
+  };
+
   const handleScroll = event => {
     kept.props?.onScroll(event);
     const { layoutMeasurement, contentOffset, contentSize } = event.nativeEvent;
@@ -344,6 +353,7 @@ const HistoryScreen = ({
   }
 
   return kept.wrap(
+    <>
     <View
       // Drawn anew for another text size, on a phone from above.
       key={IS_TABLET ? textScale : undefined}
@@ -357,6 +367,15 @@ const HistoryScreen = ({
         {...kept.props}
         ref={kept.list}
         onScroll={handleScroll}
+        onLayout={event => {
+          viewHeight.current = event.nativeEvent.layout.height;
+          fill();
+        }}
+        onContentSizeChange={(width, height) => {
+          kept.props?.onContentSizeChange(width, height);
+          contentHeight.current = height;
+          fill();
+        }}
         scrollEventThrottle={16}
         refreshControl={
           <RefreshControl
@@ -430,7 +449,8 @@ const HistoryScreen = ({
         <Icon name="calendar-today" size={24} color={currentTheme.onAccent} />
       </TouchableOpacity>}
 
-      {/* Calendar Modal */}
+    </View>
+    {/* Keeps the chosen days when the page is drawn anew. */}
       <CalendarModal
         visible={showCalendar}
         currentTheme={currentTheme}
@@ -441,7 +461,7 @@ const HistoryScreen = ({
         onApplyFilter={applyDateFilter}
         anchorRef={calendarButton}
       />
-    </View>,
+    </>,
   );
 };
 

@@ -12,7 +12,7 @@ import { Fragment, useEffect, useRef, useState } from 'react';
 import { fetchComments } from '../../web/worksScreen/fetchComments';
 import HtmlTextRenderer from '../common/HtmlTextRenderer';
 import { getJsonSettings } from '../../storage/jsonSettings';
-import { CommentTranslation } from './CommentTranslation';
+import { CommentTranslation, stopTranslating } from './CommentTranslation';
 import { PanelHeader } from './ReaderPanel';
 import Icon from 'react-native-vector-icons/MaterialIcons';
 import { useTranslation } from 'react-i18next';
@@ -48,6 +48,7 @@ export const CommentsScreen = ({
   const [page, setPage] = useState(1);
   const textScale = useTextScale();
   const keptTranslations = useRef(new Map()).current;
+  useEffect(() => () => stopTranslating(keptTranslations), [keptTranslations]);
 
   const { t } = useTranslation();
 
@@ -101,7 +102,7 @@ export const CommentsScreen = ({
   });
 
   const renderItem = ({ item }) => {
-    return <Fragment key={textScale}>{renderComment(item)}</Fragment>;
+    return <Fragment key={IS_TABLET ? textScale : undefined}>{renderComment(item)}</Fragment>;
   };
 
   const renderComment = (comment, depth = 0) => (

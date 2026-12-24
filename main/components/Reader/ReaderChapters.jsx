@@ -6,7 +6,7 @@ import { onProgressSaved } from '../../storage/dao/ProgressDAO';
 import { READ_AT } from '../../utils/readingProgress';
 import { hairline, mono } from '../../utils/tokens';
 import { useTextScale } from '../../utils/windowSize';
-import { useChapterTitle } from '../WorkScreen/useChapterTitle';
+import { useChapterTitle, useCurrentTitles } from '../WorkScreen/useChapterTitle';
 import { PanelHeader } from './ReaderPanel';
 
 const ChapterRow = React.memo(({ index, title: name, progress, selected, titles, onOpen, theme }) => {
@@ -53,7 +53,7 @@ export default function ReaderChapters({
   chapters,
   current,
   shown,
-  titles,
+  titles: givenTitles,
   progressDAO,
   onOpen,
   onClose,
@@ -61,6 +61,7 @@ export default function ReaderChapters({
 }) {
   const { t } = useTranslation();
   const insets = useSafeAreaInsets();
+  const titles = useCurrentTitles(givenTitles);
   const [progress, setProgress] = useState(() => new Map());
   useEffect(() => {
     if (!shown) return undefined;

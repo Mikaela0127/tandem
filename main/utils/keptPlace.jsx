@@ -3,8 +3,10 @@
 import React, { createContext, useContext, useLayoutEffect, useMemo, useRef } from 'react';
 import { IS_TABLET } from './tablet';
 
-const REST = 80;
+const PAUSE = 80;
 const SETTLE = 400;
+// Cards that read their work first get their height late.
+const LATE = 2000;
 
 /**
  * The card to hold on to, of `cards` ({ id, top, bottom } within the page, in any order):
@@ -43,10 +45,10 @@ export const useCardRef = () => useContext(Cards) ?? NOT_KEPT;
 export const useKeptPlace = layout => {
   const list = useRef(null);
   const kept = useRef(null);
-  kept.current ??= { cards: new Map(), refs: new Map(), held: null, y: 0, placedAt: 0, timer: null };
+  kept.current ??= { cards: new Map(), refs: new Map(), held: null, y: 0, placedAt: 0, changedAt: 0, timer: null, view: null };
   const mine = kept.current;
 
-  const { place, props, cardRef } = useMemo(() => {
+  const { place, drawnAgain, newList, props, cardRef } = useMemo(() => {
     const view = () => list.current?.getScrollResponder?.();
     const rects = () => {
       const page = view()?.getInnerViewRef?.()?.getBoundingClientRect?.();
@@ -56,23 +58,47 @@ export const useKeptPlace = layout => {
         return { id, top: rect.top - page.top, bottom: rect.bottom - page.top };
       });
     };
+    const place = () => {
+      const card = mine.held && rects().find(({ id }) => id === mine.held.id);
+      if (!card) return;
+      mine.placedAt = Date.now();
+      view().scrollTo({ y: offsetOf(mine.held, card), animated: false });
+    };
+    // Now and then while the page moves, not only at its end: the window can change while
+    // the page still coasts.
+    const hold = () => {
+      if (mine.timer) return;
+      mine.timer = setTimeout(() => {
+        mine.timer = null;
+        // Not what the change of the window or the putting back does to the page.
+        if (Date.now() - mine.placedAt >= SETTLE) mine.held = cardAt(rects(), mine.y);
+      }, PAUSE);
+    };
     return {
-      place: () => {
-        const card = mine.held && rects().find(({ id }) => id === mine.held.id);
-        if (card) view().scrollTo({ y: offsetOf(mine.held, card), animated: false });
+      place,
+      // After a drawing without another layout: other cards, or another list, may be there.
+      drawnAgain: () => {
+        const now = view() ?? null;
+        if (now !== mine.view) {
+          mine.view = now;
+          mine.held = null;
+          mine.y = 0;
+        } else if (mine.held) hold();
+      },
+      newList: () => {
+        mine.view = view() ?? null;
       },
       props: {
         onScroll: event => {
           mine.y = event.nativeEvent.contentOffset.y;
-          // Not what the change of the window or the putting back does to the page.
-          if (Date.now() - mine.placedAt < SETTLE) return;
-          clearTimeout(mine.timer);
-          mine.timer = setTimeout(() => {
-            mine.held = cardAt(rects(), mine.y);
-          }, REST);
+          hold();
         },
         onScrollBeginDrag: () => {
           mine.placedAt = 0;
+          mine.changedAt = 0;
+        },
+        onContentSizeChange: () => {
+          if (Date.now() - mine.changedAt < LATE) place();
         },
         scrollEventThrottle: 16,
       },
@@ -90,16 +116,21 @@ export const useKeptPlace = layout => {
 
   const drawn = useRef(layout);
   useLayoutEffect(() => {
-    if (!IS_TABLET || drawn.current === layout) return undefined;
+    if (!IS_TABLET) return undefined;
+    if (drawn.current === layout) {
+      drawnAgain();
+      return undefined;
+    }
     drawn.current = layout;
-    clearTimeout(mine.timer);
+    newList();
     if (!mine.held) return undefined;
     mine.placedAt = Date.now();
+    mine.changedAt = Date.now();
     place();
     // Again when the page has its new height, up to which it can scroll.
-    const frame = requestAnimationFrame(() => mine.placedAt && place());
-    return () => cancelAnimationFrame(frame);
-  }, [layout, mine, place]);
+    requestAnimationFrame(() => mine.changedAt && place());
+    return undefined;
+  });
   useLayoutEffect(() => () => clearTimeout(mine.timer), [mine]);
 
   if (!IS_TABLET) return { list, props: null, cardRef: NOT_KEPT, wrap: children => children };

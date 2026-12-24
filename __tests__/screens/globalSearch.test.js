@@ -11,6 +11,8 @@ jest.mock('react-native', () => ({
   ActivityIndicator: 'ActivityIndicator',
   Keyboard: { dismiss: jest.fn() },
   Platform: { select: options => options.default },
+  Dimensions: { get: () => ({ width: 1366 }), addEventListener: () => ({ remove: () => {} }) },
+  PixelRatio: { getFontScale: () => 1 },
   ScrollView: 'ScrollView',
   StyleSheet: { create: styles => styles, hairlineWidth: 1 },
   Text: 'Text',

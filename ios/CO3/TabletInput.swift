@@ -30,6 +30,8 @@ final class TabletInput: RCTEventEmitter {
   }
 
   static func commands(action: Selector) -> [UIKeyCommand] {
+    // An alert has a window of its own over the app, and the keys with it.
+    if let window = keyWindow, window.windowLevel > .normal { return [] }
     let first = UIResponder.first
     let typing = first is UITextField || first is UITextView
     return keys.compactMap { key in
@@ -39,11 +41,15 @@ final class TabletInput: RCTEventEmitter {
       let plain = modifiers.isDisjoint(with: [.command, .control])
       // A key that a text field could want stays with the field.
       if typing && plain && name != UIKeyCommand.inputEscape { return nil }
-      let command = UIKeyCommand(input: name, modifierFlags: modifiers, action: action)
-      // Without a title the list of shortcuts leaves it out.
+      let command: UIKeyCommand
       if let title = key["title"] as? String, !title.isEmpty {
-        command.title = title
+        // With its id: UIKit can move a sign to the key that another keyboard has it on.
+        command = UIKeyCommand(
+          title: title, action: action, input: name, modifierFlags: modifiers, propertyList: key["id"])
         command.discoverabilityTitle = title
+      } else {
+        // Without a title the list of shortcuts leaves it out.
+        command = UIKeyCommand(input: name, modifierFlags: modifiers, action: action)
       }
       // Else the arrows and the space bar would scroll whatever UIKit holds to be in focus.
       command.wantsPriorityOverSystemBehavior = plain && !typing
@@ -51,7 +57,18 @@ final class TabletInput: RCTEventEmitter {
     }
   }
 
+  private static var keyWindow: UIWindow? {
+    UIApplication.shared.connectedScenes
+      .compactMap { $0 as? UIWindowScene }
+      .flatMap(\.windows)
+      .first(where: \.isKeyWindow)
+  }
+
   static func pressed(_ command: UIKeyCommand) {
+    if let id = command.propertyList as? String {
+      send("keyCommand", ["id": id])
+      return
+    }
     let key = keys.first {
       let input = $0["input"] as? String ?? ""
       return (names[input] ?? input) == command.input && flags($0) == command.modifierFlags

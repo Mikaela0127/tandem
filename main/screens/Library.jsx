@@ -758,11 +758,13 @@ const LibraryScreen = ({
   return (
     <View style={{ flex: 1, backgroundColor: currentTheme.backgroundColor }}>
       <WorkList
+        theme={currentTheme}
         data={works}
         renderItem={renderItem}
         keyExtractor={(item) => item.work.id}
         contentContainerStyle={[styles.contentContainer, kind !== 'bar' && styles.withoutBar]}
-        ListHeaderComponent={renderHeader}
+        // Not as a component: a new one with every width would lose the place of the categories.
+        ListHeaderComponent={renderHeader()}
         ListFooterComponent={renderFooter}
         ListEmptyComponent={renderEmpty}
         onEndReached={handleLoadMore}

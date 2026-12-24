@@ -82,7 +82,7 @@ import {
 import { loadReaderPrefs } from '../translation/readerPrefs';
 import { loadTranslationSettings } from '../translation/configStore';
 import { fitsWithOriginal } from '../translation/chapterName';
-import { useChapterTitle } from '../components/WorkScreen/useChapterTitle';
+import { resultsRevision, useChapterTitle } from '../components/WorkScreen/useChapterTitle';
 import ReaderChapters from '../components/Reader/ReaderChapters';
 import ReaderPanel from '../components/Reader/ReaderPanel';
 import { useReaderPanels } from '../utils/readerPanels';
@@ -728,7 +728,7 @@ const ChapterInfoScreen = ({ route }) => {
             on: prefs.translateResults,
             summaries: prefs.resultsScope === 'titles_summaries',
             // What a translation shown here depends on, beyond the switch.
-            revision: `${settings.target}|${prefs.resultsConfigId ?? settings.activeId}`,
+            revision: resultsRevision(prefs, settings),
           };
           setResults(p => (JSON.stringify(p) === JSON.stringify(next) ? p : next));
         })

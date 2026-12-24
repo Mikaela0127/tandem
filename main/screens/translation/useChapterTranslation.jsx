@@ -51,7 +51,7 @@ function settingsSignature(config, target) {
 // The line's actions are bare text; this brings them to a comfortable touch size.
 const ACTION_HIT_SLOP = { top: 12, bottom: 12, left: 6, right: 6 };
 
-export function useChapterTranslation({ webViewRef, workId, chapterID, chapterKey, workTitle, workDAO, theme, t, lineBottom = 16, onOpenMenu }) {
+export function useChapterTranslation({ webViewRef, workId, chapterID, chapterKey, workTitle, workDAO, theme, t, lineBottom = 16, onOpenMenu, onMenuAction }) {
   const navigation = useNavigation();
   const [enabled, setEnabled] = useState(false);
   const [mode, setMode] = useState('bilingual');
@@ -477,6 +477,10 @@ export function useChapterTranslation({ webViewRef, workId, chapterID, chapterKe
 
   // On an iPad the reader can put away what only informs; anything new shows again.
   const dismissible = IS_TABLET && line != null && ['settings', 'resume', null].includes(line.action);
+  const lineText = line?.text ?? null;
+  useEffect(() => {
+    if (dismissed != null && lineText !== dismissed) setDismissed(null);
+  }, [lineText, dismissed]);
   if (dismissible && dismissed === line.text) line = null;
 
   const settled = () => Date.now() - sheetOpenedAtRef.current >= SHEET_GUARD_MS;
@@ -520,28 +524,29 @@ export function useChapterTranslation({ webViewRef, workId, chapterID, chapterKe
     </TouchableOpacity>
   );
 
+  // The panel of an iPad stays open: a second tap would send the work again, and over the
+  // text it would hide the question about the cost.
+  const act = action => () => {
+    if (onOpenMenu) sheetOpenedAtRef.current = Date.now();
+    setMenuOpen(false);
+    onMenuAction?.();
+    action();
+  };
+  const busy = !!onOpenMenu && !!(progress?.running || progress?.approval);
+
   const menu = (
     <>
       {MODES.map(m => item(t(`translation_reader_mode_${m}`), () => choose(m, style), mode === m))}
       <Text style={[styles.sheetSub, { color: theme.secondaryTextColor }]} accessibilityRole="header">{t('translation_reader_style_title')}</Text>
       {STYLES.map(s => item(t(`translation_reader_style_${s}`), () => choose(mode, s), style === s))}
       <View style={[styles.rule, { backgroundColor: theme.borderColor }]} />
-      {enabled && progress?.stale
-        ? item(t('translation_reader_update_stale', { n: progress.stale }), () => {
-            setMenuOpen(false);
-            sessionRef.current?.retranslateStale();
-          })
+      {enabled && !busy && progress?.stale
+        ? item(t('translation_reader_update_stale', { n: progress.stale }), act(() => sessionRef.current?.retranslateStale()))
         : null}
-      {enabled
-        ? item(t('translation_reader_retranslate_chapter'), () => {
-            setMenuOpen(false);
-            sessionRef.current?.retranslateChapter();
-          })
+      {enabled && !busy
+        ? item(t('translation_reader_retranslate_chapter'), act(() => sessionRef.current?.retranslateChapter()))
         : null}
-      {item(enabled ? t('translation_reader_turn_off') : t('translation_reader_turn_on'), () => {
-        setMenuOpen(false);
-        onButtonPress();
-      })}
+      {item(enabled ? t('translation_reader_turn_off') : t('translation_reader_turn_on'), act(() => onButtonPress()))}
       {item(t('glossary_title'), async () => {
         setMenuOpen(false);
         // start() reads the tags, but it has not run while translation is off; the

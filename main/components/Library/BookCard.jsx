@@ -1,9 +1,9 @@
-import React, { useContext, useEffect, useRef, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { StyleSheet, Text, TouchableOpacity, View } from 'react-native';
 import Icon from 'react-native-vector-icons/MaterialIcons';
 import BookDetailsModal from './BookDetailsModal';
 import QuickActionsModal from './QuickActionsModal';
-import { CardDialogs, touchedPoint } from './CardDialogs';
+import { touchedPoint, useCardDialogs } from './CardDialogs';
 import HtmlTextRenderer from '../common/HtmlTextRenderer';
 import { useTranslation } from 'react-i18next';
 import { useNavigation } from '@react-navigation/native';
@@ -36,12 +36,12 @@ const BookCard = ({ book, reading: loadedReading, viewMode, theme, onUpdate, set
   const [badgeColor, setBadgeColor] = useState();
 
   // In a list of an iPad the list has them (CardDialogs).
-  const dialogs = useContext(CardDialogs);
   const card = useRef(null);
+  const dialogs = useCardDialogs(book.id, card);
   const openDialog = (kind, event) => {
     if (dialogs) {
-      const anchorRef = touchedPoint(card, event);
-      dialogs.open({ kind, anchorRef, book, theme, libraryDAO, workDAO, openTagSearch });
+      const anchorRef = touchedPoint(() => dialogs.cards.get(book.id), event);
+      dialogs.open({ kind, anchorRef, book, libraryDAO, workDAO, openTagSearch });
     } else if (kind === 'details') setIsMainModalOpen(true);
     else setIsQuickActionsOpen(true);
   };

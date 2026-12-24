@@ -50,7 +50,7 @@ const change = next => {
 export const setSidebar = next => {
   chosen = true;
   change(next);
-  AsyncStorage.setItem(SIDEBAR_KEY, next).catch(err => console.warn('Sidebar not remembered:', err));
+  AsyncStorage.setItem(SIDEBAR_KEY, next === 'hidden' ? `hidden ${shown}` : next).catch(err => console.warn('Sidebar not remembered:', err));
 };
 
 /** Hides the sidebar, or brings it back in the form it had. */
@@ -60,7 +60,11 @@ export const showSidebar = visible => setSidebar(visible ? shown : 'hidden');
 export const loadSidebar = async () => {
   if (!IS_TABLET) return;
   const saved = await AsyncStorage.getItem(SIDEBAR_KEY).catch(() => null);
-  if (!chosen && CHOICES.includes(saved)) change(saved);
+  // 'hidden rail' is hidden, with the form it comes back in.
+  const [saves, form] = saved?.split(' ') ?? [];
+  if (chosen || !CHOICES.includes(saves)) return;
+  if (form === 'rail') change(form);
+  change(saves);
 };
 
 /** Whether the app is past its start and the first steps, which stand in the window alone. */

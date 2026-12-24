@@ -212,7 +212,9 @@ export const POSITION_SCRIPT_BODY = `
     function tdmHeightChanged() {
       if (window.innerHeight === tdmHeight) return;
       tdmHeight = window.innerHeight;
-      if (tdmHolding || !tdmHeld || tdmHeld.progress <= 0 || tdmHeld.progress >= 1 || tdmFlinging()) return;
+      if (tdmHolding || !tdmHeld || tdmHeld.progress <= 0 || tdmHeld.progress >= 1) return;
+      // Growing at the end of the chapter scrolls the page too: only a fling of the reader's.
+      if (tdmReaderMoved && tdmFlinging()) return;
       tdmPutBack();
     }
     window.addEventListener('resize', tdmWidthChanged);
@@ -230,6 +232,12 @@ export const POSITION_SCRIPT_BODY = `
       }
     }
 
+    // Held at once: the window can change before the scroll reports.
+    function tdmHoldRestored() {
+      tdmHeld = tdmCurrentPosition();
+      tdmHeldAt = window.scrollY;
+    }
+
     // Applies a saved position once per page, never after the reader has moved, and
     // acknowledges only when the layout has settled (images loaded).
     function tdmRestorePosition(position) {
@@ -242,12 +250,16 @@ export const POSITION_SCRIPT_BODY = `
       }
       tdmRestoredKey = TDM_CHAPTER_KEY;
       tdmScrollToPosition(position);
+      tdmHoldRestored();
       if (document.readyState === 'complete') {
         tdmAcknowledge();
       } else {
         tdmAckPending = true;
         window.addEventListener('load', function () {
-          if (!tdmUserMoved) tdmScrollToPosition(position);
+          if (!tdmUserMoved) {
+            tdmScrollToPosition(position);
+            tdmHoldRestored();
+          }
           if (tdmAckPending) tdmAcknowledge();
         }, { once: true });
       }

@@ -44,6 +44,16 @@ test('a smaller window puts a panel away instead of over the text, and brings it
   expect(where(700, togglePanel(700, 1, state, ...CHAPTERS))).toEqual(['over', 'closed']);
 });
 
+test('a panel that can only lie over the text does not put the other away', () => {
+  // Room for the chapters beside the text, not for the wider comments.
+  const width = [...Array(400).keys()].map(i => 700 + i).find(w => {
+    const both = placePanels(w, 1, press(1376, CHAPTERS, COMMENTS));
+    return w - both.left.width >= 560 && w - both.right.width < 560;
+  });
+  expect(width).toBeDefined();
+  expect(where(width, press(1376, CHAPTERS, COMMENTS))).toEqual(['beside', 'away']);
+});
+
 test('closing one leaves the room to the other', () => {
   const state = press(1032, CHAPTERS, COMMENTS);
   expect(where(1032, closePanel(state, 'right'))).toEqual(['beside', 'closed']);

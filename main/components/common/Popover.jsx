@@ -6,6 +6,8 @@ import { useDialogInsets } from '../../utils/dialogInsets';
 import { dialogShadow, hairline, radius } from '../../utils/tokens';
 import { useTextScale } from '../../utils/windowSize';
 
+const LATER = 500;
+
 /**
  * A panel next to the button that opened it (`anchorRef`), for an iPad. It follows the
  * button when the window changes, and closes if the button is gone by then.
@@ -38,8 +40,13 @@ export default function Popover({ visible, onClose, onDismiss, anchorRef, side, 
     }
     // After the page under it has taken its new layout.
     const frame = requestAnimationFrame(measure);
-    return () => cancelAnimationFrame(frame);
-  }, [visible, window.width, window.height, measure]);
+    // And once more when a list under it has found its place again.
+    const later = setTimeout(measure, LATER);
+    return () => {
+      cancelAnimationFrame(frame);
+      clearTimeout(later);
+    };
+  }, [visible, window.width, window.height, textScale, measure]);
 
   const place =
     anchor && placePopover({ anchor, size: { width, height }, window, insets, side });

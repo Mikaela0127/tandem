@@ -294,6 +294,7 @@ export default function ReadLaterScreen({ route }) {
         />
       ) : (
         <WorkList
+          theme={currentTheme}
           data={entries}
           renderItem={renderEntry}
           keyExtractor={(item, index) => `${item.id || index}`}

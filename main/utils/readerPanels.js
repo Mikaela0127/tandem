@@ -24,7 +24,8 @@ export const placePanels = (width, textScale, state) => {
     const panel = { what: state[side], where: 'closed', width: size[side] };
     if (!panel.what) return panel;
     const other = side === 'left' ? 'right' : 'left';
-    const alone = !state[other] || state.last === side;
+    // One that lies over the text takes no room from this one.
+    const alone = !state[other] || state.last === side || width - size[other] < MIN_TEXT;
     if (width - size[side] >= MIN_TEXT && (both || alone)) return { ...panel, where: 'beside' };
     if (state.over !== side) return { ...panel, where: 'away' };
     return { ...panel, where: 'over', width: width - size[side] < MIN_REST ? width : size[side] };

@@ -155,6 +155,15 @@ const closePages = () => {
   if (state?.index > 0) navigationRef.dispatch({ ...StackActions.popToTop(), target: state.key });
 };
 
+// The search key pressed on a page over the places: a field out of the window cannot take
+// the keyboard, so it waits until the page is away.
+let focusWhenShown = null;
+const onHomeShown = event => {
+  if (event.data?.closing) return;
+  focusWhenShown?.();
+  focusWhenShown = null;
+};
+
 const AppWrapper = () => {
   const wrapperStyle =
     Platform.OS === 'web'
@@ -282,6 +291,7 @@ const AppWrapper = () => {
       <AppContext.Provider
         value={{
           currentTheme,
+          readerOpen: covered,
           searchTerm,
           setSearchTerm,
           books,
@@ -357,7 +367,11 @@ const AppWrapper = () => {
                       screenLayout={shellScreenLayout}
                       initialRouteName={'Home'}
                     >
-                      <Stack.Screen name={'Home'} component={App} />
+                      <Stack.Screen
+                        name={'Home'}
+                        component={App}
+                        listeners={{ transitionEnd: onHomeShown }}
+                      />
                       <Stack.Screen name={'Work'} component={themed.Work} />
                       <Stack.Screen name={'Reader'} component={themed.Reader} />
                       <Stack.Screen name={'User'} component={themed.User} />
@@ -677,6 +691,7 @@ const App = () => {
     setLinkingUrl,
     setBooks,
     goTo,
+    readerOpen,
   } = useContext(AppContext);
 
   // The search panel of Browse lies over the bottom navigation.
@@ -876,9 +891,12 @@ const App = () => {
     if (field) wantsSearch.current = false;
   }, []);
   const startSearch = () => {
+    const covered = navigationRef.isReady() && navigationRef.getRootState()?.index > 0;
     closePages();
     if (searchField.current) {
-      searchField.current.focus();
+      const focus = () => searchField.current?.focus();
+      if (covered) focusWhenShown = focus;
+      else focus();
     } else {
       wantsSearch.current = true;
       setActiveScreen('search');
@@ -900,14 +918,15 @@ const App = () => {
     })),
     { input: 'f', command: true, title: t('keys_search'), run: startSearch },
     { input: '[', command: true, title: t('general_back'), run: goBack },
-    shell.kind !== 'bar' && {
+    // Not over the reader, where no sidebar is to be seen.
+    shell.kind !== 'bar' && !readerOpen && {
       input: 's',
       command: true,
       control: true,
       title: t(shell.kind === 'hidden' ? 'sidebar_show' : 'sidebar_hide'),
       run: () => showSidebar(shell.kind === 'hidden'),
     },
-  ]);
+  ], { active: useContext(ShellReady) });
 
   // The sidebar has the settings of the menu.
   useEffect(() => {

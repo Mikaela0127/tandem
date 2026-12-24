@@ -23,6 +23,7 @@ import { useLibraryRefresh } from '../components/Library/useLibraryRefresh';
 import { TagText, useTagTranslations } from './translation/tagTranslation';
 import { hairline, radius } from '../utils/tokens';
 import { IS_TABLET } from '../utils/tablet';
+import { useTextScale } from '../utils/windowSize';
 import { CARD_GAP, PAGE_PADDING, usePageSides, useWideLayout } from '../utils/wideLayout';
 
 const SECTION_META = {
@@ -440,6 +441,7 @@ export default function GlobalSearchScreen({ currentTheme, searchTerm, setActive
   });
 
   const { columns, width } = useWideLayout();
+  const textScale = useTextScale();
   const inTwo = columns > 1;
   // A width of its own, not a share of the row: Yoga kept the width of the text for a
   // share that comes back after a single column.
@@ -466,6 +468,8 @@ export default function GlobalSearchScreen({ currentTheme, searchTerm, setActive
 
   return (
     <ScrollView
+      // Drawn anew for another text size, on a phone from above.
+      key={IS_TABLET ? textScale : undefined}
       style={{ backgroundColor: currentTheme.backgroundColor }}
       contentContainerStyle={[styles.container, pageSides]}
       keyboardShouldPersistTaps="handled"

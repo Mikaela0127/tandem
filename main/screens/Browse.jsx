@@ -101,12 +101,14 @@ const BrowseScreen = ({
   // The window was turned or resized: the panel goes to its place without a slide.
   const wasBeside = useRef(beside);
   const openedByHand = useRef(false);
+  // Whether a field of the form has the keyboard.
+  const typing = useRef(false);
   useLayoutEffect(() => {
     if (wasBeside.current === beside) return;
     wasBeside.current = beside;
     slideAnim.stopAnimation();
     // A form in use stays on show, over the results where it has no room beside them.
-    const inUse = openedByHand.current || !!TextInput.State.currentlyFocusedInput();
+    const inUse = openedByHand.current || (typing.current && !!TextInput.State.currentlyFocusedInput());
     slideAnim.setValue(beside || inUse ? 0 : belowScreen());
     setSearchOpen(!beside && inUse);
   }, [beside, slideAnim]);
@@ -169,6 +171,7 @@ const BrowseScreen = ({
     };
   }, [openSearch]);
 
+  const latestLoad = useRef(0);
   const loadWorks = useCallback(
     async (reset = false) => {
       const isTagMode = tagMode.active && tagMode.tagName;
@@ -177,6 +180,10 @@ const BrowseScreen = ({
 
       if (loadingMore && !reset) return;
       if (!reset && !hasMore) return;
+
+      // A search that a later one has replaced shows nothing any more.
+      latestLoad.current += 1;
+      const mine = latestLoad.current;
 
       try {
         if (reset) {
@@ -195,6 +202,7 @@ const BrowseScreen = ({
         const result = isTagMode
           ? await fetchTagWorks(tagMode.tagName, appliedFilters, pageToLoad)
           : await fetchFilteredWorks(appliedFilters, pageToLoad);
+        if (mine !== latestLoad.current) return;
         const newWorks = result.works || [];
 
         console.log(result);
@@ -222,6 +230,7 @@ const BrowseScreen = ({
         }
       } catch (err) {
         console.error('Error loading worksScreen:', err);
+        if (mine !== latestLoad.current) return;
         if (reset) {
           setError({
             message: err.message || t('screen_browse_error'),
@@ -232,9 +241,11 @@ const BrowseScreen = ({
           setHasMore(false);
         }
       } finally {
-        setLoading(false);
-        setLoadingMore(false);
-        setRefreshing(false);
+        if (mine === latestLoad.current) {
+          setLoading(false);
+          setLoadingMore(false);
+          setRefreshing(false);
+        }
       }
     },
     [tagMode, appliedFilters, currentPage, hasMore, loadingMore],
@@ -737,12 +748,13 @@ const BrowseScreen = ({
           rennderError()
         ) : (
           <WorkList
+            theme={currentTheme}
             besideWidth={filterPanel}
             data={works}
             renderItem={renderItem}
             keyExtractor={item => item.id}
             contentContainerStyle={styles.contentContainer}
-            ListHeaderComponent={renderHeader}
+            ListHeaderComponent={renderHeader()}
             ListFooterComponent={renderFooter}
             onEndReached={handleLoadMore}
             onEndReachedThreshold={0.5}
@@ -805,6 +817,8 @@ const BrowseScreen = ({
         <Animated.View
           {...hiddenFromScreenReader(!searchOpen && !beside)}
           onAccessibilityEscape={closeSearch}
+          onFocus={() => (typing.current = true)}
+          onBlur={() => (typing.current = false)}
           style={[
             StyleSheet.absoluteFill,
             // Over the full width: the page around it keeps clear of a camera at the side.

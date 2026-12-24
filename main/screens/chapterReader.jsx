@@ -166,6 +166,9 @@ const ChapterReader = ({
     // The progress line: near the bottom edge while reading, over the bar while it shows.
     lineBottom: barsVisible ? bottomBarHeight + 8 : insets.bottom + 16,
     onOpenMenu: IS_TABLET ? () => panels.toggle('right', 'translation') : undefined,
+    onMenuAction: () => {
+      if (panels.right.where === 'over') panels.close('right');
+    },
   });
 
   // Apply the word replacer rule

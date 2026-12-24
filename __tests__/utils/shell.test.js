@@ -83,6 +83,19 @@ test('the choice is remembered, and read again at the next start', async () => {
   expect(next.useShell().kind).toBe('hidden');
 });
 
+test('hidden, it comes back at the next start in the form it had', async () => {
+  const first = load(IPAD);
+  first.setSidebar('rail');
+  first.showSidebar(false);
+  expect(first.storage.setItem).toHaveBeenLastCalledWith('tabletSidebar', 'hidden rail');
+
+  const next = load(IPAD, undefined, 'hidden rail');
+  await next.loadSidebar();
+  expect(next.useShell().kind).toBe('hidden');
+  next.showSidebar(true);
+  expect(next.useShell().kind).toBe('rail');
+});
+
 test('an unknown saved choice is left alone, and a choice made meanwhile wins', async () => {
   const odd = load(IPAD, undefined, 'floating');
   await odd.loadSidebar();

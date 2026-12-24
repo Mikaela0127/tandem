@@ -127,7 +127,8 @@ export default function Sidebar({ covered, goTo }) {
   const { t } = useTranslation();
   const insets = useSafeAreaInsets();
   const { kind, inset, fullWidth } = useShell();
-  const beside = fitsBeside(useWindowWidth(), useTextScale());
+  const textScale = useTextScale();
+  const beside = fitsBeside(useWindowWidth(), textScale);
   const settings = useDisplaySettings();
   const categories = useCategories(libraryDAO);
 
@@ -165,11 +166,13 @@ export default function Sidebar({ covered, goTo }) {
   if (kind === 'bar') return null;
 
   const unfold = () => (beside ? setSidebar('full') : setOver(true));
-  const inCategory = activeScreen === 'library' ? selectedCollection : null;
+  // The categories stand here from two on.
+  const inCategory = activeScreen === 'library' && categories.length > 1 ? selectedCollection : null;
   const total = categories.reduce((sum, category) => sum + category.count, 0);
 
   const whole = (
     <ScrollView
+      key={`whole ${textScale}`}
       style={styles.fill}
       contentContainerStyle={[styles.whole, { paddingTop: insets.top + 8, paddingBottom: insets.bottom + 12 }]}
       showsVerticalScrollIndicator={false}
@@ -231,6 +234,7 @@ export default function Sidebar({ covered, goTo }) {
 
   const rail = (
     <ScrollView
+      key={`rail ${textScale}`}
       style={styles.fill}
       contentContainerStyle={[styles.rail, { paddingTop: insets.top + 8, paddingBottom: insets.bottom + 12 }]}
       showsVerticalScrollIndicator={false}

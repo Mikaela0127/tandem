@@ -330,6 +330,35 @@ describe('a change of the page width', () => {
     jest.useRealTimers();
   });
 
+  test('a window that changes right after a place was restored keeps that place', () => {
+    const { win, api, resize } = load(paragraphs(40));
+    api.tdmReportedPosition(); // the top, before the place arrives
+    api.tdmRestorePosition({ key: 'w1:7', progress: 0.3, anchor: { seg: 20, offset: 0 } });
+    resize(1000, 40);
+    jest.runAllTimers();
+    expect(Math.abs(win.scrollY - 20 * 40)).toBeLessThan(2);
+    expect(api.tdmReportedPosition().anchor.seg).toBe(20);
+  });
+
+  test('a window that grows step by step at the end of the chapter keeps the place', () => {
+    jest.useFakeTimers();
+    const { win, api } = load(paragraphs(20), { scrollY: 1450 });
+    const before = api.tdmReportedPosition();
+    win.scrollTo = (_x, y) => {
+      win.scrollY = Math.min(y, 2000 - win.innerHeight);
+    };
+    for (const height of [500, 650, 800, 900, 700, 500, 300]) {
+      win.innerHeight = height;
+      win.scrollY = Math.min(win.scrollY, 2000 - height);
+      api.tdmScrolling();
+      jest.advanceTimersByTime(60);
+      win.listeners.resize();
+    }
+    expect(Math.abs(win.scrollY - 1450)).toBeLessThan(2);
+    expect(api.tdmReportedPosition().anchor).toEqual(before.anchor);
+    jest.useRealTimers();
+  });
+
   test('a higher window that reaches the end of the chapter gives the place back when it is lower again', () => {
     const { win, api } = load(paragraphs(20), { scrollY: 1450 });
     const before = api.tdmReportedPosition();

@@ -317,6 +317,7 @@ export default function BookmarksScreen({ route }) {
         />
       ) : (
         <WorkList
+          theme={currentTheme}
           data={bookmarks}
           renderItem={renderBookmark}
           keyExtractor={(item, index) => `${item.id || index}`}

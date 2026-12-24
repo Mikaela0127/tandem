@@ -1,17 +1,17 @@
 // The menu and the sheets of a work card, one set for a whole list. On an iPad the number
 // of columns changes with the window, and then a card is made anew: a sheet of its own
 // would close with it.
-import React, { createContext, useCallback, useMemo, useState } from 'react';
+import React, { createContext, useCallback, useContext, useLayoutEffect, useMemo, useState } from 'react';
 import BookDetailsModal from './BookDetailsModal';
 import QuickActionsModal from './QuickActionsModal';
 
-/** `open({ kind, anchorRef, book, theme, ... })`; null where a card has its own. */
+/** `open({ kind, anchorRef, book, ... })` and `cards`, by work; null where a card has its own. */
 export const CardDialogs = createContext(null);
 
-export function CardDialogsHost({ children }) {
+export function CardDialogsHost({ theme, children }) {
   // The work stays while its sheet fades.
   const [shown, setShown] = useState(null);
-  const dialogs = useMemo(() => ({ open: setShown }), []);
+  const dialogs = useMemo(() => ({ open: setShown, cards: new Map() }), []);
   const show = useCallback(kind => setShown(current => ({ ...current, kind })), []);
   const close = useCallback(() => show(null), [show]);
 
@@ -25,7 +25,7 @@ export function CardDialogsHost({ children }) {
             onClose={close}
             anchorRef={shown.anchorRef}
             work={shown.book}
-            theme={shown.theme}
+            theme={theme}
             libraryDAO={shown.libraryDAO}
             workDAO={shown.workDAO}
           />
@@ -34,7 +34,7 @@ export function CardDialogsHost({ children }) {
             isOpen={shown.kind === 'details'}
             onClose={close}
             mode="full"
-            theme={shown.theme}
+            theme={theme}
             onShowAllTags={() => show('allTags')}
             openTagSearch={shown.openTagSearch}
           />
@@ -43,7 +43,7 @@ export function CardDialogsHost({ children }) {
             isOpen={shown.kind === 'allTags'}
             onClose={close}
             mode="allTags"
-            theme={shown.theme}
+            theme={theme}
             openTagSearch={shown.openTagSearch}
           />
         </React.Fragment>
@@ -52,22 +52,38 @@ export function CardDialogsHost({ children }) {
   );
 }
 
+/** The dialogs of the list around a card, which gives its `id` and `ref`; null where it has its own. */
+export const useCardDialogs = (id, ref) => {
+  const dialogs = useContext(CardDialogs);
+  useLayoutEffect(() => {
+    if (!dialogs) return undefined;
+    const { cards } = dialogs;
+    cards.set(id, ref);
+    return () => {
+      // In another number of columns the card is made anew, before this one goes.
+      if (cards.get(id) === ref) cards.delete(id);
+    };
+  }, [dialogs, id, ref]);
+  return dialogs;
+};
+
 /**
- * A stand-in for a ref: the point of `cardRef` that was touched, or its middle. The last one
- * known once the card is gone, made anew in another row.
+ * A stand-in for a ref: the point of the card that was touched, or its middle. `find` gives
+ * the ref of the card as it is now; the last point known is used while there is none.
  */
-export const touchedPoint = (cardRef, event) => {
+export const touchedPoint = (find, event) => {
   const { pageX, pageY } = event?.nativeEvent ?? {};
   let offset = null;
   let last = [0, 0, 0, 0];
   return {
     current: {
       measureInWindow: report => {
-        if (!cardRef.current) {
+        const card = find()?.current;
+        if (!card) {
           report(...last);
           return;
         }
-        cardRef.current.measureInWindow((x, y, width, height) => {
+        card.measureInWindow((x, y, width, height) => {
           if (!width) {
             report(...last);
             return;
