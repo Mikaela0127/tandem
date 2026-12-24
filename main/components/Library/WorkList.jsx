@@ -54,6 +54,8 @@ const TabletWorkList = ({
   const tries = useRef(0);
   const timer = useRef(null);
   const placedAt = useRef(0);
+  const rowCount = useRef(rows.length);
+  rowCount.current = rows.length;
   const onViewableItemsChanged = useRef(({ viewableItems }) => {
     // Not what putting the list back brought into view: the place would drift by a part of
     // a row with every turn.
@@ -62,13 +64,14 @@ const TabletWorkList = ({
   }).current;
   // More than once: rows that were not laid out before move the ones after them.
   const place = useCallback(() => {
-    if (tries.current <= 0) return;
+    // Another category or search can leave fewer works than there were at the place.
+    if (tries.current <= 0 || rowCount.current === 0) return;
     tries.current -= 1;
     placedAt.current = Date.now();
     clearTimeout(timer.current);
     timer.current = setTimeout(place, RETRY);
     list.current?.scrollToIndex({
-      index: Math.floor(first.current / shownColumns.current),
+      index: Math.min(rowCount.current - 1, Math.floor(first.current / shownColumns.current)),
       viewOffset: CARD_GAP,
       animated: false,
     });
@@ -82,6 +85,7 @@ const TabletWorkList = ({
   }, [columns, place]);
   const letGo = useCallback(() => {
     tries.current = 0;
+    placedAt.current = 0;
     clearTimeout(timer.current);
   }, []);
   useEffect(() => letGo, [letGo]);

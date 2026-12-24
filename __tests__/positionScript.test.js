@@ -291,6 +291,18 @@ describe('a change of the page width', () => {
     expect(api.tdmReportedPosition().anchor.seg).toBe(10);
   });
 
+  test('a tap that scrolls nothing is not a move: the place is still put back', () => {
+    const { win, api, grow } = load(paragraphs(40), { scrollY: 1050 });
+    api.tdmReportedPosition();
+    api.tdmUserTookOver();
+    win.listeners.touchend();
+    win.innerWidth = 1000;
+    grow(40);
+    expect(api.tdmReportedPosition()).toBeNull(); // iOS moved the page
+    jest.runAllTimers();
+    expect(api.tdmReportedPosition().anchor.seg).toBe(10);
+  });
+
   test('nothing is reported between two widths, or moved when only the height changes', () => {
     const { win, api, resize } = load(paragraphs(40), { scrollY: 1050 });
     api.tdmReportedPosition();
