@@ -55,3 +55,11 @@ test('renaming the default category moves its works and leaves it empty', async 
   expect(names()).toEqual(['Default', 'Autumn', 'Winter']);
   expect(AsyncStorage.setItem).toHaveBeenCalledWith('Categories', JSON.stringify(['Default', 'Autumn', 'Winter']));
 });
+
+test('the default category cannot be renamed to its own old spelling', async () => {
+  await press('general_edit Default');
+  act(() => tree.root.findByType('TextInput').props.onChangeText(' default '));
+  await press('general_save');
+  expect(libraryDAO.renameCollection).not.toHaveBeenCalled();
+  expect(names()).toEqual(['Default', 'Winter']);
+});

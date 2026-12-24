@@ -19,6 +19,8 @@ const WORDS = {
     [/手機上翻譯/g, '裝置上翻譯'],
     [/iPhone 需要 iOS 18/, '需要 iPadOS 18'],
   ],
+  ja: [[/iPhoneはiOS 18/, 'iPadOS 18']],
+  ko: [[/iPhone은 iOS 18/, 'iPadOS 18']],
 };
 
 export function tabletWords(code, phrases) {

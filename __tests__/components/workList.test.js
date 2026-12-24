@@ -44,14 +44,16 @@ afterEach(() => {
 });
 
 const works = Array.from({ length: 20 }, (_, i) => ({ id: `w${i}` }));
-const render = (platform, props = {}) => {
+const render = (platform, props = {}, handle = {}) => {
   const WorkList = load(platform);
   let tree;
+  const element = given => (
+    <WorkList data={works} keyExtractor={item => item.id} renderItem={({ item, cardWidth }) => `${item.id}:${!!cardWidth}`} {...given} />
+  );
   act(() => {
-    tree = create(
-      <WorkList data={works} keyExtractor={item => item.id} renderItem={({ item, cardWidth }) => `${item.id}:${!!cardWidth}`} {...props} />,
-    );
+    tree = create(element(props));
   });
+  handle.update = given => act(() => tree.update(element({ ...props, ...given })));
   return () => tree.root.findByType('FlatList').props;
 };
 const resize = width =>
@@ -132,6 +134,21 @@ describe('the place', () => {
     expect(length).toBeGreaterThan(1);
     settle();
     expect(mockList.scrollToIndex.mock.calls).toHaveLength(length);
+  });
+
+  test('fewer works than before: the last of them, and an empty list is left alone', () => {
+    const tree = {};
+    const list = render(IPAD, {}, tree);
+    list().onViewableItemsChanged({ viewableItems: [{ index: 6 }] }); // works 18 to 20
+    tree.update({ data: works.slice(0, 4) });
+    resize(834);
+    expect(lastIndex()).toBe(1);
+    settle();
+    mockList.scrollToIndex.mockClear();
+    tree.update({ data: [] });
+    resize(500);
+    settle();
+    expect(mockList.scrollToIndex).not.toHaveBeenCalled();
   });
 
   test('a finger on the list ends it', () => {

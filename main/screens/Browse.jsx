@@ -102,6 +102,8 @@ const BrowseScreen = ({
     slideAnim.stopAnimation();
     slideAnim.setValue(beside ? 0 : belowScreen());
     setSearchOpen(false);
+    // The form goes out of sight, and with it a field that was being filled in.
+    if (!beside) Keyboard.dismiss();
   }, [beside, slideAnim]);
 
   const openSearch = () => {
@@ -233,10 +235,19 @@ const BrowseScreen = ({
   // An iPad shows the form beside the results, and the form keeps the last search: the
   // page starts with that search too, not with works the form says nothing about.
   const [restoring, setRestoring] = useState(IS_TABLET);
+  // Something else to show by now: it wins over the last search.
+  const chosen = useRef(false);
+  chosen.current =
+    !!applyTempPreset ||
+    selectedPreset != null ||
+    selectedTag != null ||
+    tagMode.active ||
+    Object.keys(appliedFilters).length > 0;
   useEffect(() => {
     if (!restoring) return undefined;
-    if (applyTempPreset || selectedPreset != null || selectedTag != null) {
-      setRestoring(false);
+    if (chosen.current) {
+      // A preset is still to be read: until then there is nothing to search for.
+      if (selectedPreset == null) setRestoring(false);
       return undefined;
     }
     let live = true;
@@ -244,7 +255,7 @@ const BrowseScreen = ({
       .catch(() => null)
       .then(last => {
         if (!live) return;
-        if (searchesFor(last?.preset)) setApplyTempPreset(Date.now());
+        if (!chosen.current && searchesFor(last?.preset)) setApplyTempPreset(Date.now());
         setRestoring(false);
       });
     return () => {
@@ -335,6 +346,7 @@ const BrowseScreen = ({
           statusText: 'Preset Error',
         });
       } finally {
+        setRestoring(false);
         setTimeout(() => {
           setSelectedPreset(null);
         }, 0);
@@ -509,11 +521,12 @@ const BrowseScreen = ({
         { text: t('general_cancel'), style: 'cancel' },
         {
           text: t('component_book_details_modal_clear'),
-          onPress: () => {
+          onPress: async () => {
+            // First, for the form that may be on show beside the results.
+            if (IS_TABLET) await setTempPreset({ timestamp: Date.now(), preset: NO_FILTERS });
             setTagMode({ active: false, tagName: null });
             setAppliedFilters({});
             setHasFilters(false);
-            if (IS_TABLET) setTempPreset({ timestamp: Date.now(), preset: NO_FILTERS });
           },
         },
       ],

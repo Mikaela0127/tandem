@@ -186,6 +186,10 @@ export const POSITION_SCRIPT_BODY = `
       });
     }
     window.addEventListener('resize', tdmWidthChanged);
+    // A tap, such as the one that shows the bars, leaves the page where it was.
+    window.addEventListener('touchend', function () {
+      if (tdmScrollingSince === null) tdmReaderMoved = false;
+    }, { passive: true });
     // A trackpad or a mouse scrolls without touching.
     window.addEventListener('wheel', tdmUserTookOver, { passive: true });
 

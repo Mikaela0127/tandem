@@ -9,7 +9,7 @@ import {
 } from 'react-native';
 import { useEffect, useState } from 'react';
 import AsyncStorage from '@react-native-async-storage/async-storage';
-import { DEFAULT_CATEGORY, loadCategories, withDefaultCategory } from '../../storage/categories';
+import { categoryName, DEFAULT_CATEGORY, loadCategories, withDefaultCategory } from '../../storage/categories';
 import Icon from 'react-native-vector-icons/MaterialIcons';
 import { useTranslation } from 'react-i18next';
 import { useNavigation } from '@react-navigation/native';
@@ -88,7 +88,8 @@ export default function CategoryScreen({ route }) {
   }
 
   async function updateCategory(oldName, newName) {
-    const trimmedName = newName.trim();
+    // As the list will say it: works under another spelling would be in no category.
+    const trimmedName = categoryName(newName.trim());
 
     if (!trimmedName || trimmedName === oldName) {
       setEditingId(null);

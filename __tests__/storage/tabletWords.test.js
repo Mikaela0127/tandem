@@ -9,8 +9,8 @@ const PHONE = {
   // "phone number" stays: Azure and Baidu ask for one.
   en: /\bphone\b(?! number)|iPhone needs/i,
   fr: /téléphone\b/i,
-  ja: /携帯|スマートフォン/,
-  ko: /휴대폰|휴대전화|스마트폰/,
+  ja: /携帯|スマートフォン|iPhoneは/,
+  ko: /휴대폰|휴대전화|스마트폰|iPhone은/,
   'zh-Hans': /手机(?!号)/,
   'zh-Hant': /手機(?!號)/,
 };

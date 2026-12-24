@@ -2171,12 +2171,14 @@ const ChapterInfoScreen = ({ route }) => {
             refreshControl={<RefreshControl refreshing={loading} onRefresh={() => handleRefresh()} />}
           >
             {info}
-            <WorkDetails
-              work={work}
-              theme={currentTheme}
-              openTagSearch={openTagSearch}
-              onShowAllTags={handleShowAllTags}
-            />
+            {work ? (
+              <WorkDetails
+                work={work}
+                theme={currentTheme}
+                openTagSearch={openTagSearch}
+                onShowAllTags={handleShowAllTags}
+              />
+            ) : null}
           </ScrollView>
         ) : null}
         <View style={styles.page}>
