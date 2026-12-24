@@ -8,6 +8,8 @@ export const PAGE_PADDING = 24;
 
 // A card is never narrower than on a phone; larger text needs wider ones.
 const MIN_CARD = 340;
+// Two columns may take a little less: a mini held upright keeps them beside the icons.
+const MIN_CARD_OF_TWO = 300;
 // From here on a page has room for a second part beside the first.
 const TWO_PARTS = 900;
 const FILTER_PANEL = 360;
@@ -19,7 +21,8 @@ const WORK_DETAILS = 0.46;
  */
 export const cardColumns = (width, textScale = 1) => {
   const room = width - 2 * PAGE_PADDING;
-  const columns = Math.floor((room + CARD_GAP) / (MIN_CARD * Math.max(1, textScale) + CARD_GAP));
+  const fit = card => Math.floor((room + CARD_GAP) / (card * Math.max(1, textScale) + CARD_GAP));
+  const columns = Math.max(fit(MIN_CARD), Math.min(2, fit(MIN_CARD_OF_TWO)));
   if (columns < 2) return { columns: 1, cardWidth: undefined };
   return { columns, cardWidth: (room - (columns - 1) * CARD_GAP) / columns };
 };

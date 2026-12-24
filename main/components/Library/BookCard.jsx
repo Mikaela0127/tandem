@@ -10,6 +10,8 @@ import { hairline, mono, radius } from '../../utils/tokens';
 import { isWorkComplete } from '../../utils/workStatus';
 import { chaptersText, kudosText, readingOf, readingText, wordsText } from '../../utils/workFacts';
 import FourSquare from '../common/FourSquare';
+import TagLine from './TagLine';
+import { IS_TABLET } from '../../utils/tablet';
 import { useReading } from './useReading';
 import {
   ResultAttribution,
@@ -267,10 +269,16 @@ const BookCard = ({ book, reading: loadedReading, viewMode, theme, onUpdate, set
       accessibilityLabel={tagsLabel || tagsCaption}
       accessibilityElementsHidden={tags.length === 0}
     >
-      {tags.length === 0
-        ? chip(tagsCaption, theme.tagTextColor)
-        : tags.slice(0, TAGS_SHOWN).map((tag, i) => chip(tag, theme.tagTextColor, i))}
-      {tags.length > TAGS_SHOWN && chip(`+${tags.length - TAGS_SHOWN}`, theme.secondaryTextColor)}
+      {tags.length === 0 ? (
+        chip(tagsCaption, theme.tagTextColor)
+      ) : IS_TABLET ? (
+        <TagLine tags={tags} theme={theme} />
+      ) : (
+        <>
+          {tags.slice(0, TAGS_SHOWN).map((tag, i) => chip(tag, theme.tagTextColor, i))}
+          {tags.length > TAGS_SHOWN && chip(`+${tags.length - TAGS_SHOWN}`, theme.secondaryTextColor)}
+        </>
+      )}
     </TouchableOpacity>
   );
 

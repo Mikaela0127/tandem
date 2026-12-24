@@ -26,7 +26,7 @@ afterEach(() => {
 });
 
 test.each([
-  ['mini, upright', 744, 'bar'],
+  ['mini, upright', 744, 'rail'],
   ['mini, sideways', 1133, 'full'],
   ['11 inch, upright', 834, 'rail'],
   ['11 inch, sideways', 1210, 'full'],
@@ -52,7 +52,7 @@ test('the reader folds or hides it, but not into a window without the room', () 
   expect(shellLayout(1376, 1, 'hidden')).toMatchObject({ kind: 'hidden', inset: 0 });
   expect(shellLayout(834, 1, 'hidden').kind).toBe('hidden');
   expect(shellLayout(834, 1, 'full').kind).toBe('rail');
-  for (const choice of ['full', 'rail', 'hidden']) expect(shellLayout(600, 1, choice).kind).toBe('bar');
+  for (const choice of ['full', 'rail', 'hidden']) expect(shellLayout(699, 1, choice).kind).toBe('bar');
 });
 
 test('a page beside it is never narrower than a phone, at any width and text size', () => {
@@ -62,7 +62,7 @@ test('a page beside it is never narrower than a phone, at any width and text siz
     let changes = 0;
     for (let width = 320; width <= 1600; width += 1) {
       const { kind, inset } = shellLayout(width, scale);
-      expect(width - inset).toBeGreaterThanOrEqual(Math.min(width, 700));
+      expect(width - inset).toBeGreaterThanOrEqual(Math.min(width, 628));
       if (kind !== last) changes += 1;
       last = kind;
     }

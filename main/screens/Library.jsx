@@ -413,7 +413,7 @@ const LibraryScreen = ({
                 styles.collectionChip,
                 {
                   backgroundColor:
-                    selectedCollection === null
+                    !selectedCollection
                       ? currentTheme.accentFill
                       : currentTheme.cardBackground,
                 },
@@ -421,14 +421,14 @@ const LibraryScreen = ({
               ]}
               onPress={() => handleCollectionFilter(null)}
               accessibilityRole="radio"
-              accessibilityState={{ checked: selectedCollection === null }}
+              accessibilityState={{ checked: !selectedCollection }}
             >
               <Text
                 style={[
                   styles.collectionChipText,
                   {
                     color:
-                      selectedCollection === null
+                      !selectedCollection
                         ? currentTheme.onAccent
                         : currentTheme.textColor,
                   },

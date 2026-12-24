@@ -212,6 +212,16 @@ export default function Sidebar({ covered, goTo }) {
       <View style={[styles.options, { borderTopColor: theme.borderColor }]}>
         <DisplayOptions {...settings} currentTheme={theme} compact />
         <Version theme={theme} />
+        <Pressable
+          onPress={() => {
+            setOver(false);
+            setSidebar('hidden');
+          }}
+          style={styles.hide}
+          accessibilityRole="button"
+        >
+          <Text style={[styles.version, { color: theme.primaryColor }]}>{t('sidebar_hide')}</Text>
+        </Pressable>
       </View>
     </ScrollView>
   );
@@ -241,12 +251,6 @@ export default function Sidebar({ covered, goTo }) {
           icon="tune"
           label={t('component_side_menu_title')}
           onPress={() => setOptionsOpen(true)}
-          theme={theme}
-        />
-        <IconButton
-          icon="keyboard-double-arrow-left"
-          label={t('sidebar_hide')}
-          onPress={() => setSidebar('hidden')}
           theme={theme}
         />
       </View>
@@ -340,5 +344,6 @@ const styles = StyleSheet.create({
   footer: { gap: 8, marginTop: 4 },
   donate: { paddingVertical: 10, borderRadius: radius.controlInner, alignItems: 'center', cursor: 'pointer' },
   donateText: { fontSize: 14, fontWeight: '600' },
+  hide: { minHeight: 32, justifyContent: 'center', cursor: 'pointer' },
   version: { textAlign: 'center', fontSize: 12 },
 });

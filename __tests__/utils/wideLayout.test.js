@@ -32,7 +32,8 @@ test.each([
   ['11 inch, sideways', 1210, 3, true],
   ['13 inch, upright', 1032, 2, true],
   ['13 inch, sideways', 1376, 3, true],
-  ['half of a 13 inch', 682, 1, false],
+  ['half of a 13 inch', 682, 2, false],
+  ['a third of a 13 inch', 460, 1, false],
   ['the smallest window', 375, 1, false],
 ])('an iPad window: %s', (_name, width, columns, twoParts) => {
   const layout = load(IPAD, { width, height: 1000 }).useWideLayout();
@@ -47,6 +48,8 @@ test.each([
   ['13 inch, upright, beside the icons', 1032, 72, 2, true],
   ['11 inch, sideways, beside the sidebar', 1210, 260, 2, true],
   ['11 inch, upright, beside the icons', 834, 72, 2, false],
+  ['mini, upright, beside the icons', 744, 72, 2, false],
+  ['13 inch, sideways, beside the icons', 1376, 72, 3, true],
 ])('a page beside the sidebar: %s', (_name, width, inset, columns, twoParts) => {
   const layout = load(IPAD, { width, height: 1000 }, 1, inset).useWideLayout();
   expect(layout.columns).toBe(columns);
@@ -70,7 +73,7 @@ test('cards, gaps and margins fill the width', () => {
     const { columns, cardWidth } = cardColumns(width);
     if (columns === 1) continue;
     expect(columns * cardWidth + (columns - 1) * CARD_GAP + 2 * PAGE_PADDING).toBeCloseTo(width);
-    expect(cardWidth).toBeGreaterThanOrEqual(340);
+    expect(cardWidth).toBeGreaterThanOrEqual(columns > 2 ? 340 : 300);
   }
 });
 

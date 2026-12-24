@@ -178,7 +178,7 @@ const AppWrapper = () => {
 
   const [selectedTag, setSelectedTag] = useState();
   const [selectedPreset, setSelectedPreset] = useState();
-  const [selectedCollection, setSelectedCollection] = useState();
+  const [selectedCollection, setSelectedCollection] = useState(null);
   const [applyTempPreset, setApplyTempPreset] = useState(0);
 
   const contextRef = useRef({

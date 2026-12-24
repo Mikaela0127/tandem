@@ -6,9 +6,10 @@ import { useTextScale, useWindowWidth } from './windowSize';
 
 export const RAIL_WIDTH = 72;
 const FULL_WIDTH = 260;
-// Below this a page needs the whole window: two columns of cards beside the icons at 11
-// inches upright, but not on a mini held upright, which keeps the bar and its two columns.
-const RAIL_FROM = 800;
+// Every iPad that shows the app on its whole screen gets the icons, the mini too (744
+// upright), whatever the text size: they do not grow with it. Only a smaller window has
+// the bar.
+const RAIL_FROM = 700;
 const FULL_FROM = 1000;
 
 export const SIDEBAR_KEY = 'tabletSidebar';
@@ -22,7 +23,7 @@ const CHOICES = ['full', 'rail', 'hidden'];
 export const shellLayout = (width, textScale = 1, choice = 'full') => {
   const scale = Math.max(1, textScale);
   const fullWidth = Math.round(FULL_WIDTH * Math.min(scale, 1.4));
-  if (width < RAIL_FROM * scale) return { kind: 'bar', inset: 0, fullWidth };
+  if (width < RAIL_FROM) return { kind: 'bar', inset: 0, fullWidth };
   if (choice === 'hidden') return { kind: 'hidden', inset: 0, fullWidth };
   if (choice === 'rail' || width < FULL_FROM * scale) return { kind: 'rail', inset: RAIL_WIDTH, fullWidth };
   return { kind: 'full', inset: fullWidth, fullWidth };
