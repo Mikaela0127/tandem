@@ -23,7 +23,7 @@ import { useLibraryRefresh } from '../components/Library/useLibraryRefresh';
 import { TagText, useTagTranslations } from './translation/tagTranslation';
 import { hairline, radius } from '../utils/tokens';
 import { IS_TABLET } from '../utils/tablet';
-import { CARD_GAP, usePageSides, useWideLayout } from '../utils/wideLayout';
+import { CARD_GAP, PAGE_PADDING, usePageSides, useWideLayout } from '../utils/wideLayout';
 
 const SECTION_META = {
   categories: { icon: 'bookmark-box-multiple-outline' },
@@ -439,7 +439,11 @@ export default function GlobalSearchScreen({ currentTheme, searchTerm, setActive
       .catch(err => console.error('Error searching the library:', err));
   });
 
-  const inTwo = useWideLayout().columns > 1;
+  const { columns, width } = useWideLayout();
+  const inTwo = columns > 1;
+  // A width of its own, not a share of the row: Yoga kept the width of the text for a
+  // share that comes back after a single column.
+  const half = inTwo && { width: (width - 2 * PAGE_PADDING - CARD_GAP) / 2 };
   const pageSides = usePageSides();
   const hasWorks =
     categoriesResults.length > 0 ||
@@ -506,7 +510,7 @@ export default function GlobalSearchScreen({ currentTheme, searchTerm, setActive
         <>
           {/* The works beside the tags on a wide iPad, else one above the other. */}
           <View style={inTwo && styles.two}>
-            <View style={inTwo && styles.half}>
+            <View style={half}>
               <CategoryList
                 sectionKey="categories"
                 title={t('global_search_section_categories')}
@@ -553,7 +557,7 @@ export default function GlobalSearchScreen({ currentTheme, searchTerm, setActive
               />
               {inTwo && !hasWorks && <NothingHere searching={searching} currentTheme={currentTheme} t={t} />}
             </View>
-            <View style={inTwo && styles.half}>
+            <View style={half}>
               <ItemsList
                 sectionKey="all_tags"
                 title={t('global_search_section_all_tags')}
@@ -632,7 +636,6 @@ const styles = StyleSheet.create({
   },
 
   two: { flexDirection: 'row', columnGap: CARD_GAP },
-  half: { flex: 1 },
   nothingHere: { fontSize: 14, textAlign: 'center', paddingVertical: 32 },
 
   section: {
