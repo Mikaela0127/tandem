@@ -39,9 +39,10 @@ const QuickActionsModal = ({
   const { t } = useTranslation();
   const dialogInsets = useDialogInsets();
 
+  // Again each time it opens: they may have been changed since.
   useEffect(() => {
     loadCategories().then(setCategories);
-  }, []);
+  }, [isOpen]);
 
   useEffect(() => {
     const checkLibraryStatus = async () => {
