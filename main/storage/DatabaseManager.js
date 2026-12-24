@@ -9,11 +9,12 @@ import {
   from5to6,
   from6to7,
   from7to8,
+  from8to9,
 } from './dbMigration';
 import { databasePath } from './dbPath';
 
 // Keep in step with Database.js, which runs the same migrations.
-const TARGET_VERSION = 8;
+const TARGET_VERSION = 9;
 
 function toResultSet(raw) {
   if (Array.isArray(raw)) {
@@ -310,7 +311,7 @@ class DatabaseManager {
       `CREATE TABLE IF NOT EXISTS library (
                                             workId TEXT PRIMARY KEY,
                                             dateAdded INTEGER NOT NULL,
-                                            collection TEXT DEFAULT 'default',
+                                            collection TEXT DEFAULT 'Default',
                                             readIndex INTEGER DEFAULT 0,
                                             FOREIGN KEY (workId) REFERENCES works (id) ON DELETE CASCADE
         );`,
@@ -383,6 +384,10 @@ class DatabaseManager {
 
     if (currentVersion < 8) {
       await from7to8(this.db);
+    }
+
+    if (currentVersion < 9) {
+      await from8to9(this.db);
     }
 
     await this.setDatabaseVersion(TARGET_VERSION);

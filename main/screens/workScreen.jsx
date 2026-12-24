@@ -33,7 +33,9 @@ import {
 } from '../utils/ChapterNavigationHelpers';
 import sendKudo from '../web/other/kudoRequest';
 import AsyncStorage from '@react-native-async-storage/async-storage';
+import { DEFAULT_CATEGORY, loadCategories } from '../storage/categories';
 import CategorySelectionModal from '../components/WorkScreen/CategorySelectionModal';
+import { confirmRemoval } from '../components/WorkScreen/confirmRemoval';
 import { markForLater } from '../web/other/markedLater';
 import Toast from 'react-native-toast-message';
 import { bookmark } from '../web/other/bookmarks';
@@ -789,7 +791,7 @@ const ChapterInfoScreen = ({ route }) => {
   const [liked, setLiked] = useState(false);
   const [likeLoading, setLikeLoading] = useState(false);
   const [isLoadingContinue, setIsLoadingContinue] = useState(false);
-  const [categories, setCategories] = useState(['Default']);
+  const [categories, setCategories] = useState([DEFAULT_CATEGORY]);
   const [showCategoryModal, setShowCategoryModal] = useState(false);
   const [categoryAction, setCategoryAction] = useState(null);
   const [menuVisible, setMenuVisible] = useState(false);
@@ -824,7 +826,7 @@ const ChapterInfoScreen = ({ route }) => {
     });
   };
   useEffect(() => {
-    loadCategories();
+    loadCategories().then(setCategories);
     getJsonSettings().then(settings => {
       if (settings?.showChapterDate !== undefined) {
         setShowDate(settings.showChapterDate);
@@ -834,27 +836,9 @@ const ChapterInfoScreen = ({ route }) => {
     });
   }, []);
 
-  const loadCategories = async () => {
-    try {
-      const res = await AsyncStorage.getItem('Categories');
-      if (res) {
-        const loadedCategories = JSON.parse(res);
-        if (!loadedCategories.includes('Default')) {
-          setCategories(['Default', ...loadedCategories]);
-        } else {
-          setCategories(loadedCategories);
-        }
-      } else {
-        setCategories(['Default']);
-      }
-    } catch (error) {
-      console.error('Error loading categories:', error);
-      setCategories(['Default']);
-    }
-  };
-
   const showCategorySelection = async (action = 'add') => {
     if (action === 'remove') {
+      if (!(await confirmRemoval(t))) return;
       await libraryDAO.remove(workId);
       setInLibrary(false);
       showToast(t('screen_work_toast_removed_from_library'), 'success');
@@ -886,7 +870,7 @@ const ChapterInfoScreen = ({ route }) => {
 
       setInLibrary(true);
       const message =
-        collection !== 'Default'
+        collection !== DEFAULT_CATEGORY
           ? t('screen_work_toast_added_to_library_in_collection', {
               collection,
             })

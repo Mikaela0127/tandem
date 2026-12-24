@@ -1,4 +1,5 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
+import { categoryName, DEFAULT_CATEGORY } from './categories';
 
 class updateRestictionType {
   static None = 0;
@@ -24,7 +25,7 @@ const DEFAULT_SETTINGS = {
   finishedOnboarding: false,
 
   addBookmarksToCategory: false,
-  bookmarksCategory: "default",
+  bookmarksCategory: DEFAULT_CATEGORY,
 
   showStatusBadge: false,
 
@@ -38,7 +39,8 @@ export async function getJsonSettings() {
 
     if (settingsString) {
       const parsedSettings = JSON.parse(settingsString);
-      return { ...DEFAULT_SETTINGS, ...parsedSettings };
+      const settings = { ...DEFAULT_SETTINGS, ...parsedSettings };
+      return { ...settings, bookmarksCategory: categoryName(settings.bookmarksCategory) };
     }
 
     return DEFAULT_SETTINGS;

@@ -9,6 +9,7 @@ import {
 } from 'react-native';
 import { useEffect, useState } from 'react';
 import AsyncStorage from '@react-native-async-storage/async-storage';
+import { DEFAULT_CATEGORY, loadCategories, withDefaultCategory } from '../../storage/categories';
 import Icon from 'react-native-vector-icons/MaterialIcons';
 import { useTranslation } from 'react-i18next';
 import { useNavigation } from '@react-navigation/native';
@@ -27,21 +28,8 @@ export default function CategoryScreen({ route }) {
   const { t } = useTranslation();
 
   useEffect(() => {
-    loadCategories();
+    loadCategories().then(setCategories);
   }, []);
-
-  async function loadCategories() {
-    try {
-      const res = await AsyncStorage.getItem('Categories');
-      if (res) {
-        setCategories(JSON.parse(res));
-      } else {
-        setCategories(['default']);
-      }
-    } catch (error) {
-      console.error('Error loading categories:', error);
-    }
-  }
 
   async function saveCategories(categoriesToSave) {
     try {
@@ -121,8 +109,9 @@ export default function CategoryScreen({ route }) {
       return;
     }
 
-    const updated = categories.map(cat =>
-      cat === oldName ? trimmedName : cat,
+    // Renaming the default category moves its works to the new name; an empty one stays.
+    const updated = withDefaultCategory(
+      categories.map(cat => (cat === oldName ? trimmedName : cat)),
     );
     setCategories(updated);
 
@@ -312,14 +301,17 @@ export default function CategoryScreen({ route }) {
                       color={currentTheme?.textColor}
                     />
                   </TouchableOpacity>
-                  <TouchableOpacity
-                    style={styles.iconButton}
-                    onPress={() => showDeleteConfirmation(category)}
-                    accessibilityRole="button"
-                    accessibilityLabel={`${t('general_delete')} ${category}`}
-                  >
-                    <Icon name="delete" size={24} color={currentTheme?.warningTextColor} />
-                  </TouchableOpacity>
+                  {/* The works of a deleted category go to the default one. */}
+                  {category !== DEFAULT_CATEGORY && (
+                    <TouchableOpacity
+                      style={styles.iconButton}
+                      onPress={() => showDeleteConfirmation(category)}
+                      accessibilityRole="button"
+                      accessibilityLabel={`${t('general_delete')} ${category}`}
+                    >
+                      <Icon name="delete" size={24} color={currentTheme?.warningTextColor} />
+                    </TouchableOpacity>
+                  )}
                 </>
               )}
             </View>

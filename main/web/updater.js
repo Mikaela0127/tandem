@@ -16,7 +16,7 @@ import { ChapterDAO } from '../storage/dao/ChapterDAO';
 import { fetchBookmarks } from './other/bookmarks';
 import { LibraryDAO } from '../storage/dao/LibraryDAO';
 import { getUsername } from '../storage/Credentials';
-import AsyncStorage from '@react-native-async-storage/async-storage';
+import { loadCategories } from '../storage/categories';
 import { failureKind, worksToCheck } from './updateScope';
 import { RateLimitedError } from './ao3Pace';
 
@@ -89,19 +89,6 @@ const getEmojiStatus = work => {
   }
   return text;
 };
-
-async function loadCategories() {
-  try {
-    const res = await AsyncStorage.getItem('Categories');
-    if (res) {
-      return JSON.parse(res);
-    } else {
-      return ['default'];
-    }
-  } catch (error) {
-    console.error('Error loading categories:', error);
-  }
-}
 
 export const setup = async intervalMinutes => {
   if (!LibraryScheduler) {

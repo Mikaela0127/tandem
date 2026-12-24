@@ -159,3 +159,15 @@ export async function from7to8(db) {
     throw error;
   }
 }
+
+// Works filed under 'default', which some screens wrote beside 'Default' (see categories.js).
+export async function from8to9(db) {
+  console.log("Migrating database from version 8 to 9...");
+  try {
+    await db.executeSql("UPDATE library SET collection = 'Default' WHERE collection = 'default';");
+    console.log("Migration to version 9 complete.");
+  } catch (error) {
+    console.error("Migration from8to9 failed:", error);
+    throw error;
+  }
+}

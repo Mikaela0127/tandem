@@ -51,7 +51,7 @@ export default function HelpScreen({ route }) {
               { backgroundColor: currentTheme.borderColor },
             ]}
           />
-          <Text style={[styles.title, { color: currentTheme.textColor }]} accessibilityRole="header">
+          <Text style={[styles.appName, { color: currentTheme.textColor }]} accessibilityRole="header">
             {t('general_app_name')}
           </Text>
           <Text
@@ -118,6 +118,10 @@ const styles = StyleSheet.create({
     fontSize: 24,
     fontWeight: '600',
     marginLeft: 16,
+  },
+  appName: {
+    fontSize: 24,
+    fontWeight: '600',
   },
   buttonText: {
     fontSize: 20,

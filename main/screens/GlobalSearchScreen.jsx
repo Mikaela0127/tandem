@@ -15,7 +15,7 @@ import Toast from 'react-native-toast-message';
 import { RateLimitedError } from '../web/ao3Pace';
 import { noticeUnlessShown } from '../web/pauseNotice';
 import { searchJsonPreset } from '../storage/jsonSearches';
-import AsyncStorage from '@react-native-async-storage/async-storage';
+import { loadCategories } from '../storage/categories';
 import { useTranslation } from 'react-i18next';
 import { useNavigation } from '@react-navigation/native';
 import { useLibraryRefresh } from '../components/Library/useLibraryRefresh';
@@ -331,8 +331,7 @@ export default function GlobalSearchScreen({ currentTheme, searchTerm, setActive
   const [freeform, setFreeform] = useState([]);
 
   async function searchCategories(term) {
-    const stored = await AsyncStorage.getItem('Categories');
-    const categories = stored ? JSON.parse(stored) : ['default'];
+    const categories = await loadCategories();
     return categories.filter(s => s.toLowerCase().includes(term.toLowerCase()));
   }
 
