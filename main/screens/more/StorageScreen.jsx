@@ -20,7 +20,7 @@ import DeviceInfo from 'react-native-device-info';
 import { countDownloads, deleteAllDownloads } from '../../downloads/Downloader';
 import { AppContext } from '../../app';
 import { clearUnusedCache } from '../../storage/Database';
-import { backupNeedsSaveDialog, exportBackup, importBackup } from '../../storage/Backups';
+import { backupNeedsSaveDialog, exportBackup, importBackup, PICKED_COPY_NAME } from '../../storage/Backups';
 import {
   errorCodes,
   isErrorWithCode,
@@ -264,7 +264,7 @@ export default function StorageScreen({ route }) {
 
               // The picked file may be in another app: only a copy can be read in parts.
               const [copy] = await keepLocalCopy({
-                files: [{ uri: file.uri, fileName: 'restore.zip' }],
+                files: [{ uri: file.uri, fileName: PICKED_COPY_NAME }],
                 destination: 'cachesDirectory',
               });
               if (copy.status !== 'success') throw new Error(copy.copyError);
@@ -272,7 +272,8 @@ export default function StorageScreen({ route }) {
               try {
                 await importBackup(zipPath);
               } finally {
-                await RNFS.unlink(zipPath).catch(() => {});
+                // With the folder the picker made for it.
+                await RNFS.unlink(zipPath.slice(0, zipPath.lastIndexOf('/'))).catch(() => {});
               }
 
               showToast({

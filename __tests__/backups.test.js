@@ -293,7 +293,13 @@ describe('exportBackup', () => {
       const saved = '/storage/emulated/0/Download/Tandem-backup-1.zip';
       mockFs.files.set(saved, Buffer.from('saved'));
       mockFs.files.set(`${CACHE}/Tandem-backup-1.zip`, Buffer.from('left behind'));
+      // A picked backup whose import the app was ended in, and another file in such a folder.
+      const uuid = '1F755DC8-5415-4618-B450-B8F44E3E8FC';
+      mockFs.files.set(`${CACHE}/${uuid}6/restore.zip`, Buffer.from('copy'));
+      mockFs.files.set(`${CACHE}/${uuid}7/other`, Buffer.from('kept'));
       await deleteOldTemporaryBackups();
+      expect(inCache()).toEqual([`${CACHE}/${uuid}7/other`]);
+      mockFs.files.delete(`${CACHE}/${uuid}7/other`);
       expect(inCache()).toEqual([]);
       expect(mockFs.files.has(saved)).toBe(true);
       // The page opened anew while the save dialog is copying.

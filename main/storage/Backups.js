@@ -108,6 +108,16 @@ async function deleteLeftoverBackups(dir, name = /^Tandem-backup-\d+\.(zip|zip\.
   }
 }
 
+// The picked backup is copied to <caches>/<uuid>/ under this name (StorageScreen).
+export const PICKED_COPY_NAME = 'restore.zip';
+
+async function deleteLeftoverCopies() {
+  for (const item of await RNFS.readDir(RNFS.CachesDirectoryPath).catch(() => [])) {
+    if (!item.isDirectory() || !/^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(item.name)) continue;
+    if (await RNFS.exists(`${item.path}/${PICKED_COPY_NAME}`)) await RNFS.unlink(item.path).catch(() => {});
+  }
+}
+
 let leftoversDeleted = false;
 
 // At the start of the app. Once per process: Android can open the app's page anew while the
@@ -116,6 +126,7 @@ export async function deleteOldTemporaryBackups() {
   if (leftoversDeleted || Platform.OS === 'web') return;
   leftoversDeleted = true;
   await deleteLeftoverBackups(getPrivateDir());
+  await deleteLeftoverCopies();
 }
 
 // One backup or restore at a time, in the order asked: two restores would share

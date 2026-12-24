@@ -50,6 +50,7 @@ jest.mock('../../main/storage/Backups', () => ({
   backupNeedsSaveDialog: jest.fn(),
   exportBackup: jest.fn(),
   importBackup: jest.fn(),
+  PICKED_COPY_NAME: 'restore.zip',
 }));
 jest.mock('../../main/app', () => ({
   AppContext: require('react').createContext({
@@ -108,7 +109,7 @@ describe('importing a backup', () => {
     await importIt();
     expect(keepLocalCopy.mock.calls[0][0].files[0].uri).toBe('content://cloud/17');
     expect(importBackup).toHaveBeenCalledWith('/cache/a b/restore.zip');
-    expect(RNFS.unlink).toHaveBeenCalledWith('/cache/a b/restore.zip');
+    expect(RNFS.unlink).toHaveBeenCalledWith('/cache/a b');
     expect(Toast.show.mock.calls[0][0].text1).toBe('screen_storage_button_import_backup_err_1');
   });
 
