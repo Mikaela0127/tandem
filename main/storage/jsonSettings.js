@@ -68,6 +68,12 @@ export async function updateJsonSettings(patch) {
   }
 }
 
+/** A category was renamed or deleted: new bookmarks go where its works went. */
+export async function moveBookmarksCategory(from, to) {
+  const { bookmarksCategory } = await getJsonSettings();
+  if (bookmarksCategory === from) await updateJsonSettings({ bookmarksCategory: to });
+}
+
 export const UPDATE_INTERVALS = {
   TWELVE_HOURS: { label: 'screen_preferences_selector_check_frequency_12_hours', value: 720 },
   DAILY: { label: 'screen_preferences_selector_check_frequency_daily', value: 1440 },

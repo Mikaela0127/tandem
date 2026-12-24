@@ -866,7 +866,12 @@ const PreferencesScreen = ({ route }) => {
                   {t('screen_preferences_label_bookmarks_category')}
                 </Text>
                 <CustomDropdown
-                  selectedValue={syncBookmarksToLibraryCategory}
+                  // A category renamed or deleted up to 0.1.5 may still be stored here.
+                  selectedValue={
+                    categories.includes(syncBookmarksToLibraryCategory)
+                      ? syncBookmarksToLibraryCategory
+                      : DEFAULT_CATEGORY
+                  }
                   onValueChange={handleUpdateBookmarkCategoryChange}
                   theme={currentTheme}
                   style={{ marginTop: 8 }}

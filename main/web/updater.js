@@ -19,7 +19,7 @@ import { addToDownloadQueue } from '../downloads/DownloadQueue';
 import { fetchBookmarks } from './other/bookmarks';
 import { LibraryDAO } from '../storage/dao/LibraryDAO';
 import { getUsername } from '../storage/Credentials';
-import { loadCategories } from '../storage/categories';
+import { DEFAULT_CATEGORY, loadCategories } from '../storage/categories';
 import { failureKind, isAboutWork, noteFillTry, worksToCheck, worksToFill } from './updateScope';
 import { RateLimitedError } from './ao3Pace';
 
@@ -223,7 +223,7 @@ const runUpdate = async (useCompactNotification, settings) => {
         if (!(await workDAO.get(bookmark.id))) {
           await workDAO.add({ ...bookmark, currentChapter: 0 });
         }
-        await libraryDAO.add(bookmark.id, category.includes(settings.bookmarksCategory) ? settings.bookmarksCategory : category[0]);
+        await libraryDAO.add(bookmark.id, category.includes(settings.bookmarksCategory) ? settings.bookmarksCategory : DEFAULT_CATEGORY);
       }
     }
 

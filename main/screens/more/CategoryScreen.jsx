@@ -10,6 +10,7 @@ import {
 import { useEffect, useState } from 'react';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { categoryName, DEFAULT_CATEGORY, loadCategories, withDefaultCategory } from '../../storage/categories';
+import { moveBookmarksCategory } from '../../storage/jsonSettings';
 import Icon from 'react-native-vector-icons/MaterialIcons';
 import { useTranslation } from 'react-i18next';
 import { useNavigation } from '@react-navigation/native';
@@ -86,6 +87,7 @@ export default function CategoryScreen({ route }) {
     setCategories(updated);
     await saveCategories(updated);
     await libraryDAO.deleteCollection(removedCategory);
+    await moveBookmarksCategory(removedCategory, DEFAULT_CATEGORY);
   }
 
   async function updateCategory(oldName, newName) {
@@ -121,6 +123,7 @@ export default function CategoryScreen({ route }) {
     await saveCategories(updated);
 
     await libraryDAO.renameCollection(oldName, trimmedName);
+    await moveBookmarksCategory(oldName, trimmedName);
 
     setEditingId(null);
     setEditValue('');
