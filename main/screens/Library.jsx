@@ -20,7 +20,9 @@ import { useTranslation } from 'react-i18next';
 import { formatDate } from '../utils/dates';
 import { useNavigation } from '@react-navigation/native';
 import { backdropColor, dialogShadow, hairline, radius } from '../utils/tokens';
+import { useShell } from '../utils/shell';
 import { IS_TABLET } from '../utils/tablet';
+import Popover from '../components/common/Popover';
 
 const SortIcon = ({ color, size }) => (
   <View
@@ -107,6 +109,8 @@ const LibraryScreen = ({
   const quietLoad = useRef(false);
 
   const { t } = useTranslation();
+  const { kind } = useShell();
+  const sortButton = useRef(null);
 
   const navigation = useNavigation();
 
@@ -364,6 +368,7 @@ const LibraryScreen = ({
           {t('screen_library_title')}
         </Text>
         <TouchableOpacity
+          ref={sortButton}
           style={[
             styles.sortButton,
             {
@@ -395,7 +400,8 @@ const LibraryScreen = ({
           })}
       </Text>
 
-      {allCollections.length > 1 && (
+      {/* The whole sidebar has them all. */}
+      {allCollections.length > 1 && kind !== 'full' && (
         <View style={styles.collectionsContainer}>
           <ScrollView
             horizontal
@@ -592,7 +598,73 @@ const LibraryScreen = ({
     />
   );
 
-  const renderSortModal = () => (
+  const renderSortOptions = () => (
+    <>
+      <Text
+        style={[styles.sortModalTitle, { color: currentTheme.textColor }]}
+        accessibilityRole="header"
+      >
+        {t('screen_library_sort_menu_title')}
+      </Text>
+      {[
+        { key: 'lastRead', label: t('screen_library_sort_selector_read') },
+        {
+          key: 'alphabetical',
+          label: t('screen_library_sort_selector_alphabetical'),
+        },
+        { key: 'dateAdded', label: t('screen_library_sort_selector_date') },
+      ].map(option => (
+        <TouchableOpacity
+          key={option.key}
+          style={[
+            styles.sortOption,
+            {
+              backgroundColor:
+                sortType === option.key
+                  ? currentTheme.primaryColor + '20'
+                  : 'transparent',
+            },
+          ]}
+          onPress={() => handleSortChange(option.key)}
+          accessibilityRole="radio"
+          accessibilityState={{ checked: sortType === option.key }}
+        >
+          <Text
+            style={[
+              styles.sortOptionText,
+              {
+                color:
+                  sortType === option.key
+                    ? currentTheme.primaryColor
+                    : currentTheme.textColor,
+              },
+            ]}
+          >
+            {option.label}
+          </Text>
+          {sortType === option.key && (
+            <Icon
+              name="check"
+              size={20}
+              color={currentTheme.primaryColor}
+            />
+          )}
+        </TouchableOpacity>
+      ))}
+    </>
+  );
+
+  const renderSortModal = () => IS_TABLET ? (
+    <Popover
+      visible={showSortModal}
+      onClose={() => setShowSortModal(false)}
+      anchorRef={sortButton}
+      width={260}
+      theme={currentTheme}
+    >
+      <View style={styles.sortPopover}>{renderSortOptions()}</View>
+    </Popover>
+  ) : (
     <Modal
       transparent={true}
       visible={showSortModal}
@@ -615,57 +687,7 @@ const LibraryScreen = ({
             },
           ]}
         >
-          <Text
-            style={[styles.sortModalTitle, { color: currentTheme.textColor }]}
-            accessibilityRole="header"
-          >
-            {t('screen_library_sort_menu_title')}
-          </Text>
-          {[
-            { key: 'lastRead', label: t('screen_library_sort_selector_read') },
-            {
-              key: 'alphabetical',
-              label: t('screen_library_sort_selector_alphabetical'),
-            },
-            { key: 'dateAdded', label: t('screen_library_sort_selector_date') },
-          ].map(option => (
-            <TouchableOpacity
-              key={option.key}
-              style={[
-                styles.sortOption,
-                {
-                  backgroundColor:
-                    sortType === option.key
-                      ? currentTheme.primaryColor + '20'
-                      : 'transparent',
-                },
-              ]}
-              onPress={() => handleSortChange(option.key)}
-              accessibilityRole="radio"
-              accessibilityState={{ checked: sortType === option.key }}
-            >
-              <Text
-                style={[
-                  styles.sortOptionText,
-                  {
-                    color:
-                      sortType === option.key
-                        ? currentTheme.primaryColor
-                        : currentTheme.textColor,
-                  },
-                ]}
-              >
-                {option.label}
-              </Text>
-              {sortType === option.key && (
-                <Icon
-                  name="check"
-                  size={20}
-                  color={currentTheme.primaryColor}
-                />
-              )}
-            </TouchableOpacity>
-          ))}
+          {renderSortOptions()}
         </View>
       </TouchableOpacity>
     </Modal>
@@ -737,7 +759,7 @@ const LibraryScreen = ({
         data={works}
         renderItem={renderItem}
         keyExtractor={(item) => item.work.id}
-        contentContainerStyle={styles.contentContainer}
+        contentContainerStyle={[styles.contentContainer, kind !== 'bar' && styles.withoutBar]}
         ListHeaderComponent={renderHeader}
         ListFooterComponent={renderFooter}
         ListEmptyComponent={renderEmpty}
@@ -775,6 +797,10 @@ const styles = StyleSheet.create({
   contentContainer: {
     padding: 16,
     paddingBottom: 150,
+  },
+  // No bar lies over the end of the list.
+  withoutBar: {
+    paddingBottom: 48,
   },
   headerContainer: {
     marginBottom: 20,
@@ -917,6 +943,9 @@ const styles = StyleSheet.create({
     fontWeight: '600',
     marginBottom: 16,
     textAlign: 'center',
+  },
+  sortPopover: {
+    padding: 16,
   },
   sortOption: {
     flexDirection: 'row',

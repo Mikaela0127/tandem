@@ -1,7 +1,8 @@
 import React, { useCallback, useEffect, useMemo, useRef } from 'react';
 import { FlatList, StyleSheet, View } from 'react-native';
 import { column, IS_TABLET } from '../../utils/tablet';
-import { useTextScale, useWindowWidth } from '../../utils/windowSize';
+import { useContentWidth } from '../../utils/shell';
+import { useTextScale } from '../../utils/windowSize';
 import { CARD_GAP, cardColumns, PAGE_PADDING } from '../../utils/wideLayout';
 
 const VIEWABILITY = { itemVisiblePercentThreshold: 50 };
@@ -12,7 +13,7 @@ const SETTLE = 500;
 /**
  * A list of work cards, on an iPad in as many columns as fit. Takes the props of FlatList.
  * `renderItem` also gets `cardWidth`, for the card: undefined in a single column.
- * `besideWidth`: what stands beside the list in the window.
+ * `besideWidth`: what stands beside the list on its page.
  */
 const TabletWorkList = ({
   data,
@@ -22,7 +23,7 @@ const TabletWorkList = ({
   besideWidth = 0,
   ...props
 }) => {
-  const width = useWindowWidth() - besideWidth;
+  const width = useContentWidth() - besideWidth;
   const { columns, cardWidth } = cardColumns(width, useTextScale());
 
   // Rows of our own and not `numColumns`: FlatList cannot change that without starting

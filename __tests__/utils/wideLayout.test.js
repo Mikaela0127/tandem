@@ -1,7 +1,8 @@
 import fs from 'fs';
 import path from 'path';
 
-const load = (platform, window = { width: 1376, height: 1032 }, fontScale = 1) => {
+// `inset`: what the sidebar takes from the page.
+const load = (platform, window = { width: 1376, height: 1032 }, fontScale = 1, inset = 0) => {
   let layout;
   jest.isolateModules(() => {
     jest.doMock('react-native', () => ({
@@ -12,6 +13,7 @@ const load = (platform, window = { width: 1376, height: 1032 }, fontScale = 1) =
     jest.doMock('react', () => ({
       ...jest.requireActual('react'),
       useSyncExternalStore: (_subscribe, read) => read(),
+      useContext: () => inset,
     }));
     layout = require('../../main/utils/wideLayout');
   });
@@ -37,6 +39,22 @@ test.each([
   expect(layout.columns).toBe(columns);
   expect(layout.workDetails > 0).toBe(twoParts);
   expect(layout.filterPanel > 0).toBe(twoParts);
+});
+
+test.each([
+  ['13 inch, sideways, beside the sidebar', 1376, 260, 3, true],
+  ['13 inch, upright, beside the sidebar', 1032, 260, 2, false],
+  ['13 inch, upright, beside the icons', 1032, 72, 2, true],
+  ['11 inch, sideways, beside the sidebar', 1210, 260, 2, true],
+  ['11 inch, upright, beside the icons', 834, 72, 2, false],
+])('a page beside the sidebar: %s', (_name, width, inset, columns, twoParts) => {
+  const layout = load(IPAD, { width, height: 1000 }, 1, inset).useWideLayout();
+  expect(layout.columns).toBe(columns);
+  expect(layout.filterPanel > 0).toBe(twoParts);
+  expect(layout.workDetails > 0).toBe(twoParts);
+  // Results and chapters keep the width of a card.
+  if (twoParts) expect(width - inset - layout.filterPanel).toBeGreaterThan(500);
+  if (twoParts) expect(width - inset - layout.workDetails).toBeGreaterThan(450);
 });
 
 test.each([
@@ -68,7 +86,7 @@ test('larger text gets fewer, wider cards, and one part instead of two', () => {
 
 test('there is room for a card beside the filters', () => {
   const { cardColumns, leftParts } = load(IPAD);
-  const results = 1000 - leftParts(1000).filterPanel;
+  const results = 900 - leftParts(900).filterPanel;
   expect(results).toBeGreaterThan(375);
   expect(cardColumns(1376 - leftParts(1376).filterPanel).columns).toBe(2);
 });

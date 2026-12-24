@@ -2,7 +2,7 @@ import React, { useMemo } from 'react';
 import RenderHtml from 'react-native-render-html';
 import { column, IS_TABLET } from '../../utils/tablet';
 import { radius } from '../../utils/tokens';
-import { useWindowWidth } from '../../utils/windowSize';
+import { useContentWidth } from '../../utils/shell';
 
 // `tabletInset`: on an iPad, how much narrower than the page's column the text is. An
 // image as wide as `contentWidth` would otherwise stick out of its card. `contentWidth`:
@@ -14,7 +14,7 @@ export default function HtmlTextRenderer({
   tabletInset = 40,
   contentWidth: givenWidth,
 }) {
-  const width = useWindowWidth();
+  const width = useContentWidth();
   const contentWidth =
     givenWidth ?? (IS_TABLET ? Math.min(width, column.maxWidth) - tabletInset : width - 40);
 

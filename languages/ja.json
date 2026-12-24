@@ -1043,5 +1043,9 @@
   "component_calendar_day_start": "期間の開始日",
   "component_calendar_day_end": "期間の終了日",
   "screen_storage_button_clear_unused_cache_success_2_one": "ストレージから{{count}}件の作品を削除しました。",
-  "screen_work_toast_added_chapters_to_queue_one": "{{count}}章をダウンロードリストに追加しました。"
+  "screen_work_toast_added_chapters_to_queue_one": "{{count}}章をダウンロードリストに追加しました。",
+  "sidebar_fold": "サイドバーをアイコンだけにする",
+  "sidebar_unfold": "サイドバー全体を表示",
+  "sidebar_hide": "サイドバーを隠す",
+  "sidebar_show": "サイドバーを表示"
 }

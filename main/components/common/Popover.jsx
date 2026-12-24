@@ -1,0 +1,93 @@
+import React, { useCallback, useEffect, useRef, useState } from 'react';
+import { Pressable, ScrollView, StyleSheet, useWindowDimensions, View } from 'react-native';
+import Modal from './AppModal';
+import { placePopover } from '../../utils/placePopover';
+import { useDialogInsets } from '../../utils/dialogInsets';
+import { dialogShadow, hairline, radius } from '../../utils/tokens';
+
+/**
+ * A panel next to the button that opened it (`anchorRef`), for an iPad. It follows the
+ * button when the window changes, and closes if the button is gone by then.
+ */
+export default function Popover({ visible, onClose, anchorRef, side, width = 320, theme, children }) {
+  const window = useWindowDimensions();
+  const insets = useDialogInsets();
+  const [anchor, setAnchor] = useState(null);
+  const [height, setHeight] = useState(0);
+  const close = useRef(onClose);
+  close.current = onClose;
+
+  const measure = useCallback(() => {
+    const button = anchorRef.current;
+    if (!button) {
+      close.current();
+      return;
+    }
+    button.measureInWindow((x, y, w, h) => {
+      if (w > 0 && h > 0) setAnchor({ x, y, width: w, height: h });
+      else close.current();
+    });
+  }, [anchorRef]);
+
+  useEffect(() => {
+    if (!visible) {
+      setAnchor(null);
+      return undefined;
+    }
+    // After the page under it has taken its new layout.
+    const frame = requestAnimationFrame(measure);
+    return () => cancelAnimationFrame(frame);
+  }, [visible, window.width, window.height, measure]);
+
+  const place =
+    anchor && placePopover({ anchor, size: { width, height }, window, insets, side });
+
+  return (
+    <Modal visible={visible} transparent animationType="fade" onRequestClose={onClose}>
+      <Pressable
+        style={StyleSheet.absoluteFill}
+        onPress={onClose}
+        accessible={false}
+        importantForAccessibility="no"
+      />
+      {place ? (
+        <View
+          style={[
+            styles.panel,
+            {
+              left: place.left,
+              top: place.top,
+              width: place.width,
+              maxHeight: place.maxHeight,
+              backgroundColor: theme.cardBackground,
+              borderColor: theme.borderColor,
+              // Its height is known one layout later.
+              opacity: height > 0 ? 1 : 0,
+            },
+          ]}
+          onAccessibilityEscape={onClose}
+          accessibilityViewIsModal
+        >
+          <ScrollView
+            style={styles.scroll}
+            bounces={false}
+            keyboardShouldPersistTaps="handled"
+            onContentSizeChange={(_width, contentHeight) => setHeight(Math.ceil(contentHeight) + 2)}
+          >
+            {children}
+          </ScrollView>
+        </View>
+      ) : null}
+    </Modal>
+  );
+}
+
+const styles = StyleSheet.create({
+  panel: {
+    position: 'absolute',
+    borderRadius: radius.panel,
+    borderWidth: hairline,
+    ...dialogShadow,
+  },
+  scroll: { flexGrow: 0, borderRadius: radius.panel },
+});

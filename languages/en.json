@@ -1068,5 +1068,9 @@
   "component_calendar_day_start": "start of the range",
   "component_calendar_day_end": "end of the range",
   "screen_storage_button_clear_unused_cache_success_2_one": "Removed {{count}} work from storage",
-  "screen_work_toast_added_chapters_to_queue_one": "Added {{count}} chapter to download list."
+  "screen_work_toast_added_chapters_to_queue_one": "Added {{count}} chapter to download list.",
+  "sidebar_fold": "Fold the sidebar to icons",
+  "sidebar_unfold": "Show the whole sidebar",
+  "sidebar_hide": "Hide the sidebar",
+  "sidebar_show": "Show the sidebar"
 }

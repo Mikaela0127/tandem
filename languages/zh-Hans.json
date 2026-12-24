@@ -1101,5 +1101,9 @@
   "component_calendar_day_start": "范围开始",
   "component_calendar_day_end": "范围结束",
   "screen_storage_button_clear_unused_cache_success_2_one": "已从存储中移除 {{count}} 篇作品",
-  "screen_work_toast_added_chapters_to_queue_one": "已将 {{count}} 章添加到下载列表."
+  "screen_work_toast_added_chapters_to_queue_one": "已将 {{count}} 章添加到下载列表.",
+  "sidebar_fold": "侧边栏只显示图标",
+  "sidebar_unfold": "展开侧边栏",
+  "sidebar_hide": "隐藏侧边栏",
+  "sidebar_show": "显示侧边栏"
 }

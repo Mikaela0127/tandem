@@ -64,7 +64,7 @@ import { useTranslation } from 'react-i18next';
 import { formatDate } from '../utils/dates';
 import { column, IS_TABLET } from '../utils/tablet';
 import { PAGE_PADDING, useWideLayout } from '../utils/wideLayout';
-import { useWindowWidth } from '../utils/windowSize';
+import { useContentWidth } from '../utils/shell';
 import { useDialogInsets } from '../utils/dialogInsets';
 import { StackActions, useFocusEffect, useNavigation } from '@react-navigation/native';
 import { WholeWorkDialog, WholeWorkStrip, useWholeWork } from './translation/WholeWorkPanel';
@@ -708,12 +708,12 @@ const ChapterInfoScreen = ({ route }) => {
     revisionRef.current = results.revision;
   }, [results.revision]);
   useEffect(() => setChaptersFailed(false), [translating, asked]);
-  const windowWidth = useWindowWidth();
-  // On a wide iPad window the work stands at the left, its chapters beside it.
+  const pageWidth = useContentWidth();
+  // On a wide iPad page the work stands at the left, its chapters beside it.
   const { workDetails: detailsWidth } = useWideLayout();
   const beside = detailsWidth > 0;
   // Of the list of chapters.
-  const width = Math.min(windowWidth - detailsWidth, column?.maxWidth ?? windowWidth);
+  const width = Math.min(pageWidth - detailsWidth, column?.maxWidth ?? pageWidth);
   const fontScale = PixelRatio.getFontScale();
   const { bottom: bottomInset } = useSafeAreaInsets();
   const dialogInsets = useDialogInsets();

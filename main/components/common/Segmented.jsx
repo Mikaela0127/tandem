@@ -1,9 +1,10 @@
 // The segmented control for two to five sibling choices: a grey track and one selection
 // that slides between the options. The slide is skipped when the system asks for less
-// motion (reanimated's default).
+// motion (reanimated's default). An option with an `icon` shows that; its label is read out.
 import React, { useEffect, useState } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 import Animated, { useAnimatedStyle, useSharedValue, withTiming } from 'react-native-reanimated';
+import Icon from 'react-native-vector-icons/MaterialIcons';
 import { controlShadow, radius } from '../../utils/tokens';
 
 const PADDING = 4;
@@ -42,14 +43,19 @@ export default function Segmented({ theme, options, value, onChange, style }) {
             onPress={() => onChange(option.value)}
             accessibilityRole="radio"
             accessibilityState={{ checked: selected }}
+            accessibilityLabel={option.icon ? option.label : undefined}
           >
-            <Text
-              style={[styles.label, { color: selected ? theme.textColor : theme.secondaryTextColor }]}
-              numberOfLines={1}
-              adjustsFontSizeToFit
-            >
-              {option.label}
-            </Text>
+            {option.icon ? (
+              <Icon name={option.icon} size={19} color={selected ? theme.textColor : theme.secondaryTextColor} />
+            ) : (
+              <Text
+                style={[styles.label, { color: selected ? theme.textColor : theme.secondaryTextColor }]}
+                numberOfLines={1}
+                adjustsFontSizeToFit
+              >
+                {option.label}
+              </Text>
+            )}
           </Pressable>
         );
       })}

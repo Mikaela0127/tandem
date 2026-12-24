@@ -1,5 +1,6 @@
 import { IS_TABLET } from './tablet';
-import { useTextScale, useWindowWidth } from './windowSize';
+import { useContentWidth } from './shell';
+import { useTextScale } from './windowSize';
 
 // The room between two cards and at the sides of a page of several columns.
 export const CARD_GAP = 16;
@@ -8,7 +9,7 @@ export const PAGE_PADDING = 24;
 // A card is never narrower than on a phone; larger text needs wider ones.
 const MIN_CARD = 340;
 // From here on a page has room for a second part beside the first.
-const TWO_PARTS = 1000;
+const TWO_PARTS = 900;
 const FILTER_PANEL = 360;
 const WORK_DETAILS = 0.46;
 
@@ -35,9 +36,9 @@ export const leftParts = (width, textScale = 1) => {
 
 const NARROW = { width: 0, columns: 1, cardWidth: undefined, filterPanel: 0, workDetails: 0 };
 
-/** The layout of the window as it is now. Phones and Android always have the narrow one. */
+/** The layout of the page in the window as it is now. Phones and Android always have the narrow one. */
 export const useWideLayout = () => {
-  const width = useWindowWidth();
+  const width = useContentWidth();
   const textScale = useTextScale();
   if (!IS_TABLET) return NARROW;
   return { width, ...cardColumns(width, textScale), ...leftParts(width, textScale) };
