@@ -60,7 +60,10 @@ export default function Popover({ visible, onClose, onDismiss, anchorRef, side, 
               width: place.width,
               maxHeight: place.maxHeight,
               backgroundColor: theme.cardBackground,
-              borderColor: theme.borderColor,
+              // A shadow shows nothing on a dark page: the edge has to be seen by itself.
+              ...(theme.name === 'light'
+                ? { borderColor: theme.borderColor }
+                : { borderColor: theme.controlSelected, borderWidth: 1 }),
               // Its height is known one layout later.
               opacity: height > 0 ? 1 : 0,
             },

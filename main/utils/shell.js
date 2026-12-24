@@ -67,6 +67,9 @@ export const useShell = () => {
   return IS_TABLET ? shellLayout(width, textScale, current) : BAR;
 };
 
+/** Whether the pages of the places show their title themselves: beside the sidebar. */
+export const useOwnTitle = () => useShell().kind !== 'bar';
+
 /** What the sidebar takes from the page it is read in: nothing on a phone or in the reader. */
 export const ShellInset = createContext(0);
 

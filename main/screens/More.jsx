@@ -12,7 +12,9 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useTranslation } from 'react-i18next';
 import { useNavigation } from '@react-navigation/native';
 import { hairline, radius } from '../utils/tokens';
+import { useOwnTitle } from '../utils/shell';
 import { column, IS_TABLET } from '../utils/tablet';
+import SidebarButton from '../components/app/SidebarButton';
 import MoreSplit from './MoreSplit';
 
 // Grouped by topic. The two names need no translation.
@@ -50,8 +52,9 @@ const GROUPS = [
 export const MoreList = ({ currentTheme, onPress, selected }) => {
   const insets = useSafeAreaInsets();
   const { t } = useTranslation();
+  const ownTitle = useOwnTitle();
 
-  return (
+  const list = (
     <ScrollView
       style={[
         styles.mainContent,
@@ -123,6 +126,19 @@ export const MoreList = ({ currentTheme, onPress, selected }) => {
       ))}
     </ScrollView>
   );
+  if (!ownTitle) return list;
+
+  return (
+    <View style={[styles.mainContent, { backgroundColor: currentTheme.backgroundColor }]}>
+      <View style={[styles.header, column]}>
+        <SidebarButton theme={currentTheme} />
+        <Text style={[styles.title, { color: currentTheme.textColor }]} accessibilityRole="header">
+          {t('navigation_more')}
+        </Text>
+      </View>
+      {list}
+    </View>
+  );
 };
 
 const MoreScreen = ({ pages, barHeight, databaseObj, setJsonSettings, ...rest }) => {
@@ -157,6 +173,17 @@ const styles = StyleSheet.create({
   },
   contentContainer: {
     padding: 16,
+  },
+  header: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    paddingHorizontal: 16,
+    paddingTop: 10,
+  },
+  title: {
+    flex: 1,
+    fontSize: 24,
+    fontWeight: '600',
   },
   group: {
     marginBottom: 20,

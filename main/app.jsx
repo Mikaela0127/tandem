@@ -31,6 +31,7 @@ import Icon from 'react-native-vector-icons/MaterialIcons';
 
 import SideMenu from './components/app/SideMenu';
 import Sidebar from './components/app/Sidebar';
+import SidebarButton from './components/app/SidebarButton';
 import { COVERS_SIDEBAR, shellScreenLayout } from './components/app/shellScreen';
 import { PLACES } from './components/app/places';
 import { database } from './storage/DatabaseManager';
@@ -41,7 +42,7 @@ import { SettingsDAO } from './storage/dao/SettingsDAO';
 import { AUTOMATIC, schemeFor, themeFor } from './utils/themeChoice';
 import { withLiveTheme } from './utils/withLiveTheme';
 import { useTextScale } from './utils/windowSize';
-import { loadSidebar, setSidebar, useShell } from './utils/shell';
+import { loadSidebar, useOwnTitle, useShell } from './utils/shell';
 import { useDisplaySettings } from './utils/useDisplaySettings';
 import { hairline, radius } from './utils/tokens';
 import { column, IS_TABLET } from './utils/tablet';
@@ -464,27 +465,18 @@ const TopBar = ({
     <View
       style={[
         styles.header,
+        IS_TABLET && styles.headerTablet,
         IS_TABLET && bar && styles.centredRow,
         {
           backgroundColor: currentTheme.headerBackground,
-          paddingTop: Math.max(insets.top, 8),
+          paddingTop: Math.max(insets.top, 8) + (IS_TABLET ? 4 : 0),
           paddingLeft: side + insets.left,
           paddingRight: side + insets.right,
           borderColor: currentTheme.borderColor,
         },
       ]}
     >
-      {kind === 'hidden' ? (
-        <TouchableOpacity
-          style={[styles.menuButton, styles.sidebarButton, { backgroundColor: currentTheme.buttonBackground }]}
-          onPress={() => setSidebar('full')}
-          hitSlop={5}
-          accessibilityRole="button"
-          accessibilityLabel={t('sidebar_show')}
-        >
-          <Icon name="menu" size={22} color={currentTheme.iconColor} />
-        </TouchableOpacity>
-      ) : null}
+      <SidebarButton theme={currentTheme} />
 
       {showSearch ? (
         <View style={[styles.searchContainer, content, !bar && styles.searchBesideSidebar]}>
@@ -509,7 +501,7 @@ const TopBar = ({
           />
         </View>
       ) : (
-        <View style={[styles.titleHeader, content]}>
+        <View style={[styles.titleHeader, IS_TABLET && styles.inHeaderTablet, content]}>
           <Text
             style={[styles.headerTitle, { color: currentTheme.textColor }]}
             accessibilityRole="header"
@@ -536,6 +528,9 @@ const TopBar = ({
     </View>
   );
 };
+
+// Places whose page has a title of its own, which is enough beside the sidebar.
+const OWN_TITLE = ['update', 'history', 'more'];
 
 const BottomNavigation = ({
   activeScreen,
@@ -684,6 +679,7 @@ const App = () => {
   const insets = useSafeAreaInsets();
   const textScale = useTextScale();
   const shell = useShell();
+  const ownTitle = useOwnTitle() && OWN_TITLE.includes(activeScreen);
   const settings = useDisplaySettings();
 
   const { t } = useTranslation();
@@ -1102,20 +1098,26 @@ const App = () => {
           backgroundColor={currentTheme.headerBackground}
         />
 
-        <TopBar
-          key={`top ${textScale}`}
-          currentTheme={currentTheme}
-          activeScreen={activeScreen}
-          setIsSideMenuOpen={setIsSideMenuOpen}
-          searchTerm={searchTerm}
-          setSearchTerm={setSearchTerm}
-          setActiveScreen={setActiveScreen}
-        />
+        {ownTitle ? null : (
+          <TopBar
+            key={`top ${textScale}`}
+            currentTheme={currentTheme}
+            activeScreen={activeScreen}
+            setIsSideMenuOpen={setIsSideMenuOpen}
+            searchTerm={searchTerm}
+            setSearchTerm={setSearchTerm}
+            setActiveScreen={setActiveScreen}
+          />
+        )}
 
         {/* More keeps what was typed in its pages; it looks after the text size itself. */}
         <View
           key={IS_TABLET && activeScreen === 'more' ? 'more' : `page ${textScale}`}
-          style={[styles.container, { paddingLeft: insets.left, paddingRight: insets.right }]}
+          style={[
+            styles.container,
+            { paddingLeft: insets.left, paddingRight: insets.right },
+            ownTitle && { paddingTop: insets.top },
+          ]}
         >
           {renderScreen()}
         </View>
@@ -1162,6 +1164,14 @@ const styles = StyleSheet.create({
     padding: 16,
     borderBottomWidth: hairline,
   },
+  // As high on every page, whatever is in it.
+  headerTablet: {
+    paddingBottom: 12,
+  },
+  inHeaderTablet: {
+    minHeight: 38,
+    justifyContent: 'center',
+  },
   searchContainer: {
     flex: 1,
     flexDirection: 'row',
@@ -1171,9 +1181,6 @@ const styles = StyleSheet.create({
   searchBesideSidebar: {
     maxWidth: 520,
     marginRight: 0,
-  },
-  sidebarButton: {
-    marginRight: 12,
   },
   titleHeader: {
     flex: 1,

@@ -240,7 +240,7 @@ export default function StatsScreen({ route }) {
   return (
     <SafeAreaView style={[styles.container, { backgroundColor: currentTheme.backgroundColor }]}>
       <View style={[styles.header, { borderBottomColor: currentTheme.borderColor }]}>
-        <BackButton onPress={onBack} color={currentTheme.textColor} style={styles.backButton} />
+        <BackButton onPress={onBack} color={currentTheme.textColor} style={styles.backButton} page={{ gap: 0, content: 20 }} />
         <Text style={[styles.title, { color: currentTheme.textColor }]} accessibilityRole="header">{t("screen_stats_title")}</Text>
       </View>
 

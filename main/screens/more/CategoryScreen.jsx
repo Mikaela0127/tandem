@@ -228,7 +228,7 @@ export default function CategoryScreen({ route }) {
     <SafeAreaView key={textScale} style={styles.safeArea}>
       <View style={styles.header}>
         <View style={styles.headerLeft}>
-          <BackButton onPress={onBack} color={currentTheme?.textColor} />
+          <BackButton onPress={onBack} color={currentTheme?.textColor} page={{ header: 16, gap: 12, outside: 16, content: 0 }} />
           <Text style={styles.title} accessibilityRole="header">{t('screen_category_title')}</Text>
         </View>
       </View>

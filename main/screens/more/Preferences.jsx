@@ -26,7 +26,7 @@ import {
   themeOption,
   themeOptions,
 } from '../../utils/themeChoice';
-import { column } from '../../utils/tablet';
+import { column, IS_TABLET } from '../../utils/tablet';
 import { hairline, radius, switchColors } from '../../utils/tokens';
 import CustomDropdown from '../../components/common/CustomDropdown';
 import Segmented from '../../components/common/Segmented';
@@ -385,7 +385,7 @@ const PreferencesScreen = ({ route }) => {
           },
         ]}
       >
-        <BackButton onPress={onBack} color={currentTheme.iconColor} />
+        <BackButton onPress={onBack} color={currentTheme.iconColor} page={{ outside: 20, content: 0 }} />
         <Text
           style={[
             styles.title,
@@ -394,7 +394,8 @@ const PreferencesScreen = ({ route }) => {
           ]}
           accessibilityRole="header"
         >
-          {t('screen_preferences_title')}
+          {/* On an iPad the list with the name of the page stands beside it. */}
+          {t(IS_TABLET ? 'screen_more_nav_preference' : 'screen_preferences_title')}
         </Text>
       </View>
 

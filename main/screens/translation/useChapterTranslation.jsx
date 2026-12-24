@@ -61,6 +61,8 @@ export function useChapterTranslation({ webViewRef, workId, chapterID, chapterKe
   const dialogInsets = useDialogInsets();
   const [sheetSeg, setSheetSeg] = useState(null);
   const [declinedSeg, setDeclinedSeg] = useState(null);
+  // The text of the line that the reader has put away.
+  const [dismissed, setDismissed] = useState(null);
   // "Add a name to the glossary": { candidates, source, target, kind } while open.
   const [addName, setAddName] = useState(null);
   const sessionRef = useRef(null);
@@ -280,6 +282,7 @@ export function useChapterTranslation({ webViewRef, workId, chapterID, chapterKe
       // A start still waiting gives up, even if the switch is back on before it resumes.
       if (!on) startGenRef.current += 1;
       setEnabled(on);
+      if (on) setDismissed(null);
       // A storage failure loses only the saved switch; the session still follows it.
       await updateReaderPrefs(p => {
         if (on) p.works[String(workId)] = true;
@@ -464,6 +467,10 @@ export function useChapterTranslation({ webViewRef, workId, chapterID, chapterKe
     }
   }
 
+  // On an iPad the reader can put away what only informs; anything new shows again.
+  const dismissible = IS_TABLET && line != null && ['settings', 'resume', null].includes(line.action);
+  if (dismissible && dismissed === line.text) line = null;
+
   const settled = () => Date.now() - sheetOpenedAtRef.current >= SHEET_GUARD_MS;
   const sheet = (visible, onClose, children) => (
     <Modal visible={visible} transparent animationType="fade" onRequestClose={onClose}>
@@ -582,6 +589,17 @@ export function useChapterTranslation({ webViewRef, workId, chapterID, chapterKe
               <Text style={[styles.lineAction, { color: theme.primaryColor }]}>{t('translation_reader_settings')}</Text>
             </TouchableOpacity>
           ) : null}
+          {dismissible ? (
+            <TouchableOpacity
+              hitSlop={ACTION_HIT_SLOP}
+              style={styles.lineClose}
+              accessibilityRole="button"
+              accessibilityLabel={t('general_close')}
+              onPress={() => setDismissed(line.text)}
+            >
+              <Icon name="close" size={20} color={theme.iconColor} />
+            </TouchableOpacity>
+          ) : null}
         </View>
       ) : null}
 
@@ -693,6 +711,7 @@ const styles = StyleSheet.create({
   lineTablet: { ...bottomSheet, left: 'auto', right: 'auto', width: '92%' },
   lineText: { flex: 1, fontSize: 14 },
   lineAction: { fontSize: 14, fontWeight: '600', marginLeft: 12 },
+  lineClose: { marginLeft: 16 },
   lineColumn: { flexDirection: 'column', alignItems: 'stretch' },
   estimateText: { fontSize: 14, lineHeight: 20 },
   estimateNote: { fontSize: 13, lineHeight: 18, marginTop: 4 },

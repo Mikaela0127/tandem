@@ -269,7 +269,7 @@ export default function StorageScreen({ route }) {
       ]}
     >
       <View style={styles.header}>
-        <BackButton onPress={onBack} color={currentTheme.textColor} />
+        <BackButton onPress={onBack} color={currentTheme.textColor} page={{ outside: 20, content: 0 }} />
         <Text style={[styles.title, { color: currentTheme.textColor }]} accessibilityRole="header">
           {t('screen_storage_title')}
         </Text>

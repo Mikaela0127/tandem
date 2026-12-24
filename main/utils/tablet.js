@@ -10,7 +10,8 @@ const centred = maxWidth => (IS_TABLET ? { width: '100%', maxWidth, alignSelf: '
 
 // The content of a page: lists, forms and text. For the `contentContainerStyle` of a
 // scrolling page; ios/CO3/TabletScrollViews.m makes the margins beside it scroll too.
-export const column = centred(760);
+export const TEXT_COLUMN = 760;
+export const column = centred(TEXT_COLUMN);
 
 // A panel that comes from the bottom edge.
 export const bottomSheet = centred(560);

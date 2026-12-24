@@ -12,7 +12,7 @@ export function Header({ theme, title, onBack }) {
   const { t } = useTranslation();
   return (
     <View style={[styles.header, { backgroundColor: theme.headerBackground, borderBottomColor: theme.borderColor }]}>
-      <BackButton onPress={onBack} color={theme.iconColor} />
+      <BackButton onPress={onBack} color={theme.iconColor} page={{ header: 16 }} />
       <Text style={[styles.headerTitle, { color: theme.textColor }]} accessibilityRole="header">
         {title}
       </Text>

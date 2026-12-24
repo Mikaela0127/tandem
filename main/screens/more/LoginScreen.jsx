@@ -218,7 +218,7 @@ const LoginScreen = ({ route }) => {
         ]}
       >
         <View style={styles.header}>
-          <BackButton onPress={onBack} color={currentTheme.textColor} />
+          <BackButton onPress={onBack} color={currentTheme.textColor} page={{ content: 20 }} />
           <Text style={[styles.title_top, { color: currentTheme.textColor }]} accessibilityRole="header">
             {t('screen_account_title')}
           </Text>
@@ -414,7 +414,7 @@ const LoginScreen = ({ route }) => {
       ]}
     >
       <View style={styles.header}>
-        <BackButton onPress={onBack} color={currentTheme.textColor} />
+        <BackButton onPress={onBack} color={currentTheme.textColor} page={{ content: 20 }} />
         <Text style={[styles.title_top, { color: currentTheme.textColor }]} accessibilityRole="header">
           {t('screen_account_title')}
         </Text>

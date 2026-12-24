@@ -179,7 +179,7 @@ export default function BookmarksScreen({ route }) {
 
   const renderHeader = () => (
     <View style={styles.header}>
-      <BackButton onPress={onBack} color={currentTheme.textColor} />
+      <BackButton onPress={onBack} color={currentTheme.textColor} page="cards" />
       <Text style={[styles.title, { color: currentTheme.textColor }]} accessibilityRole="header">
         {username
           ? t('screen_bookmarks_title_username', { username: username })

@@ -14,7 +14,9 @@ import { run } from '../web/updater';
 import { useTranslation } from 'react-i18next';
 import { useNavigation } from '@react-navigation/native';
 import { hairline, radius } from '../utils/tokens';
+import { useOwnTitle } from '../utils/shell';
 import { usePageSides, useWideLayout } from '../utils/wideLayout';
+import SidebarButton from '../components/app/SidebarButton';
 
 const UpdateScreen = ({
   currentTheme,
@@ -38,6 +40,7 @@ const UpdateScreen = ({
 
   const navigation = useNavigation();
   const pageSides = usePageSides();
+  const ownTitle = useOwnTitle();
   const inRows = useWideLayout().columns > 1;
 
   const { t } = useTranslation();
@@ -194,7 +197,13 @@ const UpdateScreen = ({
         ]}
       >
         <View style={[styles.headerContent, pageSides]}>
+          <SidebarButton theme={currentTheme} />
           <View style={styles.headerLeft}>
+            {ownTitle && (
+              <Text style={[styles.title, { color: currentTheme.textColor }]} accessibilityRole="header">
+                {t('navigation_update')}
+              </Text>
+            )}
             {lastUpdate && (
               <Text
                 style={[
@@ -320,6 +329,11 @@ const styles = StyleSheet.create({
   },
   headerLeft: {
     flex: 1,
+  },
+  title: {
+    fontSize: 24,
+    fontWeight: '600',
+    marginBottom: 2,
   },
   lastUpdateText: {
     fontSize: 13,

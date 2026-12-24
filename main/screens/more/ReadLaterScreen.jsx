@@ -171,7 +171,7 @@ export default function ReadLaterScreen({ route }) {
 
   const renderHeader = () => (
     <View style={styles.header}>
-      <BackButton onPress={onBack} color={currentTheme.textColor} />
+      <BackButton onPress={onBack} color={currentTheme.textColor} page="cards" />
       <Text style={[styles.title, { color: currentTheme.textColor }]} accessibilityRole="header">
         {t('screen_read_later_title')}
       </Text>

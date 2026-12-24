@@ -228,14 +228,15 @@ const QuickActionsModal = ({
             ))
           ) : (
             <>
-              <MenuRow
-                icon={inLibrary ? 'remove' : 'add'}
-                label={t(inLibrary ? 'component_quick_actions_button_library_remove' : 'component_quick_actions_button_library_add')}
-                color={inLibrary ? theme.warningTextColor : undefined}
-                trailing={!inLibrary && categories?.length > 1 ? 'chevron-right' : undefined}
-                theme={theme}
-                onPress={add}
-              />
+              {inLibrary ? null : (
+                <MenuRow
+                  icon="add"
+                  label={t('component_quick_actions_button_library_add')}
+                  trailing={categories?.length > 1 ? 'chevron-right' : undefined}
+                  theme={theme}
+                  onPress={add}
+                />
+              )}
               <MenuRow
                 icon="schedule"
                 label={t('component_quick_actions_button_mark_later')}
@@ -248,6 +249,18 @@ const QuickActionsModal = ({
                 theme={theme}
                 onPress={handleBookmark}
               />
+              {inLibrary ? (
+                <>
+                  <View style={[styles.rule, { backgroundColor: theme.borderColor }]} />
+                  <MenuRow
+                    icon="remove"
+                    label={t('component_quick_actions_button_library_remove')}
+                    color={theme.warningTextColor}
+                    theme={theme}
+                    onPress={add}
+                  />
+                </>
+              ) : null}
             </>
           )}
         </View>
@@ -379,6 +392,7 @@ const QuickActionsModal = ({
 
 const styles = StyleSheet.create({
   menu: { paddingVertical: 4 },
+  rule: { height: hairline, marginVertical: 4 },
   overlay: {
     flex: 1,
     position: 'relative',
