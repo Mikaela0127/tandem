@@ -90,10 +90,13 @@ describe('Cloudflare fallback', () => {
   });
 
   test.each([403, 503])("AO3's own %i fails as it is: no WebView, no CF mode", async status => {
-    const error = httpError(status, '<h1>AO3 is overloaded</h1>');
-    kyFails(error);
-    await expect(getUrl(URL_)).rejects.toBe(error);
-    await expect(background(URL_)).rejects.toBe(error);
+    // A new one for each request: a response's page can be read once.
+    for (const ask of [getUrl, background]) {
+      const error = httpError(status, '<h1>AO3 is overloaded</h1>');
+      kyFails(error);
+      await expect(ask(URL_)).rejects.toBe(error);
+      expect(error.response.bodyUsed).toBe(true);
+    }
     expect(fetchViaWebView).not.toHaveBeenCalled();
     expect(await cfMode()).toBeUndefined();
   });
@@ -109,6 +112,8 @@ describe('Cloudflare fallback', () => {
     expect(await cfMode()).toBeUndefined();
     await expect(getUrl(URL_)).resolves.toBe('<html>from webview</html>');
     expect(await cfMode()).toBeGreaterThan(Date.now());
+    // It may have been a short outage: an hour, not a day.
+    expect(await cfMode()).toBeLessThanOrEqual(Date.now() + 60 * 60 * 1000);
   });
 
   test('a timeout is not a challenge: it fails, with no WebView and no CF mode', async () => {

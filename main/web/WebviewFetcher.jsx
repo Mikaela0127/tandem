@@ -83,6 +83,8 @@ export default function WebviewFetcher({ theme, onChallenge }) {
   const httpErrorRef = useRef(null);
   // The 403 or 503 of the page that is being looked at for a check.
   const interimErrorRef = useRef(null);
+  // Whether the notice is open: a check waits behind it.
+  const noticeOpenRef = useRef(false);
 
   const loadCurrent = () => {
     setVisible(false);
@@ -107,9 +109,10 @@ export default function WebviewFetcher({ theme, onChallenge }) {
 
   const onWarningDismiss = () => {
     setShowCFWarning(false);
+    noticeOpenRef.current = false;
     // The check is loaded behind the notice. It may have passed by itself meanwhile:
-    // then this request is done, and the next one has nothing to show.
-    if (currentRef.current?.announced) setVisible(true);
+    // then this request is done, and the next one may have nothing to show.
+    if (currentRef.current?.challenged) setVisible(true);
   };
 
   const settle = (value, error) => {
@@ -154,14 +157,19 @@ export default function WebviewFetcher({ theme, onChallenge }) {
   };
 
   const onMessage = ({ nativeEvent }) => {
+    // Late, from the page of a request that has ended.
+    if (!currentRef.current) return;
     try {
       const data = JSON.parse(nativeEvent.data);
       if (data.type === 'challenge') {
+        // Can come more than once for one check: iOS reports each change of the address.
         const item = currentRef.current;
-        if (item?.cfWarning && !item.announced) {
+        item.challenged = true;
+        if (item.cfWarning && !item.announced) {
           item.announced = true;
+          noticeOpenRef.current = true;
           setShowCFWarning(true);
-        } else {
+        } else if (!noticeOpenRef.current) {
           setVisible(true);
         }
         return;

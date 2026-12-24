@@ -23,6 +23,8 @@ import { createSessionSeen, createStaleLoginCheck, isLoginStale } from './accoun
 const AO3_HOST = 'archiveofourown.org';
 const CF_STORAGE_KEY = 'cf_domains';
 const CF_MODE_DURATION = 24 * 60 * 60 * 1000; // 24 hours
+// After a status that may have been a short outage rather than a block.
+const CF_MODE_UNCLEAR = 60 * 60 * 1000;
 
 async function getCFMap() {
   const raw = await AsyncStorage.getItem(CF_STORAGE_KEY);
@@ -40,9 +42,9 @@ async function isCFMode(domain) {
   return true;
 }
 
-async function enableCFMode(domain) {
+async function enableCFMode(domain, duration = CF_MODE_DURATION) {
   const map = await getCFMap();
-  map[domain] = Date.now() + CF_MODE_DURATION;
+  map[domain] = Date.now() + duration;
   await AsyncStorage.setItem(CF_STORAGE_KEY, JSON.stringify(map));
 }
 
@@ -180,9 +182,9 @@ async function fetchPage(url, hostname, noWebview, bulk = false) {
     if (kind === null || (kind === 'unclear' && noWebview)) throw err;
     if (kind === 'unclear') {
       // CF mode only once the WebView got the page that ky could not: when AO3 is
-      // down it fails too, and the next requests need not go through it for a day.
+      // down it fails too, and the next requests need not go through it.
       const page = await fetchViaWebView(url, { cfWarning: true });
-      await enableCFMode(hostname);
+      await enableCFMode(hostname, CF_MODE_UNCLEAR);
       return page;
     }
     html = null;

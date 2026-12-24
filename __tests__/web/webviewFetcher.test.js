@@ -28,12 +28,12 @@ jest.mock('react-native-webview', () => {
       mockWebView.props = props;
       useImperativeHandle(ref, () => ({
         injectJavaScript: script => {
-          const { html, challenge } = mockWebView.page;
+          const { html, challenge, script: src } = mockWebView.page;
           const window = {
             ReactNativeWebView: { postMessage: data => mockWebView.props.onMessage({ nativeEvent: { data } }) },
             ...(challenge ? { _cf_chl_opt: {} } : {}),
           };
-          const document = { querySelector: () => null, documentElement: { outerHTML: html } };
+          const document = { querySelector: q => (src && q.includes(src) ? {} : null), documentElement: { outerHTML: html } };
           // eslint-disable-next-line no-new-func
           new Function('window', 'document', 'localStorage', script)(window, document, { getItem: () => null });
         },
@@ -153,4 +153,44 @@ test('a check that passes by itself behind the notice: closing it shows nothing'
   await closeNotice();
   expect(warning()).toBe(false);
   expect(checkShown()).toBe(false);
+});
+
+test('a check reported again waits for the notice to be closed', async () => {
+  await ask({ cfWarning: true });
+  await loads(CHALLENGE);
+  await loads(CHALLENGE);
+  expect(warning()).toBe(true);
+  expect(checkShown()).toBe(false);
+  await closeNotice();
+  expect(checkShown()).toBe(true);
+});
+
+test('a check of the next request, met under the open notice, is shown once that is closed', async () => {
+  await ask({ cfWarning: true });
+  await loads(CHALLENGE);
+  await loads(WORK);
+  const next = await ask();
+  await act(async () => jest.advanceTimersByTime(200));
+  await loads(CHALLENGE);
+  expect(checkShown()).toBe(false);
+  await closeNotice();
+  expect(checkShown()).toBe(true);
+  await loads(WORK);
+  expect(next.html).toBe(WORK.html);
+});
+
+test('a late message of a request that has ended shows nothing', async () => {
+  const outcome = await ask();
+  await loads(CHALLENGE);
+  const { onMessage, onError } = mockWebView.props;
+  await act(async () => onError({ nativeEvent: { code: -1, description: 'offline', url: URL_ } }));
+  expect(outcome.error).toMatchObject({ name: 'WebViewFetchError' });
+  await act(async () => onMessage({ nativeEvent: { data: JSON.stringify({ type: 'challenge' }) } }));
+  expect(checkShown()).toBe(false);
+});
+
+test.each(['cdn-cgi/challenge-platform', 'challenges.cloudflare.com'])('a check is known by its script %s', async src => {
+  await ask();
+  await loads({ status: 503, html: '', script: src });
+  expect(checkShown()).toBe(true);
 });
