@@ -1,10 +1,52 @@
 // Which works a library update checks on AO3. Only works in the library: a work that
 // was only opened (history, search, a link) is cached too, but checking every one of
 // those would send AO3 a request per work the reader ever looked at. Works whose
-// chapters are all known (complete, or every posted chapter already seen) are skipped.
+// chapters are all posted are skipped; worksToFill picks those with chapters missing here.
 export function worksToCheck(works, libraryIds) {
   const inLibrary = new Set(Array.from(libraryIds, id => String(id)));
   return works.filter(work => inLibrary.has(String(work.id)) && work.chapterCount !== work.currentChapter);
+}
+
+// A complete work whose chapters are still missing after this many checks is left alone
+// until its numbers change, and one run checks at most this many such works.
+export const MAX_FILL_TRIES = 3;
+export const MAX_FILLS_PER_RUN = 20;
+
+const fillState = (posted, stored) => `${posted}/${stored}`;
+
+// Complete library works with fewer chapters stored than are posted: added from a list,
+// which saves no chapters, or fetched when saving the chapters failed after the work.
+// worksToCheck skips them, so their missing chapters would never be found.
+// `storedChapters`: work id -> chapters stored. `tries`: see noteFillTry.
+export function worksToFill(works, libraryIds, storedChapters, tries) {
+  const inLibrary = new Set(Array.from(libraryIds, id => String(id)));
+  return works
+    .filter(work => {
+      const id = String(work.id);
+      const stored = storedChapters.get(id) || 0;
+      if (!inLibrary.has(id) || work.chapterCount !== work.currentChapter) return false;
+      if (!(stored < Number(work.currentChapter))) return false;
+      const past = tries[id];
+      return past?.state !== fillState(work.currentChapter, stored) || past.count < MAX_FILL_TRIES;
+    })
+    .slice(0, MAX_FILLS_PER_RUN);
+}
+
+// Counts a check that left `stored` of `posted` chapters, so that a work AO3 keeps
+// answering the same way for is not asked about for ever. Returns the new tries.
+export function noteFillTry(tries, workId, posted, stored) {
+  const { [String(workId)]: past, ...rest } = tries;
+  if (stored >= Number(posted)) return rest;
+  const state = fillState(posted, stored);
+  const count = past?.state === state ? past.count + 1 : 1;
+  return { ...rest, [String(workId)]: { state, count } };
+}
+
+// Whether a failed check says something about its work: it is gone, or the database refused
+// its chapters. AO3 being down or slow, a pause, Cloudflare or a phone without a network
+// does not, and is not counted as a try.
+export function isAboutWork(error, kind) {
+  return kind === 'work' || /constraint failed/i.test(error?.message || '');
 }
 
 // How a failed work check counts toward ending the run: 'pause' (AO3 asked for a

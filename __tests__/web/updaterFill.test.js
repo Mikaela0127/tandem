@@ -1,0 +1,171 @@
+// The library update fetches the chapters missing from complete works. Runs on real SQLite.
+import { DatabaseSync } from 'node:sqlite';
+
+jest.mock('react-native', () => ({
+  AppRegistry: {}, NativeModules: {}, Platform: { OS: 'ios' },
+}));
+jest.mock('react-native-fs', () => ({
+  exists: async file => file.endsWith('library.db'),
+  unlink: async () => {},
+  moveFile: async () => {},
+}));
+jest.mock('react-native-notify-kit', () => ({
+  __esModule: true,
+  default: {
+    createChannel: jest.fn(async o => o.id),
+    displayNotification: jest.fn(async () => {}),
+    cancelNotification: jest.fn(async () => {}),
+    stopForegroundService: jest.fn(async () => {}),
+  },
+  AndroidForegroundServiceType: {}, AndroidImportance: {}, AndroidStyle: {}, EventType: {},
+}));
+const mockStore = new Map();
+jest.mock('@react-native-async-storage/async-storage', () => ({
+  __esModule: true,
+  default: {
+    getItem: async key => mockStore.get(key) ?? null,
+    setItem: async (key, value) => { mockStore.set(key, value); },
+  },
+}));
+jest.mock('../../main/storage/dbPath', () => ({ databasePath: name => `/db/${name}` }));
+jest.mock('../../main/downloads/DownloadQueue', () => ({ addToDownloadQueue: jest.fn() }));
+jest.mock('../../main/downloads/DownloadManager', () => ({ processQueue: jest.fn() }));
+jest.mock('../../main/storage/jsonSettings', () => ({
+  getJsonSettings: async () => ({ downloadOnUpdate: true }),
+}));
+jest.mock('../../main/storage/Credentials', () => ({ getUsername: async () => null }));
+jest.mock('../../main/web/other/bookmarks', () => ({}));
+jest.mock('../../main/web/worksScreen/fetchWork', () => ({ fetchWorkFromWorkID: jest.fn() }));
+let mockDb;
+jest.mock('react-native-sqlite-storage', () => ({
+  __esModule: true,
+  default: { enablePromise: () => {}, openDatabase: async () => mockDb },
+}));
+
+const notifee = require('react-native-notify-kit').default;
+const { database } = require('../../main/storage/DatabaseManager');
+const { WorkDAO } = require('../../main/storage/dao/WorkDAO');
+const { LibraryDAO } = require('../../main/storage/dao/LibraryDAO');
+const { ChapterDAO } = require('../../main/storage/dao/ChapterDAO');
+const { addToDownloadQueue } = require('../../main/downloads/DownloadQueue');
+const { fetchWorkFromWorkID } = require('../../main/web/worksScreen/fetchWork');
+const { run } = require('../../main/web/updater');
+
+function phoneDb() {
+  const raw = new DatabaseSync(':memory:', { enableForeignKeyConstraints: false });
+  const exec = (sql, params = []) => {
+    const st = raw.prepare(sql);
+    const values = params.map(v => (v === undefined ? null : typeof v === 'boolean' ? Number(v) : v));
+    if (!st.columns().length) {
+      st.run(...values);
+      return { rows: { length: 0, item: () => undefined } };
+    }
+    const rows = st.all(...values);
+    return { rows: { length: rows.length, item: i => ({ ...rows[i] }) } };
+  };
+  return {
+    raw,
+    executeSql: async (sql, params) => [exec(sql, params)],
+    transaction: async fn => fn({ executeSql: exec }),
+    close: async () => {},
+  };
+}
+
+const work = (posted, total = posted) => ({
+  id: '7', title: 'A Title', author: 'someone', tags: [], warnings: [],
+  currentChapter: posted, chapterCount: total,
+});
+const chapters = n =>
+  Array.from({ length: n }, (_, i) => ({ id: 70 + i, workId: '7', number: i + 1, name: `${i + 1}`, date: 1 }));
+
+// AO3 shows `posted` chapters and lists `listed`; saved as fetchWork.js does.
+const ao3Has = (posted, listed = posted) =>
+  fetchWorkFromWorkID.mockImplementation(async (id, workDAO, chapterDAO, force, downloadOnUpdate) => {
+    const fetched = { ...work(posted), chapters: chapters(listed) };
+    await workDAO.add(fetched);
+    await chapterDAO.syncChaptersForWork(id, fetched.chapters, downloadOnUpdate);
+    return fetched;
+  });
+
+const all = sql => db.raw.prepare(sql).all().map(row => ({ ...row }));
+const shown = () => notifee.displayNotification.mock.calls.map(([n]) => n.id);
+
+let db;
+beforeEach(async () => {
+  jest.clearAllMocks();
+  mockStore.clear();
+  jest.spyOn(console, 'log').mockImplementation(() => {});
+  jest.spyOn(global, 'setTimeout').mockImplementation(fn => { fn(); });
+  await database.close();
+  mockDb = phoneDb();
+  db = await database.open();
+  await new LibraryDAO(db).add('7', 'Mine');
+});
+afterEach(() => jest.restoreAllMocks());
+
+it('stores the chapters of a complete work added from a list, once and without a notice', async () => {
+  await new WorkDAO(db).add(work(3));
+  const library = all('SELECT * FROM library');
+  ao3Has(3);
+  await run();
+  expect(all('SELECT number FROM chapters').map(c => c.number)).toEqual([1, 2, 3]);
+  expect(all('SELECT * FROM updates')).toEqual([]);
+  expect(shown().filter(id => id !== 'scanning_progress')).toEqual([]);
+  expect(addToDownloadQueue).not.toHaveBeenCalled();
+  expect(all('SELECT * FROM library')).toEqual(library);
+  await run();
+  expect(fetchWorkFromWorkID).toHaveBeenCalledTimes(1);
+});
+
+it('fills a work whose later chapters were never saved, and keeps its progress and history', async () => {
+  await new WorkDAO(db).add(work(3));
+  await new ChapterDAO(db).syncChaptersForWork('7', chapters(1));
+  db.raw.exec(`
+    INSERT INTO progress_entries (workId, chapterID, progress) VALUES ('7', 70, 0.5);
+    INSERT INTO history (workId, date, chapter) VALUES ('7', 1, 1);
+  `);
+  const kept = () => [all('SELECT * FROM progress_entries'), all('SELECT * FROM history')];
+  const before = kept();
+  ao3Has(3);
+  await run();
+  expect(all('SELECT id FROM chapters').map(c => c.id)).toEqual([70, 71, 72]);
+  expect(kept()).toEqual(before);
+  expect(all('SELECT * FROM updates')).toEqual([]);
+});
+
+it('announces only the chapters posted since the work was saved', async () => {
+  await new WorkDAO(db).add(work(3));
+  ao3Has(5);
+  await run();
+  expect(all('SELECT chapterNumber FROM updates').map(u => u.chapterNumber)).toEqual([4, 5]);
+  expect(shown()).toContain('work_7');
+  // The setting "download on update" is for new chapters, not for the three old ones.
+  expect(addToDownloadQueue.mock.calls).toEqual([
+    [[{ workId: '7', chapterId: 73 }, { workId: '7', chapterId: 74 }]],
+  ]);
+});
+
+it.each([
+  ['lists too few chapters', () => ao3Has(3, 2)],
+  ['has no page for it', () => fetchWorkFromWorkID.mockResolvedValue(null)],
+  ['says it is gone', () => fetchWorkFromWorkID.mockRejectedValue({ response: { status: 404 } })],
+])('stops asking about a work when AO3 always %s', async (_, answer) => {
+  await new WorkDAO(db).add(work(3));
+  answer();
+  for (let i = 0; i < 6; i++) await run();
+  expect(fetchWorkFromWorkID).toHaveBeenCalledTimes(3);
+});
+
+it.each([
+  ['without a network', new TypeError('Network request failed')],
+  ['with a slow network', new TypeError('Network request timed out')],
+  ['while AO3 is slow', Object.assign(new Error('AO3 did not answer in time'), { name: 'RequestTimeoutError' })],
+  ['while AO3 is down', Object.assign(new Error('Request failed'), { response: { status: 502 } })],
+])('goes on asking after runs %s', async (_, error) => {
+  await new WorkDAO(db).add(work(3));
+  fetchWorkFromWorkID.mockRejectedValue(error);
+  for (let i = 0; i < 4; i++) await run();
+  ao3Has(3);
+  await run();
+  expect(all('SELECT id FROM chapters')).toHaveLength(3);
+});

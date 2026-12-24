@@ -1,4 +1,5 @@
 import { AppRegistry, NativeModules, Platform } from 'react-native';
+import AsyncStorage from '@react-native-async-storage/async-storage';
 import { fetchWorkFromWorkID } from './worksScreen/fetchWork';
 import { database } from '../storage/DatabaseManager';
 import { WorkDAO } from '../storage/dao/WorkDAO';
@@ -13,16 +14,38 @@ import notifee, {
 import i18n from 'i18next';
 import { getJsonSettings } from '../storage/jsonSettings';
 import { ChapterDAO } from '../storage/dao/ChapterDAO';
+import { processQueue } from '../downloads/DownloadManager';
+import { addToDownloadQueue } from '../downloads/DownloadQueue';
 import { fetchBookmarks } from './other/bookmarks';
 import { LibraryDAO } from '../storage/dao/LibraryDAO';
 import { getUsername } from '../storage/Credentials';
 import { loadCategories } from '../storage/categories';
-import { failureKind, worksToCheck } from './updateScope';
+import { failureKind, isAboutWork, noteFillTry, worksToCheck, worksToFill } from './updateScope';
 import { RateLimitedError } from './ao3Pace';
 
 const { LibraryScheduler } = NativeModules;
 
 const MAX_FAILURES_IN_A_ROW = 5;
+
+// The checks of complete works with chapters missing (updateScope.js, noteFillTry).
+const FILL_TRIES_KEY = 'ChapterFillTries';
+
+async function loadFillTries() {
+  try {
+    return JSON.parse(await AsyncStorage.getItem(FILL_TRIES_KEY)) || {};
+  } catch (error) {
+    console.error('Error loading the chapter checks:', error);
+    return {};
+  }
+}
+
+async function saveFillTries(tries) {
+  try {
+    await AsyncStorage.setItem(FILL_TRIES_KEY, JSON.stringify(tries));
+  } catch (error) {
+    console.error('Error saving the chapter checks:', error);
+  }
+}
 
 if (Platform.OS === 'android') {
   AppRegistry.registerHeadlessTask('LibraryUpdate', () => async () => {
@@ -204,7 +227,18 @@ const runUpdate = async (useCompactNotification, settings) => {
       }
     }
 
-    const toUpdate = worksToCheck(await workDAO.getAll(), await libraryDAO.workIds());
+    const works = await workDAO.getAll();
+    const libraryIds = await libraryDAO.workIds();
+    const storedChapters = await chapterDAO.countByLibraryWork();
+    let fillTries = await loadFillTries();
+    const toFill = new Set(worksToFill(works, libraryIds, storedChapters, fillTries));
+    // Works that may have new chapters first: AO3 failing ends the run early.
+    const toUpdate = [...worksToCheck(works, libraryIds), ...toFill];
+
+    const noteTry = async (workId, posted, stored) => {
+      fillTries = noteFillTry(fillTries, workId, posted, stored);
+      await saveFillTries(fillTries);
+    };
 
     await notifee.displayNotification({
       id: 'scanning_progress',
@@ -236,6 +270,9 @@ const runUpdate = async (useCompactNotification, settings) => {
 
     for (let i = 0; i < toUpdate.length; i++) {
       const uwork = toUpdate[i];
+      const filling = toFill.has(uwork);
+      const noteFailedFill = () =>
+        noteTry(uwork.id, uwork.currentChapter, storedChapters.get(String(uwork.id)) || 0);
       await notifee.displayNotification({
         id: 'scanning_progress',
         title: i18n.t('notification_updating'),
@@ -254,14 +291,32 @@ const runUpdate = async (useCompactNotification, settings) => {
 
       try {
         await randomDelay(500, 1500);
-        const updatedWork = await updateWork(uwork.id, workDAO, chapterDAO, settings);
+        const updatedWork = await updateWork(
+          uwork.id,
+          workDAO,
+          chapterDAO,
+          // Old chapters listed at last are not downloaded: that is a request to AO3 for each.
+          // Those posted since are queued below.
+          filling ? { ...settings, downloadOnUpdate: false } : settings,
+        );
         if (!updatedWork) {
           // AO3 answered, but not with this work's page: this work alone.
           errorWork.push(uwork);
+          if (filling) await noteFailedFill();
           continue;
         }
         failuresInARow = 0;
+        if (filling) {
+          await noteTry(uwork.id, updatedWork.currentChapter, updatedWork.chapters.length);
+          const posted = updatedWork.chapters.filter(ch => ch.number > uwork.currentChapter);
+          if (settings.downloadOnUpdate && posted.length > 0) {
+            await addToDownloadQueue(posted.map(ch => ({ workId: ch.workId, chapterId: ch.id })));
+            processQueue();
+          }
+        }
 
+        // Counted from the chapters posted when the work was saved, not from those stored:
+        // chapters that were already posted then are not announced as new.
         if (updatedWork && updatedWork.currentChapter > uwork.currentChapter) {
           const newChapterNumbers = [];
 
@@ -320,6 +375,7 @@ const runUpdate = async (useCompactNotification, settings) => {
         // A pause AO3 asked for ends the run at once; a work that is gone (404, 410)
         // is that work alone; anything else is AO3 or the network failing.
         const kind = failureKind(error, e => e instanceof RateLimitedError);
+        if (filling && isAboutWork(error, kind)) await noteFailedFill();
         if (kind === 'pause') failuresInARow = MAX_FAILURES_IN_A_ROW;
         else if (kind === 'ao3') failuresInARow++;
         if (failuresInARow >= MAX_FAILURES_IN_A_ROW) {

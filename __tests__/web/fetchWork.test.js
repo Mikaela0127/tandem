@@ -14,7 +14,7 @@ const tagRow = (type, label, tags) => tags.length === 0 ? '' : `
 <dt class="${type} tags">${label}:</dt>
 <dd class="${type} tags"><ul class="commas">${tags.map(tag => `<li><a class="tag" href="/tags/x/works">${tag}</a></li>`).join('')}</ul></dd>`;
 
-const page = ({ warnings = [NONE], categories = ['Gen'] }) => `<html><body>
+const page = ({ warnings = [NONE], categories = ['Gen'], status = '' }) => `<html><body>
 <dl class="work meta group">
 ${tagRow('rating', 'Rating', ['Mature'])}
 ${tagRow('warning', 'Archive Warning', warnings)}
@@ -22,7 +22,7 @@ ${tagRow('category', 'Category', categories)}
 ${tagRow('fandom', 'Fandom', ['Some Fandom'])}
 <dt class="language">Language:</dt><dd class="language">English</dd>
 <dt class="stats">Stats:</dt><dd class="stats"><dl class="stats">
-<dt class="published">Published:</dt><dd class="published">2026-01-02</dd>
+<dt class="published">Published:</dt><dd class="published">2026-01-02</dd>${status}
 <dt class="words">Words:</dt><dd class="words">1,234</dd>
 <dt class="chapters">Chapters:</dt><dd class="chapters">1/1</dd>
 </dl></dd>
@@ -59,6 +59,13 @@ describe('fetchWorkFromWorkID', () => {
     const work = await stored({ warnings });
     expect(work.warningStatus).toBe(status);
     expect(work.warnings).toEqual(warnings);
+  });
+
+  it('stores the day of the last update, or of publication when AO3 gives no other', async () => {
+    const status = '<dt class="status">Completed:</dt><dd class="status">2026-05-06</dd>';
+    expect((await stored({ status })).updated).toBe(Date.UTC(2026, 4, 6));
+    workDAO.add.mockClear();
+    expect((await stored({})).updated).toBe(Date.UTC(2026, 0, 2));
   });
 
   it.each([

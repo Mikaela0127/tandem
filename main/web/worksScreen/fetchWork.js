@@ -122,6 +122,9 @@ function extractWorkMetadata(doc) {
 
           if (statClass === 'published') {
             result.published = parseDate(statText);
+          } else if (statClass === 'status') {
+            // "Updated" or "Completed": only works with several chapters have it.
+            result.updated = parseDate(statText);
           } else if (statClass === 'words') {
             result.words =
               parseInt(statText?.replace(/,/g, '') || '0', 10) || 0;
@@ -335,7 +338,7 @@ export async function fetchWorkFromWorkID(workId, workDAO, chapterDAO, force = f
       kudos: metadata.kudos || 0,
       hits: metadata.hits || 0,
       language: metadata.language || 'English',
-      updated: metadata.published || Date.now(),
+      updated: metadata.updated || metadata.published || Date.now(),
       bookmarks: metadata.bookmarks || 0,
       words: metadata.words || "?",
       tags: metadata.tags || [],

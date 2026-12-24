@@ -1,5 +1,13 @@
 // Library updates check only works in the library that may have new chapters.
-import { failureKind, worksToCheck } from '../../main/web/updateScope';
+import {
+  failureKind,
+  isAboutWork,
+  MAX_FILL_TRIES,
+  MAX_FILLS_PER_RUN,
+  noteFillTry,
+  worksToCheck,
+  worksToFill,
+} from '../../main/web/updateScope';
 
 test('only library works with chapters left to see are checked', () => {
   const works = [
@@ -19,4 +27,49 @@ test('a pause ends the run, a gone work is skipped, anything else counts as AO3 
   expect(failureKind({ status: 410 }, isPause)).toBe('work');
   expect(failureKind({ response: { status: 503 } }, isPause)).toBe('ao3');
   expect(failureKind(new Error('Network request failed'), isPause)).toBe('ao3');
+});
+
+describe('complete works with chapters missing', () => {
+  const complete = (id, posted) => ({ id, chapterCount: posted, currentChapter: posted });
+  const ids = (...args) => worksToFill(...args).map(w => w.id);
+
+  test('only complete library works with fewer chapters stored than posted', () => {
+    const works = [
+      complete('1', 5), // none stored
+      complete('2', 5), // some stored
+      complete('3', 5), // all stored
+      complete('4', 5), // history only
+      { id: '5', chapterCount: '?', currentChapter: 5 }, // checked anyway
+      complete('6', null), // nothing known
+    ];
+    const stored = new Map([['2', 3], ['3', 5]]);
+    expect(ids(works, ['1', '2', '3', '5', '6'], stored, {})).toEqual(['1', '2']);
+  });
+
+  test('a work AO3 keeps answering the same way for is left alone, until its numbers change', () => {
+    let tries = {};
+    for (let i = 0; i < MAX_FILL_TRIES; i++) {
+      expect(ids([complete('1', 5)], ['1'], new Map([['1', 4]]), tries)).toEqual(['1']);
+      tries = noteFillTry(tries, '1', 5, 4);
+    }
+    expect(ids([complete('1', 5)], ['1'], new Map([['1', 4]]), tries)).toEqual([]);
+    expect(ids([complete('1', 6)], ['1'], new Map([['1', 4]]), tries)).toEqual(['1']);
+    expect(noteFillTry(tries, '1', 5, 5)).toEqual({});
+  });
+
+  test('one run checks a limited number of them', () => {
+    const works = Array.from({ length: MAX_FILLS_PER_RUN + 5 }, (_, i) => complete(String(i), 1));
+    expect(worksToFill(works, works.map(w => w.id), new Map(), {})).toHaveLength(MAX_FILLS_PER_RUN);
+  });
+
+  test('a failure that says nothing about the work is no try', () => {
+    expect(isAboutWork({ status: 404 }, 'work')).toBe(true);
+    expect(isAboutWork(new Error('UNIQUE constraint failed'), 'ao3')).toBe(true);
+    expect(isAboutWork({}, 'pause')).toBe(false);
+    expect(isAboutWork(new TypeError('Network request failed'), 'ao3')).toBe(false);
+    expect(isAboutWork(new TypeError('Network request timed out'), 'ao3')).toBe(false);
+    expect(isAboutWork(new Error('AO3 did not answer in time'), 'ao3')).toBe(false);
+    expect(isAboutWork({ name: 'CloudflareBlockedError' }, 'ao3')).toBe(false);
+    expect(isAboutWork({ response: { status: 500 }, message: 'x' }, 'ao3')).toBe(false);
+  });
 });

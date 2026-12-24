@@ -94,6 +94,21 @@ export class ChapterDAO {
     }
   }
 
+  // How many chapters each library work has stored: work id -> count. A work
+  // without any is not in the map.
+  async countByLibraryWork() {
+    const [results] = await this.db.executeSql(
+      `SELECT workId, COUNT(*) AS count FROM chapters
+       WHERE workId IN (SELECT workId FROM library) GROUP BY workId`,
+    );
+    const counts = new Map();
+    for (let i = 0; i < results.rows.length; i++) {
+      const row = results.rows.item(i);
+      counts.set(String(row.workId), row.count);
+    }
+    return counts;
+  }
+
   async countChapters() {
     const [results] = await this.db.executeSql(
       'SELECT COUNT(*) as count FROM chapters',

@@ -3,6 +3,7 @@ jest.mock('react-native', () => ({ AppRegistry: {}, NativeModules: {}, Platform:
 jest.mock('react-native-notify-kit', () => ({ __esModule: true, default: {} }));
 jest.mock('@react-native-async-storage/async-storage', () => ({ __esModule: true, default: {} }));
 jest.mock('../../main/web/worksScreen/fetchWork', () => ({}));
+jest.mock('../../main/downloads/DownloadManager', () => ({}));
 jest.mock('../../main/storage/DatabaseManager', () => ({}));
 jest.mock('../../main/storage/jsonSettings', () => ({}));
 jest.mock('../../main/web/other/bookmarks', () => ({}));
