@@ -416,6 +416,8 @@ const ToggleCheckbox = ({ label, checked, onToggle, theme }) => {
   );
 };
 
+// Without `onClose` it stands beside the results (Browse, on a wide iPad window) and
+// leaves out the close button.
 const AdvancedSearchScreen = ({
   currentTheme,
   onClose,
@@ -1396,13 +1398,15 @@ const AdvancedSearchScreen = ({
               {t('screen_advancedSearch_save_button')}
             </Text>
           </TouchableOpacity>
-          <TouchableOpacity onPress={onClose} accessibilityRole="button">
-            <Text
-              style={[styles.closeButton, { color: currentTheme.primaryColor }]}
-            >
-              {t('screen_advancedSearch_close_button')}
-            </Text>
-          </TouchableOpacity>
+          {onClose && (
+            <TouchableOpacity onPress={onClose} accessibilityRole="button">
+              <Text
+                style={[styles.closeButton, { color: currentTheme.primaryColor }]}
+              >
+                {t('screen_advancedSearch_close_button')}
+              </Text>
+            </TouchableOpacity>
+          )}
         </View>
       </View>
 
@@ -1410,7 +1414,8 @@ const AdvancedSearchScreen = ({
         style={styles.container}
         contentContainerStyle={[
           styles.contentContainer,
-          { paddingBottom: 16 + bottomInset },
+          // Beside the results the bottom navigation lies over its end.
+          { paddingBottom: (onClose ? 16 : 100) + bottomInset },
           column,
         ]}
         automaticallyAdjustKeyboardInsets

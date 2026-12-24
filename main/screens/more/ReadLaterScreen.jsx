@@ -1,7 +1,6 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import {
   ActivityIndicator,
-  FlatList,
   Linking,
   RefreshControl,
   StyleSheet,
@@ -11,6 +10,7 @@ import {
 } from 'react-native';
 import Icon from 'react-native-vector-icons/MaterialIcons';
 import BookCard from '../../components/Library/BookCard';
+import WorkList from '../../components/Library/WorkList';
 import LoadingSpinner from '../../components/History/Spinner';
 import { getUsername } from '../../storage/Credentials';
 import { fetchMarkedLater } from '../../web/other/markedLater';
@@ -20,7 +20,7 @@ import { formatDate } from '../../utils/dates';
 import { useNavigation } from '@react-navigation/native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import InAppBrowser from 'react-native-inappbrowser-reborn';
-import { column, IS_TABLET } from '../../utils/tablet';
+import { IS_TABLET } from '../../utils/tablet';
 import { hairline, radius } from '../../utils/tokens';
 
 export default function ReadLaterScreen({ route }) {
@@ -145,8 +145,9 @@ export default function ReadLaterScreen({ route }) {
     navigation.goBack();
   };
 
-  const renderEntry = ({ item, index }) => (
+  const renderEntry = ({ item, index, cardWidth }) => (
     <BookCard
+      cardWidth={cardWidth}
       key={index}
       book={formatWork(item)}
       viewMode={viewMode}
@@ -296,7 +297,7 @@ export default function ReadLaterScreen({ route }) {
           textLine2={t('screen_read_later_empty_sub')}
         />
       ) : (
-        <FlatList
+        <WorkList
           data={entries}
           renderItem={renderEntry}
           keyExtractor={(item, index) => `${item.id || index}`}
@@ -311,7 +312,7 @@ export default function ReadLaterScreen({ route }) {
               tintColor={currentTheme.primaryColor}
             />
           }
-          contentContainerStyle={[styles.contentContainer, column]}
+          contentContainerStyle={styles.contentContainer}
           scrollEventThrottle={16}
           removeClippedSubviews={true}
           maxToRenderPerBatch={10}

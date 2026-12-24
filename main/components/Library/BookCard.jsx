@@ -19,8 +19,11 @@ import {
 } from '../../screens/translation/resultTranslation';
 
 const TAGS_SHOWN = 3;
+// The card's padding and border on both sides.
+const CARD_INSET = 2 * 16 + 2;
 
-const BookCard = ({ book, reading: loadedReading, viewMode, theme, onUpdate, setScreens, libraryDAO, workDAO, settingsDAO, historyDAO, progressDAO, kudoHistoryDAO, openTagSearch, showDate = true, jsonSettings, chapterDAO }) => {
+// `cardWidth`: its width where cards stand side by side (WorkList).
+const BookCard = ({ book, reading: loadedReading, viewMode, theme, onUpdate, setScreens, libraryDAO, workDAO, settingsDAO, historyDAO, progressDAO, kudoHistoryDAO, openTagSearch, showDate = true, jsonSettings, chapterDAO, cardWidth }) => {
   const navigation = useNavigation();
 
   const [isMainModalOpen, setIsMainModalOpen] = useState(false);
@@ -205,6 +208,7 @@ const BookCard = ({ book, reading: loadedReading, viewMode, theme, onUpdate, set
         <HtmlTextRenderer
           currentTheme={theme}
           html={book.descriptionHTML}
+          contentWidth={cardWidth && cardWidth - CARD_INSET}
           extraTagsStyles={{
             p: { fontSize: 14, paddingBottom: 12 },
             span: { fontSize: 14, paddingBottom: 12 },
@@ -322,6 +326,7 @@ const BookCard = ({ book, reading: loadedReading, viewMode, theme, onUpdate, set
         styles.card,
         { backgroundColor: theme.cardBackground, borderColor: theme.borderColor },
         isSmall && styles.smallCard,
+        cardWidth && styles.inRow,
       ]}
     >
       {header}
@@ -346,6 +351,7 @@ const BookCard = ({ book, reading: loadedReading, viewMode, theme, onUpdate, set
             />
           )}
           {tagRow}
+          {cardWidth ? <View style={styles.spare} /> : null}
           {facts}
           {readingRow}
         </>
@@ -398,6 +404,9 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'space-between',
   },
+  // Beside other cards: as tall as the tallest, with the numbers at the bottom.
+  inRow: { flexGrow: 1 },
+  spare: { flexGrow: 1 },
   imageSection: {
     flexDirection: 'row',
     alignItems: 'center',

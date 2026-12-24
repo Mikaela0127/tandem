@@ -1,7 +1,6 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import {
   ActivityIndicator,
-  FlatList,
   Linking,
   RefreshControl,
   StyleSheet,
@@ -11,6 +10,7 @@ import {
 } from 'react-native';
 import Icon from 'react-native-vector-icons/MaterialIcons';
 import BookCard from '../../components/Library/BookCard';
+import WorkList from '../../components/Library/WorkList';
 import LoadingSpinner from '../../components/History/Spinner';
 import { getUsername } from '../../storage/Credentials';
 import { fetchUserWorks } from '../../web/user/userWorks';
@@ -20,7 +20,6 @@ import { formatDate } from '../../utils/dates';
 import { useNavigation } from '@react-navigation/native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import InAppBrowser from 'react-native-inappbrowser-reborn';
-import { column } from '../../utils/tablet';
 
 export default function UserWorkScreen({ route }) {
   const [bookmarks, setBookmarks] = useState([]);
@@ -141,8 +140,9 @@ export default function UserWorkScreen({ route }) {
     navigation.goBack();
   };
 
-  const renderWork = ({ item, index }) => (
+  const renderWork = ({ item, index, cardWidth }) => (
     <BookCard
+      cardWidth={cardWidth}
       key={index}
       book={formatWork(item)}
       viewMode={viewMode}
@@ -258,7 +258,7 @@ export default function UserWorkScreen({ route }) {
             textLine2={t('screen_user_works_empty_sub')}
           />
         ) : (
-          <FlatList
+          <WorkList
             data={bookmarks}
             renderItem={renderWork}
             keyExtractor={(item, index) => `${item.id || index}`}
@@ -273,7 +273,7 @@ export default function UserWorkScreen({ route }) {
                 tintColor={currentTheme.primaryColor}
               />
             }
-            contentContainerStyle={[styles.contentContainer, column]}
+            contentContainerStyle={styles.contentContainer}
             scrollEventThrottle={16}
             removeClippedSubviews={true}
             maxToRenderPerBatch={10}

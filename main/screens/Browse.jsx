@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import {
   ActivityIndicator,
   Alert,
@@ -6,7 +6,6 @@ import {
   BackHandler,
   DeviceEventEmitter,
   Dimensions,
-  FlatList,
   Keyboard,
   RefreshControl,
   StyleSheet,
@@ -18,15 +17,18 @@ import { fetchFilteredWorks } from '../web/browse/fetchWorks';
 import { fetchTagWorks } from '../web/browse/fetchTagsWorks';
 import { checkTagCanonical } from '../web/other/tagUtils';
 import BookCard from '../components/Library/BookCard';
+import WorkList from '../components/Library/WorkList';
 import AdvancedSearchScreen from './advancedSearch';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { getJsonSettings } from '../storage/jsonSettings';
-import { getAllPresets, getTempPreset } from '../storage/jsonSearches';
+import { getAllPresets, getTempPreset, setTempPreset } from '../storage/jsonSearches';
 import Icon from 'react-native-vector-icons/MaterialIcons';
 import { useTranslation } from 'react-i18next';
 import { formatDate } from '../utils/dates';
 import { hairline, radius } from '../utils/tokens';
-import { column, IS_TABLET } from '../utils/tablet';
+import { IS_TABLET } from '../utils/tablet';
+import { useWideLayout } from '../utils/wideLayout';
+import { NO_FILTERS, searchesFor } from '../utils/searchForm';
 import { hiddenFromScreenReader } from '../utils/accessibility';
 
 // Out of sight whichever way the phone is held: it may be turned while the panel is closed.
@@ -78,8 +80,11 @@ const BrowseScreen = ({
   const [error, setError] = useState(null);
 
   const [searchMounted, setSearchMounted] = useState(true); // mount once, never unmount
+  // Beside the results where the window has room for both: always open then.
+  const { filterPanel } = useWideLayout();
+  const beside = filterPanel > 0;
   const slideAnim = useRef(
-    new Animated.Value(belowScreen()),
+    new Animated.Value(beside ? 0 : belowScreen()),
   ).current;
 
   // Set when the slide ends: before it, two renders of the whole screen would delay it.
@@ -89,7 +94,18 @@ const BrowseScreen = ({
     return () => onSearchPanel(false);
   }, [searchOpen, onSearchPanel]);
 
+  // The window was turned or resized: the panel goes to its place without a slide.
+  const wasBeside = useRef(beside);
+  useLayoutEffect(() => {
+    if (wasBeside.current === beside) return;
+    wasBeside.current = beside;
+    slideAnim.stopAnimation();
+    slideAnim.setValue(beside ? 0 : belowScreen());
+    setSearchOpen(false);
+  }, [beside, slideAnim]);
+
   const openSearch = () => {
+    if (beside) return;
     setSearchMounted(true);
     Animated.timing(slideAnim, {
       toValue: 0,
@@ -102,7 +118,7 @@ const BrowseScreen = ({
     const subscription = BackHandler.addEventListener(
       'hardwareBackPress',
       () => {
-        if (searchMounted && slideAnim._value === 0) {
+        if (!beside && searchMounted && slideAnim._value === 0) {
           closeSearch();
           return true;
         }
@@ -111,10 +127,11 @@ const BrowseScreen = ({
     );
 
     return () => subscription.remove();
-  }, [searchMounted, slideAnim, closeSearch]);
+  }, [beside, searchMounted, slideAnim, closeSearch]);
 
   const closeSearch = () => {
     Keyboard.dismiss();
+    if (beside) return;
     Animated.timing(slideAnim, {
       toValue: belowScreen(),
       duration: 220,
@@ -213,10 +230,33 @@ const BrowseScreen = ({
     [tagMode, appliedFilters, currentPage, hasMore, loadingMore],
   );
 
+  // An iPad shows the form beside the results, and the form keeps the last search: the
+  // page starts with that search too, not with works the form says nothing about.
+  const [restoring, setRestoring] = useState(IS_TABLET);
   useEffect(() => {
-    if (applyTempPreset) return;
+    if (!restoring) return undefined;
+    if (applyTempPreset || selectedPreset != null || selectedTag != null) {
+      setRestoring(false);
+      return undefined;
+    }
+    let live = true;
+    getTempPreset()
+      .catch(() => null)
+      .then(last => {
+        if (!live) return;
+        if (searchesFor(last?.preset)) setApplyTempPreset(Date.now());
+        setRestoring(false);
+      });
+    return () => {
+      live = false;
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- once, as the page opens
+  }, []);
+
+  useEffect(() => {
+    if (applyTempPreset || restoring) return;
     loadWorks(true);
-  }, [tagMode, appliedFilters, applyTempPreset]);
+  }, [tagMode, appliedFilters, applyTempPreset, restoring]);
 
   // Handle preset selection
   useEffect(() => {
@@ -283,6 +323,8 @@ const BrowseScreen = ({
         filters['work_search[sort_direction]'] = p.sortDirection || 'desc';
 
         console.log('Setting filters from preset:', filters);
+        // For the form, which may be on show beside the results.
+        if (IS_TABLET) await setTempPreset({ timestamp: Date.now(), preset: p });
         setAppliedFilters(filters);
         setHasFilters(true);
       } catch (err) {
@@ -471,6 +513,7 @@ const BrowseScreen = ({
             setTagMode({ active: false, tagName: null });
             setAppliedFilters({});
             setHasFilters(false);
+            if (IS_TABLET) setTempPreset({ timestamp: Date.now(), preset: NO_FILTERS });
           },
         },
       ],
@@ -573,8 +616,9 @@ const BrowseScreen = ({
   };
 
   const renderItem = useCallback(
-    ({ item }) => (
+    ({ item, cardWidth }) => (
       <BookCard
+        cardWidth={cardWidth}
         book={formatWork(item)}
         viewMode={viewMode}
         theme={currentTheme}
@@ -658,17 +702,22 @@ const BrowseScreen = ({
   return (
     <View style={{ flex: 1, backgroundColor: currentTheme.backgroundColor }}>
       {/* Not collapsable: a view that is dropped and put back would rebuild the list. */}
-      <View style={styles.page} collapsable={false} {...hiddenFromScreenReader(searchOpen)}>
+      <View
+        style={[styles.page, beside && { marginLeft: filterPanel }]}
+        collapsable={false}
+        {...hiddenFromScreenReader(searchOpen)}
+      >
         {loading ? (
           renderLoading()
         ) : error ? (
           rennderError()
         ) : (
-          <FlatList
+          <WorkList
+            besideWidth={filterPanel}
             data={works}
             renderItem={renderItem}
             keyExtractor={item => item.id}
-            contentContainerStyle={[styles.contentContainer, column]}
+            contentContainerStyle={styles.contentContainer}
             ListHeaderComponent={renderHeader}
             ListFooterComponent={renderFooter}
             onEndReached={handleLoadMore}
@@ -691,20 +740,22 @@ const BrowseScreen = ({
         )}
 
         {/* Filter FAB */}
-        <TouchableOpacity
-          style={[
-            styles.fab,
-            {
-              backgroundColor: currentTheme.accentFill,
-              bottom: 100 + insets.bottom,
-            },
-          ]}
-          onPress={() => openSearch()}
-          accessibilityRole="button"
-          accessibilityLabel={t('screen_advancedSearch_title')}
-        >
-          <FilterIcon color={currentTheme.onAccent} size={24} />
-        </TouchableOpacity>
+        {!beside && (
+          <TouchableOpacity
+            style={[
+              styles.fab,
+              {
+                backgroundColor: currentTheme.accentFill,
+                bottom: 100 + insets.bottom,
+              },
+            ]}
+            onPress={() => openSearch()}
+            accessibilityRole="button"
+            accessibilityLabel={t('screen_advancedSearch_title')}
+          >
+            <FilterIcon color={currentTheme.onAccent} size={24} />
+          </TouchableOpacity>
+        )}
 
         {/* Clear Filters FAB */}
         {hasFilters && (
@@ -714,7 +765,7 @@ const BrowseScreen = ({
               {
                 backgroundColor: currentTheme.warningBackground,
                 borderColor: currentTheme.warningTextColor,
-                bottom: 170 + insets.bottom,
+                bottom: (beside ? 100 : 170) + insets.bottom,
               },
             ]}
             onPress={handleClearFilters}
@@ -728,18 +779,23 @@ const BrowseScreen = ({
 
       {searchMounted && (
         <Animated.View
-          {...hiddenFromScreenReader(!searchOpen)}
+          {...hiddenFromScreenReader(!searchOpen && !beside)}
           onAccessibilityEscape={closeSearch}
           style={[
             StyleSheet.absoluteFill,
             // Over the full width: the page around it keeps clear of a camera at the side.
             { left: -insets.left, right: -insets.right },
             { transform: [{ translateY: slideAnim }], zIndex: 100 },
+            // Under the bottom navigation, which stays in reach.
+            beside && [
+              styles.panelBeside,
+              { width: filterPanel, borderRightColor: currentTheme.borderColor },
+            ],
           ]}
         >
           <AdvancedSearchScreen
             currentTheme={currentTheme}
-            onClose={closeSearch}
+            onClose={beside ? undefined : closeSearch}
             onSearch={handleSearchFilters}
             savedFilters={appliedFilters}
             tagMode={tagMode}
@@ -754,6 +810,7 @@ const styles = StyleSheet.create({
   page: {
     flex: 1,
   },
+  panelBeside: { right: undefined, borderRightWidth: hairline, zIndex: 0 },
   contentContainer: {
     padding: 16,
     paddingBottom: 150,

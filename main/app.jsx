@@ -42,6 +42,7 @@ import { useTextScale } from './utils/windowSize';
 import { STORAGE_KEYS } from './utils/constants';
 import { hairline, radius } from './utils/tokens';
 import { column, IS_TABLET } from './utils/tablet';
+import { PAGE_PADDING, useWideLayout } from './utils/wideLayout';
 import { hiddenFromScreenReader, TAB_ROLE } from './utils/accessibility';
 
 import LibraryScreen from './screens/Library';
@@ -411,6 +412,12 @@ const TopBar = ({
   setActiveScreen,
 }) => {
   const insets = useSafeAreaInsets();
+  const { columns } = useWideLayout();
+  // Over the full width with pages of several columns, and then on every page, so the
+  // buttons stay in place from one to the next.
+  const wide = columns > 1;
+  const content = wide ? null : headerContent;
+  const side = wide ? PAGE_PADDING : 16;
   const showSearch =
     activeScreen === 'library' ||
     activeScreen === 'search' ||
@@ -426,14 +433,14 @@ const TopBar = ({
         {
           backgroundColor: currentTheme.headerBackground,
           paddingTop: Math.max(insets.top, 8),
-          paddingLeft: 16 + insets.left,
-          paddingRight: 16 + insets.right,
+          paddingLeft: side + insets.left,
+          paddingRight: side + insets.right,
           borderColor: currentTheme.borderColor,
         },
       ]}
     >
       {showSearch ? (
-        <View style={[styles.searchContainer, headerContent]}>
+        <View style={[styles.searchContainer, content]}>
           <Icon name="search" size={20} color={currentTheme.iconColor} />
           <TextInput
             style={[
@@ -455,7 +462,7 @@ const TopBar = ({
           />
         </View>
       ) : (
-        <View style={[styles.titleHeader, headerContent]}>
+        <View style={[styles.titleHeader, content]}>
           <Text
             style={[styles.headerTitle, { color: currentTheme.textColor }]}
             accessibilityRole="header"
