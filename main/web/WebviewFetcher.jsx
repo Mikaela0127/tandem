@@ -38,7 +38,9 @@ export class WebViewFetchError extends Error {
 
 // --- CF detection ---
 
-const CF_CHALLENGE_DETECTION = `
+// `failed`: the page came with a status Cloudflare uses for its checks. Without a check
+// on it, it is AO3's own error page (overloaded, refused), not the page asked for.
+export const challengeDetection = failed => `
   (function() {
     const isChallenge =
       typeof window._cf_chl_opt !== 'undefined' ||
@@ -47,6 +49,11 @@ const CF_CHALLENGE_DETECTION = `
 
     if (isChallenge) {
       window.ReactNativeWebView.postMessage(JSON.stringify({ type: 'challenge' }));
+      return;
+    }
+
+    if (${Boolean(failed)}) {
+      window.ReactNativeWebView.postMessage(JSON.stringify({ type: 'failed' }));
       return;
     }
 
@@ -74,6 +81,8 @@ export default function WebviewFetcher({ theme, onChallenge }) {
   const webViewRef = useRef(null);
   const currentRef = useRef(null);
   const httpErrorRef = useRef(null);
+  // The 403 or 503 of the page that is being looked at for a check.
+  const interimErrorRef = useRef(null);
 
   const loadCurrent = () => {
     setVisible(false);
@@ -98,6 +107,8 @@ export default function WebviewFetcher({ theme, onChallenge }) {
 
   const onWarningDismiss = () => {
     setShowCFWarning(false);
+    // Said once: if the page comes with a check again, the check itself is shown.
+    currentRef.current.cfWarning = false;
     loadCurrent();
   };
 
@@ -119,7 +130,8 @@ export default function WebviewFetcher({ theme, onChallenge }) {
       return;
     }
 
-    webViewRef.current?.injectJavaScript(CF_CHALLENGE_DETECTION);
+    if (err) interimErrorRef.current = err;
+    webViewRef.current?.injectJavaScript(challengeDetection(err));
   };
 
   const onHttpError = ({ nativeEvent }) => {
@@ -150,6 +162,11 @@ export default function WebviewFetcher({ theme, onChallenge }) {
         } else {
           setVisible(true);
         }
+        return;
+      }
+      if (data.type === 'failed') {
+        const { status, statusText, url } = interimErrorRef.current;
+        settle(null, new WebViewFetchError(status, statusText, url));
         return;
       }
       if (data.type === 'success') {

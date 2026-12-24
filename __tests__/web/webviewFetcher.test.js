@@ -1,0 +1,138 @@
+// The WebView that loads an AO3 page when Cloudflare is in the way
+// (main/web/WebviewFetcher.jsx). The WebView is a stand-in that runs the injected
+// script against a made-up page.
+import React from 'react';
+import { act, create } from 'react-test-renderer';
+
+jest.mock('react-native', () => ({
+  Pressable: 'Pressable',
+  ScrollView: 'ScrollView',
+  StyleSheet: { create: s => s, hairlineWidth: 1 },
+  Text: 'Text',
+  View: 'View',
+}));
+jest.mock('../../main/components/common/AppModal', () => 'Modal');
+jest.mock('@react-native-async-storage/async-storage', () => ({ setItem: jest.fn(async () => {}) }));
+jest.mock('react-i18next', () => ({ useTranslation: () => ({ t: key => key }) }));
+jest.mock('../../main/utils/tokens', () => ({ radius: {}, dialogShadow: {} }));
+jest.mock('../../main/utils/tablet', () => ({ WEB_CONTENT_MODE: 'mobile' }));
+jest.mock('../../main/utils/accessibility', () => ({ hiddenFromScreenReader: () => ({}) }));
+jest.mock('../../main/utils/keyCommands', () => ({ useKeyCommands: () => {} }));
+
+const mockWebView = { props: null, page: null };
+jest.mock('react-native-webview', () => {
+  const { forwardRef, useImperativeHandle } = require('react');
+  return {
+    __esModule: true,
+    default: forwardRef((props, ref) => {
+      mockWebView.props = props;
+      useImperativeHandle(ref, () => ({
+        injectJavaScript: script => {
+          const { html, challenge } = mockWebView.page;
+          const window = {
+            ReactNativeWebView: { postMessage: data => mockWebView.props.onMessage({ nativeEvent: { data } }) },
+            ...(challenge ? { _cf_chl_opt: {} } : {}),
+          };
+          const document = { querySelector: () => null, documentElement: { outerHTML: html } };
+          // eslint-disable-next-line no-new-func
+          new Function('window', 'document', 'localStorage', script)(window, document, { getItem: () => null });
+        },
+      }));
+      return null;
+    }),
+  };
+});
+
+import WebviewFetcher, { fetchViaWebView } from '../../main/web/WebviewFetcher';
+
+const URL_ = 'https://archiveofourown.org/works/1';
+const CHALLENGE = { status: 403, html: '<html>check</html>', challenge: true };
+const WORK = { status: 200, html: '<html>work</html>' };
+
+let tree;
+const onChallenge = jest.fn();
+
+beforeEach(async () => {
+  global.IS_REACT_ACT_ENVIRONMENT = true;
+  jest.useFakeTimers();
+  onChallenge.mockClear();
+  mockWebView.props = null;
+  await act(async () => {
+    tree = create(<WebviewFetcher theme={{}} onChallenge={onChallenge} />);
+  });
+});
+afterEach(async () => {
+  await act(async () => {
+    jest.runAllTimers();
+    tree.unmount();
+  });
+  jest.useRealTimers();
+});
+
+// The page the WebView has just loaded.
+const loads = page =>
+  act(async () => {
+    mockWebView.page = page;
+    if (page.status >= 400) {
+      mockWebView.props.onHttpError({ nativeEvent: { statusCode: page.status, description: 'x', url: URL_ } });
+    }
+    mockWebView.props.onLoadEnd();
+  });
+
+const ask = async options => {
+  const outcome = { html: undefined, error: undefined };
+  await act(async () => {
+    fetchViaWebView(URL_, options).then(
+      html => (outcome.html = html),
+      error => (outcome.error = error),
+    );
+  });
+  return outcome;
+};
+
+const warning = () => tree.root.findByType('Modal').props.visible;
+const checkShown = () => onChallenge.mock.calls.at(-1)[0];
+
+test('a page is returned', async () => {
+  const outcome = await ask();
+  await loads(WORK);
+  expect(outcome.html).toBe(WORK.html);
+});
+
+test.each([403, 503])("AO3's own %i page is an error, not the page asked for", async status => {
+  const outcome = await ask();
+  await loads({ status, html: '<html>AO3 is overloaded</html>' });
+  expect(outcome.html).toBeUndefined();
+  expect(outcome.error).toMatchObject({ name: 'WebViewFetchError', status, response: { status } });
+  expect(checkShown()).toBe(false);
+});
+
+test('a check is shown, and the page behind it is returned once it is passed', async () => {
+  const outcome = await ask();
+  await loads(CHALLENGE);
+  expect(checkShown()).toBe(true);
+  expect(outcome).toEqual({ html: undefined, error: undefined });
+  await loads(WORK);
+  expect(outcome.html).toBe(WORK.html);
+  expect(checkShown()).toBe(false);
+});
+
+test('a check passed on a busy AO3 ends with its error', async () => {
+  const outcome = await ask();
+  await loads(CHALLENGE);
+  await loads({ status: 503, html: '<html>AO3 is overloaded</html>' });
+  expect(outcome.error).toMatchObject({ status: 503 });
+});
+
+test('the first check is announced once; then it is shown', async () => {
+  const outcome = await ask({ cfWarning: true });
+  await loads(CHALLENGE);
+  expect(warning()).toBe(true);
+  await act(async () => tree.root.findByType('Modal').props.onRequestClose());
+  expect(warning()).toBe(false);
+  await loads(CHALLENGE);
+  expect(warning()).toBe(false);
+  expect(checkShown()).toBe(true);
+  await loads(WORK);
+  expect(outcome.html).toBe(WORK.html);
+});

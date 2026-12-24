@@ -78,5 +78,7 @@ describe('complete works with chapters missing', () => {
     expect(isAboutWork(Object.assign(new Error('AO3 did not answer in time'), { name: 'RequestTimeoutError' }), 'ao3')).toBe(false);
     expect(isAboutWork({ name: 'CloudflareBlockedError' }, 'ao3')).toBe(false);
     expect(isAboutWork({ response: { status: 500 }, message: 'x' }, 'ao3')).toBe(false);
+    expect(isAboutWork({ response: { status: 403 }, message: 'x' }, 'ao3')).toBe(false);
+    expect(isAboutWork({ status: 418 }, 'ao3')).toBe(false);
   });
 });

@@ -57,7 +57,9 @@ export function isAboutWork(error, kind) {
   const status = error?.response?.status ?? error?.status;
   return !(
     kind === 'pause' ||
+    status === 403 || // refused: a work that is hidden or gone answers 404 or a login page
     status === 408 ||
+    status === 418 ||
     status >= 500 ||
     OUTSIDE_ERRORS.includes(error?.name) ||
     /^(network request |failed to fetch|load failed)/i.test(error?.message || '')

@@ -2,6 +2,7 @@ import ky from 'ky';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { fetchViaWebView } from './WebviewFetcher';
 import { ao3Pacer } from './ao3Pace';
+import { isCFChallenge, refusalKind } from './cloudflare';
 import { showPauseNotice } from './pauseNotice';
 import { AO3_USER_AGENT } from './userAgent';
 import { Platform } from 'react-native';
@@ -55,19 +56,6 @@ export class CloudflareBlockedError extends Error {
     this.url = url;
   }
 }
-
-function isCFChallenge(html) {
-  return html.includes('_cf_chl_opt');
-}
-
-const cloudflareErrorCodes = [
-  403, //Unauthorized
-  525, //Supposed to be an SSL error but CF uses it to block automated request sometimes
-  418, //Don't ask me why, I did have an encounter with CF and this error code using tor exit nodes
-  520, //CF specific, "Unknown error"
-  522, //CF specific, "Connection Timed Out"
-  503, //Used for CF challenges
-]
 
 // ky's default retry statuses without 429: ky would wait out Retry-After and ask
 // again; ao3Pace handles AO3's 429 instead. For the others ky waits at most
@@ -172,8 +160,8 @@ async function fetchPage(url, hostname, noWebview, bulk = false) {
     return fetchViaWebView(url);
   }
 
-  // Cloudflare's signs: a challenge page, or a status it uses to block. A
-  // timeout is not one (AO3 or the network was slow) and fails like any error.
+  // A timeout is not a sign of Cloudflare (AO3 or the network was slow) and fails like
+  // any error. So does AO3's own 403 or 503: see refusalKind.
   let html;
   try {
     // A bulk request gets no ky retries: each would go out inside the same pacer
@@ -188,7 +176,15 @@ async function fetchPage(url, hostname, noWebview, bulk = false) {
       })
       .text();
   } catch (err) {
-    if (!cloudflareErrorCodes.includes(err?.response?.status)) throw err;
+    const kind = await refusalKind(err?.response);
+    if (kind === null || (kind === 'unclear' && noWebview)) throw err;
+    if (kind === 'unclear') {
+      // CF mode only once the WebView got the page that ky could not: when AO3 is
+      // down it fails too, and the next requests need not go through it for a day.
+      const page = await fetchViaWebView(url, { cfWarning: true });
+      await enableCFMode(hostname);
+      return page;
+    }
     html = null;
   }
 

@@ -1,3 +1,4 @@
+/* global Response */
 // getUrl's Cloudflare fallback and the two-week re-login notice.
 jest.mock('react-native', () => ({ Platform: { OS: 'android' } }));
 jest.mock('ky', () => ({ __esModule: true, default: { get: jest.fn() } }));
@@ -40,7 +41,9 @@ import { LOGIN_LIFETIME_MS } from '../../main/web/account/staleLogin';
 const URL_ = 'https://archiveofourown.org/works/1';
 const kyAnswers = html => ky.get.mockReturnValue({ text: () => Promise.resolve(html) });
 const kyFails = err => ky.get.mockReturnValue({ text: () => Promise.reject(err) });
-const httpError = status => Object.assign(new Error(`HTTP ${status}`), { name: 'HTTPError', response: { status } });
+const httpError = (status, html = '') =>
+  Object.assign(new Error(`HTTP ${status}`), { name: 'HTTPError', response: new Response(html, { status }) });
+const CHECK = '<script>window._cf_chl_opt={}</script>';
 const cfMode = async () => JSON.parse((await AsyncStorage.getItem('cf_domains')) || '{}')['archiveofourown.org'];
 // noWebview without bulk: the same fallback rules, without the bulk queue's 2 s gap.
 const background = url => getUrl(url, true, { bulk: false });
@@ -74,16 +77,38 @@ describe('Cloudflare fallback', () => {
     expect(await cfMode()).toBeGreaterThan(Date.now());
   });
 
-  test('a Cloudflare status in a background request: no WebView', async () => {
-    kyFails(httpError(403));
+  test.each([403, 503])('a check sent as a %i: the WebView for the reader, none in the background', async status => {
+    kyFails(httpError(status, CHECK));
     await expect(background(URL_)).rejects.toBeInstanceOf(CloudflareBlockedError);
     expect(fetchViaWebView).not.toHaveBeenCalled();
+    expect(await cfMode()).toBeGreaterThan(Date.now());
+    AsyncStorage.clear();
+    kyFails(httpError(status, CHECK));
+    await expect(getUrl(URL_)).resolves.toBe('<html>from webview</html>');
+    expect(fetchViaWebView).toHaveBeenCalledWith(URL_, { cfWarning: true });
+    expect(await cfMode()).toBeGreaterThan(Date.now());
   });
 
-  test('a Cloudflare status for the reader: the WebView', async () => {
-    kyFails(httpError(525));
+  test.each([403, 503])("AO3's own %i fails as it is: no WebView, no CF mode", async status => {
+    const error = httpError(status, '<h1>AO3 is overloaded</h1>');
+    kyFails(error);
+    await expect(getUrl(URL_)).rejects.toBe(error);
+    await expect(background(URL_)).rejects.toBe(error);
+    expect(fetchViaWebView).not.toHaveBeenCalled();
+    expect(await cfMode()).toBeUndefined();
+  });
+
+  test.each([418, 520, 522, 525])('%i, a block or a server that is down: the WebView tells', async status => {
+    const error = httpError(status);
+    kyFails(error);
+    await expect(background(URL_)).rejects.toBe(error);
+    expect(fetchViaWebView).not.toHaveBeenCalled();
+    const down = Object.assign(new Error(`${status}`), { status });
+    fetchViaWebView.mockRejectedValueOnce(down);
+    await expect(getUrl(URL_)).rejects.toBe(down);
+    expect(await cfMode()).toBeUndefined();
     await expect(getUrl(URL_)).resolves.toBe('<html>from webview</html>');
-    expect(fetchViaWebView).toHaveBeenCalledTimes(1);
+    expect(await cfMode()).toBeGreaterThan(Date.now());
   });
 
   test('a timeout is not a challenge: it fails, with no WebView and no CF mode', async () => {
