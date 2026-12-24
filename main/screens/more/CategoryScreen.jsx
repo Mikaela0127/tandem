@@ -17,6 +17,7 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { column, IS_TABLET } from '../../utils/tablet';
 import { hairline, radius } from '../../utils/tokens';
 import { useTextScale } from '../../utils/windowSize';
+import BackButton from '../../components/common/BackButton';
 
 export default function CategoryScreen({ route }) {
   const { currentTheme, setScreens, libraryDAO } = route.params;
@@ -227,13 +228,7 @@ export default function CategoryScreen({ route }) {
     <SafeAreaView key={textScale} style={styles.safeArea}>
       <View style={styles.header}>
         <View style={styles.headerLeft}>
-          <TouchableOpacity
-            onPress={onBack}
-            accessibilityRole="button"
-            accessibilityLabel={t('general_back')}
-          >
-            <Icon name="arrow-back" size={24} color={currentTheme?.textColor} />
-          </TouchableOpacity>
+          <BackButton onPress={onBack} color={currentTheme?.textColor} />
           <Text style={styles.title} accessibilityRole="header">{t('screen_category_title')}</Text>
         </View>
       </View>

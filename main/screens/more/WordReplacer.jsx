@@ -16,6 +16,7 @@ import RuleEditModal from '../../components/WordReplacer/RuleEditModal';
 import { column } from '../../utils/tablet';
 import { hairline, radius } from '../../utils/tokens';
 import { useTextScale } from '../../utils/windowSize';
+import BackButton from '../../components/common/BackButton';
 
 const STORAGE_KEY = 'WordReplaceRules';
 
@@ -232,13 +233,7 @@ export default function WordReplacer({ route }) {
       <Fragment key={textScale}>
       <View style={styles.header}>
         <View style={styles.headerLeft}>
-          <TouchableOpacity
-            onPress={onBack}
-            accessibilityRole="button"
-            accessibilityLabel={t('general_back')}
-          >
-            <Icon name="arrow-back" size={24} color={currentTheme?.textColor} />
-          </TouchableOpacity>
+          <BackButton onPress={onBack} color={currentTheme?.textColor} />
           <Text style={styles.title} accessibilityRole="header">{t('screen_word_replacer_title')}</Text>
         </View>
       </View>

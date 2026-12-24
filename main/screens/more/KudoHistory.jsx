@@ -20,6 +20,7 @@ import { useNavigation } from '@react-navigation/native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { column } from '../../utils/tablet';
 import { radius } from '../../utils/tokens';
+import BackButton from '../../components/common/BackButton';
 
 const KudoHistoryScreen = ({ route }) => {
   const {
@@ -322,13 +323,7 @@ const KudoHistoryScreen = ({ route }) => {
       ]}
     >
       <View style={styles.header}>
-        <TouchableOpacity
-          onPress={onBack}
-          accessibilityRole="button"
-          accessibilityLabel={t('general_back')}
-        >
-          <Icon name="arrow-back" size={24} color={currentTheme.textColor} />
-        </TouchableOpacity>
+        <BackButton onPress={onBack} color={currentTheme.textColor} />
         <Text style={[styles.title, { color: currentTheme.textColor }]} accessibilityRole="header">
           {t('screen_kudos_history_title')}
         </Text>

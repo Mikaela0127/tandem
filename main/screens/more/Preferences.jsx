@@ -40,6 +40,7 @@ import {
 import { useNavigation } from '@react-navigation/native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { DEFAULT_CATEGORY, loadCategories } from '../../storage/categories';
+import BackButton from '../../components/common/BackButton';
 
 const PreferencesScreen = ({ route }) => {
   const {
@@ -79,6 +80,14 @@ const PreferencesScreen = ({ route }) => {
   const [categories, setCategories] = useState();
 
   const { t, i18n } = useTranslation(); // i18n is reactive
+
+  // Beside this page the sidebar of an iPad has the same two settings.
+  useEffect(() => {
+    if (route.params.theme) setLocalTheme(route.params.theme);
+  }, [route.params.theme]);
+  useEffect(() => {
+    if (viewMode) setLocalViewMode(viewMode);
+  }, [viewMode]);
 
   useEffect(() => {
     loadSettings();
@@ -376,13 +385,7 @@ const PreferencesScreen = ({ route }) => {
           },
         ]}
       >
-        <TouchableOpacity
-          onPress={onBack}
-          accessibilityRole="button"
-          accessibilityLabel={t('general_back')}
-        >
-          <Icon name="arrow-back" size={24} color={currentTheme.iconColor} />
-        </TouchableOpacity>
+        <BackButton onPress={onBack} color={currentTheme.iconColor} />
         <Text
           style={[
             styles.title,

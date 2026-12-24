@@ -6,14 +6,13 @@ import { useTranslation } from 'react-i18next';
 import Icon from 'react-native-vector-icons/MaterialIcons';
 import { column } from '../../utils/tablet';
 import { hairline, radius } from '../../utils/tokens';
+import BackButton from '../../components/common/BackButton';
 
 export function Header({ theme, title, onBack }) {
   const { t } = useTranslation();
   return (
     <View style={[styles.header, { backgroundColor: theme.headerBackground, borderBottomColor: theme.borderColor }]}>
-      <TouchableOpacity onPress={onBack} accessibilityRole="button" accessibilityLabel={t('general_back')}>
-        <Icon name="arrow-back" size={24} color={theme.iconColor} />
-      </TouchableOpacity>
+      <BackButton onPress={onBack} color={theme.iconColor} />
       <Text style={[styles.headerTitle, { color: theme.textColor }]} accessibilityRole="header">
         {title}
       </Text>

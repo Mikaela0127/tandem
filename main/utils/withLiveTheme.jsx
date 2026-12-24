@@ -4,7 +4,8 @@ import { useTextScale } from './windowSize';
 
 /**
  * Screens get `currentTheme` in their route params, fixed when they were opened. This
- * gives them the present one, so that an open screen follows a theme change. They get
+ * gives them the present one, and the settings behind it, so that an open screen follows
+ * a change made in the menu or the sidebar. They get
  * `openTagSearch` here as well, so that tags work wherever a screen was opened from.
  *
  * A change of the text size opens the screen anew (see useTextScale). `keepsState`: not
@@ -16,11 +17,11 @@ export function withLiveTheme(Screen, { keepsState = false } = {}) {
   const Inner = memo(Screen);
 
   return function LiveThemeScreen({ route, ...rest }) {
-    const { currentTheme, openTagSearch } = useContext(AppContext);
+    const { currentTheme, theme, viewMode, openTagSearch } = useContext(AppContext);
     const textScale = useTextScale();
     const themedRoute = useMemo(
-      () => ({ ...route, params: { ...route.params, currentTheme, openTagSearch } }),
-      [route, currentTheme, openTagSearch],
+      () => ({ ...route, params: { ...route.params, currentTheme, theme, viewMode, openTagSearch } }),
+      [route, currentTheme, theme, viewMode, openTagSearch],
     );
     return <Inner key={keepsState ? undefined : textScale} {...rest} route={themedRoute} />;
   };

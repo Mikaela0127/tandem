@@ -138,6 +138,21 @@ const themed = {
   GlossaryList: withLiveTheme(GlossaryListScreen),
 };
 
+// What opens beside the list of More on an iPad, with the pages that these open.
+const morePages = {
+  ...themed,
+  TranslationSetup: TranslationSetupScreen,
+  GlossaryEdit: GlossaryEditScreen,
+};
+['Work', 'Reader', 'User', 'UserWork'].forEach(name => delete morePages[name]);
+
+// Closes the pages over the places. By name of the navigator: More has one of its own on
+// an iPad, which would take the action.
+const closePages = () => {
+  const state = navigationRef.isReady() ? navigationRef.getRootState() : null;
+  if (state?.index > 0) navigationRef.dispatch({ ...StackActions.popToTop(), target: state.key });
+};
+
 const AppWrapper = () => {
   const wrapperStyle =
     Platform.OS === 'web'
@@ -203,9 +218,7 @@ const AppWrapper = () => {
   };
 
   const openSearch = () => {
-    if (navigationRef.canGoBack()) {
-      navigationRef.dispatch(StackActions.popToTop());
-    }
+    closePages();
     setApplyTempPreset(Date.now());
     setActiveScreen('browse');
   };
@@ -248,9 +261,7 @@ const AppWrapper = () => {
   // The page on top has the window for itself, so the sidebar of an iPad is away.
   const [covered, setCovered] = useState(false);
   const goTo = useCallback((place, category) => {
-    if (navigationRef.isReady() && navigationRef.canGoBack()) {
-      navigationRef.dispatch(StackActions.popToTop());
-    }
+    closePages();
     if (place === 'library') setSelectedCollection(category);
     setActiveScreen(place);
   }, []);
@@ -532,6 +543,7 @@ const BottomNavigation = ({
   currentTheme,
   onDoubleTap,
   covered,
+  onLayout,
 }) => {
   const { t } = useTranslation();
 
@@ -539,6 +551,7 @@ const BottomNavigation = ({
 
   return (
     <View
+      onLayout={onLayout}
       style={[
         styles.bottomNav,
         IS_TABLET && styles.centredRow,
@@ -667,6 +680,7 @@ const App = () => {
 
   // The search panel of Browse lies over the bottom navigation.
   const [navigationCovered, setNavigationCovered] = useState(false);
+  const [barHeight, setBarHeight] = useState(0);
   const insets = useSafeAreaInsets();
   const textScale = useTextScale();
   const shell = useShell();
@@ -982,7 +996,7 @@ const App = () => {
       case 'history':
         return <HistoryScreen {...screenProps} />;
       case 'more':
-        return <MoreScreen {...screenProps} />;
+        return <MoreScreen {...screenProps} pages={morePages} barHeight={shell.kind === 'bar' ? barHeight : 0} />;
       case 'search':
         return <GlobalSearchScreen {...screenProps} />;
       default:
@@ -1082,13 +1096,14 @@ const App = () => {
     >
       {/* A plain View: TopBar and BottomNavigation pad themselves by the safe
           area, so a SafeAreaView here doubled both gaps on iOS. */}
-      <View key={textScale} style={styles.container}>
+      <View style={styles.container}>
         <StatusBar
           barStyle={currentTheme.name === 'light' ? 'dark-content' : 'light-content'}
           backgroundColor={currentTheme.headerBackground}
         />
 
         <TopBar
+          key={`top ${textScale}`}
           currentTheme={currentTheme}
           activeScreen={activeScreen}
           setIsSideMenuOpen={setIsSideMenuOpen}
@@ -1097,12 +1112,18 @@ const App = () => {
           setActiveScreen={setActiveScreen}
         />
 
-        <View style={[styles.container, { paddingLeft: insets.left, paddingRight: insets.right }]}>
+        {/* More keeps what was typed in its pages; it looks after the text size itself. */}
+        <View
+          key={IS_TABLET && activeScreen === 'more' ? 'more' : `page ${textScale}`}
+          style={[styles.container, { paddingLeft: insets.left, paddingRight: insets.right }]}
+        >
           {renderScreen()}
         </View>
 
         {shell.kind === 'bar' ? (
           <BottomNavigation
+            key={`bar ${textScale}`}
+            onLayout={IS_TABLET ? event => setBarHeight(event.nativeEvent.layout.height) : undefined}
             activeScreen={activeScreen}
             setActiveScreen={setActiveScreen}
             currentTheme={currentTheme}
@@ -1112,6 +1133,7 @@ const App = () => {
         ) : null}
 
         <SideMenu
+          key={`menu ${textScale}`}
           isOpen={isSideMenuOpen}
           onClose={() => setIsSideMenuOpen(false)}
           currentTheme={currentTheme}
