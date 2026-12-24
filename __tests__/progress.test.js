@@ -52,7 +52,8 @@ describe('from6to7', () => {
 describe('normalizeAnchor', () => {
   test('accepts valid anchors and clamps the offset', () => {
     expect(normalizeAnchor({ seg: 3, offset: 0.25 })).toEqual({ seg: 3, offset: 0.25 });
-    expect(normalizeAnchor({ seg: 0, offset: 1.7 })).toEqual({ seg: 0, offset: 1 });
+    expect(normalizeAnchor({ seg: 0, offset: 1.7 })).toEqual({ seg: 0, offset: 1.7 }); // in the translation
+    expect(normalizeAnchor({ seg: 0, offset: 2.4 })).toEqual({ seg: 0, offset: 2 });
   });
 
   test('rejects missing or malformed anchors', () => {

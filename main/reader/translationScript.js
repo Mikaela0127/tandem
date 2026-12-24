@@ -146,21 +146,33 @@ export const TRANSLATION_SCRIPT_BODY = `
       return root;
     }
 
-    // Runs fn, then scrolls so the block at the top of the screen stays where it was.
+    tdmTranslationOf = function (seg) {
+      const s = tdmTr.segs[seg];
+      return s && s.tr ? s.tr : null;
+    };
+
+    // Runs fn, then scrolls so the text at the top of the screen stays where it was. A
+    // place restored within a translation is taken up when that translation arrives.
     function tdmTrKeepPlace(fn) {
       tdmHeightsWillChange();
       let ref = null;
+      let place = null;
       let before = 0;
       if (window.scrollY > 0) {
         const visible = tdmVisibleBlocks();
         if (visible.length) {
-          ref = tdmBlocks()[tdmAnchorAt(visible, window.scrollY + 1, window.scrollY).seg];
-          before = ref.getBoundingClientRect().top;
+          place = tdmAnchorAt(visible, window.scrollY + 1, window.scrollY);
+          ref = tdmBlocks()[place.seg];
+          before = tdmPlaceTop(ref, place);
         }
       }
       fn();
-      if (ref) {
-        const delta = ref.getBoundingClientRect().top - before;
+      const awaited = tdmAwaited && tdmTranslationOf(tdmAwaited.anchor.seg);
+      if (awaited && awaited.getBoundingClientRect().height > 0) {
+        tdmScrollToPosition(tdmAwaited);
+        tdmAwaited = null;
+      } else if (ref) {
+        const delta = tdmPlaceTop(ref, place) - before;
         if (delta) window.scrollBy(0, delta);
       }
       tdmHeightsChanged();
@@ -261,9 +273,9 @@ export const TRANSLATION_SCRIPT_BODY = `
       if (mode === 'original' || mode === 'bilingual' || mode === 'translation') tdmTr.mode = mode;
       if (style === 'plain' || style === 'muted' || style === 'bar') tdmTr.style = style;
       const cls = document.body.classList;
-      ['original', 'bilingual', 'translation'].forEach(function (m) { cls.toggle('tdm-mode-' + m, m === tdmTr.mode); });
-      ['plain', 'muted', 'bar'].forEach(function (s) { cls.toggle('tdm-style-' + s, s === tdmTr.style); });
       tdmTrKeepPlace(function () {
+        ['original', 'bilingual', 'translation'].forEach(function (m) { cls.toggle('tdm-mode-' + m, m === tdmTr.mode); });
+        ['plain', 'muted', 'bar'].forEach(function (s) { cls.toggle('tdm-style-' + s, s === tdmTr.style); });
         Object.keys(tdmTr.segs).forEach(function (k) {
           const s = tdmTr.segs[k];
           if (tdmTr.mode === 'translation') tdmTrHideOriginal(s); else tdmTrShowOriginal(s);

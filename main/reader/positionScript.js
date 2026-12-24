@@ -8,7 +8,9 @@
 //   indices count every block, visible or not; hidden ones are only skipped when
 //   searching.
 // - The anchor is the block at the top of the screen and the fraction of it scrolled
-//   past; restoring scrolls back to that point.
+//   past; restoring scrolls back to that point. In a block with a translation, 0 to 1 is
+//   the fraction of the original and 1 to 2 (1 + fraction) that of the translation, so the
+//   place does not depend on whether the translation is there.
 // - `progress` keeps CO3's meaning, the scroll fraction (scrollY / maxScroll), which the
 //   slider also uses and which reaches 1 at the end of the chapter.
 // - When the page changes width (the device is turned, an iPad window is resized) every
@@ -25,6 +27,10 @@ export const POSITION_SCRIPT_BODY = `
     let tdmRestoredKey = null;
     let tdmAckPending = false;
     let tdmBlockCache = null;
+    let tdmAwaited = null; // a place restored within a translation that is not there yet
+
+    // The translation shown in block i, or null. Set by translationScript.
+    let tdmTranslationOf = function () { return null; };
 
     function tdmHasOwnText(el) {
       for (let n = el.firstChild; n; n = n.nextSibling) {
@@ -79,10 +85,42 @@ export const POSITION_SCRIPT_BODY = `
           lo = mid + 1;
         }
       }
-      const rect = visible[found].el.getBoundingClientRect();
-      const top = rect.top + scrollY;
-      const offset = Math.min(1, Math.max(0, (y - top) / Math.max(1, rect.height)));
-      return { seg: visible[found].index, offset: offset };
+      const seg = visible[found].index;
+      const parts = tdmParts(visible[found].el, seg);
+      const at = y - scrollY;
+      const offset = parts.translation && (!parts.original || at >= parts.translation.top)
+        ? 1 + Math.max(0.0001, tdmFraction(parts.translation, at))
+        : tdmFraction(parts.original, at);
+      return { seg: seg, offset: offset };
+    }
+
+    function tdmFraction(part, y) {
+      return Math.min(1, Math.max(0, (y - part.top) / Math.max(1, part.height)));
+    }
+
+    // Where the original and the translation of a block stand in the window. The original
+    // is null in the display of translations alone.
+    function tdmParts(el, seg) {
+      const block = el.getBoundingClientRect();
+      const span = tdmTranslationOf(seg);
+      const rect = span ? span.getBoundingClientRect() : null;
+      if (!rect || !(rect.height > 0)) {
+        return { original: { top: block.top, height: block.height }, translation: null };
+      }
+      return {
+        original: el.firstChild === span ? null : { top: block.top, height: rect.top - block.top },
+        translation: { top: rect.top, height: rect.height },
+      };
+    }
+
+    // The window's coordinate of a place in a block. A part that is not shown gives way to
+    // the same fraction of the other one, which is about the same sentence.
+    function tdmPlaceTop(el, anchor) {
+      const parts = tdmParts(el, anchor.seg);
+      const inTranslation = anchor.offset > 1;
+      const part = (inTranslation ? parts.translation : parts.original) || parts.original || parts.translation;
+      const fraction = inTranslation ? anchor.offset - 1 : anchor.offset;
+      return part.top + fraction * Math.max(1, part.height);
     }
 
     function tdmCurrentPosition() {
@@ -98,9 +136,7 @@ export const POSITION_SCRIPT_BODY = `
       const anchor = position.anchor;
       const el = anchor ? blocks[anchor.seg] : null;
       if (el && el.getClientRects().length > 0) {
-        const rect = el.getBoundingClientRect();
-        const y = rect.top + window.scrollY + anchor.offset * Math.max(1, rect.height) - 1;
-        window.scrollTo(0, Math.max(0, y));
+        window.scrollTo(0, Math.max(0, tdmPlaceTop(el, anchor) + window.scrollY - 1));
       } else {
         const maxScroll = Math.max(0, document.body.scrollHeight - window.innerHeight);
         window.scrollTo(0, (position.progress || 0) * maxScroll);
@@ -137,6 +173,7 @@ export const POSITION_SCRIPT_BODY = `
       }
       tdmReaderMoved = false;
       const position = tdmCurrentPosition();
+      if (tdmAwaited && position.progress < 1) position.anchor = tdmAwaited.anchor;
       if (tdmHeld && tdmHeldAt !== null && Math.abs(window.scrollY - tdmHeldAt) < 2) {
         if (position.progress < 1) position.anchor = tdmHeld.anchor;
         return position;
@@ -192,6 +229,11 @@ export const POSITION_SCRIPT_BODY = `
       }
       tdmWidth = window.innerWidth;
       tdmHeight = window.innerHeight;
+      tdmHold();
+    }
+
+    // Puts the place back now and while the page settles.
+    function tdmHold() {
       if (!tdmHeld) return;
       if (!tdmHolding && tdmFlinging()) return;
       tdmStopHolding();
@@ -218,6 +260,8 @@ export const POSITION_SCRIPT_BODY = `
       tdmPutBack();
     }
     window.addEventListener('resize', tdmWidthChanged);
+    // Called by the app: Android makes the text of an open page larger without a resize.
+    window.tdmTextResized = tdmHold;
     // A tap, such as the one that shows the bars, leaves the page where it was.
     window.addEventListener('touchend', function () {
       if (tdmScrollingSince === null) tdmReaderMoved = false;
@@ -250,6 +294,9 @@ export const POSITION_SCRIPT_BODY = `
         return;
       }
       tdmRestoredKey = TDM_CHAPTER_KEY;
+      if (position.anchor && position.anchor.offset > 1 && !tdmTranslationOf(position.anchor.seg)) {
+        tdmAwaited = position;
+      }
       tdmScrollToPosition(position);
       tdmHoldRestored();
       if (document.readyState === 'complete') {
@@ -271,6 +318,7 @@ export const POSITION_SCRIPT_BODY = `
     function tdmUserTookOver() {
       tdmUserMoved = true;
       tdmReaderMoved = true;
+      tdmAwaited = null;
       tdmStopHolding();
       if (tdmAckPending) tdmAcknowledge();
     }

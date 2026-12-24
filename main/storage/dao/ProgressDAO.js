@@ -1,12 +1,13 @@
 import { nextUp } from '../../utils/readingProgress';
 
+// `offset`: 0 to 1 within the paragraph, 1 to 2 within its translation (positionScript).
 export function normalizeAnchor(anchor) {
   if (!anchor) return null;
   const seg = Number(anchor.seg);
   const offset = Number(anchor.offset);
   if (anchor.seg === null || anchor.seg === undefined || !Number.isInteger(seg) || seg < 0) return null;
   if (anchor.offset === null || anchor.offset === undefined || !Number.isFinite(offset)) return null;
-  return { seg, offset: Math.max(0, Math.min(1, offset)) };
+  return { seg, offset: Math.max(0, Math.min(2, offset)) };
 }
 
 // Screens under the reader show progress too, and the reader may save after it has
