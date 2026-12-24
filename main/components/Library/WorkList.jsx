@@ -3,6 +3,7 @@ import { FlatList, StyleSheet, View } from 'react-native';
 import { column, IS_TABLET } from '../../utils/tablet';
 import { useContentWidth } from '../../utils/shell';
 import { useTextScale } from '../../utils/windowSize';
+import { CardDialogsHost } from './CardDialogs';
 import { CARD_GAP, cardColumns, PAGE_PADDING } from '../../utils/wideLayout';
 
 const VIEWABILITY = { itemVisiblePercentThreshold: 50 };
@@ -96,18 +97,20 @@ const TabletWorkList = ({
   }, []);
 
   return (
-    <FlatList
-      {...props}
-      ref={list}
-      data={rows}
-      renderItem={renderRow}
-      keyExtractor={(row, index) => String(keyExtractor(row[0], index * columns))}
-      contentContainerStyle={[contentContainerStyle, columns === 1 ? column : styles.wide]}
-      viewabilityConfig={VIEWABILITY}
-      onViewableItemsChanged={onViewableItemsChanged}
-      onScrollToIndexFailed={onScrollToIndexFailed}
-      onScrollBeginDrag={letGo}
-    />
+    <CardDialogsHost>
+      <FlatList
+        {...props}
+        ref={list}
+        data={rows}
+        renderItem={renderRow}
+        keyExtractor={(row, index) => String(keyExtractor(row[0], index * columns))}
+        contentContainerStyle={[contentContainerStyle, columns === 1 ? column : styles.wide]}
+        viewabilityConfig={VIEWABILITY}
+        onViewableItemsChanged={onViewableItemsChanged}
+        onScrollToIndexFailed={onScrollToIndexFailed}
+        onScrollBeginDrag={letGo}
+      />
+    </CardDialogsHost>
   );
 };
 

@@ -9,7 +9,7 @@ import { dialogShadow, hairline, radius } from '../../utils/tokens';
  * A panel next to the button that opened it (`anchorRef`), for an iPad. It follows the
  * button when the window changes, and closes if the button is gone by then.
  */
-export default function Popover({ visible, onClose, anchorRef, side, width = 320, theme, children }) {
+export default function Popover({ visible, onClose, onDismiss, anchorRef, side, width = 320, theme, children }) {
   const window = useWindowDimensions();
   const insets = useDialogInsets();
   const [anchor, setAnchor] = useState(null);
@@ -43,7 +43,7 @@ export default function Popover({ visible, onClose, anchorRef, side, width = 320
     anchor && placePopover({ anchor, size: { width, height }, window, insets, side });
 
   return (
-    <Modal visible={visible} transparent animationType="fade" onRequestClose={onClose}>
+    <Modal visible={visible} transparent animationType="fade" onRequestClose={onClose} onDismiss={onDismiss}>
       <Pressable
         style={StyleSheet.absoluteFill}
         onPress={onClose}

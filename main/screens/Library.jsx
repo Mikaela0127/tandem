@@ -111,6 +111,7 @@ const LibraryScreen = ({
   const { t } = useTranslation();
   const { kind } = useShell();
   const sortButton = useRef(null);
+  const categoriesButton = useRef(null);
 
   const navigation = useNavigation();
 
@@ -473,6 +474,7 @@ const LibraryScreen = ({
 
             {hasMoreThanThreeCollections && (
               <TouchableOpacity
+                ref={categoriesButton}
                 style={[
                   styles.collectionChip,
                   { backgroundColor: currentTheme.cardBackground },
@@ -786,6 +788,7 @@ const LibraryScreen = ({
         categories={allCollections}
         onSelect={handleCollectionSelect}
         onCancel={() => setShowAllCollectionsModal(false)}
+        anchorRef={categoriesButton}
         theme={currentTheme}
         title={t("screen_library_select_category_modal_title")}
       />

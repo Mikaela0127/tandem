@@ -8,6 +8,12 @@ test('hangs under its button, right edges in line', () => {
   expect(place).toMatchObject({ left: 460, top: 148, width: 320 });
 });
 
+test('a menu starts at the touched point, and stays inside at the right edge', () => {
+  const at = x => placePopover({ anchor: { x, y: 100, width: 1, height: 1 }, size, window, side: 'start' }).left;
+  expect(at(300)).toBe(300);
+  expect(at(900)).toBe(668);
+});
+
 test('stands above a button near the bottom', () => {
   const place = placePopover({ anchor: { x: 700, y: 700, width: 80, height: 40 }, size, window });
   expect(place.top + size.height).toBeLessThanOrEqual(700);
@@ -22,7 +28,7 @@ test('stands beside an icon of the sidebar, drawn up from the bottom edge', () =
 test('stays inside every window, scrolling where it is too tall', () => {
   for (let width = 320; width <= 1400; width += 60) {
     for (let height = 320; height <= 1400; height += 90) {
-      for (const side of ['below', 'right']) {
+      for (const side of ['below', 'start', 'right']) {
         const anchor = { x: width - 60, y: height / 2, width: 44, height: 44 };
         const insets = { top: 24, bottom: 20 };
         const place = placePopover({ anchor, size: { width: 320, height: 900 }, window: { width, height }, insets, side });

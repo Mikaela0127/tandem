@@ -1,8 +1,9 @@
-import React, { useEffect, useState } from 'react';
+import React, { useContext, useEffect, useRef, useState } from 'react';
 import { StyleSheet, Text, TouchableOpacity, View } from 'react-native';
 import Icon from 'react-native-vector-icons/MaterialIcons';
 import BookDetailsModal from './BookDetailsModal';
 import QuickActionsModal from './QuickActionsModal';
+import { CardDialogs, touchedPoint } from './CardDialogs';
 import HtmlTextRenderer from '../common/HtmlTextRenderer';
 import { useTranslation } from 'react-i18next';
 import { useNavigation } from '@react-navigation/native';
@@ -32,6 +33,17 @@ const BookCard = ({ book, reading: loadedReading, viewMode, theme, onUpdate, set
   const [isAllTagsModalOpen, setIsAllTagsModalOpen] = useState(false);
   const [isQuickActionsOpen, setIsQuickActionsOpen] = useState(false);
   const [badgeColor, setBadgeColor] = useState();
+
+  // In a list of an iPad the list has them (CardDialogs).
+  const dialogs = useContext(CardDialogs);
+  const card = useRef(null);
+  const openDialog = (kind, event) => {
+    if (dialogs) {
+      const anchorRef = touchedPoint(card, event);
+      dialogs.open({ kind, anchorRef, book, theme, libraryDAO, workDAO, openTagSearch });
+    } else if (kind === 'details') setIsMainModalOpen(true);
+    else setIsQuickActionsOpen(true);
+  };
 
   useEffect(() => {
     if (!jsonSettings?.showStatusBadge) {
@@ -138,10 +150,10 @@ const BookCard = ({ book, reading: loadedReading, viewMode, theme, onUpdate, set
   function handleAccessibilityAction(event) {
     switch (event.nativeEvent.actionName) {
       case 'details':
-        setIsMainModalOpen(true);
+        openDialog('details');
         break;
       case 'quickActions':
-        setIsQuickActionsOpen(true);
+        openDialog('quickActions');
         break;
       case 'author':
         openAuthor();
@@ -264,7 +276,9 @@ const BookCard = ({ book, reading: loadedReading, viewMode, theme, onUpdate, set
   const tagRow = (
     <TouchableOpacity
       style={styles.tags}
-      onPress={() => setIsMainModalOpen(true)}
+      onPress={() => openDialog('details')}
+      // The menu of the card, wherever it is held.
+      onLongPress={dialogs ? event => openDialog('quickActions', event) : undefined}
       accessibilityRole="button"
       accessibilityLabel={tagsLabel || tagsCaption}
       accessibilityElementsHidden={tags.length === 0}
@@ -324,8 +338,9 @@ const BookCard = ({ book, reading: loadedReading, viewMode, theme, onUpdate, set
 
   return (
     <TouchableOpacity
+      ref={card}
       onPress={handleClick}
-      onLongPress={() => setIsQuickActionsOpen(true)}
+      onLongPress={event => openDialog('quickActions', event)}
       activeOpacity={0.7}
       accessibilityRole="button"
       accessibilityActions={accessibilityActions}
@@ -342,7 +357,7 @@ const BookCard = ({ book, reading: loadedReading, viewMode, theme, onUpdate, set
       {isSmall ? (
         <TouchableOpacity
           style={[styles.infoButton, { backgroundColor: theme.buttonBackground }]}
-          onPress={() => setIsMainModalOpen(true)}
+          onPress={() => openDialog('details')}
           accessibilityRole="button"
           accessibilityLabel={`${t('screen_work_more_info')} ${book.title}`}
           accessibilityElementsHidden
@@ -365,36 +380,40 @@ const BookCard = ({ book, reading: loadedReading, viewMode, theme, onUpdate, set
         </>
       )}
 
-      <QuickActionsModal
-        isOpen={isQuickActionsOpen}
-        onClose={() => setIsQuickActionsOpen(false)}
-        work={book}
-        theme={theme}
-        libraryDAO={libraryDAO}
-        workDAO={workDAO}
-      />
+      {dialogs ? null : (
+        <>
+          <QuickActionsModal
+            isOpen={isQuickActionsOpen}
+            onClose={() => setIsQuickActionsOpen(false)}
+            work={book}
+            theme={theme}
+            libraryDAO={libraryDAO}
+            workDAO={workDAO}
+          />
 
-      <BookDetailsModal
-        book={book}
-        isOpen={isMainModalOpen}
-        onClose={() => setIsMainModalOpen(false)}
-        mode="full"
-        theme={theme}
-        onShowAllTags={() => {
-          setIsMainModalOpen(false);
-          setIsAllTagsModalOpen(true);
-        }}
-        openTagSearch={openTagSearch}
-      />
+          <BookDetailsModal
+            book={book}
+            isOpen={isMainModalOpen}
+            onClose={() => setIsMainModalOpen(false)}
+            mode="full"
+            theme={theme}
+            onShowAllTags={() => {
+              setIsMainModalOpen(false);
+              setIsAllTagsModalOpen(true);
+            }}
+            openTagSearch={openTagSearch}
+          />
 
-      <BookDetailsModal
-        book={book}
-        isOpen={isAllTagsModalOpen}
-        onClose={() => setIsAllTagsModalOpen(false)}
-        mode="allTags"
-        theme={theme}
-        openTagSearch={openTagSearch}
-      />
+          <BookDetailsModal
+            book={book}
+            isOpen={isAllTagsModalOpen}
+            onClose={() => setIsAllTagsModalOpen(false)}
+            mode="allTags"
+            theme={theme}
+            openTagSearch={openTagSearch}
+          />
+        </>
+      )}
     </TouchableOpacity>
   );
 };

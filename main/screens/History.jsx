@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import {
   Alert,
   DeviceEventEmitter,
@@ -45,6 +45,7 @@ const HistoryScreen = ({
   const [totalCount, setTotalCount] = useState(0);
 
   const [showCalendar, setShowCalendar] = useState(false);
+  const calendarButton = useRef(null);
   const [dateRange, setDateRange] = useState({ start: null, end: null });
   const [isFilterActive, setIsFilterActive] = useState(false);
   const [readingDates, setReadingDates] = useState([]);
@@ -389,6 +390,7 @@ const HistoryScreen = ({
 
       {/* Calendar Filter Button */}
       <TouchableOpacity
+        ref={calendarButton}
         style={[
           styles.readButtonFab,
           {
@@ -412,6 +414,7 @@ const HistoryScreen = ({
         onClose={() => setShowCalendar(false)}
         onDateRangeChange={setDateRange}
         onApplyFilter={applyDateFilter}
+        anchorRef={calendarButton}
       />
     </View>
   );

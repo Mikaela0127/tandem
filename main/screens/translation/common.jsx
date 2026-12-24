@@ -56,10 +56,11 @@ export function RadioRow({ theme, selected, label, detail, onPress, disabled }) 
   );
 }
 
-export function Button({ theme, title, onPress, disabled, busy, kind = 'primary', icon, accessibilityRole = 'button' }) {
+export function Button({ theme, title, onPress, disabled, busy, kind = 'primary', icon, accessibilityRole = 'button', buttonRef }) {
   const primary = kind === 'primary';
   return (
     <TouchableOpacity
+      ref={buttonRef}
       style={[
         styles.button,
         primary

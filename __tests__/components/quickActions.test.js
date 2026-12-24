@@ -2,6 +2,7 @@
 import React from 'react';
 import { act, create } from 'react-test-renderer';
 import { Alert } from 'react-native';
+import AsyncStorage from '@react-native-async-storage/async-storage';
 import QuickActionsModal from '../../main/components/Library/QuickActionsModal';
 
 jest.mock('react-native', () => ({
@@ -23,6 +24,7 @@ jest.mock('react-native-toast-message', () => ({ show: jest.fn() }));
 jest.mock('react-i18next', () => ({ useTranslation: () => ({ t: key => key }) }));
 jest.mock('@react-native-async-storage/async-storage', () => ({ getItem: async () => null }));
 jest.mock('../../main/components/common/AppModal', () => 'Modal');
+jest.mock('../../main/components/common/Popover', () => 'Popover');
 jest.mock('../../main/components/WorkScreen/CategorySelectionModal', () => 'CategorySelectionModal');
 jest.mock('../../main/web/other/markedLater', () => ({}));
 jest.mock('../../main/web/other/bookmarks', () => ({}));
@@ -61,4 +63,30 @@ test('Remove takes the work out and closes the dialog', async () => {
   await answer('destructive');
   expect(libraryDAO.remove).toHaveBeenCalledWith('7');
   expect(onClose).toHaveBeenCalled();
+});
+
+test('at a place on an iPad it is a menu that chooses the category itself', async () => {
+  const dao = { isInLibrary: async () => false, add: jest.fn(async () => true) };
+  const works = { get: async () => ({ id: '7' }) };
+  AsyncStorage.getItem = async () => JSON.stringify(['Default', 'Winter']);
+  let menu;
+  await act(async () => {
+    menu = create(
+      <QuickActionsModal isOpen onClose={onClose} anchorRef={{}} work={{ id: '7', title: 'A Title' }} theme={{}} libraryDAO={dao} workDAO={works} />,
+    );
+  });
+  const press = label =>
+    act(async () =>
+      menu.root
+        .findAllByType('TouchableOpacity')
+        .find(b => b.findAllByProps({ children: label }).length)
+        .props.onPress(),
+    );
+  expect(menu.root.findAllByType('Modal')).toHaveLength(0);
+  await press('component_quick_actions_button_library_add');
+  expect(dao.add).not.toHaveBeenCalled();
+  await press('Winter');
+  expect(dao.add).toHaveBeenCalledWith('7', 'Winter');
+  expect(onClose).toHaveBeenCalled();
+  act(() => menu.unmount());
 });

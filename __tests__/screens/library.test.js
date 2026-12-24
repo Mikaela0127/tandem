@@ -46,6 +46,7 @@ jest.mock('@react-navigation/native', () => ({
   },
 }));
 jest.mock('../../main/components/Library/BookCard', () => 'BookCard');
+jest.mock('../../main/components/Library/CardDialogs', () => ({ CardDialogsHost: ({ children }) => children }));
 jest.mock('../../main/components/common/Popover', () => 'Popover');
 jest.mock('../../main/utils/shell', () => ({ useShell: () => ({ kind: 'bar' }) }));
 jest.mock('../../main/components/WorkScreen/CategorySelectionModal.jsx', () => 'CategorySelectionModal');

@@ -6,8 +6,9 @@ const clamp = (value, low, high) => Math.max(low, Math.min(value, high));
 /**
  * Where a popover goes: next to `anchor` (its place in the window), wholly inside the
  * window. `side` 'right' stands beside the anchor; 'below' hangs under it with the right
- * edges in line, or stands above it where there is more room. `maxHeight` is for content
- * that has to scroll there.
+ * edges in line, or stands above it where there is more room; 'start' does the same with
+ * the left edges in line, for a menu at a touched point. `maxHeight` is for content that
+ * has to scroll there.
  */
 export const placePopover = ({ anchor, size, window, insets = {}, side = 'below' }) => {
   const area = {
@@ -30,7 +31,7 @@ export const placePopover = ({ anchor, size, window, insets = {}, side = 'below'
     };
   }
 
-  const left = across(anchor.x + anchor.width - width);
+  const left = across(side === 'start' ? anchor.x : anchor.x + anchor.width - width);
   const below = area.bottom - (anchor.y + anchor.height + GAP);
   const above = anchor.y - GAP - area.top;
   if (size.height <= below || below >= above) {

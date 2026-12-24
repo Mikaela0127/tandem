@@ -36,6 +36,7 @@ import sendKudo from '../web/other/kudoRequest';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { DEFAULT_CATEGORY, loadCategories } from '../storage/categories';
 import CategorySelectionModal from '../components/WorkScreen/CategorySelectionModal';
+import Popover from '../components/common/Popover';
 import { confirmRemoval } from '../components/WorkScreen/confirmRemoval';
 import { markForLater } from '../web/other/markedLater';
 import Toast from 'react-native-toast-message';
@@ -638,6 +639,46 @@ export const ReaderWrapper = ({ route }) => {
   );
 };
 
+// The menus of the header: beside their button on an iPad, in the corner under it on a phone.
+const WorkMenu = ({ visible, onClose, onDismiss, anchorRef, room, theme, children }) =>
+  IS_TABLET ? (
+    <Popover
+      visible={visible}
+      onClose={onClose}
+      onDismiss={onDismiss}
+      anchorRef={anchorRef}
+      width={280}
+      theme={theme}
+    >
+      {children}
+    </Popover>
+  ) : (
+    <Modal
+      transparent={true}
+      visible={visible}
+      onRequestClose={onClose}
+      onDismiss={onDismiss}
+      animationType="fade"
+    >
+      <Pressable
+        style={[styles.menuOverlay, room]}
+        onPress={onClose}
+        accessible={false}
+        importantForAccessibility="no"
+        onAccessibilityEscape={onClose}
+      >
+        <View
+          style={[
+            styles.menuContainer,
+            { backgroundColor: theme.cardBackground, borderColor: theme.borderColor },
+          ]}
+        >
+          <ScrollView style={styles.dialogScroll}>{children}</ScrollView>
+        </View>
+      </Pressable>
+    </Modal>
+  );
+
 const ChapterInfoScreen = ({ route }) => {
   const {
     workId,
@@ -740,6 +781,9 @@ const ChapterInfoScreen = ({ route }) => {
   const fontScale = PixelRatio.getFontScale();
   const { bottom: bottomInset } = useSafeAreaInsets();
   const dialogInsets = useDialogInsets();
+  const libraryButton = useRef(null);
+  const downloadButton = useRef(null);
+  const moreButton = useRef(null);
   const menuRoom = {
     // Under the status bar iOS blurs what scrolls, here the menu's upper corners.
     paddingTop: Math.max(50, dialogInsets.top),
@@ -1293,209 +1337,171 @@ const ChapterInfoScreen = ({ route }) => {
   };
 
   const renderHeaderMenu = () => (
-    <Modal
-      transparent={true}
+    <WorkMenu
       visible={menuVisible}
-      onRequestClose={() => setMenuVisible(false)}
+      onClose={() => setMenuVisible(false)}
       onDismiss={handleMenuDismissed}
-      animationType="fade"
+      anchorRef={moreButton}
+      room={menuRoom}
+      theme={currentTheme}
     >
-      <Pressable
-        style={[styles.menuOverlay, menuRoom]}
-        onPress={() => setMenuVisible(false)}
-        accessible={false}
-        importantForAccessibility="no"
-        onAccessibilityEscape={() => setMenuVisible(false)}
-      >
+        <TouchableOpacity
+          style={styles.menuItem}
+          onPress={handleOpenWebFromMenu}
+          accessibilityRole="link"
+        >
+          <Icon name="open-in-browser" size={20} color={currentTheme.textColor} />
+          <Text style={[styles.menuItemText, { color: currentTheme.textColor }]}>
+            {t('screen_work_open_in_web')}
+          </Text>
+        </TouchableOpacity>
+        <View style={[styles.menuDivider, { backgroundColor: currentTheme.borderColor }]} />
+        <TouchableOpacity style={styles.menuItem} onPress={handleBookmark} accessibilityRole="button">
+          <Icon
+            name="bookmark-add"
+            size={20}
+            color={currentTheme.textColor}
+          />
+          <Text
+            style={[styles.menuItemText, { color: currentTheme.textColor }]}
+          >
+            {t('screen_work_bookmark')}
+          </Text>
+        </TouchableOpacity>
+
         <View
           style={[
-            styles.menuContainer,
-            {
-              backgroundColor: currentTheme.cardBackground,
-              borderColor: currentTheme.borderColor,
-            },
+            styles.menuDivider,
+            { backgroundColor: currentTheme.borderColor },
           ]}
+        />
+
+        <TouchableOpacity
+          style={styles.menuItem}
+          onPress={handleMarkForLater}
+          accessibilityRole="button"
         >
-          <ScrollView style={styles.dialogScroll}>
-          <TouchableOpacity
-            style={styles.menuItem}
-            onPress={handleOpenWebFromMenu}
-            accessibilityRole="link"
+          <Icon name="watch-later" size={20} color={currentTheme.textColor} />
+          <Text
+            style={[styles.menuItemText, { color: currentTheme.textColor }]}
           >
-            <Icon name="open-in-browser" size={20} color={currentTheme.textColor} />
-            <Text style={[styles.menuItemText, { color: currentTheme.textColor }]}>
-              {t('screen_work_open_in_web')}
-            </Text>
-          </TouchableOpacity>
-          <View style={[styles.menuDivider, { backgroundColor: currentTheme.borderColor }]} />
-          <TouchableOpacity style={styles.menuItem} onPress={handleBookmark} accessibilityRole="button">
-            <Icon
-              name="bookmark-add"
-              size={20}
-              color={currentTheme.textColor}
+            {t('screen_work_mark_for_later')}
+          </Text>
+        </TouchableOpacity>
+
+        <View
+          style={[
+            styles.menuDivider,
+            { backgroundColor: currentTheme.borderColor },
+          ]}
+        />
+
+        <TouchableOpacity style={styles.menuItem} onPress={handleRefresh} accessibilityRole="button">
+          <Icon name="refresh" size={20} color={currentTheme.textColor} />
+          <Text
+            style={[styles.menuItemText, { color: currentTheme.textColor }]}
+          >
+            {t('screen_work_refresh')}
+          </Text>
+        </TouchableOpacity>
+
+        <View
+          style={[
+            styles.menuDivider,
+            { backgroundColor: currentTheme.borderColor },
+          ]}
+        />
+
+        <TouchableOpacity
+          style={styles.menuItem}
+          onPress={() => {
+            setMenuVisible(false);
+            setWholeWorkVisible(true);
+          }}
+          accessibilityRole="button"
+        >
+          <Icon name="translate" size={20} color={currentTheme.textColor} />
+          <Text
+            style={[styles.menuItemText, { color: currentTheme.textColor }]}
+          >
+            {t('whole_work_menu')}
+          </Text>
+        </TouchableOpacity>
+
+        {workLang !== 'zh' ? (
+          <>
+            <View
+              style={[
+                styles.menuDivider,
+                { backgroundColor: currentTheme.borderColor },
+              ]}
             />
-            <Text
-              style={[styles.menuItemText, { color: currentTheme.textColor }]}
-            >
-              {t('screen_work_bookmark')}
-            </Text>
-          </TouchableOpacity>
 
-          <View
-            style={[
-              styles.menuDivider,
-              { backgroundColor: currentTheme.borderColor },
-            ]}
-          />
-
-          <TouchableOpacity
-            style={styles.menuItem}
-            onPress={handleMarkForLater}
-            accessibilityRole="button"
-          >
-            <Icon name="watch-later" size={20} color={currentTheme.textColor} />
-            <Text
-              style={[styles.menuItemText, { color: currentTheme.textColor }]}
-            >
-              {t('screen_work_mark_for_later')}
-            </Text>
-          </TouchableOpacity>
-
-          <View
-            style={[
-              styles.menuDivider,
-              { backgroundColor: currentTheme.borderColor },
-            ]}
-          />
-
-          <TouchableOpacity style={styles.menuItem} onPress={handleRefresh} accessibilityRole="button">
-            <Icon name="refresh" size={20} color={currentTheme.textColor} />
-            <Text
-              style={[styles.menuItemText, { color: currentTheme.textColor }]}
-            >
-              {t('screen_work_refresh')}
-            </Text>
-          </TouchableOpacity>
-
-          <View
-            style={[
-              styles.menuDivider,
-              { backgroundColor: currentTheme.borderColor },
-            ]}
-          />
-
-          <TouchableOpacity
-            style={styles.menuItem}
-            onPress={() => {
-              setMenuVisible(false);
-              setWholeWorkVisible(true);
-            }}
-            accessibilityRole="button"
-          >
-            <Icon name="translate" size={20} color={currentTheme.textColor} />
-            <Text
-              style={[styles.menuItemText, { color: currentTheme.textColor }]}
-            >
-              {t('whole_work_menu')}
-            </Text>
-          </TouchableOpacity>
-
-          {workLang !== 'zh' ? (
-            <>
-              <View
-                style={[
-                  styles.menuDivider,
-                  { backgroundColor: currentTheme.borderColor },
-                ]}
-              />
-
-              <TouchableOpacity style={styles.menuItem} onPress={handleTranslateScreen} accessibilityRole="button">
-                <Icon name="description" size={20} color={currentTheme.textColor} />
-                <Text
-                  style={[styles.menuItemText, { color: currentTheme.textColor }]}
-                >
-                  {t(pageTranslated ? 'translation_results_show_original' : 'screen_work_translate_screen')}
-                </Text>
-              </TouchableOpacity>
-            </>
-          ) : null}
-          </ScrollView>
-        </View>
-      </Pressable>
-    </Modal>
+            <TouchableOpacity style={styles.menuItem} onPress={handleTranslateScreen} accessibilityRole="button">
+              <Icon name="description" size={20} color={currentTheme.textColor} />
+              <Text
+                style={[styles.menuItemText, { color: currentTheme.textColor }]}
+              >
+                {t(pageTranslated ? 'translation_results_show_original' : 'screen_work_translate_screen')}
+              </Text>
+            </TouchableOpacity>
+          </>
+        ) : null}
+    </WorkMenu>
   );
 
   const renderDownloadHeaderMenu = () => (
-    <Modal
-      transparent={true}
+    <WorkMenu
       visible={downloadMenuVisible}
-      onRequestClose={() => setDownloadMenuVisible(false)}
-      animationType="fade"
+      onClose={() => setDownloadMenuVisible(false)}
+      anchorRef={downloadButton}
+      room={menuRoom}
+      theme={currentTheme}
     >
-      <Pressable
-        style={[styles.menuOverlay, menuRoom]}
-        onPress={() => setDownloadMenuVisible(false)}
-        accessible={false}
-        importantForAccessibility="no"
-        onAccessibilityEscape={() => setDownloadMenuVisible(false)}
-      >
+        {[1, 5, 10, 25, -1, -2].map(menuDownloadButton)}
+
         <View
           style={[
-            styles.menuContainer,
-            {
-              backgroundColor: currentTheme.cardBackground,
-              borderColor: currentTheme.borderColor,
-            },
+            styles.menuDivider,
+            { backgroundColor: currentTheme.borderColor },
           ]}
+        />
+
+        <TouchableOpacity
+          style={styles.menuItem}
+          onPress={() => {
+            setDownloadMenuVisible(false);
+            setNativeDownloadModalVisible(true);
+          }}
+          accessibilityRole="button"
         >
-          <ScrollView style={styles.dialogScroll}>
-          {[1, 5, 10, 25, -1, -2].map(menuDownloadButton)}
-
-          <View
+          <Icon name="download" size={20} color={currentTheme.primaryColor} />
+          <Text
             style={[
-              styles.menuDivider,
-              { backgroundColor: currentTheme.borderColor },
+              styles.menuItemText,
+              { color: currentTheme.primaryColor },
             ]}
-          />
-
-          <TouchableOpacity
-            style={styles.menuItem}
-            onPress={() => {
-              setDownloadMenuVisible(false);
-              setNativeDownloadModalVisible(true);
-            }}
-            accessibilityRole="button"
           >
-            <Icon name="download" size={20} color={currentTheme.primaryColor} />
-            <Text
-              style={[
-                styles.menuItemText,
-                { color: currentTheme.primaryColor },
-              ]}
-            >
-              {t('screen_work_native_download')}
-            </Text>
-          </TouchableOpacity>
+            {t('screen_work_native_download')}
+          </Text>
+        </TouchableOpacity>
 
-          <View
-            style={[
-              styles.menuDivider,
-              { backgroundColor: currentTheme.borderColor },
-            ]}
-          />
+        <View
+          style={[
+            styles.menuDivider,
+            { backgroundColor: currentTheme.borderColor },
+          ]}
+        />
 
-          <TouchableOpacity style={styles.menuItem} onPress={deleteAllChapters} accessibilityRole="button">
-            <Icon name="delete" size={20} color={currentTheme.warningTextColor} />
-            <Text
-              style={[styles.menuItemText, { color: currentTheme.warningTextColor }]}
-            >
-              {t('screen_work_delete_all')}
-            </Text>
-          </TouchableOpacity>
-          </ScrollView>
-        </View>
-      </Pressable>
-    </Modal>
+        <TouchableOpacity style={styles.menuItem} onPress={deleteAllChapters} accessibilityRole="button">
+          <Icon name="delete" size={20} color={currentTheme.warningTextColor} />
+          <Text
+            style={[styles.menuItemText, { color: currentTheme.warningTextColor }]}
+          >
+            {t('screen_work_delete_all')}
+          </Text>
+        </TouchableOpacity>
+    </WorkMenu>
   );
 
   const renderNativeDownloadModal = () => (
@@ -1632,8 +1638,9 @@ const ChapterInfoScreen = ({ route }) => {
       : t('screen_work_continue_chapter', { number: upNext.index + 1 });
   };
 
-  const renderRoundButton = ({ icon, label, onPress, color, selected, busy = false }) => (
+  const renderRoundButton = ({ icon, label, onPress, color, selected, busy = false, buttonRef }) => (
     <TouchableOpacity
+      ref={buttonRef}
       onPress={onPress}
       disabled={busy}
       accessibilityRole="button"
@@ -1685,6 +1692,7 @@ const ChapterInfoScreen = ({ route }) => {
           icon: inLibrary ? 'bookmark' : 'bookmark-border',
           label: t(inLibrary ? 'screen_work_in_library' : 'screen_work_add_to_library'),
           onPress: handleAddToLibrary,
+          buttonRef: libraryButton,
           color: inLibrary ? currentTheme.primaryColor : currentTheme.iconColor,
           selected: inLibrary,
         })}
@@ -2131,6 +2139,7 @@ const ChapterInfoScreen = ({ route }) => {
         </TouchableOpacity>
         <View style={styles.headerSpace} />
         <TouchableOpacity
+          ref={downloadButton}
           accessibilityRole="button"
           accessibilityLabel={t('screen_work_download')}
           onPress={() => setDownloadMenuVisible(true)}
@@ -2139,6 +2148,7 @@ const ChapterInfoScreen = ({ route }) => {
           <Icon name="download" size={24} color={currentTheme.iconColor} />
         </TouchableOpacity>
         <TouchableOpacity
+          ref={moreButton}
           accessibilityRole="button"
           accessibilityLabel={t('screen_work_more')}
           onPress={() => setMenuVisible(true)}
@@ -2232,6 +2242,7 @@ const ChapterInfoScreen = ({ route }) => {
         categories={categories}
         onSelect={handleCategorySelect}
         onCancel={() => setShowCategoryModal(false)}
+        anchorRef={libraryButton}
         theme={currentTheme}
         title={t('component_quick_actions_add_collection')}
       />
