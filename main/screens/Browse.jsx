@@ -29,7 +29,7 @@ import { formatAO3Date } from '../utils/dates';
 import { hairline, radius } from '../utils/tokens';
 import { useIsFocused } from '@react-navigation/native';
 import { useBack } from '../utils/useBack';
-import { useEscape } from '../utils/keyCommands';
+import { focusByKeys, useEscape } from '../utils/keyCommands';
 import { IS_ANDROID_TABLET, IS_TABLET } from '../utils/tablet';
 import { useWideLayout } from '../utils/wideLayout';
 import { useTextScale } from '../utils/windowSize';
@@ -109,8 +109,9 @@ const BrowseScreen = ({
     wasBeside.current = beside;
     slideAnim.stopAnimation();
     // A form in use stays on show, over the results where it has no room beside them. On
-    // Android a field keeps the focus when Back puts the keyboard away.
-    const keyboard = IS_ANDROID_TABLET ? Keyboard.isVisible() : true;
+    // Android a field keeps the focus when Back puts the keyboard away. With a hardware keyboard
+    // there is none on the screen.
+    const keyboard = IS_ANDROID_TABLET ? Keyboard.isVisible() || focusByKeys() : true;
     const inUse =
       openedByHand.current || (typing.current && keyboard && !!TextInput.State.currentlyFocusedInput());
     slideAnim.setValue(beside || inUse ? 0 : belowScreen());
