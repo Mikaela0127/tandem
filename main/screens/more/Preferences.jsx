@@ -26,7 +26,7 @@ import {
   themeOption,
   themeOptions,
 } from '../../utils/themeChoice';
-import { column, IS_TABLET } from '../../utils/tablet';
+import { column, IS_MAC, IS_TABLET } from '../../utils/tablet';
 import { hairline, radius, switchColors } from '../../utils/tokens';
 import CustomDropdown from '../../components/common/CustomDropdown';
 import Segmented from '../../components/common/Segmented';
@@ -41,6 +41,10 @@ import { useNavigation } from '@react-navigation/native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { DEFAULT_CATEGORY, loadCategories } from '../../storage/categories';
 import BackButton from '../../components/common/BackButton';
+
+// The Mac's panel goes by Apple's own names for kinds of files: with none it knows, every file
+// could be chosen.
+const FONT_FILES = IS_MAC ? ['public.truetype-ttf-font', 'public.opentype-font'] : ['font/ttf', 'font/otf'];
 
 const PreferencesScreen = ({ route }) => {
   const {
@@ -173,7 +177,7 @@ const PreferencesScreen = ({ route }) => {
   };
 
   const handleFontChange = async () => {
-    const [picked] = await pick({ type: ['font/ttf', 'font/otf'] });
+    const [picked] = await pick({ type: FONT_FILES });
     if (!picked || !picked.name) return;
 
     keepLocalCopy({

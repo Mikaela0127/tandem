@@ -5,7 +5,7 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import WebView from 'react-native-webview';
 import { backdropColor, dialogShadow, hairline, radius } from '../utils/tokens';
 import { useTranslation } from 'react-i18next';
-import { WEB_CONTENT_MODE } from '../utils/tablet';
+import { IS_MAC, WEB_CONTENT_MODE } from '../utils/tablet';
 import { hiddenFromScreenReader } from '../utils/accessibility';
 import { useKeyCommands } from '../utils/keyCommands';
 
@@ -224,7 +224,8 @@ export default function WebviewFetcher({ theme, onChallenge }) {
         >
           <WebView
             ref={webViewRef}
-            contentMode={WEB_CONTENT_MODE}
+            // Like the app's own requests, it says that it is on a Mac.
+            contentMode={IS_MAC ? 'desktop' : WEB_CONTENT_MODE}
             source={source}
             onLoadEnd={onLoadEnd}
             onHttpError={onHttpError}
