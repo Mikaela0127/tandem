@@ -4,6 +4,8 @@ import android.content.res.Configuration
 import android.os.Build
 import android.os.Bundle
 import android.view.KeyEvent
+import android.view.KeyboardShortcutGroup
+import android.view.Menu
 import android.view.View
 import androidx.core.view.OneShotPreDrawListener
 import androidx.core.view.ViewCompat
@@ -58,6 +60,18 @@ class MainActivity : ReactActivity() {
 
   override fun dispatchKeyEvent(event: KeyEvent): Boolean =
       TabletInputModule.takes(event, this) || super.dispatchKeyEvent(event)
+
+  override fun onProvideKeyboardShortcuts(
+      data: MutableList<KeyboardShortcutGroup>,
+      menu: Menu?,
+      deviceId: Int
+  ) {
+    super.onProvideKeyboardShortcuts(data, menu, deviceId)
+    val shortcuts = TabletInputModule.shortcuts()
+    if (shortcuts.isNotEmpty()) {
+      data.add(KeyboardShortcutGroup(getString(R.string.app_name), shortcuts))
+    }
+  }
 
   // React Native lays the page out again for a new text size, but tells JavaScript only when
   // the app comes back from the background, and the size can change while it is open. Told

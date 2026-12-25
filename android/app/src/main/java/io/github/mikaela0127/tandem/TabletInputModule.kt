@@ -3,6 +3,7 @@ package io.github.mikaela0127.tandem
 import android.app.Activity
 import android.os.Build
 import android.view.KeyEvent
+import android.view.KeyboardShortcutInfo
 import android.view.View
 import android.view.inspector.WindowInspector
 import android.widget.EditText
@@ -145,6 +146,13 @@ class TabletInputModule(context: ReactApplicationContext) : ReactContextBaseJava
     private fun send(name: String, body: WritableMap) {
       context?.takeIf { it.hasActiveReactInstance() }?.emitDeviceEvent(name, body)
     }
+
+    /** The keys with a title, for the list of shortcuts that Android shows (Meta+/). */
+    fun shortcuts(): List<KeyboardShortcutInfo> =
+        keys.orEmpty().filter { it.title.isNotEmpty() }.map {
+          val ctrl = if (it.ctrl) KeyEvent.META_CTRL_ON else 0
+          KeyboardShortcutInfo(it.title, it.code, if (it.shift) ctrl or KeyEvent.META_SHIFT_ON else ctrl)
+        }
 
     /** True if the key is the app's, and nothing else may have it. */
     fun takes(event: KeyEvent, activity: Activity): Boolean {
