@@ -324,7 +324,9 @@
 					_Translation_SwiftUI,
 				);
 				PRODUCT_BUNDLE_IDENTIFIER = io.github.mikaela0127.tandem;
+				PRODUCT_MODULE_NAME = CO3;
 				PRODUCT_NAME = CO3;
+				"PRODUCT_NAME[sdk=macosx*]" = Tandem;
 				SWIFT_OPTIMIZATION_LEVEL = "-Onone";
 				SUPPORTS_MACCATALYST = YES;
 				SWIFT_VERSION = 5.0;
@@ -358,7 +360,9 @@
 					_Translation_SwiftUI,
 				);
 				PRODUCT_BUNDLE_IDENTIFIER = io.github.mikaela0127.tandem;
+				PRODUCT_MODULE_NAME = CO3;
 				PRODUCT_NAME = CO3;
+				"PRODUCT_NAME[sdk=macosx*]" = Tandem;
 				SUPPORTS_MACCATALYST = YES;
 				SWIFT_VERSION = 5.0;
 				TARGETED_DEVICE_FAMILY = "1,2";
