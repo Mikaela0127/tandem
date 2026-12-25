@@ -109,6 +109,7 @@ static OSStatus find(CFTypeRef *item)
 - (BOOL)write:(Secrets *)secrets anew:(BOOL)anew
 {
   NSData *data = [NSJSONSerialization dataWithJSONObject:secrets options:0 error:nil];
+  if (!data) return NO; // An empty item would take the place of all the secrets.
   CFTypeRef item = NULL;
   OSStatus status = find(&item);
   if (status == errSecSuccess && !anew && secrets.count) {
@@ -149,12 +150,14 @@ RCT_EXPORT_METHOD(get:(NSString *)service
   NSDictionary *found = @{@"username" : secret[@"username"] ?: @"", @"password" : secret[@"password"] ?: @""};
   if (![secret[@"guarded"] boolValue]) return resolve(found);
   // Touch ID, or the password of the Mac.
-  [[LAContext new] evaluatePolicy:LAPolicyDeviceOwnerAuthentication
-                  localizedReason:reason.length ? reason : @"Tandem"
-                            reply:^(BOOL allowed, NSError *error) {
-                              if (allowed) resolve(found);
-                              else reject(@"keychain", @"Not allowed", nil);
-                            }];
+  LAContext *context = [LAContext new];
+  [context evaluatePolicy:LAPolicyDeviceOwnerAuthentication
+          localizedReason:reason.length ? reason : @"Tandem"
+                    reply:^(BOOL allowed, NSError *error) {
+                      if (allowed) resolve(found);
+                      else reject(@"keychain", @"Not allowed", nil);
+                      [context invalidate]; // Until here the question needs it.
+                    }];
 }
 
 RCT_EXPORT_METHOD(set:(NSString *)service
