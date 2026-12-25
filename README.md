@@ -91,7 +91,8 @@ steps in [Safely open apps on your Mac](https://support.apple.com/en-us/102445).
   it cannot use your keys and login until you start it again and allow it.
 - **Backups:** Time Machine leaves the library out. Make a backup in Tandem: More > Data and
   storage.
-- **Notifications** are not shown on a Mac yet.
+- **New chapters:** Tandem looks for them when you press the button on the Updates page. On a Mac
+  it does not look by itself yet, and shows no notifications.
 
 ## Privacy
 
