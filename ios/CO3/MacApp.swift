@@ -10,6 +10,8 @@ extension TabletInput {
   /// What the menu bar gets beside the system's entries, by its place there.
   private static var menuParts: [String: UIMenu] = [:]
   private static var menuBarSet = false
+  /// The one whose app listens for the end. It does so from the first chapter on that is opened.
+  private static weak var saver: TabletInput?
   private static let saved = DispatchSemaphore(value: 0)
 
   /// `menus`: { place, title, groups } (main/utils/macMenu.js). Each entry of a group is a key as
@@ -82,9 +84,14 @@ extension TabletInput {
     command.attributes = []
   }
 
+  override func addListener(_ eventName: String!) {
+    super.addListener(eventName)
+    if eventName == "quit" { TabletInput.saver = self }
+  }
+
   /// The app writes down where the reader is (main/utils/beforeQuit.js), and says when it has.
   static func quit() {
-    if send("quit", [:]) { _ = saved.wait(timeout: .now() + 1) }
+    if saver != nil, send("quit", [:]) { _ = saved.wait(timeout: .now() + 1) }
     // React Native's threads still run, and crash on what C++ clears away at the end of an app.
     atexit { _exit(0) }
   }
