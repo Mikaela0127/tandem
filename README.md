@@ -66,11 +66,11 @@ interface language.
 
 ## Privacy
 
-Tandem runs no server and collects nothing: no analytics, no crash reports, no
-tracking. Provider keys stay in the iOS Keychain or Android Keystore and are sent only
-to the provider they belong to. The text you translate goes from your device straight
-to the provider you chose, under that provider's terms; a provider's redirect to another
-address is not followed. On-device translation sends no
+Tandem runs no server and collects nothing: no analytics, no crash reports, no tracking.
+Provider keys stay in the iOS Keychain, the Mac's login keychain or the Android
+Keystore, and are sent only to the provider they belong to. The text you translate goes
+from your device straight to the provider you chose, under that provider's terms; a
+provider's redirect to another address is not followed. On-device translation sends no
 text, though Google's ML Kit on Android reports usage information (not the text) to
 Google. See [PRIVACY.md](PRIVACY.md) for what is stored, what is sent and how to delete
 it.

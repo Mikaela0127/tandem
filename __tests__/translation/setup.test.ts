@@ -1,3 +1,4 @@
+jest.mock('react-native', () => ({ Platform: { OS: 'ios' } }));
 jest.mock('react-native-keychain', () => ({
   ACCESSIBLE: { WHEN_UNLOCKED_THIS_DEVICE_ONLY: 'a' },
   STORAGE_TYPE: { AES_GCM_NO_AUTH: 's' },

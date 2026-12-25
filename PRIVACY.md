@@ -17,8 +17,8 @@ runs, and the page is a bug.
 | Translated paragraphs, AO3 tags, titles, summaries, chapter titles and comments, usage records (provider, model, characters and tokens of each request, its time, and the work and chapter it was for) and whole-work translation jobs | A second SQLite database (`translations.db`) |
 | App and reader settings, search presets, word replacer rules, and translation settings (the provider, its address, the model, any extra headers and your extra instructions; never the key) | The app's key-value store (AsyncStorage) |
 | AO3 tags a provider declined to translate, with that provider, model and a hash of your instructions, kept 30 days so they are not sent again | The app's key-value store (AsyncStorage); part of a backup |
-| The keys of your translation providers | The iOS Keychain or the Android Keystore, for this device only; on iOS they are not synced through iCloud Keychain |
-| Your AO3 login: the session, your user name and the time of your last login, and your password only if you ask the app to remember it (then protected by your device's biometrics or passcode) | The iOS Keychain or the Android Keystore |
+| The keys of your translation providers | The iOS Keychain or the Android Keystore, for this device only; on iOS they are not synced through iCloud Keychain. On a Mac, the item "Tandem" in the login keychain: it is not synced either, and macOS gives it to no other app without asking you |
+| Your AO3 login: the session, your user name and the time of your last login, and your password only if you ask the app to remember it (then protected by your device's biometrics or passcode) | The iOS Keychain or the Android Keystore; on a Mac, the same item in the login keychain |
 | AO3's session cookies | The system cookie store used by the app's requests |
 
 Backups:

@@ -1,4 +1,4 @@
-import * as Keychain from 'react-native-keychain';
+import * as Keychain from './keychain';
 import CookieManager from '@react-native-cookies/cookies';
 import { Platform } from 'react-native';
 import i18n from 'i18next';
