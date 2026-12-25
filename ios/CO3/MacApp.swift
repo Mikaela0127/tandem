@@ -7,6 +7,9 @@ import UIKit
 extension TabletInput {
   /// The keys of the menu bar. The menu takes them, so that they do not count twice.
   static var menuKeys: Set<String> = []
+  /// What the menu bar gets beside the system's entries, by its place there.
+  private static var menuParts: [String: UIMenu] = [:]
+  private static var menuBarSet = false
   private static let saved = DispatchSemaphore(value: 0)
 
   /// `menus`: { place, title, groups } (main/utils/macMenu.js). Each entry of a group is a key as
@@ -15,7 +18,7 @@ extension TabletInput {
   func setMenus(_ menus: [[String: Any]], language: String) {
     TabletInput.speak(language)
     guard #available(iOS 26.0, *) else { return }
-    var found: [String: UIMenu] = [:]
+    TabletInput.menuParts = [:]
     TabletInput.menuKeys = []
     for menu in menus {
       guard let place = menu["place"] as? String, let groups = menu["groups"] as? [[[String: Any]]] else { continue }
@@ -28,12 +31,16 @@ extension TabletInput {
             input: TabletInput.names[input] ?? input, modifierFlags: TabletInput.flags(key), propertyList: id)
         })
       }
-      found[place] = UIMenu(
+      TabletInput.menuParts[place] = UIMenu(
         title: menu["title"] as? String ?? "", identifier: UIMenu.Identifier("tandem.\(place)"),
         options: menu["title"] == nil ? .displayInline : [], children: children)
     }
 
+    // UIKit takes the first handler and no other one. It calls it again to build the bar anew.
+    guard !TabletInput.menuBarSet else { return UIMainMenuSystem.shared.setNeedsRebuild() }
+    TabletInput.menuBarSet = true
     UIMainMenuSystem.shared.setBuildConfiguration(UIMainMenuSystem.Configuration()) { builder in
+      let found = TabletInput.menuParts
       // What the system offers of itself for documents, formatted text and toolbars.
       let unused: [UIMenu.Identifier] = [
         .newItem, .open, .document, .print, .find, .format, .toolbar, .sidebar,
