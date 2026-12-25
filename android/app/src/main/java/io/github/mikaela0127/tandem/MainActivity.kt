@@ -44,8 +44,19 @@ class MainActivity : ReactActivity() {
       return minOf(screen.width(), screen.height()) / resources.displayMetrics.density >= 599.5f
     }
 
-  override fun onCreate(savedInstanceState: Bundle?) {
+  private fun styleText() {
     if (Build.VERSION.SDK_INT >= 35 && isTablet) theme.applyStyle(R.style.TabletText, true)
+  }
+
+  // Tandem's own light or dark theme can differ from the system's. AppCompat then lays the theme
+  // of the app over everything once more, just before this.
+  override fun onNightModeChanged(mode: Int) {
+    super.onNightModeChanged(mode)
+    styleText()
+  }
+
+  override fun onCreate(savedInstanceState: Bundle?) {
+    styleText()
     super.onCreate(null)
     fontScale = resources.configuration.fontScale
 
