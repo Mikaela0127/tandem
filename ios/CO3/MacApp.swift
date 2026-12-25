@@ -92,6 +92,11 @@ extension TabletInput {
   /// The app writes down where the reader is (main/utils/beforeQuit.js), and says when it has.
   static func quit() {
     if saver != nil, send("quit", [:]) { _ = saved.wait(timeout: .now() + 1) }
+    // The system writes its file of cookies some time later. Without this, a login that was just
+    // ended would stay in it.
+    let written = DispatchSemaphore(value: 0)
+    URLSession.shared.flush { written.signal() }
+    _ = written.wait(timeout: .now() + 1)
     // React Native's threads still run, and crash on what C++ clears away at the end of an app.
     atexit { _exit(0) }
   }
