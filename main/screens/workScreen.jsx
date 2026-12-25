@@ -22,6 +22,7 @@ import {
   View,
 } from 'react-native';
 import Modal from '../components/common/AppModal';
+import RNFS from 'react-native-fs';
 import Icon from 'react-native-vector-icons/MaterialIcons';
 import BookDetailsModal from '../components/Library/BookDetailsModal';
 import { fetchWorkFromWorkID } from '../web/worksScreen/fetchWork';
@@ -64,7 +65,8 @@ import { chaptersText, wordsText } from '../utils/workFacts';
 import { onProgressSaved } from '../storage/dao/ProgressDAO';
 import { useTranslation } from 'react-i18next';
 import { formatAO3Date } from '../utils/dates';
-import { column, IS_TABLET } from '../utils/tablet';
+import { column, IS_MAC, IS_TABLET } from '../utils/tablet';
+import { saveAs } from '../utils/saveAs';
 import { PAGE_PADDING, useWideLayout } from '../utils/wideLayout';
 import { useContentWidth } from '../utils/shell';
 import { useDialogInsets } from '../utils/dialogInsets';
@@ -2033,13 +2035,17 @@ const ChapterInfoScreen = ({ route }) => {
     exportingRef.current = true;
     setNativeDownloadingFormat(format);
     try {
-      const { filename } = await exportWork(workId, format, work?.title, {
+      const { filename, path } = await exportWork(workId, format, work?.title, {
         onBlocked: showPauseNotice,
+        ...(IS_MAC && { dir: RNFS.CachesDirectoryPath }),
       });
+      // The folders a Mac app may write to are out of the reader's sight.
+      if (IS_MAC && !(await saveAs(path))) return;
       Toast.show({
         type: 'success',
         text1: t('screen_work_toast_download_complete'),
-        text2: t('screen_work_toast_download_complete_sub', { filename }),
+        // It names the Downloads folder, and on a Mac the reader chose the place.
+        ...(!IS_MAC && { text2: t('screen_work_toast_download_complete_sub', { filename }) }),
       });
     } catch (err) {
       if (err instanceof RateLimitedError) {

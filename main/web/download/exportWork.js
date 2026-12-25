@@ -109,11 +109,11 @@ const SNIFF_BYTES = 64 * 1024;
 let exportTail = Promise.resolve();
 let exportCount = 0;
 
-// Resolves to { filename, path } once the file is saved. Rejects with the pacer's
-// RateLimitedError during a pause or on a 429, with an Error carrying `status` for
-// any other answer that is not 200, or with one carrying `noDownload`: 'no-link'
-// when the work page has no link for the format, 'web-page' when AO3 sent a page
-// instead of the file.
+// Resolves to { filename, path } once the file is saved, in `dir` or else in Downloads.
+// Rejects with the pacer's RateLimitedError during a pause or on a 429, with an Error
+// carrying `status` for any other answer that is not 200, or with one carrying
+// `noDownload`: 'no-link' when the work page has no link for the format, 'web-page' when
+// AO3 sent a page instead of the file.
 export function exportWork(workId, format, title, options = {}) {
   const turn = exportTail.then(() => exportOnce(workId, format, title, options));
   exportTail = turn.catch(() => {});
@@ -124,13 +124,19 @@ async function exportOnce(
   workId,
   format,
   title,
-  { fs = RNFS, pacer = ao3Pacer, fetchPage = url => getUrl(url), onBlocked, now = Date.now } = {},
+  {
+    fs = RNFS,
+    dir = fs.DownloadDirectoryPath || fs.DocumentDirectoryPath,
+    pacer = ao3Pacer,
+    fetchPage = url => getUrl(url),
+    onBlocked,
+    now = Date.now,
+  } = {},
 ) {
   if (!EXPORT_FORMATS.includes(format)) throw new Error(`Unknown format: ${format}`);
   const link = await linkFor(workId, format, fetchPage);
   const url = `${AO3}${link}`;
   const filename = exportFileName(title, workId, format);
-  const dir = fs.DownloadDirectoryPath || fs.DocumentDirectoryPath;
   const path = `${dir}/${filename}`;
   const tag = `${now()}-${++exportCount}`;
   const temp = `${fs.CachesDirectoryPath}/export-${digitsOf(workId)}-${tag}.${format}`;

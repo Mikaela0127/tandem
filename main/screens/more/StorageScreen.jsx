@@ -26,11 +26,11 @@ import {
   isErrorWithCode,
   keepLocalCopy,
   pick,
-  saveDocuments,
   types,
 } from '@react-native-documents/picker';
 import RNRestart from 'react-native-restart';
 import { column } from '../../utils/tablet';
+import { saveAs } from '../../utils/saveAs';
 import { hairline, radius } from '../../utils/tokens';
 import BackButton from '../../components/common/BackButton';
 import { shareFrom } from '../../utils/shareFrom';
@@ -153,39 +153,6 @@ export default function StorageScreen({ route }) {
   const busy = useRef(false);
   const backupButton = useRef(null);
 
-  // Android 10 does not empty a file the picker writes to: a backup saved over a larger one
-  // kept the end of the old one and could not be read. RNFS empties the file first.
-  async function replaceWhole(path, uri) {
-    try {
-      await RNFS.copyFile(path, uri);
-    } catch (err) {
-      // The place (a cloud folder, say) cannot open its files that way; nothing was changed,
-      // and the picker's copy is complete. The same code says that our own file is gone.
-      if (err?.code !== 'ENOENT' || !(await RNFS.exists(path))) throw err;
-    }
-  }
-
-  // The system's "save as" dialog. Returns false when the reader closes it without saving.
-  async function saveBackupAs(path) {
-    try {
-      const [saved] = await saveDocuments({
-        sourceUris: [`file://${path}`],
-        mimeType: 'application/zip',
-        fileName: path.slice(path.lastIndexOf('/') + 1),
-        copy: true,
-      });
-      // A failed copy can come back as a field instead of a rejection.
-      if (saved.error) throw new Error(saved.error);
-      if (Platform.Version === 29) await replaceWhole(path, saved.uri);
-      return true;
-    } catch (err) {
-      if (isErrorWithCode(err) && err.code === errorCodes.OPERATION_CANCELED) return false;
-      throw err;
-    } finally {
-      RNFS.unlink(path).catch(() => {});
-    }
-  }
-
   async function createBackup() {
     if (busy.current) return;
     busy.current = true;
@@ -193,7 +160,7 @@ export default function StorageScreen({ route }) {
       const path = await exportBackup();
       if (backupNeedsSaveDialog()) {
         // No second line: it names the Download folder, and the reader chose the place.
-        if (await saveBackupAs(path)) {
+        if (await saveAs(path, 'application/zip')) {
           showToast({
             type: 'success',
             text1: t('screen_storage_button_create_backup_success_1'),

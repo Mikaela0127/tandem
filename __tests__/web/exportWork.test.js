@@ -94,6 +94,15 @@ test('a remembered link is used without loading the page; the file lands under t
   expect(contents(f)).toEqual({ '/dl/A_B_ C_.epub': 'new' });
 });
 
+test('a caller can name another folder; Downloads then stays as it was', async () => {
+  rememberDownloadLinks(123, PAGE);
+  const f = fakeFs([{ status: 200 }], { '/dl/T.epub': 'old' });
+  await expect(
+    exportWork(123, 'epub', 'T', { fs: f.fs, pacer: createPacer(), dir: '/cache' }),
+  ).resolves.toEqual({ filename: 'T.epub', path: '/cache/T.epub' });
+  expect(contents(f)).toEqual({ '/dl/T.epub': 'old', '/cache/T.epub': 'new' });
+});
+
 test('without a remembered link the work page is loaded once; no link for the format is an error', async () => {
   const f = fakeFs([{ status: 200 }]);
   const fetchPage = jest.fn(async () => PAGE);
