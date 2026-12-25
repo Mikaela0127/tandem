@@ -87,7 +87,7 @@ import ReaderChapters from '../components/Reader/ReaderChapters';
 import ReaderPanel from '../components/Reader/ReaderPanel';
 import { useReaderPanels } from '../utils/readerPanels';
 import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
-import InAppBrowser from 'react-native-inappbrowser-reborn';
+import InAppBrowser from '../utils/inAppBrowser';
 
 const NATIVE_DOWNLOAD_FORMATS = ['azw3', 'epub', 'mobi', 'pdf', 'html'];
 

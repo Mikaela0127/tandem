@@ -17,7 +17,7 @@ import {
 import { useTranslation } from 'react-i18next';
 import { useNavigation } from '@react-navigation/native';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import InAppBrowser from 'react-native-inappbrowser-reborn';
+import InAppBrowser from '../../utils/inAppBrowser';
 import { hiddenFromScreenReader } from '../../utils/accessibility';
 import { column } from '../../utils/tablet';
 import { hairline, radius } from '../../utils/tokens';

@@ -19,7 +19,7 @@ import { useTranslation } from 'react-i18next';
 import { formatAO3Date } from '../../utils/dates';
 import { useNavigation } from '@react-navigation/native';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import InAppBrowser from 'react-native-inappbrowser-reborn';
+import InAppBrowser from '../../utils/inAppBrowser';
 import { IS_TABLET } from '../../utils/tablet';
 import { hairline, radius } from '../../utils/tokens';
 import BackButton from '../../components/common/BackButton';

@@ -10,7 +10,7 @@
 import React, { useContext, useEffect, useMemo, useRef, useState } from 'react';
 import { Alert, Linking, Platform, ScrollView, Switch, Text, TextInput, TouchableOpacity, View } from 'react-native';
 import Clipboard from '@react-native-clipboard/clipboard';
-import InAppBrowser from 'react-native-inappbrowser-reborn';
+import InAppBrowser from '../../utils/inAppBrowser';
 import { useIsFocused, useNavigation } from '@react-navigation/native';
 import { useTranslation } from 'react-i18next';
 import { SafeAreaView } from 'react-native-safe-area-context';

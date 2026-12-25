@@ -29,7 +29,7 @@ import { EDGE_TO_EDGE } from '../utils/edgeToEdge';
 import { useTranslation } from 'react-i18next';
 import { useIsFocused, useNavigation } from '@react-navigation/native';
 import { useKeyCommands } from '../utils/keyCommands';
-import InAppBrowser from 'react-native-inappbrowser-reborn';
+import InAppBrowser from '../utils/inAppBrowser';
 import { macClickScript } from '../reader/macClickScript';
 import { positionScript } from '../reader/positionScript';
 import { pageThemeJs } from '../reader/pageTheme';
