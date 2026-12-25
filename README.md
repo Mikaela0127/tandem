@@ -5,7 +5,7 @@ English | [简体中文](README.zh-Hans.md)
 > ⭐ **If you find Tandem useful, please give it a star.** It helps other readers find it.
 
 Tandem is a free, open-source reader for [Archive of Our Own](https://archiveofourown.org)
-(AO3) on Android and iOS, with bilingual translation into Simplified or Traditional
+(AO3) on Android, iOS and the Mac, with bilingual translation into Simplified or Traditional
 Chinese. You translate with your own key for a provider you choose, or on the device
 itself with no account at all.
 
@@ -25,19 +25,19 @@ tbvns, licensed under GPL-3.0. It is free: no paid tiers and no ads.
 - Update checks for saved works, with notifications.
 - Downloads for offline reading, and backups of your library.
 - AO3 login for kudos, bookmarks and Marked for Later.
-- Themes that can follow the phone's light or dark mode, including true black for AMOLED
+- Themes that can follow the system's light or dark mode, including true black for AMOLED
   screens, custom fonts and a word replacer.
 - Controls labelled for screen readers.
-- A layout of its own on an iPad: a sidebar, works in columns, chapters and comments beside
-  the text, keyboard shortcuts, and windows of any size.
+- A layout of its own on an iPad and a Mac: a sidebar, works in columns, chapters and
+  comments beside the text, keyboard shortcuts, and windows of any size.
 
 **Bilingual translation:**
 
 - Read with the translation under each paragraph, the translation alone, or the
   original; the reader keeps your place when you switch.
 - Providers, free ones first:
-  - **On this phone**, free and with no account: Apple's translation on iOS 18 or
-    later, Google ML Kit on Android.
+  - **On this phone** (or **this Mac**), free and with no account: Apple's translation on
+    iOS 18 or later and on the Mac, Google ML Kit on Android.
   - **Free with an account**: Cloudflare Workers AI, Groq, the free tier of Microsoft
     Translator; then Zhipu GLM and NiuTrans, which filter explicit content.
   - **Paid**: OpenAI, Claude, Gemini, DeepL, DeepSeek, Qwen, or any OpenAI-compatible
@@ -63,6 +63,35 @@ The interface is in English, Simplified Chinese, Traditional Chinese, Japanese a
 Korean. CO3's French translation is included but does not cover the translation
 features. Works are translated into Simplified or Traditional Chinese whatever the
 interface language.
+
+## On a Mac
+
+The Mac app is the iPad version in a window of its own, with a menu bar, Tandem's menus on the
+second mouse button, and the Mac's panels to open and save files. It needs a Mac with Apple
+silicon and macOS 26 or later.
+
+Tandem is not in Apple's paid developer program. macOS therefore cannot check who made the app,
+and does not open it until you allow it yourself:
+
+1. Download `Tandem-<version>-mac.zip` from the
+   [releases](https://github.com/Mikaela0127/tandem/releases), open it, and move Tandem to
+   your Applications folder.
+2. Open Tandem. macOS says that Apple could not verify it. Click **Done**.
+3. In **System Settings > Privacy & Security**, scroll down to the line about Tandem and
+   click **Open Anyway**. The button is there for about an hour after step 2. Confirm, and
+   enter your Mac's password.
+
+Allow only a file that you downloaded from this project's releases. Apple describes these
+steps in [Safely open apps on your Mac](https://support.apple.com/en-us/102445).
+
+- **Updating:** quit Tandem, replace it in the Applications folder and allow the new version in
+  the same way. Your library and settings stay. If you saved a provider key or an AO3 login,
+  macOS asks once whether the new version may use what is stored in "Tandem" in your keychain.
+  Enter your Mac's password and click **Allow**. If you click **Deny**, Tandem still opens, but
+  it cannot use your keys and login until you start it again and allow it.
+- **Backups:** Time Machine leaves the library out. Make a backup in Tandem: More > Data and
+  storage.
+- **Notifications** are not shown on a Mac yet.
 
 ## Privacy
 
@@ -92,7 +121,8 @@ translated at all. Tandem is a personal reading aid:
 You need Node.js 22 (22.13 or later) or 24 (24.3 or later), as React Native 0.85 and
 the tests require (the tests use Node's built-in SQLite), and the React Native
 toolchain: the Android SDK and a JDK for Android, and a Mac with Xcode and CocoaPods for
-iOS. The app supports Android 7.0 and iOS 15.1 or later.
+iOS and the Mac app. The app supports Android 7.0 and iOS 15.1 or later, and macOS 26 or
+later on Apple silicon.
 
 ```sh
 npm install
@@ -105,11 +135,14 @@ cd ios && bundle install && bundle exec pod install && cd ..
 xcodebuild -workspace ios/CO3.xcworkspace -scheme CO3 -configuration Debug \
   -sdk iphonesimulator build
 
+# Mac: install the pods as for iOS, then build the app and its zip file
+scripts/build-mac-app.sh
+
 # Unit tests
 npx jest
 ```
 
-The app id is `io.github.mikaela0127.tandem` on both platforms. Some internal names still
+The app id is `io.github.mikaela0127.tandem` on every platform. Some internal names still
 come from CO3: the Xcode workspace and scheme are `CO3`. On-device translation on
 iOS needs a real device with iOS 18 or later; the Simulator cannot run it.
 
@@ -146,7 +179,7 @@ still say CO3 (see "Building from source").
 - [OpenCC](https://github.com/BYVoid/OpenCC), through
   [opencc-js](https://github.com/nk2028/opencc-js) (MIT and Apache-2.0): Traditional
   Chinese conversion.
-- Google ML Kit (Android) and Apple's Translation framework (iOS): on-device
+- Google ML Kit (Android) and Apple's Translation framework (iOS and macOS): on-device
   translation.
 - [Twemoji](https://github.com/twitter/twemoji) by Twitter, Inc. and other contributors
   (CC-BY 4.0): the flag images.

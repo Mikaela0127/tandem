@@ -27,11 +27,13 @@ Backups:
 - iOS: both databases are kept in a folder that is excluded from iCloud backups. Other
   app files, such as downloaded chapters, can be part of your device backup like
   those of any other app.
+- Mac: Time Machine leaves that folder out as well. It backs up the app's other files.
 - **Create backup** (More > Data and storage) makes a zip file. On Android it is saved
   in the Download folder; on Android 10 and older you choose the place in the system's
   save dialog, and the app deletes its own temporary copy afterwards. On iOS it is a
   temporary file handed to the share sheet (Save to Files, AirDrop and so on) and
-  deleted when the sheet closes. It holds your library database
+  deleted when the sheet closes. On a Mac you choose the place in a save panel, and the
+  app deletes its temporary file afterwards. It holds your library database
   (with your glossaries), your downloaded chapters and the app's settings, except the
   translation settings (provider, address, model, extra headers, instructions) and the
   app's translation install marker. It never contains provider keys, your AO3 login or
@@ -85,24 +87,25 @@ request to a different address (another scheme, host or port), the app does not 
 it: the request, your key and the text go nowhere else, and the translation fails with
 an error. Redirects within the same address are followed.
 
-**On-device translation ("On this phone").** The text is translated on your device and
-is not sent to any provider.
+**On-device translation ("On this phone", "On this Mac").** The text is translated on your
+device and is not sent to any provider.
 
 - Android uses Google ML Kit. The language model (about 30 MB) is downloaded from
   Google once. ML Kit also sends Google usage information about the feature, such as
   device and app information and the size of the models; according to Google's
   documentation this does not include the text being translated. Its translations are
   marked "Translated by Google", as Google's terms require.
-- iOS uses Apple's Translation framework. iOS manages the language downloads, which
-  are shared with other apps, and Apple's privacy policy covers the framework. The
-  "High fidelity" option uses Apple Intelligence on devices that have it.
+- iOS and the Mac use Apple's Translation framework. The system manages the language
+  downloads, which are shared with other apps, and Apple's privacy policy covers the
+  framework. The "High fidelity" option uses Apple Intelligence on devices that have it.
 
 **Shared glossaries.** When you import a glossary from a link, browse the community
 glossary index or check an imported glossary for updates, the app downloads it from
 `raw.githubusercontent.com` or `cdn.jsdelivr.net`. Nothing is uploaded.
 
 **Links.** Links you open, such as a provider's key page or the project's pages, open
-in the system's in-app browser, under that site's own policies.
+in the system's in-app browser, and on a Mac in your default browser, under that site's own
+policies.
 
 **Notifications** are created on the device; the app uses no push service.
 
@@ -110,7 +113,8 @@ in the system's in-app browser, under that site's own policies.
 
 Translations stay in `translations.db` on your device. Tandem never uploads, publishes,
 syncs or shares them, never puts them in backups, and nothing trains on them. You can
-copy one paragraph for your own use with a long press, as with the original text.
+copy one paragraph for your own use with a long press (on a Mac, with the second mouse
+button), as with the original text.
 
 ## Deleting your data
 
@@ -126,14 +130,19 @@ copy one paragraph for your own use with a long press, as with the original text
   clears stored works that are not in your library.
 - **Everything:** delete the app, or on Android clear its storage in the system's app
   settings. This removes both databases, the settings, the downloads and ML Kit's
-  language models.
+  language models. On a Mac it removes none of this; see below.
   - On iOS, the system can keep Keychain items after an app is deleted. Tandem deletes
     leftover provider keys the first time it starts after a reinstall. To remove a
     saved AO3 login, log out before deleting the app.
   - On Android, backup files you created are ordinary files outside the app; delete
     them like any other file. On iOS the app keeps no backup file of its own: a backup
     is wherever you saved or sent it from the share sheet.
-  - Apple's translation languages belong to iOS; remove them in the iOS Settings app.
+  - On a Mac, moving the app to the Trash leaves its data. Quit Tandem, then delete the
+    folder `~/Library/Containers/io.github.mikaela0127.tandem` in the Finder and, in the
+    Keychain Access app, the item "Tandem" in the login keychain, which holds your provider
+    keys and AO3 login. Backups are wherever you saved them.
+  - Apple's translation languages belong to the system; remove them in the iOS Settings app,
+    or on a Mac in System Settings > General > Language & Region > Translation Languages.
 
 ## Questions
 
