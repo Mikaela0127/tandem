@@ -43,7 +43,8 @@ import { SettingsDAO } from './storage/dao/SettingsDAO';
 import { AUTOMATIC, schemeFor, themeFor } from './utils/themeChoice';
 import { withLiveTheme } from './utils/withLiveTheme';
 import { onAppLayout, useTextScale } from './utils/windowSize';
-import { focusByKeys, useKeyCommands } from './utils/keyCommands';
+import { useKeyCommands } from './utils/keyCommands';
+import { searchFieldEvents } from './utils/searchField';
 import { loadSidebar, ShellReady, showSidebar, useOwnTitle, useShell } from './utils/shell';
 import { useDisplaySettings } from './utils/useDisplaySettings';
 import { hairline, radius } from './utils/tokens';
@@ -526,17 +527,9 @@ const TopBar = ({
             placeholderTextColor={currentTheme.placeholderColor}
             value={searchTerm}
             // Android gives the focus to the first field when the page of a check goes
-            // away: that must not open the search. Nor must the focus that it gives to
-            // anything at all while a keyboard or mouse is used; a click and typing do.
+            // away: that must not open the search.
             editable={!challengeShown}
-            onPress={IS_ANDROID_TABLET ? () => setActiveScreen('search') : undefined}
-            onFocus={() => {
-              if (!focusByKeys()) setActiveScreen('search');
-            }}
-            onChangeText={text => {
-              setSearchTerm(text);
-              if (IS_ANDROID_TABLET) setActiveScreen('search');
-            }}
+            {...searchFieldEvents(setSearchTerm, () => setActiveScreen('search'))}
           />
         </View>
       ) : (
