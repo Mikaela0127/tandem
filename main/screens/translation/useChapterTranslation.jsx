@@ -706,7 +706,18 @@ export function useChapterTranslation({ webViewRef, workId, chapterID, chapterKe
     </>
   );
 
-  return { script: TRANSLATION_SCRIPT_BODY, onMessage, onPageReady, button, menu, overlay };
+  // For the menu bar of a Mac (utils/macMenu.js).
+  const keys = [
+    {
+      input: 't',
+      command: true,
+      title: t(enabled ? 'translation_reader_turn_off' : 'translation_reader_turn_on'),
+      run: onButtonPress,
+    },
+    { input: 't', command: true, shift: true, title: t('translation_reader_menu_open'), run: openMenu },
+  ];
+
+  return { script: TRANSLATION_SCRIPT_BODY, onMessage, onPageReady, button, menu, overlay, keys };
 }
 
 const styles = StyleSheet.create({

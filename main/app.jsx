@@ -44,11 +44,12 @@ import { AUTOMATIC, schemeFor, themeFor } from './utils/themeChoice';
 import { withLiveTheme } from './utils/withLiveTheme';
 import { onAppLayout, useTextScale } from './utils/windowSize';
 import { useKeyCommands } from './utils/keyCommands';
+import { useMacMenu } from './utils/macMenu';
 import { searchFieldEvents } from './utils/searchField';
 import { loadSidebar, ShellReady, showSidebar, useOwnTitle, useShell } from './utils/shell';
 import { useDisplaySettings } from './utils/useDisplaySettings';
 import { hairline, radius } from './utils/tokens';
-import { column, IS_ANDROID_TABLET, IS_TABLET } from './utils/tablet';
+import { column, IS_ANDROID_TABLET, IS_MAC, IS_TABLET } from './utils/tablet';
 import { PAGE_PADDING, useWideLayout } from './utils/wideLayout';
 import { hiddenFromScreenReader, TAB_ROLE } from './utils/accessibility';
 
@@ -930,6 +931,20 @@ const App = () => {
         goTo(place.key, null);
       },
     })),
+    IS_MAC && {
+      input: ',',
+      command: true,
+      title: `${t('screen_preferences_title')}…`,
+      // Over the page the reader is on, to which Back returns.
+      run: () =>
+        navigation.navigate('Preferences', {
+          ...screenProps,
+          onRestartOnboarding: () => {
+            closePages();
+            setJsonSettings(prev => ({ ...prev, finishedOnboarding: false }));
+          },
+        }),
+    },
     { input: 'f', command: true, title: t('keys_search'), run: startSearch },
     { input: '[', command: true, title: t('general_back'), run: goBack },
     // Not over the reader, where no sidebar is to be seen.
@@ -941,6 +956,7 @@ const App = () => {
       run: () => showSidebar(shell.kind === 'hidden'),
     },
   ], { active: useContext(ShellReady) });
+  useMacMenu(t, i18n.language);
 
   // The sidebar has the settings of the menu.
   useEffect(() => {

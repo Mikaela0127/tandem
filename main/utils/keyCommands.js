@@ -13,7 +13,7 @@ const events = native ? new NativeEventEmitter(native) : null;
 const scopes = [];
 let count = 0;
 
-const idOf = ({ input, command, control, shift }) =>
+export const idOf = ({ input, command, control, shift }) =>
   [command && 'command', control && 'control', shift && 'shift', input].filter(Boolean).join('+');
 
 /**

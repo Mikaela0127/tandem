@@ -749,6 +749,8 @@
   "sidebar_unfold": "Afficher toute la barre latérale",
   "sidebar_hide": "Masquer la barre latérale",
   "sidebar_show": "Afficher la barre latérale",
+  "menu_go": "Aller",
+  "menu_chapter": "Chapitre",
   "keys_search": "Rechercher",
   "keys_page_down": "Page suivante",
   "keys_page_up": "Page précédente"

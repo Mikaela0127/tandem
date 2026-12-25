@@ -16,6 +16,10 @@
 
 @interface RCT_EXTERN_MODULE(TabletInput, RCTEventEmitter)
 RCT_EXTERN_METHOD(setKeys:(NSArray *)keys)
+#if TARGET_OS_MACCATALYST // MacApp.swift
+RCT_EXTERN_METHOD(setMenus:(NSArray *)menus language:(NSString *)language)
+RCT_EXTERN__BLOCKING_SYNCHRONOUS_METHOD(saved)
+#endif
 @end
 
 @interface TDMPointer : NSObject <UIPointerInteractionDelegate>

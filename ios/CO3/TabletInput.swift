@@ -1,6 +1,6 @@
-// The keyboard and the second mouse button of an iPad. The app says which keys it takes at
-// the moment (main/utils/keyCommands.js); UIKit does the rest, the list that holding the
-// Command key shows included. Nothing here runs on an iPhone: the app asks for no keys there.
+// The keyboard and the second mouse button of an iPad or a Mac. The app says which keys it
+// takes at the moment (main/utils/keyCommands.js); UIKit does the rest, the list that holding
+// the Command key shows included. Nothing here runs on an iPhone: the app asks for no keys there.
 
 import React
 import UIKit
@@ -8,12 +8,12 @@ import UIKit
 @objc(TabletInput)
 final class TabletInput: RCTEventEmitter {
   private static weak var current: TabletInput?
-  private static var keys: [[String: Any]] = []
+  static var keys: [[String: Any]] = []
   private var observed = false
 
   override class func requiresMainQueueSetup() -> Bool { false }
   override var methodQueue: DispatchQueue! { .main }
-  override func supportedEvents() -> [String]! { ["keyCommand", "secondaryClick"] }
+  override func supportedEvents() -> [String]! { ["keyCommand", "secondaryClick", "quit"] }
   override func startObserving() { observed = true }
   override func stopObserving() { observed = false }
 
@@ -24,18 +24,29 @@ final class TabletInput: RCTEventEmitter {
     TabletInput.keys = keys
   }
 
-  private static func send(_ name: String, _ body: [String: Any]) {
-    guard let module = current, module.observed else { return }
+  @discardableResult
+  static func send(_ name: String, _ body: [String: Any]) -> Bool {
+    guard let module = current, module.observed else { return false }
     module.sendEvent(withName: name, body: body)
+    return true
+  }
+
+  /// An alert has a window of its own over the app, and the keys with it.
+  static var alertShown: Bool { (keyWindow?.windowLevel ?? .normal) > .normal }
+
+  static var typing: Bool {
+    let first = UIResponder.first
+    return first is UITextField || first is UITextView
   }
 
   static func commands(action: Selector) -> [UIKeyCommand] {
-    // An alert has a window of its own over the app, and the keys with it.
-    if let window = keyWindow, window.windowLevel > .normal { return [] }
-    let first = UIResponder.first
-    let typing = first is UITextField || first is UITextView
+    if alertShown { return [] }
+    let typing = typing
     return keys.compactMap { key in
       guard let input = key["input"] as? String else { return nil }
+#if targetEnvironment(macCatalyst)
+      if let id = key["id"] as? String, menuKeys.contains(id) { return nil }
+#endif
       let name = names[input] ?? input
       let modifiers = flags(key)
       let plain = modifiers.isDisjoint(with: [.command, .control])
@@ -76,7 +87,7 @@ final class TabletInput: RCTEventEmitter {
     if let id = key?["id"] as? String { send("keyCommand", ["id": id]) }
   }
 
-  private static func flags(_ key: [String: Any]) -> UIKeyModifierFlags {
+  static func flags(_ key: [String: Any]) -> UIKeyModifierFlags {
     var flags: UIKeyModifierFlags = []
     if key["command"] as? Bool == true { flags.insert(.command) }
     if key["control"] as? Bool == true { flags.insert(.control) }
@@ -84,7 +95,7 @@ final class TabletInput: RCTEventEmitter {
     return flags
   }
 
-  private static let names = [
+  static let names = [
     "escape": UIKeyCommand.inputEscape,
     "up": UIKeyCommand.inputUpArrow,
     "down": UIKeyCommand.inputDownArrow,

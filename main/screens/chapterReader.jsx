@@ -28,6 +28,7 @@ import { IS_ANDROID_TABLET, IS_MAC, IS_TABLET, readerLine, WEB_CONTENT_MODE } fr
 import { EDGE_TO_EDGE } from '../utils/edgeToEdge';
 import { useTranslation } from 'react-i18next';
 import { useIsFocused, useNavigation } from '@react-navigation/native';
+import { useBeforeQuit } from '../utils/beforeQuit';
 import { useKeyCommands } from '../utils/keyCommands';
 import InAppBrowser from '../utils/inAppBrowser';
 import { macClickScript } from '../reader/macClickScript';
@@ -584,9 +585,16 @@ const ChapterReader = ({
       { input: 'left', command: true, title: t('reader_previous_chapter'), run: handleBackButton },
       // The app's search would leave the chapter.
       { input: 'f', command: true, run: () => {} },
+      ...(IS_MAC ? translation.keys : []),
     ],
     { active: focused },
   );
+
+  // Without the wait that scrolling has.
+  useBeforeQuit(() => {
+    if (isIncognitoMode || !positionRestoredRef.current) return undefined;
+    return progressDAO.set(workId, chapterID, currentProgressRef.current, anchorRef.current);
+  });
 
   const injectedJavaScript = `
     ${positionScript(chapterKey)}
