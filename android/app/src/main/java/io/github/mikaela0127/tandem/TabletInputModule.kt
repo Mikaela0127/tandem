@@ -168,7 +168,10 @@ class TabletInputModule(context: ReactApplicationContext) : ReactContextBaseJava
           key != null &&
               (key.ctrl || code == KeyEvent.KEYCODE_ESCAPE || activity.currentFocus !is EditText)
       if (wanted && (first || key!!.repeats)) {
-        send("keyCommand", Arguments.createMap().apply { putString("id", key!!.id) })
+        val body = Arguments.createMap()
+        body.putString("id", key!!.id)
+        if (!first) body.putBoolean("held", true)
+        send("keyCommand", body)
       }
       // Escape is never left over: Android can make Back of a key that nobody took, which would
       // leave the page.

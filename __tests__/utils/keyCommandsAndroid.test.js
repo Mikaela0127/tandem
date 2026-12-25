@@ -53,6 +53,8 @@ test('a tablet names its keys and runs them; a phone does neither', () => {
     expect(mockNative.setKeys).toHaveBeenCalledTimes(times);
     mockListeners.keyCommand?.({ id: 'command+f' });
     expect(run).toHaveBeenCalledTimes(times);
+    mockListeners.keyCommand?.({ id: 'command+f', held: true });
+    expect(run.mock.calls).toEqual(times ? [[undefined], [true]] : []);
     act(() => tree.unmount());
     tree = undefined;
   }

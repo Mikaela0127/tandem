@@ -37,7 +37,7 @@ const sync = () => {
   if (!native) return;
   if (!listening) {
     listening = true;
-    events.addListener('keyCommand', ({ id }) => effectiveKeys(scopes).get(id)?.run());
+    events.addListener('keyCommand', ({ id, held }) => effectiveKeys(scopes).get(id)?.run(held));
   }
   const list = [...effectiveKeys(scopes)].map(([id, { input, command, control, shift, title = '' }]) => ({
     id,
@@ -57,7 +57,8 @@ const sync = () => {
  * Takes `keys` while `active`: { input, command, control, shift, title, run }. `input` is a
  * character or one of 'escape', 'up', 'down', 'left', 'right', 'pageUp', 'pageDown', 'home'
  * and 'end'. The title stands in the list that holding the Command key shows; without one a
- * key works unlisted. `blocks`: what lies under this part gets no keys, as under a dialog.
+ * key works unlisted. On Android `run` gets true while the key is held down and repeats, which only
+ * the keys that scroll do. `blocks`: what lies under this part gets no keys, as under a dialog.
  */
 export const useKeyCommands = (keys, { active = true, blocks = false } = {}) => {
   const scope = useRef(null);

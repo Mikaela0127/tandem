@@ -559,7 +559,10 @@ const ChapterReader = ({
   useEffect(() => {
     if (IS_ANDROID_TABLET && webViewReady && focused) webViewRef.current?.requestFocus();
   }, [webViewReady, focused]);
-  const scroll = payload => () => sendWebViewCommand('scrollBy', payload);
+  // A key that is held comes about 20 times a second: small steps, without starting a movement
+  // anew each time.
+  const scroll = payload => held =>
+    sendWebViewCommand('scrollBy', held ? { pages: payload.pages / 4, held } : payload);
   const page = { pages: 0.88 };
   const pageBack = { pages: -0.88 };
   useKeyCommands(
@@ -618,9 +621,9 @@ const ChapterReader = ({
         case 'scrollBy': {
           // By parts of the window, or to one end of the chapter.
           tdmReaderScrolls();
-          const { pages, end } = message.payload;
+          const { pages, end, held } = message.payload;
           const top = end === 'top' ? 0 : end === 'bottom' ? document.body.scrollHeight : window.scrollY + pages * window.innerHeight;
-          const calm = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+          const calm = held || window.matchMedia('(prefers-reduced-motion: reduce)').matches;
           window.scrollTo({ top, behavior: calm ? 'auto' : 'smooth' });
           break;
         }
