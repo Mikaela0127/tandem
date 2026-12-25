@@ -22,7 +22,6 @@ import {
   View,
 } from 'react-native';
 import Modal from '../components/common/AppModal';
-import RNFS from 'react-native-fs';
 import Icon from 'react-native-vector-icons/MaterialIcons';
 import BookDetailsModal from '../components/Library/BookDetailsModal';
 import { fetchWorkFromWorkID } from '../web/worksScreen/fetchWork';
@@ -65,7 +64,7 @@ import { chaptersText, wordsText } from '../utils/workFacts';
 import { onProgressSaved } from '../storage/dao/ProgressDAO';
 import { useTranslation } from 'react-i18next';
 import { formatAO3Date } from '../utils/dates';
-import { column, IS_MAC, IS_TABLET } from '../utils/tablet';
+import { column, IS_TABLET } from '../utils/tablet';
 import { saveAs } from '../utils/saveAs';
 import { PAGE_PADDING, useWideLayout } from '../utils/wideLayout';
 import { useContentWidth } from '../utils/shell';
@@ -879,6 +878,7 @@ const ChapterInfoScreen = ({ route }) => {
   const [nativeDownloadingFormat, setNativeDownloadingFormat] = useState(null);
   // Set before the re-render that disables the buttons, so a double tap exports once.
   const exportingRef = useRef(false);
+  const formatsClosedRef = useRef(null);
   const [showDate, setShowDate] = useState(false);
   const [chapterOrder, setChapterOrder] = useState('newest');
   const orderedChapters = useMemo(() => orderChapters(chapters, chapterOrder), [chapters, chapterOrder]);
@@ -1510,6 +1510,7 @@ const ChapterInfoScreen = ({ route }) => {
     <Modal
       transparent={true}
       visible={nativeDownloadModalVisible}
+      onDismiss={() => formatsClosedRef.current?.()}
       onRequestClose={() =>
         !nativeDownloadingFormat && setNativeDownloadModalVisible(false)
       }
@@ -2037,15 +2038,23 @@ const ChapterInfoScreen = ({ route }) => {
     try {
       const { filename, path } = await exportWork(workId, format, work?.title, {
         onBlocked: showPauseNotice,
-        ...(IS_MAC && { dir: RNFS.CachesDirectoryPath }),
       });
-      // The folders a Mac app may write to are out of the reader's sight.
-      if (IS_MAC && !(await saveAs(path))) return;
+      if (Platform.OS === 'ios') {
+        // iOS cannot present the save dialog over a list that is closing, so it waits for that.
+        await new Promise(resolve => {
+          formatsClosedRef.current = resolve;
+          setNativeDownloadModalVisible(false);
+        });
+        // No second line: it names the Downloads folder, and the reader chose the place.
+        if (await saveAs(path)) {
+          Toast.show({ type: 'success', text1: t('screen_work_toast_download_complete') });
+        }
+        return;
+      }
       Toast.show({
         type: 'success',
         text1: t('screen_work_toast_download_complete'),
-        // It names the Downloads folder, and on a Mac the reader chose the place.
-        ...(!IS_MAC && { text2: t('screen_work_toast_download_complete_sub', { filename }) }),
+        text2: t('screen_work_toast_download_complete_sub', { filename }),
       });
     } catch (err) {
       if (err instanceof RateLimitedError) {

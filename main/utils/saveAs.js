@@ -1,6 +1,6 @@
 // The system's "save as" dialog, for a temporary file of the app's own. Used where the app
-// cannot write to a folder that the reader looks into: on a Mac, and for backups on Android 10
-// and older.
+// cannot write to a folder that the reader looks into: on iOS and on a Mac, and for backups on
+// Android 10 and older.
 import { Platform } from 'react-native';
 import RNFS from 'react-native-fs';
 import { errorCodes, isErrorWithCode, saveDocuments } from '@react-native-documents/picker';
