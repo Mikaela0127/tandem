@@ -40,6 +40,11 @@ mac=ios-arm64_x86_64-maccatalyst
 link_framework "$pods/React-Core-prebuilt/React.xcframework/$mac/React.framework"
 link_framework "$pods/ReactNativeDependencies/framework/packages/react-native/ReactNativeDependencies.xcframework/$mac/ReactNativeDependencies.framework"
 
+# When only the JavaScript changed, Xcode puts the new bundle into the app it built before and
+# leaves the old signature on it, which is then no good. Without an old app it signs again.
+app="$derived/Build/Products/Release-maccatalyst/CO3.app"
+rm -rf "$app"
+
 # Xcode works out the oldest macOS from the oldest iOS. It has no counterpart for iOS 15.1 and
 # then takes macOS 10.15, which it does not build for. 15.2 is macOS 12.1.
 #
@@ -50,6 +55,5 @@ xcodebuild -workspace "$root/ios/CO3.xcworkspace" -scheme CO3 -configuration Rel
   ONLY_ACTIVE_ARCH=YES COMPILER_INDEX_STORE_ENABLE=NO IPHONEOS_DEPLOYMENT_TARGET=15.2 \
   CODE_SIGN_IDENTITY=- CODE_SIGN_STYLE=Manual DEVELOPMENT_TEAM= ENABLE_HARDENED_RUNTIME=NO "$@" build
 
-app="$derived/Build/Products/Release-maccatalyst/CO3.app"
 codesign --verify --deep --strict "$app"
 echo "$app"
