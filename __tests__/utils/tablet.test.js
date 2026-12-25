@@ -75,3 +75,11 @@ test('the iOS app is built for iPad, in every orientation', () => {
   ]);
   expect(plist).not.toContain('UIRequiresFullScreen');
 });
+
+test('a line of a chapter has as many letters at any text size of the system', () => {
+  const android = load({ OS: 'android' }, { width: 1280, height: 800 });
+  expect([1, 1.3, 2].map(android.readerLine)).toEqual(['40em', '52em', '80em']);
+  // An iPad does not enlarge the page.
+  const ipad = load({ OS: 'ios', isPad: true });
+  expect([1, 1.3, 2].map(ipad.readerLine)).toEqual(['40em', '40em', '40em']);
+});

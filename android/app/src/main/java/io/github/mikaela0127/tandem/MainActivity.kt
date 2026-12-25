@@ -31,7 +31,17 @@ class MainActivity : ReactActivity() {
 
   private var fontScale = 1f
 
+  // From Android 15 a text view breaks its lines by the outline of the letters. React Native
+  // measures them without it, so a text that just fits is drawn with a line more than it has
+  // room for, and its end is cut off: mostly in the narrow panels of a tablet.
+  private val isTablet: Boolean
+    get() {
+      val screen = windowManager.maximumWindowMetrics.bounds
+      return minOf(screen.width(), screen.height()) / resources.displayMetrics.density >= 599.5f
+    }
+
   override fun onCreate(savedInstanceState: Bundle?) {
+    if (Build.VERSION.SDK_INT >= 35 && isTablet) theme.applyStyle(R.style.TabletText, true)
     super.onCreate(null)
     fontScale = resources.configuration.fontScale
 

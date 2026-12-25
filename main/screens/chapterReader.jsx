@@ -24,7 +24,7 @@ import Toast from 'react-native-toast-message';
 import { hairline, mono } from '../utils/tokens';
 import { hiddenFromScreenReader, useScreenReader } from '../utils/accessibility';
 import { useTextScale } from '../utils/windowSize';
-import { IS_ANDROID_TABLET, IS_TABLET, READER_LINE, WEB_CONTENT_MODE } from '../utils/tablet';
+import { IS_ANDROID_TABLET, IS_TABLET, readerLine, WEB_CONTENT_MODE } from '../utils/tablet';
 import { EDGE_TO_EDGE } from '../utils/edgeToEdge';
 import { useTranslation } from 'react-i18next';
 import { useIsFocused, useNavigation } from '@react-navigation/native';
@@ -44,6 +44,9 @@ const BOTTOM_BAR_HEIGHT = 50;
 const HIT_SLOP = { top: 6, bottom: 6 };
 // The bars have a fixed width to share: with very large text, uncapped labels would be cut off.
 const BAR_MAX_FONT_SCALE = 1.4;
+
+// The longest line of the text, on a tablet.
+const lineJs = textScale => (IS_TABLET ? `document.body.style.maxWidth = '${readerLine(textScale)}';` : '');
 
 const PullIndicator = ({ progress, theme }) => {
   const size = 60;
@@ -325,7 +328,7 @@ const ChapterReader = ({
   useEffect(() => {
     if (Platform.OS !== 'android' || pageScale.current === textScale) return;
     pageScale.current = textScale;
-    webViewRef.current?.injectJavaScript('window.tdmTextResized && window.tdmTextResized(); true;');
+    webViewRef.current?.injectJavaScript(`${lineJs(textScale)} window.tdmTextResized && window.tdmTextResized(); true;`);
   }, [textScale]);
 
   // Reset state when chapter changes
@@ -632,7 +635,7 @@ const ChapterReader = ({
     ${pageThemeJs(currentTheme)}
     document.body.style.padding = '20px';
     document.body.style.paddingBottom = '120px';
-    ${IS_TABLET ? `document.body.style.maxWidth = '${READER_LINE}';` : ''}
+    ${lineJs(textScale)}
     ${ jsonSettings && !jsonSettings.allowSelectingText &&
     "document.body.style.webkitUserSelect = 'none'; document.body.style.userSelect = 'none'"
     }

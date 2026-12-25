@@ -35,7 +35,13 @@ export const bottomSheet = centred(560);
 
 // The longest line of a chapter, in the reader's own text size: about 40 Chinese
 // characters or 85 Latin letters.
-export const READER_LINE = '40em';
+const READER_LINE = 40;
+
+/**
+ * That line at a text size of the system. Android enlarges the letters of the page by it but
+ * not what `em` stands for; an iPad does not enlarge the page.
+ */
+export const readerLine = textScale => `${+(READER_LINE * (IS_ANDROID_TABLET ? textScale : 1)).toFixed(2)}em`;
 
 // An iPad's web view asks for desktop pages by default: it then calls itself a Mac, unlike
 // the app's own requests (web/userAgent.js), and may shrink a page to fit the window.
