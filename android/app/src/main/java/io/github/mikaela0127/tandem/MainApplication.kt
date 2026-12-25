@@ -23,6 +23,7 @@ class MainApplication : Application(), ReactApplication {
             PackageList(this).packages.apply {
                 add(LibrarySchedulerPackage())
                 add(OnDeviceTranslationPackage())
+                add(TabletInputPackage())
             }
 
         override fun getJSMainModuleName(): String = "index"

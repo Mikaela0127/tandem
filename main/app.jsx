@@ -43,7 +43,7 @@ import { SettingsDAO } from './storage/dao/SettingsDAO';
 import { AUTOMATIC, schemeFor, themeFor } from './utils/themeChoice';
 import { withLiveTheme } from './utils/withLiveTheme';
 import { onAppLayout, useTextScale } from './utils/windowSize';
-import { useKeyCommands } from './utils/keyCommands';
+import { focusByKeys, useKeyCommands } from './utils/keyCommands';
 import { loadSidebar, ShellReady, showSidebar, useOwnTitle, useShell } from './utils/shell';
 import { useDisplaySettings } from './utils/useDisplaySettings';
 import { hairline, radius } from './utils/tokens';
@@ -526,12 +526,17 @@ const TopBar = ({
             placeholderTextColor={currentTheme.placeholderColor}
             value={searchTerm}
             // Android gives the focus to the first field when the page of a check goes
-            // away: that must not open the search.
+            // away: that must not open the search. Nor must the focus that it gives to
+            // anything at all while a keyboard or mouse is used; a click and typing do.
             editable={!challengeShown}
+            onPress={IS_ANDROID_TABLET ? () => setActiveScreen('search') : undefined}
             onFocus={() => {
-              setActiveScreen('search');
+              if (!focusByKeys()) setActiveScreen('search');
             }}
-            onChangeText={setSearchTerm}
+            onChangeText={text => {
+              setSearchTerm(text);
+              if (IS_ANDROID_TABLET) setActiveScreen('search');
+            }}
           />
         </View>
       ) : (
@@ -907,7 +912,10 @@ const App = () => {
     const covered = navigationRef.isReady() && navigationRef.getRootState()?.index > 0;
     closePages();
     if (searchField.current) {
-      const focus = () => searchField.current?.focus();
+      const focus = () => {
+        setActiveScreen('search');
+        searchField.current?.focus();
+      };
       if (covered) focusWhenShown = focus;
       else focus();
     } else {

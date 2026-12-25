@@ -3,6 +3,7 @@ package io.github.mikaela0127.tandem
 import android.content.res.Configuration
 import android.os.Build
 import android.os.Bundle
+import android.view.KeyEvent
 import android.view.View
 import androidx.core.view.OneShotPreDrawListener
 import androidx.core.view.ViewCompat
@@ -54,6 +55,9 @@ class MainActivity : ReactActivity() {
       }
     }
   }
+
+  override fun dispatchKeyEvent(event: KeyEvent): Boolean =
+      TabletInputModule.takes(event, this) || super.dispatchKeyEvent(event)
 
   // React Native lays the page out again for a new text size, but tells JavaScript only when
   // the app comes back from the background, and the size can change while it is open. Told

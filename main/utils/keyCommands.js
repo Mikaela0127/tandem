@@ -1,6 +1,7 @@
-// The keys of a hardware keyboard, on an iPad. Each part of the app names the keys it takes
+// The keys of a hardware keyboard, on a tablet. Each part of the app names the keys it takes
 // while it is there; the latest to come has the say, so Escape closes what is on top.
-// ios/CO3/TabletInput.swift hands the list to UIKit.
+// ios/CO3/TabletInput.swift hands the list to UIKit; on Android TabletInputModule.kt looks at
+// each key first, with Ctrl in the place of Command.
 import { useEffect, useId, useRef } from 'react';
 import { NativeEventEmitter, NativeModules } from 'react-native';
 import { IS_TABLET } from './tablet';
@@ -87,6 +88,15 @@ export const useKeyCommands = (keys, { active = true, blocks = false } = {}) => 
 
 export const useEscape = (close, options) =>
   useKeyCommands([close && { input: 'escape', run: close }], options);
+
+/**
+ * Whether a field may have the focus without being asked for: on an Android tablet, once a
+ * key or a mouse was used, the system always gives it to something.
+ */
+export const focusByKeys = () => !!native?.focusByKeys?.();
+
+/** For a dialog that has come up: lets Escape close it by its `onRequestClose` on Android too. */
+export const guardDialogs = () => native?.guardDialogs?.();
 
 /** The `nativeID` for a view that `open({ nativeEvent: { pageX, pageY } })`s its menu at a click with the second mouse button. */
 export const useSecondaryClick = open => {

@@ -554,6 +554,11 @@ const ChapterReader = ({
     }
   }, [hasPreviousChapter, onPreviousChapter, isIncognitoMode, scrollProgress, workId, chapterID, progressDAO]);
 
+  const focused = useIsFocused();
+  // Else Android spends the first arrow or space on finding a view for the focus.
+  useEffect(() => {
+    if (IS_ANDROID_TABLET && webViewReady && focused) webViewRef.current?.requestFocus();
+  }, [webViewReady, focused]);
   const scroll = payload => () => sendWebViewCommand('scrollBy', payload);
   const page = { pages: 0.88 };
   const pageBack = { pages: -0.88 };
@@ -576,7 +581,7 @@ const ChapterReader = ({
       // The app's search would leave the chapter.
       { input: 'f', command: true, run: () => {} },
     ],
-    { active: useIsFocused() },
+    { active: focused },
   );
 
   const injectedJavaScript = `
