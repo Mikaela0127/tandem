@@ -270,6 +270,18 @@ describe('exportBackup', () => {
     expect(backupNeedsSaveDialog()).toBe(false);
   });
 
+  test('a Mac: the private cache, and the save dialog', async () => {
+    Platform.OS = 'ios';
+    Platform.isMacCatalyst = true;
+    try {
+      mockFs.files.set('/var/app/Library/LocalDatabase/library.db', sqlite('library'));
+      expect(backupNeedsSaveDialog()).toBe(true);
+      expect(await exportBackup()).toMatch(/\/cache\/Tandem-backup-\d+\.zip$/i);
+    } finally {
+      delete Platform.isMacCatalyst;
+    }
+  });
+
   test('Android 11 and later: the Download folder, without the save dialog', async () => {
     Platform.Version = 30;
     expect(backupNeedsSaveDialog()).toBe(false);

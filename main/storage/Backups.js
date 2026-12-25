@@ -22,10 +22,10 @@ const DOWNLOADS_ENTRY_PREFIX = 'downloads/';
 
 const SQLITE_HEADER = 'SQLite format 3\u0000';
 
-// Android 10 and older: without a storage permission the app cannot write to the public
-// Download folder, so the reader picks the place in the system's save dialog.
+// Whether the reader picks the place in the system's save dialog: on a Mac, and on Android 10
+// and older, where the app cannot write to the public Download folder without a permission.
 export function backupNeedsSaveDialog() {
-  return Platform.OS === 'android' && Platform.Version < 30;
+  return Platform.OS === 'ios' ? Platform.isMacCatalyst === true : Platform.Version < 30;
 }
 
 // Android: the public Download folder. iOS, and Android with the save dialog: a temporary

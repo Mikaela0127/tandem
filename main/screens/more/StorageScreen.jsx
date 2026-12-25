@@ -165,13 +165,14 @@ export default function StorageScreen({ route }) {
     }
   }
 
-  // Android's "save as" dialog. Returns false when the reader closes it without saving.
+  // The system's "save as" dialog. Returns false when the reader closes it without saving.
   async function saveBackupAs(path) {
     try {
       const [saved] = await saveDocuments({
         sourceUris: [`file://${path}`],
         mimeType: 'application/zip',
         fileName: path.slice(path.lastIndexOf('/') + 1),
+        copy: true,
       });
       // A failed copy can come back as a field instead of a rejection.
       if (saved.error) throw new Error(saved.error);
@@ -190,6 +191,16 @@ export default function StorageScreen({ route }) {
     busy.current = true;
     try {
       const path = await exportBackup();
+      if (backupNeedsSaveDialog()) {
+        // No second line: it names the Download folder, and the reader chose the place.
+        if (await saveBackupAs(path)) {
+          showToast({
+            type: 'success',
+            text1: t('screen_storage_button_create_backup_success_1'),
+          });
+        }
+        return;
+      }
       if (Platform.OS === 'ios') {
         // The file is temporary: the reader keeps it through the share sheet (Save to
         // Files, AirDrop and so on), and it is deleted once the sheet closes.
@@ -200,16 +211,6 @@ export default function StorageScreen({ route }) {
           RNFS.unlink(path).catch(() => {});
         }
         if (result.action === Share.sharedAction) {
-          showToast({
-            type: 'success',
-            text1: t('screen_storage_button_create_backup_success_1'),
-          });
-        }
-        return;
-      }
-      if (backupNeedsSaveDialog()) {
-        // No second line: it names the Download folder, and the reader chose the place.
-        if (await saveBackupAs(path)) {
           showToast({
             type: 'success',
             text1: t('screen_storage_button_create_backup_success_1'),

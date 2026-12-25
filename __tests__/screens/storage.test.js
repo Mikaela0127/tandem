@@ -162,6 +162,7 @@ describe('creating a backup on Android', () => {
       sourceUris: [`file://${FILE}`],
       mimeType: 'application/zip',
       fileName: 'Tandem-backup-17.zip',
+      copy: true,
     });
     // Nothing is said or deleted while the copy still runs.
     expect(Toast.show).not.toHaveBeenCalled();
@@ -227,6 +228,15 @@ describe('creating a backup on Android', () => {
       expect(Toast.show.mock.calls.map(([toast]) => toast.type)).toEqual([type]);
       expect(RNFS.unlink).toHaveBeenCalledWith(FILE);
     });
+  });
+
+  test('a Mac: the same dialog, not the share menu', async () => {
+    Platform.OS = 'ios';
+    saveDocuments.mockResolvedValue([{ uri: 'file:///Users/reader/Desktop/Tandem-backup-17.zip', error: null }]);
+    await createBackup();
+    expect(saveDocuments.mock.calls[0][0]).toMatchObject({ sourceUris: [`file://${FILE}`], copy: true });
+    expect(Toast.show.mock.calls[0][0]).toMatchObject({ type: 'success', text1: SUCCESS });
+    expect(RNFS.unlink).toHaveBeenCalledWith(FILE);
   });
 
   test('Android 11 and later: no dialog, the message names the Download folder, the file stays', async () => {
