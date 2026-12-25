@@ -100,19 +100,27 @@ final class TabletInput: RCTEventEmitter {
   /// The touch itself does not reach React Native (TabletInput.m): there it would be a tap.
   static func watchSecondaryClicks(in window: UIWindow) {
     guard UIDevice.current.userInterfaceIdiom == .pad else { return }
+#if targetEnvironment(macCatalyst)
+    // A Mac gives this button to context menus only.
+    window.addInteraction(UIContextMenuInteraction(delegate: SecondaryClick.shared))
+#else
     let click = UITapGestureRecognizer(target: SecondaryClick.shared, action: #selector(SecondaryClick.clicked))
     click.buttonMaskRequired = .secondary
     click.allowedTouchTypes = [NSNumber(value: UITouch.TouchType.indirectPointer.rawValue)]
     click.cancelsTouchesInView = false
     window.addGestureRecognizer(click)
+#endif
   }
 
-  private final class SecondaryClick: NSObject {
+  fileprivate final class SecondaryClick: NSObject {
     static let shared = SecondaryClick()
 
     @objc func clicked(_ click: UITapGestureRecognizer) {
       guard let window = click.view as? UIWindow else { return }
-      let point = click.location(in: window)
+      report(click.location(in: window), in: window)
+    }
+
+    func report(_ point: CGPoint, in window: UIWindow) {
       var view = window.hitTest(point, with: nil)
       let nativeId = NSSelectorFromString("nativeId")
       while let candidate = view {
@@ -127,6 +135,18 @@ final class TabletInput: RCTEventEmitter {
     }
   }
 }
+
+#if targetEnvironment(macCatalyst)
+extension TabletInput.SecondaryClick: UIContextMenuInteractionDelegate {
+  // The app draws its menus itself.
+  func contextMenuInteraction(
+    _ interaction: UIContextMenuInteraction, configurationForMenuAtLocation location: CGPoint
+  ) -> UIContextMenuConfiguration? {
+    if let window = interaction.view as? UIWindow { report(location, in: window) }
+    return nil
+  }
+}
+#endif
 
 private extension UIResponder {
   private static weak var found: UIResponder?

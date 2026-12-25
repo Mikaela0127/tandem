@@ -57,3 +57,44 @@ test('a click that no press of the mouse came before is left alone', () => {
   // A screen reader's, or a key's.
   expect(clicksSeen([['click', 0, 0]])).toEqual([[0, 0]]);
 });
+
+describe('the second button', () => {
+  // What Tandem opens for it, and whether the system's own menu stays away.
+  const press = ({ link = false, selected = '', seg = '7', inited = true, selectable = false } = {}) => {
+    let listener;
+    const document = { body: {}, addEventListener: (name, added) => name === 'contextmenu' && (listener = added) };
+    const post = jest.fn();
+    // eslint-disable-next-line no-new-func
+    new Function('document', 'window', 'getComputedStyle', 'tdmTr', 'tdmTrPost', macClickScript)(
+      document,
+      { getSelection: () => ({ toString: () => selected }) },
+      () => ({ webkitUserSelect: selectable ? 'text' : 'none' }),
+      { inited },
+      post,
+    );
+    const found = { 'a[href]': link ? {} : null, '[data-seg]': seg === null ? null : { getAttribute: () => seg } };
+    const preventDefault = jest.fn();
+    listener({ target: { closest: selector => found[selector] }, preventDefault });
+    return { opens: post.mock.calls.map(([message]) => message), only: preventDefault.mock.calls.length === 1 };
+  };
+
+  test('opens the menu of the paragraph, as holding it does on a touch screen', () => {
+    expect(press()).toEqual({ opens: [{ type: 'tr:longpress', seg: 7 }], only: true });
+    expect(press({ selectable: true })).toEqual({ opens: [{ type: 'tr:longpress', seg: 7 }], only: true });
+  });
+
+  test.each([
+    ['a link', { link: true }],
+    ['selected text', { selected: 'some words', selectable: true }],
+    ['text that can be selected', { inited: false, selectable: true }],
+  ])('%s has the menu of the system', (_name, where) => {
+    expect(press(where)).toEqual({ opens: [], only: false });
+  });
+
+  test.each([
+    ['the margin', { seg: null }],
+    ['a page without translation', { inited: false }],
+  ])('%s has no menu', (_name, where) => {
+    expect(press(where)).toEqual({ opens: [], only: true });
+  });
+});
