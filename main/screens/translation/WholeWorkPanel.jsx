@@ -8,7 +8,7 @@ import Modal from '../../components/common/AppModal';
 import { useDialogInsets } from '../../utils/dialogInsets';
 import Icon from 'react-native-vector-icons/MaterialIcons';
 import { AppContext } from '../../app';
-import { column } from '../../utils/tablet';
+import { column, IS_ANDROID_TABLET } from '../../utils/tablet';
 import { backdropColor, dialogShadow, hairline, radius } from '../../utils/tokens';
 import { translationCache } from '../../translation/cacheDb';
 import { recentOutputRatios, translatedChapters, usageTotals } from '../../translation/cache';
@@ -18,6 +18,7 @@ import { pricingFor } from '../../translation/pricing';
 import { batchOverheadTokens, calibratedOutputRatio, estimateWorkJob, formatMoney } from '../../translation/estimate';
 import { allowanceNeed } from '../../translation/allowance';
 import { loadReaderPrefs } from '../../translation/readerPrefs';
+import { presetName } from '../../translation/presetText';
 import { budgetWarning, monthRanges, usageRows } from '../../translation/usage';
 import { adviceFor } from '../../translation/setup';
 import { TranslationError } from '../../translation/providers/types';
@@ -25,6 +26,10 @@ import { estimateLines } from './estimateText';
 import { allowanceLines, readAllowance } from './allowanceText';
 import { wholeWorkJobs } from './wholeWorkJobs';
 import { workContext } from './glossaryShared';
+
+// The on-device provider is called "On this phone" in the list of providers.
+const nameOf = ({ config, providerName }, t) =>
+  IS_ANDROID_TABLET ? presetName({ id: config.presetId, name: providerName }, t) : providerName;
 
 // AO3 shows "12,345"; CO3 may keep a number or the text.
 export function parseWords(words) {
@@ -275,7 +280,7 @@ export function WholeWorkDialog({ visible, onClose, workId, chapterIds, words, s
     const allowance = info.allowance ? allowanceLines(t, info.allowance, info.need) : null;
     const lines = e
       ? e.kind === 'free'
-        ? { text: t('whole_work_free', { provider: info.rt.providerName }), notes: [] }
+        ? { text: t('whole_work_free', { provider: nameOf(info.rt, t) }), notes: [] }
         : estimateLines({ estimate: e, model: info.rt.config.model, providerName: info.rt.providerName }, t, t('whole_work_no_price'))
       : null;
     body = (
