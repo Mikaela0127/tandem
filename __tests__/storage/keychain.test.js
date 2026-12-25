@@ -71,7 +71,7 @@ describe('on a Mac', () => {
     expect(items.get('login').guarded).toBe(true);
     expect(items.get('name').guarded).toBe(false);
     await keychain.getGenericPassword({ service: 'login', authenticationPrompt: { title: 'Sign in' } });
-    expect(native.get).toHaveBeenLastCalledWith('login', 'Sign in');
+    expect(native.get).toHaveBeenLastCalledWith('login', 'sign in');
   });
 
   test('macOS is asked again only by what the reader does', async () => {

@@ -37,7 +37,9 @@ const mac: Package = {
     return { service, storage: STORAGE };
   },
   async getGenericPassword({ service = '', authenticationPrompt } = {}) {
-    const found = await native.get(service, authenticationPrompt?.title ?? '');
+    // macOS goes on with it in its own sentence: "Tandem" is trying to unlock your saved login.
+    const reason = authenticationPrompt?.title ?? '';
+    const found = await native.get(service, reason.charAt(0).toLowerCase() + reason.slice(1));
     return found ? { ...found, service, storage: STORAGE } : false;
   },
   async resetGenericPassword({ service = '' } = {}) {
