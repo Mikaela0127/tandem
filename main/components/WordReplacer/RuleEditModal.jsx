@@ -14,6 +14,7 @@ import Icon from 'react-native-vector-icons/MaterialIcons';
 import MCIcon from 'react-native-vector-icons/MaterialCommunityIcons';
 import { useTranslation } from 'react-i18next';
 import { useDialogInsets } from '../../utils/dialogInsets';
+import { useFieldInView } from '../../utils/fieldInView';
 import { IS_TABLET } from '../../utils/tablet';
 import { useTextScale } from '../../utils/windowSize';
 import {
@@ -33,6 +34,7 @@ const RuleEditModal = ({ visible, currentTheme, rule, onClose, onSave }) => {
     marginRight: Math.max(16, right),
   };
   const textScale = useTextScale();
+  const { scroll, field } = useFieldInView();
 
   const [title, setTitle] = useState('');
   const [match, setMatch] = useState('');
@@ -90,6 +92,7 @@ const RuleEditModal = ({ visible, currentTheme, rule, onClose, onSave }) => {
               ]}
             >
               <ScrollView
+                {...scroll}
                 keyboardShouldPersistTaps="handled"
                 contentContainerStyle={styles.modalContent}
                 style={[
@@ -212,6 +215,7 @@ const RuleEditModal = ({ visible, currentTheme, rule, onClose, onSave }) => {
                       backgroundColor: currentTheme?.inputBackground,
                     },
                   ]}
+                  {...field('title')}
                   value={title}
                   onChangeText={setTitle}
                   accessibilityLabel={t('component_rule_edit_title_label')}
@@ -237,6 +241,7 @@ const RuleEditModal = ({ visible, currentTheme, rule, onClose, onSave }) => {
                       backgroundColor: currentTheme?.inputBackground,
                     },
                   ]}
+                  {...field('match')}
                   value={match}
                   onChangeText={setMatch}
                   accessibilityLabel={t('component_rule_edit_match_label')}
@@ -263,6 +268,7 @@ const RuleEditModal = ({ visible, currentTheme, rule, onClose, onSave }) => {
                       backgroundColor: currentTheme?.inputBackground,
                     },
                   ]}
+                  {...field('replace')}
                   value={replace}
                   onChangeText={setReplace}
                   accessibilityLabel={t('component_rule_edit_replace_label')}
