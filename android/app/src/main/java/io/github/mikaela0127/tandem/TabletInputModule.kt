@@ -2,11 +2,17 @@ package io.github.mikaela0127.tandem
 
 import android.app.Activity
 import android.os.Build
+import android.view.InputDevice
 import android.view.KeyEvent
 import android.view.KeyboardShortcutInfo
+import android.view.MotionEvent
 import android.view.View
+import android.view.ViewGroup
 import android.view.inspector.WindowInspector
+import android.webkit.WebView
 import android.widget.EditText
+import android.widget.TextView
+import com.facebook.react.R as ReactR
 import com.facebook.react.bridge.Arguments
 import com.facebook.react.bridge.ReactApplicationContext
 import com.facebook.react.bridge.ReactContextBaseJavaModule
@@ -14,13 +20,16 @@ import com.facebook.react.bridge.ReactMethod
 import com.facebook.react.bridge.ReadableArray
 import com.facebook.react.bridge.UiThreadUtil
 import com.facebook.react.bridge.WritableMap
+import com.facebook.react.uimanager.PixelUtil
+import com.facebook.react.uimanager.TouchTargetHelper
 import java.util.Collections
 import java.util.WeakHashMap
 
 /**
- * The hardware keyboard of an Android tablet, as ios/CO3/TabletInput.swift has it for an iPad. The
- * app says which keys it takes at the moment (main/utils/keyCommands.js), and [MainActivity] asks
- * here before anything else gets a key. A phone never names any, and nothing here runs there.
+ * The hardware keyboard and the second mouse button of an Android tablet, as
+ * ios/CO3/TabletInput.swift has them for an iPad. The app says which keys it takes at the moment
+ * (main/utils/keyCommands.js), and [MainActivity] asks here before anything else gets a key or a
+ * click. A phone never names any keys, and nothing here runs there.
  */
 class TabletInputModule(context: ReactApplicationContext) : ReactContextBaseJavaModule(context) {
 
@@ -155,7 +164,7 @@ class TabletInputModule(context: ReactApplicationContext) : ReactContextBaseJava
         }
 
     /** True if the key is the app's, and nothing else may have it. */
-    fun takes(event: KeyEvent, activity: Activity): Boolean {
+    fun takesKey(event: KeyEvent, activity: Activity): Boolean {
       val keys = keys ?: return false
       val code = event.keyCode
       if (event.action != KeyEvent.ACTION_DOWN) return held.remove(code)
@@ -178,6 +187,64 @@ class TabletInputModule(context: ReactApplicationContext) : ReactContextBaseJava
       val taken = wanted || code in held || code == KeyEvent.KEYCODE_ESCAPE
       if (taken) held.add(code)
       return taken
+    }
+
+    /** Whether what is down at the moment is the second button of a mouse, for the app alone. */
+    private var secondary = false
+
+    /**
+     * True for a touch with the second mouse button: React Native would take it for a tap and open
+     * the work whose menu was meant. Only what has a menu of its own for it gets it.
+     */
+    fun takesTouch(event: MotionEvent, activity: Activity): Boolean {
+      if (keys == null) return false
+      if (event.actionMasked == MotionEvent.ACTION_DOWN) {
+        secondary =
+            event.isFromSource(InputDevice.SOURCE_MOUSE) &&
+                event.isButtonPressed(MotionEvent.BUTTON_SECONDARY) &&
+                viewsAt(event, activity).none { it.hasOwnMenu }
+      }
+      return secondary
+    }
+
+    /** Tells the app of a second click on a view whose `nativeID` starts with "menu:". */
+    fun takesClick(event: MotionEvent, activity: Activity): Boolean {
+      if (keys == null ||
+          event.actionMasked != MotionEvent.ACTION_BUTTON_PRESS ||
+          event.actionButton != MotionEvent.BUTTON_SECONDARY) {
+        return false
+      }
+      val root = reactRoot(activity) ?: return false
+      val id =
+          viewsAt(event, activity)
+              .mapNotNull { it.getTag(ReactR.id.view_tag_native_id) as? String }
+              .firstOrNull { it.startsWith("menu:") } ?: return false
+      val (x, y) = pointIn(root, event)
+      val body = Arguments.createMap()
+      body.putString("id", id)
+      body.putDouble("x", PixelUtil.toDIPFromPixel(x).toDouble())
+      body.putDouble("y", PixelUtil.toDIPFromPixel(y).toDouble())
+      send("secondaryClick", body)
+      return true
+    }
+
+    private val View.hasOwnMenu
+      get() = this is WebView || this is EditText || (this is TextView && isTextSelectable)
+
+    private fun reactRoot(activity: Activity) =
+        activity.findViewById<ViewGroup>(android.R.id.content)?.getChildAt(0) as? ViewGroup
+
+    private fun pointIn(root: View, event: MotionEvent): Pair<Float, Float> {
+      val place = IntArray(2).also(root::getLocationInWindow)
+      return event.x - place[0] to event.y - place[1]
+    }
+
+    /** What React Native finds under the pointer, the innermost first. */
+    private fun viewsAt(event: MotionEvent, activity: Activity): List<View> {
+      val root = reactRoot(activity) ?: return emptyList()
+      val (x, y) = pointIn(root, event)
+      return TouchTargetHelper.findTargetPathAndCoordinatesForTouch(x, y, root, FloatArray(2))
+          .mapNotNull { it.getView() }
     }
   }
 }

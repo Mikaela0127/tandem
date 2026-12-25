@@ -6,6 +6,7 @@ import android.os.Bundle
 import android.view.KeyEvent
 import android.view.KeyboardShortcutGroup
 import android.view.Menu
+import android.view.MotionEvent
 import android.view.View
 import androidx.core.view.OneShotPreDrawListener
 import androidx.core.view.ViewCompat
@@ -59,7 +60,14 @@ class MainActivity : ReactActivity() {
   }
 
   override fun dispatchKeyEvent(event: KeyEvent): Boolean =
-      TabletInputModule.takes(event, this) || super.dispatchKeyEvent(event)
+      TabletInputModule.takesKey(event, this) || super.dispatchKeyEvent(event)
+
+  override fun dispatchTouchEvent(event: MotionEvent): Boolean =
+      TabletInputModule.takesTouch(event, this) || super.dispatchTouchEvent(event)
+
+  // Here a mouse tells which button went down.
+  override fun dispatchGenericMotionEvent(event: MotionEvent): Boolean =
+      TabletInputModule.takesClick(event, this) || super.dispatchGenericMotionEvent(event)
 
   override fun onProvideKeyboardShortcuts(
       data: MutableList<KeyboardShortcutGroup>,
