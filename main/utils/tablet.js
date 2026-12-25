@@ -14,6 +14,9 @@ export const isAndroidTablet = ({ width, height }) => Math.round(Math.min(width,
 /** On an iPad, also while its window is narrow. For what only iPadOS has. */
 export const IS_IPAD = Platform.OS === 'ios' && Platform.isPad === true;
 
+/** In the Mac app, which is the iPad's in a window: there IS_IPAD is true as well. */
+export const IS_MAC = Platform.OS === 'ios' && Platform.isMacCatalyst === true;
+
 /** On an Android tablet, as the screen was when the app started. For what only Android has. */
 export const IS_ANDROID_TABLET = Platform.OS === 'android' && isAndroidTablet(Dimensions.get('screen'));
 

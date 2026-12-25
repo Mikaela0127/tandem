@@ -24,12 +24,13 @@ import Toast from 'react-native-toast-message';
 import { hairline, mono } from '../utils/tokens';
 import { hiddenFromScreenReader, useScreenReader } from '../utils/accessibility';
 import { useTextScale } from '../utils/windowSize';
-import { IS_ANDROID_TABLET, IS_TABLET, readerLine, WEB_CONTENT_MODE } from '../utils/tablet';
+import { IS_ANDROID_TABLET, IS_MAC, IS_TABLET, readerLine, WEB_CONTENT_MODE } from '../utils/tablet';
 import { EDGE_TO_EDGE } from '../utils/edgeToEdge';
 import { useTranslation } from 'react-i18next';
 import { useIsFocused, useNavigation } from '@react-navigation/native';
 import { useKeyCommands } from '../utils/keyCommands';
 import InAppBrowser from 'react-native-inappbrowser-reborn';
+import { macClickScript } from '../reader/macClickScript';
 import { positionScript } from '../reader/positionScript';
 import { pageThemeJs } from '../reader/pageTheme';
 import { normalizeAnchor } from '../storage/dao/ProgressDAO';
@@ -954,7 +955,7 @@ const ChapterReader = ({
           source={{ html: modifiedHtmlContent || `<p>${t('reader_error_fallback')}</p>` }}
           style={styles.webView}
           containerStyle={screenReader ? { marginTop: topBarHeight, marginBottom: bottomBarHeight } : undefined}
-          injectedJavaScript={injectedJavaScript}
+          injectedJavaScript={IS_MAC ? macClickScript + injectedJavaScript : injectedJavaScript}
           onMessage={handleMessage}
           showsVerticalScrollIndicator={false}
           bounces={false}

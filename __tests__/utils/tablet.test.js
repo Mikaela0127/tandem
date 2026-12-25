@@ -40,6 +40,19 @@ test('an iPad keeps what only it has', () => {
   expect([IS_TABLET, IS_IPAD, WEB_CONTENT_MODE]).toEqual([true, true, 'mobile']);
 });
 
+test('the Mac app is that of an iPad, and knows that it is on a Mac', () => {
+  const { IS_MAC, IS_IPAD, IS_TABLET } = load({ OS: 'ios', isPad: true, isMacCatalyst: true });
+  expect([IS_MAC, IS_IPAD, IS_TABLET]).toEqual([true, true, true]);
+});
+
+test.each([
+  ['an iPhone', { OS: 'ios', isPad: false, isMacCatalyst: false }],
+  ['an iPad', { OS: 'ios', isPad: true, isMacCatalyst: false }],
+  ['an Android tablet', { OS: 'android' }],
+])('%s is not a Mac', (_name, platform) => {
+  expect(load(platform, { width: 800, height: 1280 }).IS_MAC).toBe(false);
+});
+
 test.each([
   ['8 inch, upright', { width: 600, height: 960 }],
   ['8 inch, sideways', { width: 960, height: 600 }],
