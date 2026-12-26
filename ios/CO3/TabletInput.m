@@ -21,6 +21,7 @@ RCT_EXTERN_METHOD(setMenus:(NSArray *)menus language:(NSString *)language)
 RCT_EXTERN_METHOD(savePanel:(NSString *)path
                   resolve:(RCTPromiseResolveBlock)resolve
                   reject:(RCTPromiseRejectBlock)reject)
+RCT_EXTERN_METHOD(hold:(BOOL)on)
 RCT_EXTERN__BLOCKING_SYNCHRONOUS_METHOD(saved)
 #endif
 @end

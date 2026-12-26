@@ -26,6 +26,7 @@ extension TabletInput {
   /// The one whose app listens for the end. It does so from the first chapter on that is opened.
   private static weak var saver: TabletInput?
   private static let saved = DispatchSemaphore(value: 0)
+  private static var unfinished = UIBackgroundTaskIdentifier.invalid
 
   /// `menus`: { place, title, groups } (main/utils/macMenu.js). Each entry of a group is a key as
   /// in `setKeys`, and can be chosen while the app takes that key. They are in `language`.
@@ -138,6 +139,17 @@ extension TabletInput {
         }
       }
     }
+  }
+
+  /// From `true` to `false` the app does not end. macOS waits for a background task, for 35 seconds at
+  /// most, and until then all goes on as usual.
+  @objc(hold:)
+  func hold(_ on: Bool) {
+    let app = UIApplication.shared
+    if TabletInput.unfinished != .invalid { app.endBackgroundTask(TabletInput.unfinished) }
+    TabletInput.unfinished = on
+      ? app.beginBackgroundTask(withName: "Finish before quitting") { self.hold(false) }
+      : .invalid
   }
 
   override func addListener(_ eventName: String!) {
