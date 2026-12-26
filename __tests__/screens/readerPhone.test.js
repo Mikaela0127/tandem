@@ -1,0 +1,199 @@
+// The whole reader on a phone, with the store, the sheets and the pages that the app has: what is
+// chosen reaches the open page, what stands around it, and the next chapter.
+import React from 'react';
+import { act, create } from 'react-test-renderer';
+import { DEFAULTS, loadReaderSettings, patchReaderSettings } from '../../main/reader/readerSettings';
+import { ReaderWrapper } from '../../main/screens/readerScreen';
+import { themes } from '../../main/utils/themes';
+import { createCompleteHtml } from '../../main/web/worksScreen/fetchChapter';
+
+global.IS_REACT_ACT_ENVIRONMENT = true;
+
+const mockInjected = [];
+const mockNavigationBar = [];
+let mockBack = [];
+jest.mock('react-native', () => ({
+  AccessibilityInfo: {
+    addEventListener: () => ({ remove: () => {} }),
+    announceForAccessibility: () => {},
+    isScreenReaderEnabled: async () => false,
+  },
+  ActivityIndicator: 'ActivityIndicator',
+  Animated: { Value: class {}, View: 'Animated.View', timing: () => ({ start: () => {} }) },
+  AppState: { addEventListener: () => ({ remove: () => {} }) },
+  BackHandler: {
+    addEventListener: (_name, listener) => {
+      mockBack.push(listener);
+      return { remove: () => mockBack.splice(mockBack.indexOf(listener), 1) };
+    },
+  },
+  Dimensions: { get: () => ({ width: 360, height: 800 }), addEventListener: () => ({ remove: () => {} }) },
+  Linking: {},
+  NativeModules: { ReadingScreen: { look: async () => ({ light: 0.5, darkest: 0.02 }), set: () => {} } },
+  PixelRatio: { getFontScale: () => 1 },
+  Platform: { OS: 'android', Version: 36, select: options => options.default },
+  Pressable: 'Pressable',
+  ScrollView: 'ScrollView',
+  StatusBar: 'StatusBar',
+  StyleSheet: { create: styles => styles, flatten: style => Object.assign({}, ...[style].flat(9)), hairlineWidth: 1 },
+  Text: 'Text',
+  TouchableOpacity: 'TouchableOpacity',
+  useWindowDimensions: () => ({ width: 360, height: 800 }),
+  View: 'View',
+}));
+jest.mock('react-native-webview', () => {
+  const { useImperativeHandle } = jest.requireActual('react');
+  const Page = 'Page';
+  return {
+    WebView: ({ ref, ...props }) => {
+      useImperativeHandle(ref, () => ({ injectJavaScript: js => mockInjected.push(js) }), []);
+      return <Page {...props} />;
+    },
+  };
+});
+jest.mock('react-native-gesture-handler', () => ({ GestureHandlerRootView: 'GestureHandlerRootView' }));
+jest.mock('react-native-reanimated', () => {
+  const animation = { duration: () => animation };
+  return { __esModule: true, default: { View: 'View' }, FadeInDown: animation, FadeOutDown: animation };
+});
+jest.mock('react-native-safe-area-context', () => ({
+  SafeAreaView: 'SafeAreaView',
+  useSafeAreaInsets: () => ({ top: 24, right: 0, bottom: 0, left: 0 }),
+}));
+jest.mock('react-native-svg', () => ({ __esModule: true, default: 'Svg', Circle: 'Circle', Path: 'Path' }));
+jest.mock('react-native-vector-icons/MaterialIcons', () => 'Icon');
+jest.mock('react-native-vector-icons/MaterialCommunityIcons', () => 'Icon');
+jest.mock('react-native-system-navigation-bar', () => ({ setNavigationColor: colour => mockNavigationBar.push(colour) }));
+jest.mock('react-native-toast-message', () => ({ __esModule: true, default: { show: () => {} } }));
+jest.mock('react-native-fs', () => ({ DocumentDirectoryPath: '/d', CachesDirectoryPath: '/c' }));
+jest.mock('@react-native-async-storage/async-storage', () => ({ getItem: async () => null, mergeItem: async () => {} }));
+jest.mock('@react-native-community/slider', () => 'Slider');
+jest.mock('@react-native-documents/picker', () => ({}));
+jest.mock('@react-navigation/native', () => ({ useIsFocused: () => true, useNavigation: () => ({ goBack: () => {} }) }));
+jest.mock('react-i18next', () => {
+  const t = key => key;
+  return { useTranslation: () => ({ t, i18n: { language: 'en' } }) };
+});
+jest.mock('../../main/components/common/AppModal', () => 'Modal');
+jest.mock('../../main/components/common/Segmented', () => 'Segmented');
+jest.mock('../../main/components/Reader/commentsScreen', () => ({ CommentsScreen: 'CommentsScreen' }));
+jest.mock('../../main/components/Reader/GestureIndicator', () => () => null);
+jest.mock('../../main/components/Reader/ReaderChapters', () => 'ReaderChapters');
+jest.mock('../../main/downloads/DownloadManager', () => ({ processQueue: () => {} }));
+jest.mock('../../main/downloads/DownloadQueue', () => ({ addToDownloadQueue: () => {} }));
+jest.mock('../../main/downloads/Downloader', () => ({
+  getDownloaded: async () => ['<div class="userstuff"><p>Two</p></div>', ''],
+  isDownloaded: async () => true,
+}));
+jest.mock('../../main/reader/wordRules', () => ({ applyWordReplaceRules: async html => html }));
+jest.mock('../../main/screens/translation/useChapterTranslation', () => ({
+  useChapterTranslation: () => ({ onMessage: () => false, onPageReady: () => {}, script: '', keys: [] }),
+}));
+jest.mock('../../main/utils/beforeQuit', () => ({ useBeforeQuit: () => {} }));
+jest.mock('../../main/utils/inAppBrowser', () => ({}));
+jest.mock('../../main/utils/keyCommands', () => ({ useKeyCommands: () => {}, useEscape: () => {} }));
+jest.mock('../../main/web/requestManager', () => () => {});
+
+const params = {
+  chapterList: [{ id: 1, title: 'One' }, { id: 2, title: 'Two' }],
+  jsonSettings: {},
+  settingsDAO: { getSettings: async () => ({ isIncognitoMode: false }) },
+  progressDAO: {
+    getPosition: async () => ({ progress: 0, anchor: null }),
+    getProgressList: async () => [],
+    set: async () => {},
+  },
+  libraryDAO: { updateReadIndex: () => {}, isInLibrary: async () => false },
+  historyDAO: { getLatestEntry: async () => null, add: async () => {} },
+};
+let tree;
+let chapter;
+const wear = appTheme => {
+  const reader = <ReaderWrapper route={{ params: { ...params, currentTheme: appTheme, initialChapterData: chapter } }} />;
+  return act(async () => {
+    if (tree) tree.update(reader);
+    else tree = create(reader);
+  });
+};
+const page = () => tree.root.findByType('Page').props;
+const say = data => act(async () => page().onMessage({ nativeEvent: { data: JSON.stringify(data) } }));
+const named = name => tree.root.findAll(node => typeof node.type === 'string' && node.props.accessibilityLabel === name)[0];
+const press = name => act(async () => named(name).props.onPress());
+// As React Native asks: the latest first, until one has done it.
+const back = async () => {
+  let done;
+  await act(async () => { done = [...mockBack].reverse().some(listener => listener()); });
+  return done;
+};
+// The colour behind the text: of the open page, of what stands around it, of Android's buttons.
+const colours = () => [
+  mockInjected.map(js => /--bg-color":"(#\w+)"/.exec(js)?.[1]).filter(Boolean).at(-1),
+  Object.assign({}, ...tree.root.findByType('SafeAreaView').props.style.filter(Boolean)).backgroundColor,
+  mockNavigationBar.at(-1),
+];
+
+beforeEach(async () => {
+  jest.spyOn(console, 'log').mockImplementation(() => {});
+  mockInjected.length = 0;
+  mockNavigationBar.length = 0;
+  mockBack = [];
+  tree = null;
+  await loadReaderSettings({ getSettings: async () => ({}), updateSettings: async () => {} });
+  await patchReaderSettings(DEFAULTS);
+  chapter = {
+    workId: '7',
+    workTitle: 'Work',
+    chapterId: 1,
+    chapterTitle: 'One',
+    chapterIndex: 0,
+    hasNextChapter: true,
+    htmlContent: await createCompleteHtml('<div class="userstuff"><p>One</p></div>', '', themes.light),
+  };
+  await wear(themes.light);
+  await say({ type: 'webview-ready', key: '7:1' });
+  await say({ type: 'tap', zone: 'middle' });
+});
+afterEach(async () => {
+  await act(async () => tree.unmount());
+  console.log.mockRestore();
+});
+
+test('a paper covers everything at once, one for the light theme of the app and one for the dark ones', async () => {
+  await press('reader_tool_light');
+  await press('reader_paper_night');
+  expect(colours()).toEqual(['#131a2c', '#131a2c', '#131a2c']);
+  expect(tree.root.findByType('StatusBar').props.barStyle).toBe('light-content');
+  await wear(themes.black);
+  expect(colours().slice(0, 2)).toEqual(['#000000', '#000000']);
+  await wear(themes.light);
+  expect(colours()).toEqual(['#131a2c', '#131a2c', '#131a2c']);
+});
+
+test('the size changes in the open page, and the next chapter has it from the start, and its paper', async () => {
+  await press('reader_tool_text');
+  const slider = named('screen_preferences_label_font_size').findByType('Slider');
+  await act(async () => slider.props.onValueChange(1.5));
+  expect(mockInjected.at(-1)).toContain('font-size: 1.5em');
+  await act(async () => { patchReaderSettings({ paperLight: 'night' }); });
+  await press('general_close');
+  await press('screen_work_next_chapter');
+  expect(page().source.html).toContain('<p>Two</p>');
+  expect(page().source.html).toContain('font-size: 1.5em');
+  expect(page().source.html).toContain('--bg-color: #131a2c;');
+});
+
+test('the second row has three tools; a sheet stands in place of the bars until it is closed, by Back too', async () => {
+  const bars = () => ['reader_tool_contents', 'reader_tool_light', 'reader_tool_text'].map(name => !!named(name)?.props.onPress);
+  const open = () => ['reader_brightness', 'reader_paper_app', 'screen_preferences_label_font_size'].map(name => !!named(name));
+  expect(bars()).toEqual([true, true, true]);
+  expect(open()).toEqual([false, false, false]);
+  await press('reader_tool_text');
+  expect(open()).toEqual([false, false, true]);
+  expect(await back()).toBe(true);
+  expect(open()).toEqual([false, false, false]);
+  await press('reader_tool_light');
+  expect(open()).toEqual([true, true, false]);
+  await back();
+  // Nothing is open any more: Back leaves the reader.
+  expect(await back()).toBe(false);
+});
