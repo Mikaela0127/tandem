@@ -84,6 +84,12 @@ class SceneDelegate: UIResponder, UIWindowSceneDelegate {
     )
   }
 
+  // Already when the app switcher opens: an app that is swiped away there may end before the call
+  // below has done its work.
+  func sceneWillResignActive(_ scene: UIScene) {
+    NetworkCache.removeAO3Pages()
+  }
+
   func sceneDidEnterBackground(_ scene: UIScene) {
     NetworkCache.removeAO3Pages()
   }
@@ -113,15 +119,26 @@ enum NetworkCache {
     let app = UIApplication.shared
     var task = UIBackgroundTaskIdentifier.invalid
     let end = {
+      guard task != .invalid else { return }
       app.endBackgroundTask(task)
       task = .invalid
     }
     task = app.beginBackgroundTask(withName: "Remove AO3 pages", expirationHandler: end)
     let store = WKWebsiteDataStore.default()
     let types: Set = [WKWebsiteDataTypeDiskCache]
-    store.fetchDataRecords(ofTypes: types) { records in
-      let ao3 = records.filter { $0.displayName == "archiveofourown.org" }
-      store.removeData(ofTypes: types, for: ao3, completionHandler: end)
+    func remove(then done: @escaping () -> Void) {
+      store.fetchDataRecords(ofTypes: types) { records in
+        let ao3 = records.filter { $0.displayName == "archiveofourown.org" }
+        store.removeData(ofTypes: types, for: ao3, completionHandler: done)
+      }
+    }
+    remove {
+      guard app.applicationState == .background else { return end() }
+      // An app that was left runs on for some seconds, in which a page that was on its way is
+      // still written down. After this it is suspended.
+      DispatchQueue.main.asyncAfter(deadline: .now() + 10) {
+        if app.applicationState == .background { remove(then: end) } else { end() }
+      }
     }
   }
 }
