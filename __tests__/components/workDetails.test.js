@@ -109,6 +109,8 @@ test('beside the chapters: twelve tags, and the numbers too', () => {
 test('a tap on a tag searches for it, the last button shows all of them', () => {
   show({ tags: ['Fluff'] });
   const [tag, all] = buttons();
+  // A tag is less high than a finger needs.
+  for (const { props } of [tag, all]) expect(props.hitSlop).toEqual({ top: 8, bottom: 8 });
   act(() => tag.props.onPress());
   expect(openTagSearch.mock.calls).toEqual([['Fluff']]);
   act(() => all.props.onPress());
@@ -168,11 +170,9 @@ test('a page still without its work asks for nothing', () => {
 });
 
 describe('with large text', () => {
-  const directions = () =>
-    tree.root
-      .findAll(node => node.type === 'View' && node.props.accessible)
-      .map(({ props }) => [props.style].flat(3).filter(Boolean))
-      .map(styles => Object.assign({}, ...styles).flexDirection);
+  const styleOf = ({ props }) => Object.assign({}, ...[props.style].flat(3).filter(Boolean));
+  const inRows = type => tree.root.findAll(node => node.type === 'View' && node.props.accessible).map(type);
+  const directions = () => inRows(row => styleOf(row).flexDirection);
 
   test('a label stands over what it names, on a phone', () => {
     mockScale = 1.3;
@@ -183,5 +183,15 @@ describe('with large text', () => {
     expect(directions()).toEqual(['column', 'column', 'column']);
     show({}, false);
     expect(new Set(directions())).toEqual(new Set(['row']));
+  });
+
+  test('a label over its value takes the width of the page, not more', () => {
+    const labelWidths = () => inRows(row => styleOf(row.children[0]).minWidth);
+    mockScale = 1.3;
+    show();
+    expect(labelWidths()[0]).toBeCloseTo(132.6);
+    mockScale = 3.5;
+    show();
+    expect(labelWidths()).toEqual([undefined, undefined, undefined]);
   });
 });

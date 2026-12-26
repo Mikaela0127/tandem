@@ -11,6 +11,9 @@ const TAGS_SHOWN_COMPACT = 6;
 // Above the chapters: room for the longest label, French "Avertissements", so that the values
 // stand under each other in every language.
 const LABEL_WIDTH = 102;
+const GAP = 8;
+// A finger needs more height than a tag has: up to the next line of them.
+const REACH = { top: GAP, bottom: GAP };
 
 const number = value => (typeof value === 'number' ? value.toLocaleString() : value || '?');
 
@@ -90,6 +93,7 @@ const WorkDetails = ({ work, translations, compact = false, theme, openTagSearch
               key={tag}
               style={[styles.tag, { backgroundColor: theme.tagBackground }]}
               onPress={() => openTagSearch(tag)}
+              hitSlop={REACH}
               accessibilityRole="button"
             >
               <TagText
@@ -104,6 +108,7 @@ const WorkDetails = ({ work, translations, compact = false, theme, openTagSearch
           <TouchableOpacity
             style={[styles.tag, styles.allTags, { borderColor: theme.primaryColor }]}
             onPress={onShowAllTags}
+            hitSlop={REACH}
             accessibilityRole="button"
           >
             <Text style={[styles.tagText, { color: theme.primaryColor }]}>
@@ -121,7 +126,7 @@ const WorkDetails = ({ work, translations, compact = false, theme, openTagSearch
             <Text
               style={[
                 styles.label,
-                compact ? { minWidth: LABEL_WIDTH * textScale } : styles.labelBeside,
+                compact ? !stacked && { minWidth: LABEL_WIDTH * textScale } : styles.labelBeside,
                 { color: theme.secondaryTextColor },
               ]}
             >
@@ -138,7 +143,7 @@ const WorkDetails = ({ work, translations, compact = false, theme, openTagSearch
 };
 
 const styles = StyleSheet.create({
-  tags: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'flex-start', gap: 8, marginTop: 8 },
+  tags: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'flex-start', gap: GAP, marginTop: 8 },
   tag: { paddingHorizontal: 12, paddingVertical: 6, borderRadius: radius.pill, maxWidth: '100%' },
   tagText: { fontSize: 13 },
   allTags: { borderWidth: 1, paddingVertical: 5 },
