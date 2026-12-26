@@ -20,6 +20,7 @@ runs, and the page is a bug.
 | The keys of your translation providers | The iOS Keychain or the Android Keystore, for this device only; on iOS they are not synced through iCloud Keychain |
 | Your AO3 login: the session, your user name and the time of your last login, and your password only if you ask the app to remember it (then protected by your device's biometrics or passcode) | The iOS Keychain or the Android Keystore |
 | AO3's session cookies | The system cookie store used by the app's requests |
+| Pictures the app has shown, and the AO3 pages you open while AO3 checks its visitors for bots | The app's cache folder. On iOS those pages hold the session cookie too, so the app deletes them when you leave it and when it starts |
 
 Backups:
 
