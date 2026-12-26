@@ -6,8 +6,9 @@ global.IS_REACT_ACT_ENVIRONMENT = true;
 // The module as the given device loads it, and `quit`, which says that the app is about to end.
 const load = platform => {
   const listeners = {};
-  const native = { saved: jest.fn() };
+  const native = { saved: jest.fn(), hold: jest.fn() };
   let useBeforeQuit;
+  let finishBeforeQuit;
   jest.isolateModules(() => {
     jest.doMock('react', () => React);
     jest.doMock('react-native', () => ({
@@ -19,7 +20,7 @@ const load = platform => {
         }
       },
     }));
-    ({ useBeforeQuit } = require('../../main/utils/beforeQuit'));
+    ({ useBeforeQuit, finishBeforeQuit } = require('../../main/utils/beforeQuit'));
   });
   const Page = ({ save }) => {
     useBeforeQuit(save);
@@ -35,7 +36,7 @@ const load = platform => {
       leave: () => act(() => tree.unmount()),
     };
   };
-  return { native, show, quit: () => listeners.quit(), listeners };
+  return { native, show, quit: () => listeners.quit(), listeners, finishBeforeQuit };
 };
 beforeEach(() => jest.spyOn(console, 'error').mockImplementation(() => {}));
 afterEach(() => {
@@ -89,4 +90,44 @@ test.each([
 
 test('an iPad does not listen for it', () => {
   expect(load({ OS: 'ios', isPad: true, isMacCatalyst: false }).listeners).toEqual({});
+});
+
+test.each([
+  ['is done', async () => 'signed-out'],
+  ['has failed', async () => { throw new Error('keychain'); }],
+])('the app is held open until a task %s', async (_name, task) => {
+  const { native, finishBeforeQuit } = load(MAC);
+  let done;
+  const running = finishBeforeQuit(() => new Promise(resolve => (done = resolve)).then(task));
+  expect(native.hold.mock.calls).toEqual([[true]]);
+  done();
+  // The caller gets what the task gives.
+  const [mine, its] = await Promise.allSettled([running, task()]);
+  expect(mine).toEqual(its);
+  expect(native.hold.mock.calls).toEqual([[true], [false]]);
+});
+
+test('of two tasks the later one ends it, whichever that is', async () => {
+  const { native, finishBeforeQuit } = load(MAC);
+  const done = [];
+  const start = () => finishBeforeQuit(() => new Promise(resolve => done.push(resolve)));
+  const tasks = [start(), start()];
+  done[1]();
+  await tasks[1];
+  expect(native.hold.mock.calls).toEqual([[true]]);
+  done[0]();
+  await tasks[0];
+  expect(native.hold.mock.calls).toEqual([[true], [false]]);
+  // And again for one that comes after them.
+  const next = start();
+  expect(native.hold.mock.calls).toEqual([[true], [false], [true]]);
+  done[2]();
+  await next;
+  expect(native.hold.mock.calls).toEqual([[true], [false], [true], [false]]);
+});
+
+test('an iPad runs a task as it is', async () => {
+  const { native, finishBeforeQuit } = load({ OS: 'ios', isPad: true, isMacCatalyst: false });
+  await expect(finishBeforeQuit(async () => 'signed-out')).resolves.toBe('signed-out');
+  expect(native.hold).not.toHaveBeenCalled();
 });

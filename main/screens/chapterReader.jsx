@@ -151,6 +151,8 @@ const ChapterReader = ({
   const positionLoadedRef = useRef(false);
   const currentProgressRef = useRef(0);
   const lastSavedAnchorSegRef = useRef(null);
+  // The chapter the reader has moved in since it was opened.
+  const movedInRef = useRef(null);
   const chapterKey = `${workId}:${chapterID}`;
   const chapterKeyRef = useRef(chapterKey);
   chapterKeyRef.current = chapterKey;
@@ -214,6 +216,7 @@ const ChapterReader = ({
       positionLoadedRef.current = false;
       currentProgressRef.current = 0;
       lastSavedAnchorSegRef.current = null;
+      movedInRef.current = null;
 
       if (isIncognitoMode) {
         setInitialProgressLoaded(true);
@@ -395,6 +398,7 @@ const ChapterReader = ({
         anchorRef.current = null;
         lastSavedAnchorSegRef.current = null;
         currentProgressRef.current = value;
+        movedInRef.current = chapterKey;
         // The reader chose a place; a restore still waiting must not move them back.
         pendingPositionRef.current = null;
         positionRestoredRef.current = true;
@@ -402,7 +406,7 @@ const ChapterReader = ({
         lastSavedProgressRef.current = value; // Update last saved reference
       }
     },
-    [onProgressUpdate, isIncognitoMode, workId, chapterID, progressDAO]
+    [onProgressUpdate, isIncognitoMode, workId, chapterID, chapterKey, progressDAO]
   );
 
   // Links leave the reader for the in-app browser, and only as http(s).
@@ -529,6 +533,7 @@ const ChapterReader = ({
             if (!positionRestoredRef.current) break;
             anchorRef.current = anchor;
             currentProgressRef.current = progress;
+            movedInRef.current = chapterKey;
             setScrollProgress(progress);
             onProgressUpdate?.(progress);
 
@@ -672,9 +677,11 @@ const ChapterReader = ({
     { active: focused },
   );
 
-  // Without the wait that scrolling has.
+  // Without the wait that scrolling has, and also when that save has begun: it may not be done. In a
+  // chapter that was only opened there is nothing to save, and if its place could not be read, this
+  // would write the start of the chapter over it.
   useBeforeQuit(() => {
-    if (isIncognitoMode || !positionRestoredRef.current) return undefined;
+    if (isIncognitoMode || movedInRef.current !== chapterKey) return undefined;
     return progressDAO.set(workId, chapterID, currentProgressRef.current, anchorRef.current);
   });
 

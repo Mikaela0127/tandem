@@ -69,6 +69,7 @@ jest.mock('../../main/storage/Backups', () => ({
   backupNeedsSaveDialog: jest.fn(),
   exportBackup: jest.fn(),
   importBackup: jest.fn(),
+  OLD_FILES_NAME: 'old-files',
   PICKED_COPY_NAME: 'restore.zip',
 }));
 jest.mock('../../main/app', () => ({
@@ -342,13 +343,12 @@ describe('works saved as files that stayed inside the app', () => {
     expect(folder()).toMatch(new RegExp(`^/app/Library/Caches/old-files/Tandem ${device} \\d{4}-\\d\\d-\\d\\d$`));
     expect(RNFS.mkdir.mock.calls).toEqual([[folder()]]);
     expect(RNFS.copyFile.mock.calls).toEqual(WORKS.map(({ name, path }) => [path, `${folder()}/${name}`]));
-    // Only what a try that broke off may have left.
-    expect(RNFS.unlink.mock.calls).toEqual([['/app/Library/Caches/old-files']]);
+    expect(RNFS.unlink).not.toHaveBeenCalled();
 
     RNFS.readDir.mockResolvedValue(OTHERS);
     await act(async () => answer([{ uri: 'file:///x', error: null }]));
     expect(deleted()).toEqual(WORKS.map(({ path }) => path));
-    expect(RNFS.unlink).toHaveBeenLastCalledWith(WORKS[1].path);
+    expect(RNFS.unlink).toHaveBeenLastCalledWith('/app/Library/Caches/old-files');
     expect(Toast.show.mock.calls).toEqual([
       [expect.objectContaining({ type: 'success', text1: 'screen_storage_button_old_files_success' })],
     ]);
@@ -363,12 +363,13 @@ describe('works saved as files that stayed inside the app', () => {
     ['closing the dialog says nothing', () => saveDocuments.mockRejectedValue(noSpace('OPERATION_CANCELED')), []],
     ['a folder that cannot be saved is a failure', () => saveDocuments.mockResolvedValue([{ error: 'No space' }]), FAILURE],
     ['a file that cannot be copied is a failure', () => RNFS.copyFile.mockRejectedValueOnce(noSpace('EUNSPECIFIED')), FAILURE],
-  ])('%s, and the app keeps every one of them', async (_, answer, toasts) => {
+  ])('%s, and the app keeps every one of them, but not the copies', async (_, answer, toasts) => {
     await open(WORKS);
     answer();
     await press();
     expect(Toast.show.mock.calls).toEqual(toasts);
     expect(deleted()).toEqual([]);
+    expect(RNFS.unlink).toHaveBeenLastCalledWith('/app/Library/Caches/old-files');
     expect(shown(`${COUNT} 2`)).toBe(true);
   });
 

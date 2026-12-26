@@ -20,7 +20,13 @@ import DeviceInfo from 'react-native-device-info';
 import { countDownloads, deleteAllDownloads } from '../../downloads/Downloader';
 import { AppContext } from '../../app';
 import { clearUnusedCache } from '../../storage/Database';
-import { backupNeedsSaveDialog, exportBackup, importBackup, PICKED_COPY_NAME } from '../../storage/Backups';
+import {
+  backupNeedsSaveDialog,
+  exportBackup,
+  importBackup,
+  OLD_FILES_NAME,
+  PICKED_COPY_NAME,
+} from '../../storage/Backups';
 import {
   errorCodes,
   isErrorWithCode,
@@ -176,11 +182,9 @@ export default function StorageScreen({ route }) {
   async function takeOutOldFiles() {
     if (busy.current) return;
     busy.current = true;
-    const temporary = `${RNFS.CachesDirectoryPath}/old-files`;
+    const temporary = `${RNFS.CachesDirectoryPath}/${OLD_FILES_NAME}`;
     const folder = `${temporary}/Tandem ${IS_IPAD ? 'iPad' : 'iPhone'} ${dayKey(Date.now())}`;
     try {
-      // What a try that broke off has left.
-      await RNFS.unlink(temporary).catch(() => {});
       await RNFS.mkdir(folder);
       for (const { name, path } of oldFiles) await RNFS.copyFile(path, `${folder}/${name}`);
       if (await saveAs(folder)) {
@@ -194,6 +198,7 @@ export default function StorageScreen({ route }) {
         text2: err?.message ?? String(err),
       });
     } finally {
+      await RNFS.unlink(temporary).catch(() => {});
       busy.current = false;
       getOldFiles();
       getStorageData();
