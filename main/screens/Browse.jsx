@@ -24,7 +24,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { getJsonSettings } from '../storage/jsonSettings';
 import Icon from 'react-native-vector-icons/MaterialIcons';
 import { useTranslation } from 'react-i18next';
-import { formatAO3Date } from '../utils/dates';
+import { listedBook } from '../utils/workFacts';
 import { hairline, radius } from '../utils/tokens';
 import { useIsFocused } from '@react-navigation/native';
 import { useBack } from '../utils/useBack';
@@ -291,32 +291,6 @@ const BrowseScreen = ({
     );
   };
 
-  const formatWork = work => {
-    return {
-      id: work.id,
-      title: work.title,
-      author: work.author,
-      rating: work.rating,
-      category: work.category,
-      warningStatus: work.warningStatus,
-      isCompleted: work.isCompleted,
-      tags: work.tags,
-      warnings: work.warnings,
-      description: work.description,
-      descriptionHTML: work.descriptionHTML,
-      lastUpdated: work.updated
-        ? formatAO3Date(work.updated)
-        : t('general_unknown'),
-      likes: work.kudos,
-      bookmarks: work.bookmarks,
-      words: work.words,
-      views: work.hits,
-      language: work.language,
-      currentChapter: work.currentChapter,
-      chapterCount: work.chapterCount,
-    };
-  };
-
   const renderHeader = () => (
     <View style={styles.headerContainer}>
       <View>
@@ -371,7 +345,7 @@ const BrowseScreen = ({
     ({ item, cardWidth }) => (
       <BookCard
         cardWidth={cardWidth}
-        book={formatWork(item)}
+        book={listedBook(item, t)}
         viewMode={viewMode}
         theme={currentTheme}
         onUpdate={() => {}}

@@ -1,6 +1,16 @@
-import { chaptersText, kudosText, readingOf, readingText, wordsText } from '../../main/utils/workFacts';
+import { formatAO3Date } from '../../main/utils/dates';
+import { chaptersText, kudosText, listedBook, readingOf, readingText, wordsText } from '../../main/utils/workFacts';
 
 const t = (key, options = {}) => [key, ...Object.values(options)].join(' ');
+
+test('a work of a list as its card takes it', () => {
+  const work = { id: '7', title: 'Tea', tags: ['Fluff'], kudos: 0, hits: 95, bookmarks: 3, updated: '2026-11-02' };
+  const { likes, views, bookmarks, lastUpdated, ...rest } = listedBook(work, t);
+  expect({ likes, views, bookmarks }).toEqual({ likes: 0, views: 95, bookmarks: 3 });
+  expect(lastUpdated).toBe(formatAO3Date('2026-11-02'));
+  expect(rest).toMatchObject({ id: '7', title: 'Tea', tags: ['Fluff'] });
+  expect(listedBook({ ...work, updated: null }, t).lastUpdated).toBe('general_unknown');
+});
 
 test('numbers from the database and from a listing', () => {
   expect(wordsText({ words: 950 }, t)).toBe('screen_work_facts_words 950');

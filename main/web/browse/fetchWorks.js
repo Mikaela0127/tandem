@@ -126,6 +126,15 @@ export function extractPaginationInfo(doc) {
     return { currentPage, maxPages };
 }
 
+// How many works a search found, from the heading over them ("1,234 Found"), or null.
+function totalFound(doc) {
+    for (const heading of Array.from(doc.getElementsByTagName("h3"))) {
+        const match = getElementText(heading)?.match(/^([\d,.]+)\s+Found\b/);
+        if (match) return parseInt(match[1].replace(/\D/g, ''), 10);
+    }
+    return null;
+}
+
 export function parseWorkElements(workElements) {
   return workElements.map(workElement => {
     let workId = workElement.getAttribute("id")?.replace("work_", "") || null;
@@ -180,9 +189,10 @@ export function parseWorkElements(workElements) {
 
     const chapterInfo = parseChapters(stats.chapters);
 
+    // AO3 leaves out a number that is zero, and all of them on a work it does not show yet.
     const parseNumber = (str) => {
-      if (!str) return 0;
-      const num = parseInt(str.replace(/,/g, ''), 10);
+      if (!statElements) return "?";
+      const num = parseInt(str?.replace(/,/g, ''), 10);
       return isNaN(num) ? 0 : num;
     };
 
@@ -190,11 +200,11 @@ export function parseWorkElements(workElements) {
       id: workId,
       title: getElementText(titleElement) || "Work not found",
       author: getElementText(authorElement) || "Unknown author",
-      kudos: parseNumber(stats.kudos) || "?",
-      hits: parseNumber(stats.hits) || "?",
+      kudos: parseNumber(stats.kudos),
+      hits: parseNumber(stats.hits),
       language: stats.language || 'Unknown',
       updated: parseListDate(dateText),
-      bookmarks: parseNumber(stats.bookmarks) || "?",
+      bookmarks: parseNumber(stats.bookmarks),
       words: stats.words || "?",
       tags: allTags,
       warnings: categorizedTags.warnings,
@@ -269,7 +279,8 @@ export async function fetchFilteredWorks(filters = {}, page = 1) {
             works,
             currentPage: paginationInfo.currentPage,
             maxPages: paginationInfo.maxPages,
-            hasMore: paginationInfo.currentPage < paginationInfo.maxPages
+            hasMore: paginationInfo.currentPage < paginationInfo.maxPages,
+            total: totalFound(doc)
         };
     } catch (error) {
         console.error("Error fetching worksScreen:", error);

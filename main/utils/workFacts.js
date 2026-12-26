@@ -1,3 +1,28 @@
+import { formatAO3Date } from './dates';
+
+/** A work of one of AO3's lists as its card takes it (BookCard). */
+export const listedBook = (work, t) => ({
+  id: work.id,
+  title: work.title,
+  author: work.author,
+  rating: work.rating,
+  category: work.category,
+  warningStatus: work.warningStatus,
+  isCompleted: work.isCompleted,
+  tags: work.tags,
+  warnings: work.warnings,
+  description: work.description,
+  descriptionHTML: work.descriptionHTML,
+  lastUpdated: work.updated ? formatAO3Date(work.updated) : t('general_unknown'),
+  likes: work.kudos,
+  bookmarks: work.bookmarks,
+  words: work.words,
+  views: work.hits,
+  language: work.language,
+  currentChapter: work.currentChapter,
+  chapterCount: work.chapterCount,
+});
+
 // The numbers of a work as texts to show. AO3 leaves some of them open, and its
 // listings give the words already written out ("48,210").
 const amount = n => (typeof n === 'number' ? n.toLocaleString() : n || '?');
