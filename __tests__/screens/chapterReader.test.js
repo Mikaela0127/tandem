@@ -50,6 +50,7 @@ const PANELS = { left: PANEL, right: PANEL, toggle: () => {}, close: () => {} };
 let tree;
 let dao;
 const history = { getLatestEntry: async () => null, add: jest.fn(async () => {}) };
+const library = { updateReadIndex: jest.fn(async () => {}) };
 // The chapter `chapterID`, whose place in the library is `read`: a place, or an error.
 const open = async (read, { chapterID = 1, isIncognitoMode = false } = {}) => {
   dao = {
@@ -71,6 +72,7 @@ const open = async (read, { chapterID = 1, isIncognitoMode = false } = {}) => {
       htmlContent="<p>One</p>"
       progressDAO={dao}
       historyDAO={history}
+      libraryDAO={library}
       settingsDAO={SETTINGS[isIncognitoMode]}
       panels={PANELS}
     />
@@ -97,6 +99,7 @@ const restored = async chapterID => {
 const NOTHING = { progress: 0, anchor: null };
 
 beforeEach(() => {
+  jest.clearAllMocks();
   jest.useFakeTimers();
   jest.spyOn(console, 'log').mockImplementation(() => {});
   jest.spyOn(console, 'error').mockImplementation(() => {});
@@ -126,17 +129,21 @@ describe('a chapter that is opened', () => {
     expect(dao.set).not.toHaveBeenCalled();
   });
 
+  test('brings its work to the front of the library, by the last reading', async () => {
+    await open(HALF);
+    expect(library.updateReadIndex.mock.calls).toEqual([['7']]);
+  });
+
   test('stands in the history', async () => {
-    history.add.mockClear();
     await open(NOTHING, { chapterID: 2 });
     expect(history.add.mock.calls).toEqual([[expect.objectContaining({ workId: '7', chapter: 1, chapterEnd: 1 })]]);
   });
 
   test('leaves no trace in incognito mode', async () => {
-    history.add.mockClear();
     const { turnTo } = await open(HALF, { isIncognitoMode: true });
     await turnTo(2);
     expect(history.add).not.toHaveBeenCalled();
+    expect(library.updateReadIndex).not.toHaveBeenCalled();
     expect(dao.setLastRead).not.toHaveBeenCalled();
     // Nor does it start where the work was left.
     expect(dao.getPosition).not.toHaveBeenCalled();
@@ -146,6 +153,7 @@ describe('a chapter that is opened', () => {
     await open(HALF, { isIncognitoMode: 'unknown' });
     expect(dao.getPosition).toHaveBeenCalledTimes(1);
     expect(dao.setLastRead.mock.calls).toEqual([['7', 1]]);
+    expect(library.updateReadIndex.mock.calls).toEqual([['7']]);
   });
 });
 

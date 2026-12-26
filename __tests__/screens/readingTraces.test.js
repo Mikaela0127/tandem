@@ -1,0 +1,134 @@
+// What reading a work leaves behind, over the real database: in incognito mode nothing, in no table.
+import React from 'react';
+import { act, create } from 'react-test-renderer';
+import { phoneDb } from '../helpers/phoneDb';
+import ChapterReader from '../../main/screens/chapterReader';
+import { ReaderWrapper } from '../../main/screens/readerScreen';
+import { database } from '../../main/storage/DatabaseManager';
+import { HistoryDAO } from '../../main/storage/dao/HistoryDAO';
+import { LibraryDAO } from '../../main/storage/dao/LibraryDAO';
+import { ProgressDAO } from '../../main/storage/dao/ProgressDAO';
+import { SettingsDAO } from '../../main/storage/dao/SettingsDAO';
+import { themes } from '../../main/utils/themes';
+
+global.IS_REACT_ACT_ENVIRONMENT = true;
+
+jest.mock('react-native', () => ({
+  ActivityIndicator: 'ActivityIndicator',
+  Animated: { Value: class {}, View: 'Animated.View', timing: () => ({ start: () => {} }) },
+  Dimensions: { get: () => ({ width: 360, height: 800 }) },
+  Linking: {},
+  Platform: { OS: 'android', select: options => options.android ?? options.default },
+  ScrollView: 'ScrollView',
+  StatusBar: 'StatusBar',
+  StyleSheet: { create: styles => styles, absoluteFill: {}, hairlineWidth: 1 },
+  Text: 'Text',
+  TouchableOpacity: 'TouchableOpacity',
+  View: 'View',
+}));
+let mockDb;
+jest.mock('react-native-sqlite-storage', () => ({
+  __esModule: true,
+  default: { enablePromise: () => {}, openDatabase: async () => mockDb },
+}));
+jest.mock('react-native-fs', () => ({ exists: async () => false }));
+jest.mock('react-native-webview', () => ({ WebView: 'WebView' }));
+jest.mock('react-native-gesture-handler', () => ({ GestureHandlerRootView: 'GestureHandlerRootView' }));
+jest.mock('react-native-safe-area-context', () => ({
+  SafeAreaView: 'SafeAreaView',
+  useSafeAreaInsets: () => ({ top: 0, right: 0, bottom: 0, left: 0 }),
+}));
+jest.mock('react-native-vector-icons/MaterialIcons', () => 'Icon');
+jest.mock('react-native-svg', () => ({ __esModule: true, default: 'Svg', Circle: 'Circle' }));
+jest.mock('react-native-toast-message', () => ({ show: jest.fn() }));
+jest.mock('react-i18next', () => {
+  const t = key => key;
+  return { useTranslation: () => ({ t }) };
+});
+jest.mock('@react-navigation/native', () => ({ useIsFocused: () => true, useNavigation: () => ({ goBack: () => {} }) }));
+jest.mock('@react-native-async-storage/async-storage', () => ({ getItem: async () => null }));
+jest.mock('../../main/components/common/AppModal', () => 'Modal');
+jest.mock('../../main/components/common/AccessibleSlider', () => 'Slider');
+jest.mock('../../main/components/Reader/ReaderChapters', () => 'ReaderChapters');
+jest.mock('../../main/components/Reader/commentsScreen', () => ({ CommentsScreen: 'CommentsScreen' }));
+jest.mock('../../main/components/Reader/ReaderPanel', () => ({ __esModule: true, default: 'ReaderPanel', PanelHeader: 'PanelHeader' }));
+jest.mock('../../main/screens/translation/useChapterTranslation', () => ({
+  useChapterTranslation: () => ({ onMessage: () => false, onPageReady: () => {}, script: '', keys: [] }),
+}));
+jest.mock('../../main/downloads/DownloadManager', () => ({ processQueue: jest.fn() }));
+jest.mock('../../main/downloads/DownloadQueue', () => ({ addToDownloadQueue: jest.fn() }));
+jest.mock('../../main/reader/wordRules', () => ({ applyWordReplaceRules: async html => html }));
+jest.mock('../../main/storage/dbPath', () => ({ databasePath: name => `/db/${name}` }));
+jest.mock('../../main/storage/jsonSettings', () => ({ getJsonSettings: async () => ({}) }));
+jest.mock('../../main/utils/accessibility', () => ({ hiddenFromScreenReader: () => ({}), useScreenReader: () => false }));
+jest.mock('../../main/utils/beforeQuit', () => ({ useBeforeQuit: () => {} }));
+jest.mock('../../main/utils/inAppBrowser', () => ({}));
+jest.mock('../../main/utils/keyCommands', () => ({ useKeyCommands: () => {} }));
+jest.mock('../../main/utils/readerPanels', () => ({
+  useReaderPanels: () => ({ left: { where: 'away' }, right: { where: 'away' }, toggle: () => {}, close: () => {} }),
+}));
+jest.mock('../../main/utils/windowSize', () => ({ useTextScale: () => 1 }));
+jest.mock('../../main/web/worksScreen/fetchChapter', () => ({ fetchChapterWithTheme: async () => '<p>Two</p>' }));
+
+let tree;
+const say = (type, chapterID, data) =>
+  act(async () => {
+    tree.root.findByType('WebView').props.onMessage({
+      nativeEvent: { data: JSON.stringify({ type, key: `7:${chapterID}`, ...data }) },
+    });
+  });
+const moveIn = async chapterID => {
+  await say('webview-ready', chapterID);
+  await say('restored', chapterID);
+  await say('scroll', chapterID, { progress: 0.5, anchor: { seg: 3, offset: 0 } });
+  await act(async () => { jest.advanceTimersByTime(5000); });
+};
+const everyTable = () => {
+  const names = mockDb.raw.prepare("SELECT name FROM sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite_%'").all();
+  return Object.fromEntries(names.map(({ name }) => [name, mockDb.raw.prepare(`SELECT * FROM ${name}`).all()]));
+};
+// Reads in one chapter, goes on to the next, reads there and leaves. Tells which tables that changed.
+const read = async isIncognitoMode => {
+  mockDb.raw.exec(`UPDATE settings SET isIncognitoMode = ${Number(isIncognitoMode)}`);
+  const before = everyTable();
+  const db = await database.open();
+  const params = {
+    initialChapterData: { workId: '7', workTitle: 'Work', chapterIndex: 0, chapterId: 71, htmlContent: '<p>One</p>', hasNextChapter: true },
+    chapterList: [{ id: 71, title: 'One' }, { id: 72, title: 'Two' }],
+    currentTheme: themes.light,
+    jsonSettings: {},
+    historyDAO: new HistoryDAO(db),
+    libraryDAO: new LibraryDAO(db),
+    progressDAO: new ProgressDAO(db),
+    settingsDAO: new SettingsDAO(db),
+  };
+  await act(async () => { tree = create(<ReaderWrapper route={{ params }} />); });
+  await moveIn(71);
+  await act(async () => tree.root.findByType(ChapterReader).props.onNextChapter());
+  expect(tree.root.findByType(ChapterReader).props.chapterID).toBe(72);
+  await moveIn(72);
+  await act(async () => tree.unmount());
+  const after = everyTable();
+  return Object.keys(after).filter(name => JSON.stringify(after[name]) !== JSON.stringify(before[name])).sort();
+};
+
+beforeEach(async () => {
+  jest.useFakeTimers();
+  jest.spyOn(console, 'log').mockImplementation(() => {});
+  await database.close();
+  mockDb = phoneDb();
+  await database.open();
+  mockDb.raw.exec("INSERT INTO library (workId, dateAdded, collection, readIndex) VALUES ('7', 1, 'Default', 0), ('8', 2, 'Default', 5)");
+});
+afterEach(() => {
+  jest.useRealTimers();
+  jest.restoreAllMocks();
+});
+
+test('reading is kept: the places, the chapter read last, the history and the order of the library', async () => {
+  expect(await read(false)).toEqual(['history', 'last_read', 'library', 'progress_entries']);
+});
+
+test('reading in incognito mode leaves everything as it was', async () => {
+  expect(await read(true)).toEqual([]);
+});
