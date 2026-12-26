@@ -20,7 +20,7 @@ runs, and the page is a bug.
 | The keys of your translation providers | The iOS Keychain or the Android Keystore, for this device only; on iOS they are not synced through iCloud Keychain. On a Mac, the item "Tandem" in the login keychain: it is not synced either, and macOS gives it to no other app without asking you |
 | Your AO3 login: the session, your user name and the time of your last login, and your password only if you ask the app to remember it (then protected by your device's biometrics or passcode) | The iOS Keychain or the Android Keystore; on a Mac, the same item in the login keychain |
 | AO3's session cookies | The system cookie store used by the app's requests |
-| Pictures the app has shown, and the AO3 pages you open while AO3 checks its visitors for bots | The app's cache folder. On iOS those pages hold the session cookie too, so the app deletes them when you leave it, or at the latest when it next starts |
+| Pictures the app has shown, and the AO3 pages you open while AO3 checks its visitors for bots | The app's cache folder. On iOS and on a Mac those pages hold the session cookie too, so the app deletes them when you leave it, or at the latest when it next starts |
 
 Backups:
 

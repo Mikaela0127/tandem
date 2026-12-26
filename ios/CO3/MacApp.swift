@@ -1,6 +1,5 @@
 // What only the Mac app has: a menu bar with the app's own commands, a save panel that says when
-// a file could not be written, a network cache without a file, and time to save when it quits.
-// Nothing here is in the iOS app.
+// a file could not be written, and time to save when it quits. Nothing here is in the iOS app.
 
 #if targetEnvironment(macCatalyst)
 import React
@@ -158,16 +157,6 @@ extension TabletInput {
 }
 
 extension AppDelegate {
-  /// The system's cache writes requests into a file, with the keys of translation services and the
-  /// AO3 login in their headers. Those belong in the keychain, so this cache has no file.
-  func application(
-    _ application: UIApplication,
-    willFinishLaunchingWithOptions launchOptions: [UIApplication.LaunchOptionsKey: Any]? = nil
-  ) -> Bool {
-    URLCache.shared = URLCache(memoryCapacity: 4 << 20, diskCapacity: 0)
-    return true
-  }
-
   override func validate(_ command: UICommand) {
     super.validate(command)
     if command.action == #selector(keyPressed) { TabletInput.validate(command) }
