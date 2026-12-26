@@ -155,6 +155,9 @@ const morePages = {
 // Whether a page lies over the places.
 const pageOver = () => navigationRef.isReady() && navigationRef.getRootState()?.index > 0;
 
+// The page the reader is on.
+const pageOnTop = () => (navigationRef.isReady() ? navigationRef.getCurrentRoute()?.key : undefined);
+
 // Closes the pages over the places. By name of the navigator: More has one of its own on
 // a tablet, which would take the action.
 const closePages = () => {
@@ -255,7 +258,10 @@ const AppWrapper = () => {
   };
   // Uses only setters, refs and the navigation ref, so one function serves every render.
   const openTagSearch = useCallback(async tag => {
-    if (await runTagSearch(tag, { typed: leadingWords() })) showResults();
+    // AO3 can take a while: who has opened a chapter by then stays in it.
+    const page = pageOnTop();
+    const wanted = () => pageOnTop() === page;
+    if (await runTagSearch(tag, { typed: leadingWords(), wanted })) showResults();
   }, []);
 
   // The page on top has the window for itself, so the sidebar of a tablet is away.

@@ -271,6 +271,25 @@ describe('newest wins', () => {
     expect(search.useSearch()).toMatchObject({ waiting: false, form: form({ canonicalTagName: 'A' }) });
   });
 
+  test('a tag that nobody waits for any more changes nothing, but the removal before it still comes', async () => {
+    const search = load();
+    search.runSearch({ title: 'A', creator: 'B' });
+    const before = search.useSearch();
+    const tap = async () => {
+      let wanted = true;
+      const run = search.runTagSearch('A', { wanted: () => wanted });
+      wanted = false;
+      answers.A();
+      return run;
+    };
+    expect(await tap()).toBe(false);
+    expect(search.useSearch()).toBe(before);
+    search.remove('title');
+    expect(await tap()).toBe(false);
+    expect(search.useSearch()).toMatchObject({ waiting: false, form: form({ creator: 'B' }) });
+    expect(search.number()).toBeGreaterThan(before.number);
+  });
+
   test('a condition taken away while a tag is looked up: the tag is given up', async () => {
     const search = load();
     search.runSearch({ title: 'A', creator: 'B' });

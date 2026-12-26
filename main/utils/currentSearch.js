@@ -71,13 +71,21 @@ export function runSearch(stored, { number = takeNumber(), firstPage } = {}) {
   return true;
 }
 
-/** Searches for a tag: its own page of works where AO3 has one, which it is asked for first. */
-export async function runTagSearch(tag, { typed, number = takeNumber() } = {}) {
+/**
+ * Searches for a tag: its own page of works where AO3 has one, which it is asked for first.
+ * `wanted`: whether the reader still waits for the works once AO3 has answered.
+ */
+export async function runTagSearch(tag, { typed, wanted = () => true, number = takeNumber() } = {}) {
   let canonical = false;
   try {
     canonical = !!(await checkTagCanonical(tag))?.isCanonical;
   } catch (error) {
     console.warn('checkTagCanonical failed, treating tag as additional:', error);
+  }
+  if (number === newest && !wanted()) {
+    // A condition was taken away just before: its search has still to come.
+    if (search.waiting) show(search.form, number, draft);
+    return false;
   }
   return runSearch({ ...tagForm(canonical ? { page: tag } : { included: [tag] }), typed }, { number });
 }

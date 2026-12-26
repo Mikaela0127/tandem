@@ -42,8 +42,15 @@ jest.doMock('react-native-safe-area-context', () => ({
   useSafeAreaInsets: () => ({ top: 0, right: 0, bottom: 0, left: 0 }),
 }));
 jest.doMock('react-native-system-navigation-bar', () => ({ setNavigationColor: () => {} }));
+// The key of the page that lies over the others.
+let onTop;
 jest.doMock('@react-navigation/native', () => ({
-  createNavigationContainerRef: () => ({ isReady: () => false }),
+  createNavigationContainerRef: () => ({
+    isReady: () => true,
+    canGoBack: () => false,
+    getCurrentRoute: () => ({ key: onTop }),
+    getRootState: () => ({ index: 0 }),
+  }),
   NavigationContainer: ({ children }) => children,
   useNavigation: () => ({}),
 }));
@@ -71,7 +78,9 @@ jest.doMock('../../main/utils/shell', () => ({
 jest.doMock('../../main/utils/themeChoice', () => ({ schemeFor: () => 'light', themeFor: () => ({}) }));
 jest.doMock('../../main/utils/useDisplaySettings', () => ({ useDisplaySettings: () => ({}) }));
 jest.doMock('../../main/utils/wideLayout', () => ({ useWideLayout: () => ({ columns: 1 }) }));
-jest.doMock('../../main/web/other/tagUtils', () => ({ checkTagCanonical: async () => null }));
+// What AO3 is asked first about a tag.
+let answer;
+jest.doMock('../../main/web/other/tagUtils', () => ({ checkTagCanonical: () => new Promise(done => (answer = done)) }));
 
 const AppWrapper = require('../../main/app').default;
 const { takeFirstPage } = require('../../main/utils/currentSearch');
@@ -132,10 +141,19 @@ test('a tag of the library leads to a list without words, and Back does not lead
   await type('tea');
   goBack();
   expect(shown()).toEqual(['Library', 'tea']);
-  await act(async () => place().props.openTagSearch('Fluff'));
+  act(() => void place().props.openTagSearch('Fluff'));
+  await act(async () => answer());
   expect(shown()).toEqual(['Browse', '']);
   expect(arrow()).toBeUndefined();
   expect(goBack()).toBe(false);
+});
+
+test('who opens a chapter before AO3 has answered about a tag stays in it', async () => {
+  onTop = 'work';
+  act(() => void place().props.openTagSearch('Fluff'));
+  onTop = 'chapter';
+  await act(async () => answer());
+  expect(place().type).toBe('Library');
 });
 
 test('the last search of a tablet leads back to its words, which the search page has not heard of', async () => {
