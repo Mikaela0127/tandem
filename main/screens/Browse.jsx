@@ -33,7 +33,7 @@ import { focusByKeys, useEscape } from '../utils/keyCommands';
 import { IS_ANDROID_TABLET, IS_TABLET } from '../utils/tablet';
 import { useWideLayout } from '../utils/wideLayout';
 import { useTextScale } from '../utils/windowSize';
-import { NO_FILTERS, searchesFor } from '../utils/searchForm';
+import { EMPTY_FORM, searchesFor, toSearch } from '../utils/searchForm';
 import { hiddenFromScreenReader } from '../utils/accessibility';
 
 // Out of sight whichever way the phone is held: it may be turned while the panel is closed.
@@ -312,60 +312,12 @@ const BrowseScreen = ({
           return;
         }
 
-        const p = found.preset;
-        const itemsToString = items =>
-          Array.isArray(items)
-            ? items
-                .map(item =>
-                  typeof item === 'string'
-                    ? item.trim()
-                    : (item?.name ?? '').toString().trim(),
-                )
-                .filter(Boolean)
-                .join(',')
-            : '';
-
-        const filters = {};
-        if (p.anyField) filters['work_search[query]'] = p.anyField;
-        if (p.title) filters['work_search[title]'] = p.title;
-        if (p.creator) filters['work_search[creators]'] = p.creator;
-        if (p.date) filters['work_search[revised_at]'] = p.date;
-        if (p.completionStatus)
-          filters['work_search[complete]'] = p.completionStatus;
-        if (p.crossoverStatus)
-          filters['work_search[crossover]'] = p.crossoverStatus;
-        if (p.singleChapter) filters['work_search[single_chapter]'] = '1';
-        if (p.wordCount) filters['work_search[word_count]'] = p.wordCount;
-        if (p.language) filters['work_search[language_id]'] = p.language;
-        if (p.fandoms?.length)
-          filters['work_search[fandom_names]'] = itemsToString(p.fandoms);
-        if (p.rating) filters['work_search[rating_ids]'] = p.rating;
-        if (p.warnings?.length)
-          filters['work_search[archive_warning_ids][]'] = p.warnings;
-        if (p.categories?.length)
-          filters['work_search[category_ids][]'] = p.categories;
-        if (p.characters?.length)
-          filters['work_search[character_names]'] = itemsToString(p.characters);
-        if (p.relationships?.length)
-          filters['work_search[relationship_names]'] = itemsToString(
-            p.relationships,
-          );
-        if (p.additionalTags?.length)
-          filters['work_search[freeform_names]'] = itemsToString(
-            p.additionalTags,
-          );
-        if (p.hits) filters['work_search[hits]'] = p.hits;
-        if (p.kudos) filters['work_search[kudos_count]'] = p.kudos;
-        if (p.comments) filters['work_search[comments_count]'] = p.comments;
-        if (p.bookmarks) filters['work_search[bookmarks_count]'] = p.bookmarks;
-        filters['work_search[sort_column]'] = p.sortBy || 'revised_at';
-        filters['work_search[sort_direction]'] = p.sortDirection || 'desc';
-
-        console.log('Setting filters from preset:', filters);
+        const { tagName, filters } = toSearch(found.preset);
         // For the form, which may be on show beside the results.
-        if (IS_TABLET) await setTempPreset({ timestamp: Date.now(), preset: p });
+        if (IS_TABLET) await setTempPreset({ timestamp: Date.now(), preset: found.preset });
+        setTagMode({ active: !!tagName, tagName });
         setAppliedFilters(filters);
-        setHasFilters(true);
+        setHasFilters(Object.keys(filters).length > 0);
       } catch (err) {
         console.error('Error applying preset:', err);
         setError({
@@ -396,77 +348,10 @@ const BrowseScreen = ({
           return;
         }
 
-        const itemsToString = items => items.map(item => item.name).join(',');
-
-        const filters = {};
-
-        if (preset.anyField) filters['work_search[query]'] = preset.anyField;
-        if (preset.title) filters['work_search[title]'] = preset.title;
-        if (preset.creator) filters['work_search[creators]'] = preset.creator;
-        if (preset.date) filters['work_search[revised_at]'] = preset.date;
-        if (preset.completionStatus)
-          filters['work_search[complete]'] = preset.completionStatus;
-        if (preset.crossoverStatus)
-          filters['work_search[crossover]'] = preset.crossoverStatus;
-        if (preset.singleChapter) filters['work_search[single_chapter]'] = '1';
-        if (preset.wordCount)
-          filters['work_search[word_count]'] = preset.wordCount;
-        if (preset.language)
-          filters['work_search[language_id]'] = preset.language;
-
-        if (preset.fandoms?.length)
-          filters['work_search[fandom_names]'] = itemsToString(preset.fandoms);
-        if (preset.rating) filters['work_search[rating_ids]'] = preset.rating;
-        if (preset.warnings?.length)
-          filters['work_search[archive_warning_ids][]'] = preset.warnings;
-        if (preset.categories?.length)
-          filters['work_search[category_ids][]'] = preset.categories;
-        if (preset.characters?.length)
-          filters['work_search[character_names]'] = itemsToString(
-            preset.characters,
-          );
-        if (preset.relationships?.length)
-          filters['work_search[relationship_names]'] = itemsToString(
-            preset.relationships,
-          );
-        if (preset.additionalTags?.length)
-          filters['work_search[freeform_names]'] = itemsToString(
-            preset.additionalTags,
-          );
-
-        const allExcluded = [
-          ...(preset.excludedFandoms || []),
-          ...(preset.excludedCharacters || []),
-          ...(preset.excludedRelationships || []),
-          ...(preset.excludedAdditionalTags || []),
-          ...(preset.excludedRatings || []).map(name => ({ name })),
-          ...(preset.excludedWarnings || []).map(name => ({ name })),
-        ];
-        if (allExcluded.length > 0) {
-          filters['work_search[excluded_tag_names]'] =
-            itemsToString(allExcluded);
-        }
-
-        if (preset.hits) filters['work_search[hits]'] = preset.hits;
-        if (preset.kudos) filters['work_search[kudos_count]'] = preset.kudos;
-        if (preset.comments)
-          filters['work_search[comments_count]'] = preset.comments;
-        if (preset.bookmarks)
-          filters['work_search[bookmarks_count]'] = preset.bookmarks;
-
-        filters['work_search[sort_column]'] = preset.sortBy || 'revised_at';
-        filters['work_search[sort_direction]'] = preset.sortDirection || 'desc';
-
-        if (preset.canonicalTagName) {
-          setTagMode({ active: true, tagName: preset.canonicalTagName });
-        } else {
-          setTagMode({ active: false, tagName: null });
-        }
-
+        const { tagName, filters } = toSearch(preset);
+        setTagMode({ active: !!tagName, tagName });
         setAppliedFilters(filters);
-        setHasFilters(
-          Object.keys(filters).length > 0 || !!preset.canonicalTagName,
-        );
+        setHasFilters(Object.keys(filters).length > 0);
       } catch (err) {
         console.error('BrowseScreen temp preset apply failed:', err);
       } finally {
@@ -551,7 +436,7 @@ const BrowseScreen = ({
           text: t('component_book_details_modal_clear'),
           onPress: async () => {
             // First, for the form that may be on show beside the results.
-            if (IS_TABLET) await setTempPreset({ timestamp: Date.now(), preset: NO_FILTERS });
+            if (IS_TABLET) await setTempPreset({ timestamp: Date.now(), preset: EMPTY_FORM });
             setTagMode({ active: false, tagName: null });
             setAppliedFilters({});
             setHasFilters(false);

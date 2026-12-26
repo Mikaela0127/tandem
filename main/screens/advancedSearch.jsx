@@ -28,6 +28,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { column, IS_TABLET } from '../utils/tablet';
 import { useTextScale } from '../utils/windowSize';
 import { backdropColor, dialogShadow, hairline, radius } from '../utils/tokens';
+import { EMPTY_FORM, toSearch } from '../utils/searchForm';
 
 const AO3_BASE_URL = 'https://archiveofourown.org/autocomplete';
 
@@ -924,16 +925,6 @@ const AdvancedSearchScreen = ({
     return () => events.remove();
   }, []);
 
-  useEffect(() => {
-    //TODO: Fix this properly, this is a half backed fix but it works okay ?
-    if (!sortDirection) {
-      setSortDirection('desc');
-    }
-    if (!sortBy) {
-      setSortBy('_score');
-    }
-  }, [sortBy, sortDirection]);
-
   const loadPresetsFromStorage = async () => {
     try {
       const loadedPresets = await getAllPresets();
@@ -944,57 +935,8 @@ const AdvancedSearchScreen = ({
     }
   };
 
-  const handleSearch = useCallback(() => {
-    const filters = {};
-    const itemsToString = items => items.map(item => item.name).join(',');
-
-    saveTempPreset();
-
-    if (anyField) filters['work_search[query]'] = anyField;
-    if (title) filters['work_search[title]'] = title;
-    if (creator) filters['work_search[creators]'] = creator;
-    if (date) filters['work_search[revised_at]'] = date;
-    if (completionStatus) filters['work_search[complete]'] = completionStatus;
-    if (crossoverStatus) filters['work_search[crossover]'] = crossoverStatus;
-    if (singleChapter) filters['work_search[single_chapter]'] = '1';
-    if (wordCount) filters['work_search[word_count]'] = wordCount;
-    if (language) filters['work_search[language_id]'] = language;
-
-    if (fandoms.length > 0)
-      filters['work_search[fandom_names]'] = itemsToString(fandoms);
-    if (rating) filters['work_search[rating_ids]'] = rating;
-    if (warnings.length > 0)
-      filters['work_search[archive_warning_ids][]'] = warnings;
-    if (categories.length > 0)
-      filters['work_search[category_ids][]'] = categories;
-    if (characters.length > 0)
-      filters['work_search[character_names]'] = itemsToString(characters);
-    if (relationships.length > 0)
-      filters['work_search[relationship_names]'] = itemsToString(relationships);
-    if (additionalTags.length > 0)
-      filters['work_search[freeform_names]'] = itemsToString(additionalTags);
-
-    const allExcluded = [
-      ...excludedFandoms,
-      ...excludedCharacters,
-      ...excludedRelationships,
-      ...excludedAdditionalTags,
-      ...excludedRatings.map(name => ({ name })),
-      ...excludedWarnings.map(name => ({ name })),
-    ];
-    if (allExcluded.length > 0)
-      filters['work_search[excluded_tag_names]'] = itemsToString(allExcluded);
-
-    if (hits) filters['work_search[hits]'] = hits;
-    if (kudos) filters['work_search[kudos_count]'] = kudos;
-    if (comments) filters['work_search[comments_count]'] = comments;
-    if (bookmarks) filters['work_search[bookmarks_count]'] = bookmarks;
-
-    filters['work_search[sort_column]'] = sortBy;
-    filters['work_search[sort_direction]'] = sortDirection;
-
-    onSearch(filters, activeCanonicalTag);
-  }, [
+  // The form as it is filled in now.
+  const draft = {
     anyField,
     title,
     creator,
@@ -1023,10 +965,14 @@ const AdvancedSearchScreen = ({
     bookmarks,
     sortBy,
     sortDirection,
-    onSearch,
-    tagMode,
-    activeCanonicalTag,
-  ]);
+    canonicalTagName: activeCanonicalTag,
+  };
+
+  const handleSearch = () => {
+    saveTempPreset();
+    const { tagName, filters } = toSearch(draft);
+    onSearch(filters, tagName);
+  };
 
   function addPreset() {
     if (!trimmedPresetName) return;
@@ -1038,37 +984,7 @@ const AdvancedSearchScreen = ({
     const newPreset = {
       name: name,
       timestamp: Date.now(),
-      preset: {
-        anyField,
-        title,
-        creator,
-        date,
-        completionStatus,
-        crossoverStatus,
-        singleChapter,
-        wordCount,
-        language,
-        fandoms,
-        rating,
-        warnings,
-        categories,
-        characters,
-        relationships,
-        additionalTags,
-        excludedFandoms,
-        excludedCharacters,
-        excludedRelationships,
-        excludedAdditionalTags,
-        excludedRatings,
-        excludedWarnings,
-        hits,
-        kudos,
-        comments,
-        bookmarks,
-        sortBy,
-        sortDirection,
-        canonicalTagName: activeCanonicalTag,
-      },
+      preset: draft,
     };
 
     await pushJsonPreset(newPreset);
@@ -1078,37 +994,7 @@ const AdvancedSearchScreen = ({
   async function saveTempPreset() {
     const newPreset = {
       timestamp: Date.now(),
-      preset: {
-        anyField,
-        title,
-        creator,
-        date,
-        completionStatus,
-        crossoverStatus,
-        singleChapter,
-        wordCount,
-        language,
-        fandoms,
-        rating,
-        warnings,
-        categories,
-        characters,
-        relationships,
-        additionalTags,
-        excludedFandoms,
-        excludedCharacters,
-        excludedRelationships,
-        excludedAdditionalTags,
-        excludedRatings,
-        excludedWarnings,
-        hits,
-        kudos,
-        comments,
-        bookmarks,
-        sortBy,
-        sortDirection,
-        canonicalTagName: activeCanonicalTag,
-      },
+      preset: draft,
     };
 
     await setTempPreset(newPreset);
@@ -1168,8 +1054,8 @@ const AdvancedSearchScreen = ({
     setKudos(presetToLoad.preset.kudos || '');
     setComments(presetToLoad.preset.comments || '');
     setBookmarks(presetToLoad.preset.bookmarks || '');
-    setSortBy(presetToLoad.preset.sortBy || '');
-    setSortDirection(presetToLoad.preset.sortDirection || '');
+    setSortBy(presetToLoad.preset.sortBy || EMPTY_FORM.sortBy);
+    setSortDirection(presetToLoad.preset.sortDirection || EMPTY_FORM.sortDirection);
 
     setPresetName(presetToLoad.name || '');
   }
@@ -1214,8 +1100,8 @@ const AdvancedSearchScreen = ({
     setKudos(presetToLoad.preset.kudos || '');
     setComments(presetToLoad.preset.comments || '');
     setBookmarks(presetToLoad.preset.bookmarks || '');
-    setSortBy(presetToLoad.preset.sortBy || '');
-    setSortDirection(presetToLoad.preset.sortDirection || '');
+    setSortBy(presetToLoad.preset.sortBy || EMPTY_FORM.sortBy);
+    setSortDirection(presetToLoad.preset.sortDirection || EMPTY_FORM.sortDirection);
 
     setPresetName(presetToLoad.name || '');
   }

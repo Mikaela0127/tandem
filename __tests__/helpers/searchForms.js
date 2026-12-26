@@ -10,6 +10,7 @@ const one = (field, value, key, sent = value) => [
 ];
 
 export const SEARCH_FORMS = [
+  ['nothing', {}, null, {}],
   one('anyField', '诡秘之主', 'query'),
   one('title', 'Winter', 'title'),
   one('creator', 'jiux', 'creators'),

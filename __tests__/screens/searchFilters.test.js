@@ -115,17 +115,6 @@ const WAYS = {
     await settle();
   },
 };
-// Where the three ways differ today: a preset loses its excluded tags and the tag whose page it
-// is, and the form orders by best match what was stored without an order.
-const asSent = (way, form, tagName, filters) => {
-  if (way === 'a preset of the search page') {
-    const { 'work_search[excluded_tag_names]': _forgotten, ...rest } = filters;
-    return { tagName: null, filters: rest };
-  }
-  if (way === 'the form' && !form.sortBy) return { tagName, filters: { ...filters, 'work_search[sort_column]': '_score' } };
-  return { tagName, filters };
-};
-
 beforeEach(() => {
   jest.useFakeTimers();
   jest.spyOn(console, 'log').mockImplementation(() => {});
@@ -140,15 +129,8 @@ afterEach(() => {
 });
 
 describe.each(Object.keys(WAYS))('%s', way => {
-  test.each(SEARCH_FORMS)('%s', async (_name, form, tagName, filters) => {
+  test.each([...SEARCH_FORMS, ...OLD_FORMS])('%s', async (_name, form, tagName, filters) => {
     await WAYS[way](form);
-    const sent = asSent(way, form, tagName, filters);
-    expect(last()).toEqual({ tagName: sent.tagName, filters: Object.entries(sent.filters), page: 1 });
+    expect(last()).toEqual({ tagName, filters: Object.entries(filters), page: 1 });
   });
-});
-
-test.each(OLD_FORMS)('an old preset: %s', async (_name, form, tagName, filters) => {
-  await WAYS['the form'](form);
-  const sent = asSent('the form', form, tagName, filters);
-  expect(last()).toEqual({ tagName, filters: Object.entries(sent.filters), page: 1 });
 });
