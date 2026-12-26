@@ -31,7 +31,7 @@ import { hairline, radius, switchColors } from '../../utils/tokens';
 import { useTextScale } from '../../utils/windowSize';
 import { chooseFont } from '../../reader/fontFile';
 import { patchReaderSettings, useReaderSettings } from '../../reader/readerSettings';
-import { TYPE_STYLE_ID } from '../../reader/typeCss';
+import { typeStyles } from '../../reader/typeCss';
 import { usePageType } from '../../reader/usePageType';
 import CustomDropdown from '../../components/common/CustomDropdown';
 import Segmented from '../../components/common/Segmented';
@@ -298,7 +298,7 @@ const PreferencesScreen = ({ route }) => {
           border-radius: 4px;
         }
       </style>
-      <style id="${TYPE_STYLE_ID}">${latestTypeCss.current}</style>
+      ${typeStyles(latestTypeCss.current)}
       <style>
         html body {
           max-width: none;

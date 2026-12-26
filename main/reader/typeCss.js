@@ -1,12 +1,15 @@
-// The reader's text settings as CSS. They stand in one style element after the work's own CSS, so
-// that they can change on an open page. A setting at its default adds no rule: the text then looks
-// as the work and the base style (web/worksScreen/fetchChapter.js) have it.
+// The reader's text settings as CSS. They stand after the work's own CSS, in style elements of their
+// own, so that they can change on an open page. A setting at its default adds no rule: the text then
+// looks as the work and the base style (web/worksScreen/fetchChapter.js) have it.
 import i18n from 'i18next';
 import { Platform } from 'react-native';
 import { IS_TABLET, readerLine } from '../utils/tablet';
+import { escapeStyleText } from '../web/worksScreen/serializeHtml';
 import { textSize } from './readerSettings';
 
-export const TYPE_STYLE_ID = 'tdm-type';
+const STYLE_IDS = ['tdm-type-font', 'tdm-type'];
+// On the elements whose class the work's CSS names.
+export const OWN_LOOK = 'data-tdm-own';
 // What the page has under the text without anything that needs more.
 export const PAGE_ROOM = 120;
 
@@ -67,13 +70,14 @@ function fontUrl(value) {
   );
 }
 
-// Everything in the work inherits font and line height from its root. The paragraphs of the story
-// itself are named too, to win over a work's rule for every <p>. A paragraph or box with a class of
-// its own (a chat message, a letter) keeps what the author gave it.
-const STORY_P = 'html #workskin .userstuff > p:not([class]), html #workskin > p:not([class])';
-// Those whose class nobody has styled, such as the ones a word processor leaves behind. In a rule of
-// its own: web views from before 2021 do not know the selector, and would drop the rule.
-const PLAIN_P = 'html #workskin p:where(:not(.userstuff [class] p))';
+// Everything in the work inherits font and line height from its root. The paragraphs are named too, to
+// win over a work's rule for every <p>. A paragraph or box with a look of its own (a chat message, a
+// letter) keeps what the author gave it.
+const ROOTS = 'html #workskin, html #workskin .userstuff';
+const STORY_P = `html #workskin .userstuff > p:not([${OWN_LOOK}]), html #workskin > p:not([${OWN_LOOK}])`;
+// Those in a list, a quotation or a plain box. In a rule of its own: web views from before 2021 do not
+// know the selector, and would drop the rule.
+const PLAIN_P = `html #workskin p:where(:not(.userstuff [${OWN_LOOK}], .userstuff [${OWN_LOOK}] p))`;
 
 /**
  * The CSS of `settings` (readerSettings.js). `longest` is the longest line on a tablet, null on a
@@ -96,13 +100,14 @@ export function typeCss(settings, { longest = null, hant = false, opensFile = tr
     variables.push(`--tdm-tr-line: ${+(line + 0.15).toFixed(2)};`);
   }
   const rules = [
+    // Always the first line (see parts()).
     face === 'file' && opensFile ? `@font-face {font-family: '${FILE_FONT}'; src: url('${fontUrl(font)}')}` : '',
     `html body { font-family: ${stack}; font-size: ${textSize(settings)}em; line-height: ${line}; ` +
       `max-width: ${longest ?? `${phone.width}px`}; ` +
       // The reader's bars and sheets need more (tdmSetRoom of positionScript.js).
       `padding: 20px ${longest ? 20 : phone.side}px var(--tdm-room, ${PAGE_ROOM}px); }`,
     variables.length > 0 ? `:root { ${variables.join(' ')} }` : '',
-    story.length > 0 ? `html #workskin, ${STORY_P} { ${story.join(' ')} }` : '',
+    ...(story.length > 0 ? [`${ROOTS}, ${STORY_P}`, PLAIN_P].map(which => `${which} { ${story.join(' ')} }`) : []),
     // The gap is the larger one of the two margins that meet, so both are set.
     ...(para !== 1
       ? [STORY_P, PLAIN_P].map(which => `${which} { margin-top: ${para}em; margin-bottom: ${para}em; }`)
@@ -119,17 +124,31 @@ export const pageTypeCss = (settings, textScale) =>
     opensFile: Platform.OS === 'android',
   });
 
+// The font file's rule apart from the others: put in anew it loads the file again, and there is no text
+// until it has.
+const parts = css => {
+  const end = css.startsWith('@font-face') ? css.indexOf('\n') + 1 : 0;
+  return [css.slice(0, end), css.slice(end)];
+};
+
+/** Such CSS for a page that is being made. */
+export const typeStyles = css =>
+  parts(css)
+    .map((part, i) => `<style id="${STYLE_IDS[i]}">${escapeStyleText(part)}</style>`)
+    .join('\n  ');
+
 /** Puts such CSS on an open page. The place in the text is kept, also while a font still loads. */
 export const typeCssJs = css => `
-    (function (css) {
-      var style = document.getElementById('${TYPE_STYLE_ID}');
-      if (!style || style.textContent === css) return;
-      style.textContent = css;
-      var hold = function () {
-        if (window.tdmTextResized) window.tdmTextResized();
+    (function (parts) {
+      var styles = ${JSON.stringify(STYLE_IDS)}.map(function (id) { return document.getElementById(id); });
+      var differs = function (style, i) { return style && style.textContent !== parts[i]; };
+      if (!styles.some(differs)) return;
+      var change = function () {
+        styles.forEach(function (style, i) { if (differs(style, i)) style.textContent = parts[i]; });
       };
-      hold();
-      if (document.fonts) document.fonts.load("1em '${FILE_FONT}'").then(hold, function () {});
-    })(${JSON.stringify(css)});
+      if (!window.tdmChangeText) return change();
+      window.tdmChangeText(change);
+      if (document.fonts) document.fonts.load("1em '${FILE_FONT}'").then(window.tdmTextResized, function () {});
+    })(${JSON.stringify(parts(css))});
     true;
 `;

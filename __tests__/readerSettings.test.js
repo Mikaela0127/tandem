@@ -146,10 +146,10 @@ test('a change made before the stored values are there wins over them', async ()
 
 test('the font file of the old versions follows the chosen font', async () => {
   await start();
-  await store.patchReaderSettings({ face: 'file', font: 'file:///f.ttf', fontFamily: 'F' });
-  expect(row()).toMatchObject({ useCustomFont: 1, font: 'file:///f.ttf', fontFamily: 'F' });
+  await store.patchReaderSettings({ face: 'file', font: 'file:///f.ttf', fontFamily: 'F', size: 2, customSize: true });
+  expect(row()).toMatchObject({ useCustomFont: 1, font: 'file:///f.ttf', fontFamily: 'F', useCustomSize: 1 });
   await store.patchReaderSettings(store.TEXT_DEFAULTS);
-  expect(row()).toMatchObject({ useCustomFont: 0, font: 'file:///f.ttf' });
+  expect(row()).toMatchObject({ useCustomFont: 0, font: 'file:///f.ttf', useCustomSize: 0 });
   expect(store.getReaderSettings()).toEqual({ ...store.DEFAULTS, font: 'file:///f.ttf', fontFamily: 'F' });
 });
 
@@ -163,6 +163,15 @@ test('a stored value that means nothing counts as the default, a number outside 
   await store.patchReaderSettings({ line: 1.7000000000000002, size: NaN });
   expect(store.getReaderSettings()).toMatchObject({ line: 1.7, size: 1 });
   expect(json().readerLine).toBe(1.7);
+  mockStored.set('Settings', JSON.stringify({ readerMargin: 'huge', readerPaperLight: 'pink', readerPaperDark: 'green ' }));
+  expect(await start()).toEqual(store.DEFAULTS);
+});
+
+test('each kind of theme has a paper of its own', async () => {
+  await start();
+  await store.patchReaderSettings({ paperLight: 'parchment', paperDark: 'black' });
+  expect(json()).toEqual({ readerPaperLight: 'parchment', readerPaperDark: 'black' });
+  expect(await start()).toMatchObject({ paperLight: 'parchment', paperDark: 'black' });
 });
 
 test('who asks later gets the values as they are then', async () => {

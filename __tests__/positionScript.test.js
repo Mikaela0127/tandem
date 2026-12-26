@@ -384,3 +384,101 @@ describe('a change of the page width', () => {
     expect(api.tdmReportedPosition().anchor).toEqual(before.anchor);
   });
 });
+
+describe('a change of the text on an open page', () => {
+  beforeEach(() => jest.useFakeTimers());
+  afterEach(() => jest.useRealTimers());
+
+  // One block of 3000: lines of 10 letters, the first 100 of them of dialogue. `perLine` is how many
+  // letters of the rest fit into a line, so that both parts grow differently.
+  function oneBlock(scrollY) {
+    const page = load([{ tag: 'DIV', text: 'x' }], { scrollY });
+    const text = { nodeType: 3, isConnected: true };
+    let perLine = 10;
+    const LINE = 20;
+    const lineOf = letter => (letter < 1000 ? Math.floor(letter / 10) : 100 + Math.floor((letter - 1000) / perLine));
+    const height = () => LINE * (lineOf(1999) + 1);
+    page.win.scrollTo = (_x, y) => {
+      page.win.scrollY = Math.max(0, y);
+    };
+    page.win.scrollBy = (_x, y) => page.win.scrollTo(0, page.win.scrollY + y);
+    page.grow(height());
+    const [block] = page.api.tdmBlocks();
+    block.contains = node => node === text;
+    const asked = [];
+    page.doc.caretRangeFromPoint = (x, y) => {
+      asked.push([x, y]);
+      const line = Math.floor((y + page.win.scrollY) / LINE);
+      // The line at the top is an empty one.
+      if (y === 1) return { startContainer: block, startOffset: 0 };
+      const range = {
+        startContainer: text,
+        startOffset: line < 100 ? line * 10 + 5 : 1000 + (line - 100) * perLine + 5,
+        setStart: (_node, at) => { range.startOffset = at; },
+        setEnd() {},
+        getBoundingClientRect: () => ({ top: LINE * lineOf(range.startOffset) - page.win.scrollY, height: LINE }),
+      };
+      return range;
+    };
+    const wrap = letters => page.win.tdmChangeText(() => {
+      perLine = letters;
+      page.grow(height());
+    });
+    return { ...page, wrap, asked, topLetter: () => page.doc.caretRangeFromPoint(0, 10).startOffset };
+  }
+
+  test('in a block higher than the window the letter at the top stays there, change after change', () => {
+    const { win, api, wrap, asked, topLetter } = oneBlock(2400);
+    api.tdmReportedPosition();
+    const before = topLetter();
+    wrap(5);
+    expect(topLetter()).toBe(before);
+    expect(win.scrollY).toBe(2000 + 20 * 40);
+    jest.runAllTimers();
+    const looked = asked.length;
+    for (const letters of [4, 7, 3, 10]) wrap(letters);
+    expect(asked).toHaveLength(looked);
+    expect(win.scrollY).toBe(2400);
+  });
+
+  test('after the reader has moved, it is another letter', () => {
+    const { win, api, wrap } = oneBlock(2400);
+    api.tdmReportedPosition();
+    wrap(5);
+    api.tdmUserTookOver();
+    win.scrollY = 3000;
+    api.tdmReportedPosition();
+    wrap(10);
+    expect(win.scrollY).toBe(2500);
+  });
+
+  test('at the end of a chapter the paragraph at the top stays, not the end', () => {
+    const { win, api, grow } = load(paragraphs(20), { scrollY: 1700 });
+    expect(api.tdmReportedPosition().progress).toBe(1);
+    win.tdmChangeText(() => grow(150));
+    expect(win.scrollY).toBeCloseTo(17 * 150 + 0.5, 1);
+    jest.runAllTimers();
+    // Turned then, it does not go to the end either.
+    win.innerWidth = 700;
+    grow(100);
+    win.listeners.resize();
+    expect(win.scrollY).toBeCloseTo(1700, 0);
+  });
+
+  test('one that comes by itself waits until no finger is on the page and nothing moves', () => {
+    const { win, api } = load(paragraphs(20), { scrollY: 450 });
+    const change = jest.fn();
+    win.listeners.touchstart();
+    win.tdmChangeTextAtRest(change);
+    jest.advanceTimersByTime(1000);
+    api.tdmScrolling();
+    win.listeners.touchend({ touches: [] });
+    jest.advanceTimersByTime(1000);
+    expect(change).not.toHaveBeenCalled();
+    api.tdmReportedPosition();
+    jest.advanceTimersByTime(200);
+    expect(change).toHaveBeenCalledTimes(1);
+    win.tdmChangeTextAtRest(change);
+    expect(change).toHaveBeenCalledTimes(2);
+  });
+});

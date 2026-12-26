@@ -2,7 +2,7 @@ import { PixelRatio } from 'react-native';
 import { pageVariables } from '../../reader/pageTheme';
 import { readerTheme } from '../../reader/papers';
 import { loadedReaderSettings } from '../../reader/readerSettings';
-import { pageTypeCss, TYPE_STYLE_ID } from '../../reader/typeCss';
+import { OWN_LOOK, pageTypeCss, typeStyles } from '../../reader/typeCss';
 import { getDownloaded, isDownloaded } from '../../downloads/Downloader';
 import getUrl from '../requestManager';
 import { escapeStyleText, sanitizeStoredHtml, serializeElement } from './serializeHtml';
@@ -140,6 +140,16 @@ function getElementText(element) {
 export const READER_PAGE_POLICY =
   '<meta http-equiv="Content-Security-Policy" content="script-src \'none\'; object-src \'none\'">';
 
+// Marks what has a class that the work's CSS names, for the reader's text settings to leave alone. In
+// such HTML a "<" opens a tag and nothing else (serializeHtml.js).
+function markOwnLooks(html, css) {
+  const named = new Set(Array.from(css.matchAll(/\.(-?[_a-z][\w-]*)/gi), ([, name]) => name));
+  if (named.size === 0) return html;
+  return html.replace(/<[a-z][^<>]*? class="([^"]*)"/gi, (tag, classes) =>
+    classes.split(/\s+/).some(name => named.has(name)) ? `${tag} ${OWN_LOOK}=""` : tag,
+  );
+}
+
 /** The page of a chapter. `appTheme` is the app's: which paper goes with it, the settings say. */
 export async function createCompleteHtml(chapterHtml, cssStyles, appTheme) {
   const settings = await loadedReaderSettings();
@@ -244,11 +254,11 @@ export async function createCompleteHtml(chapterHtml, cssStyles, appTheme) {
     /* AO3 extracted styles (will override theme styles where specifically defined) */
     ${escapeStyleText(cssStyles || '')}
   </style>
-  <style id="${TYPE_STYLE_ID}">${escapeStyleText(pageTypeCss(settings, PixelRatio.getFontScale()))}</style>
+  ${typeStyles(pageTypeCss(settings, PixelRatio.getFontScale()))}
 </head>
 <body>
   <div id="workskin">
-    ${chapterHtml}
+    ${markOwnLooks(chapterHtml, cssStyles || '')}
   </div>
 </body>
 </html>`;

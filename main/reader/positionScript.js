@@ -176,6 +176,7 @@ export const POSITION_SCRIPT_BODY = `
     let tdmHeight = window.innerHeight;
     let tdmHeld = null; // the place read after the last scroll
     let tdmHeldAt = null; // the scroll offset where it was put back
+    let tdmLetter = null; // see tdmHoldLetter
     let tdmHolding = false;
     let tdmHoldTimers = [];
     let tdmScrollingSince = null;
@@ -212,6 +213,7 @@ export const POSITION_SCRIPT_BODY = `
         return position;
       }
       tdmHeldAt = null;
+      tdmLetter = null;
       tdmHeld = position;
       return position;
     }
@@ -259,9 +261,11 @@ export const POSITION_SCRIPT_BODY = `
     }
 
     function tdmPutBack() {
+      const letter = tdmLetter ? tdmLetter.range.getBoundingClientRect() : null;
       if (tdmAwaited) tdmScrollToPosition(tdmAwaited);
       else if (tdmHeld.progress <= 0) window.scrollTo(0, 0);
       else if (tdmHeld.progress >= 1) window.scrollTo(0, tdmMaxScroll());
+      else if (letter && letter.height > 0) window.scrollBy(0, letter.top - tdmLetter.top);
       else tdmScrollToPosition(tdmHeld);
       tdmHeldAt = window.scrollY;
       tdmAwaitedAt = window.scrollY;
@@ -312,12 +316,45 @@ export const POSITION_SCRIPT_BODY = `
       tdmPutBack();
     }
     window.addEventListener('resize', tdmWidthChanged);
-    // Called by the app: the reader's text settings, and Android's own text size, change an open
-    // page without a resize.
+
+    // Called by the app: the text has another size, spacing or font, without a resize.
     window.tdmTextResized = function () {
+      // At the end of a chapter it is the text that is being read, not the end.
+      if (tdmHeld && tdmHeld.progress >= 1) tdmHeld = { progress: 0.9999, anchor: tdmHeld.anchor };
       tdmHold();
       tdmOnTextResized();
     };
+    // The same for a change that the app makes in the open page.
+    window.tdmChangeText = function (change) {
+      tdmHoldLetter();
+      change();
+      window.tdmTextResized();
+    };
+    // And for one that comes by itself: not while the reader moves the text.
+    window.tdmChangeTextAtRest = function (change) {
+      if (tdmTouching || tdmScrollingSince !== null) setTimeout(window.tdmChangeTextAtRest, 200, change);
+      else window.tdmChangeText(change);
+    };
+
+    // In a block higher than the window, such as a chapter with line breaks instead of paragraphs, a
+    // share of the height is a poor measure once the lines break anew: a letter is held there.
+    function tdmHoldLetter() {
+      // The one held is still there where the page was put back to it.
+      if (tdmLetter && tdmHeldAt !== null && Math.abs(window.scrollY - tdmHeldAt) < 2) return;
+      tdmLetter = null;
+      const block = tdmHeld && tdmHeld.anchor ? tdmBlocks()[tdmHeld.anchor.seg] : null;
+      if (!block || block.getBoundingClientRect().height <= window.innerHeight) return;
+      // An empty line has none.
+      for (let y = 1; y < 100 && !tdmLetter; y += 10) {
+        const range = document.caretRangeFromPoint(window.innerWidth / 2, y);
+        if (!range || range.startContainer.nodeType !== 3 || !block.contains(range.startContainer)) continue;
+        const end = Math.max(1, range.startOffset);
+        range.setStart(range.startContainer, end - 1);
+        range.setEnd(range.startContainer, end);
+        const rect = range.getBoundingClientRect();
+        if (rect.height > 0) tdmLetter = { range: range, top: rect.top };
+      }
+    }
     // A tap, such as the one that shows the bars, leaves the page where it was.
     window.addEventListener('touchend', function (e) {
       tdmTouching = !!(e && e.touches && e.touches.length > 0);

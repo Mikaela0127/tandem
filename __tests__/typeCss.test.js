@@ -17,7 +17,7 @@ function load(platform, screen, language = 'en') {
   });
   return module;
 }
-const { typeCss, typeCssJs } = load({ OS: 'android' }, PHONE);
+const { typeCss, typeCssJs, typeStyles } = load({ OS: 'android' }, PHONE);
 
 const css = (changes, device) => typeCss({ ...DEFAULTS, ...changes }, device);
 const rules = text => text.split('\n');
@@ -40,17 +40,17 @@ test('the font of the text and of a translation into each kind of Chinese', () =
   const serif = css({ face: 'serif' });
   expect(rules(serif)[0]).toContain("font-family: ui-serif, 'Songti SC', 'Songti TC', serif;");
   expect(serif).toMatch(/:root \{ --tdm-tr-hant: "Songti TC", [^;]*serif; --tdm-tr-hans: "Songti SC", [^;]*serif; \}/);
-  expect(serif).toMatch(/html #workskin, .*\.userstuff > p:not\(\[class\]\).* \{ font-family: ui-serif, /);
+  expect(serif).toMatch(/html #workskin, html #workskin \.userstuff, .* \{ font-family: ui-serif, /);
   expect(css({ face: 'serif' }, { hant: true })).toContain("ui-serif, 'Songti TC', 'Songti SC', serif;");
   expect(css({ face: 'kai' })).toContain("ui-serif, 'Kaiti SC', 'Kaiti TC', serif;");
   expect(css({ face: 'kai' })).toContain('--tdm-tr-hant: "Kaiti TC"');
 });
 
 test('a font file under a name of our own, which no stored name or path can break out of', () => {
-  const font = "file:///c/My Font (1)'.ttf');}</style><script>x()</script>";
+  const font = "file:///c/My Font (1)'.ttf');}</style><script>x()</script>\\\n\u0000";
   const file = css({ face: 'file', font, fontFamily: "a}</style>'" });
   expect(rules(file)[0]).toBe(
-    "@font-face {font-family: 'tdm-custom-font'; src: url('file:///c/My%20Font%20%281%29%27.ttf%27%29;}%3C/style%3E%3Cscript%3Ex%28%29%3C/script%3E')}",
+    "@font-face {font-family: 'tdm-custom-font'; src: url('file:///c/My%20Font%20%281%29%27.ttf%27%29;}%3C/style%3E%3Cscript%3Ex%28%29%3C/script%3E%5C%0A%00')}",
   );
   expect(file).toContain("font-family: 'tdm-custom-font', -apple-system");
   expect(file).toContain('--tdm-tr-hant: "tdm-custom-font", "PingFang TC"');
@@ -73,11 +73,17 @@ test('the distance of lines, and a little more for a translation', () => {
   expect(css({ line: 1.4 })).toContain('--tdm-tr-line: 1.55;');
 });
 
-test('the distance of paragraphs; web views without :where() keep the first of the two rules', () => {
-  const [, story, plain] = rules(css({ para: 0.4 }));
-  expect(story).toMatch(/> p:not\(\[class\]\) \{ margin-top: 0\.4em; margin-bottom: 0\.4em; \}$/);
-  expect(story).not.toContain(':where');
-  expect(plain).toMatch(/^html #workskin p:where\(.*\) \{ margin-top: 0\.4em; margin-bottom: 0\.4em; \}$/);
+test("every paragraph follows, but for those with a look of the author's; old web views keep the first of two rules", () => {
+  const story = 'html #workskin .userstuff > p:not([data-tdm-own]), html #workskin > p:not([data-tdm-own])';
+  const plain = 'html #workskin p:where(:not(.userstuff [data-tdm-own], .userstuff [data-tdm-own] p))';
+  expect(rules(css({ para: 0.4 })).slice(1)).toEqual([
+    `${story} { margin-top: 0.4em; margin-bottom: 0.4em; }`,
+    `${plain} { margin-top: 0.4em; margin-bottom: 0.4em; }`,
+  ]);
+  expect(rules(css({ line: 2 })).slice(2)).toEqual([
+    `html #workskin, html #workskin .userstuff, ${story} { line-height: 2; }`,
+    `${plain} { line-height: 2; }`,
+  ]);
 });
 
 test('the margins of a phone; on a tablet they change the line, not the edge', () => {
@@ -119,36 +125,60 @@ describe('for this device', () => {
 });
 
 describe('on an open page', () => {
+  // The two style elements of a page that was made with `text`, each noting what is put into it.
   function page(text, fonts) {
-    const style = { textContent: text };
-    const win = { tdmTextResized: jest.fn() };
-    const document = { getElementById: id => (id === 'tdm-type' ? style : null), fonts };
-    return { style, win, run: next => new Function('window', 'document', typeCssJs(next))(win, document) };
+    const styles = Object.fromEntries(
+      Array.from(typeStyles(text).matchAll(/<style id="([^"]*)">([^<]*)<\/style>/g), ([, id, content]) => {
+        const put = [content];
+        return [id, { put, get textContent() { return put.at(-1); }, set textContent(next) { put.push(next); } }];
+      }),
+    );
+    const win = { tdmChangeText: jest.fn(change => change()), tdmTextResized: jest.fn() };
+    const document = { getElementById: id => styles[id] ?? null, fonts };
+    const run = next => new Function('window', 'document', typeCssJs(next))(win, document);
+    return { styles, win, run, css: () => styles['tdm-type-font'].textContent + styles['tdm-type'].textContent };
   }
+  const FILE = { face: 'file', font: 'file:///it\'s "f".ttf' };
 
   test('a change keeps the place, now and when a font has loaded; the same text again does nothing', async () => {
     const fonts = { load: jest.fn(async () => []) };
-    const { style, win, run } = page(css(), fonts);
+    const { win, run, css: now } = page(css(), fonts);
     run(css());
-    expect(win.tdmTextResized).not.toHaveBeenCalled();
-    const next = css({ face: 'file', font: 'file:///it\'s "f".ttf', line: 2 });
+    expect(win.tdmChangeText).not.toHaveBeenCalled();
+    const next = css({ ...FILE, line: 2 });
     run(next);
-    expect(style.textContent).toBe(next);
-    expect(win.tdmTextResized).toHaveBeenCalledTimes(1);
+    expect(now()).toBe(next);
+    expect(win.tdmChangeText).toHaveBeenCalledTimes(1);
+    expect(win.tdmTextResized).not.toHaveBeenCalled();
     expect(fonts.load).toHaveBeenCalledWith("1em 'tdm-custom-font'");
     await Promise.resolve();
-    expect(win.tdmTextResized).toHaveBeenCalledTimes(2);
+    expect(win.tdmTextResized).toHaveBeenCalledTimes(1);
   });
 
-  test('a font that does not load, and a page without the style or without fonts to ask', async () => {
+  test('the font file is loaded anew only where it is another one', () => {
+    const { styles, run, css: now } = page(css(FILE));
+    const [made] = styles['tdm-type-font'].put;
+    expect(made).toContain('@font-face');
+    run(css({ ...FILE, line: 2 }));
+    run(css({ ...FILE, line: 2.1 }));
+    expect(styles['tdm-type-font'].put).toEqual([made]);
+    expect(now()).toBe(css({ ...FILE, line: 2.1 }));
+    run(css({ face: 'file', font: 'file:///g.ttf', line: 2.1 }));
+    expect(styles['tdm-type-font'].put).toHaveLength(2);
+    run(css());
+    expect(now()).toBe(css());
+  });
+
+  test('a font that does not load, and a page without a place to keep, the styles or fonts to ask', async () => {
     const { win, run } = page(css(), { load: async () => { throw new Error('gone'); } });
     run(css({ line: 2 }));
     await Promise.resolve();
     await Promise.resolve();
-    expect(win.tdmTextResized).toHaveBeenCalledTimes(1);
-    const old = page(css());
-    old.run(css({ line: 2 }));
-    expect(old.style.textContent).toBe(css({ line: 2 }));
+    expect(win.tdmTextResized).not.toHaveBeenCalled();
+    const preview = page(css());
+    delete preview.win.tdmChangeText;
+    preview.run(css({ line: 2 }));
+    expect(preview.css()).toBe(css({ line: 2 }));
     expect(() => new Function('window', 'document', typeCssJs(css()))({}, { getElementById: () => null })).not.toThrow();
   });
 });

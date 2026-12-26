@@ -25,7 +25,8 @@ function page(chapterHtml, cssStyles = '', settings = {}) {
   loadReaderSettings({ getSettings: async () => ({ useCustomFont: false, useCustomSize: false, ...settings }), updateSettings: async () => {} });
   return createCompleteHtml(chapterHtml, cssStyles, null);
 }
-const typeOf = html => /<style id="tdm-type">([^<]*)<\/style>\s*<\/head>/.exec(html)[1];
+const typeOf = html =>
+  /<style id="tdm-type-font">([^<]*)<\/style>\s*<style id="tdm-type">([^<]*)<\/style>\s*<\/head>/.exec(html).slice(1).join('');
 
 describe('reader page (createCompleteHtml)', () => {
   test('a script policy comes first in <head>; images, styles, fonts and <base> stay open', async () => {
@@ -69,9 +70,30 @@ describe('reader page (createCompleteHtml)', () => {
       fontSize: '1em;}</style><script>x()</script>',
     });
     expect(html).not.toContain('<script>');
-    expect(html.match(/<style/g)).toHaveLength(2);
+    expect(html.match(/<style/g)).toHaveLength(3);
     expect(typeOf(html)).toContain("@font-face {font-family: 'tdm-custom-font'; src: url('file:///c/My%20Font%20%281%29%27.ttf");
     expect(typeOf(html)).toContain('font-size: 1em;');
+  });
+});
+
+describe("a work's own CSS", () => {
+  test('cannot leave its <style> element', async () => {
+    const html = await page('<p>x</p>', 'p { color: red; } </style><script>x()</script>');
+    expect(html.match(/<\/style>/g)).toHaveLength(3);
+    expect(html.indexOf('<script>')).toBeLessThan(html.indexOf('</style>'));
+  });
+
+  test('what it gives a look of its own is marked, for the text settings to leave alone', async () => {
+    const css = '#workskin .sms, #workskin p.Letter:first-child { padding: .5em; } #workskin .userstuff p { margin: 1.5em; }';
+    const text =
+      '<div class="userstuff"><p align="left" class="you sms">.sms class="sms"</p><p class="MsoNormal">a</p>' +
+      '<div class="Letter" align="left"><p>b</p></div><p class="letter smsx">c</p><p>d</p></div>';
+    const html = await page(text, css);
+    expect(html).toContain(
+      '<div class="userstuff" data-tdm-own=""><p align="left" class="you sms" data-tdm-own="">.sms class="sms"</p><p class="MsoNormal">a</p>' +
+        '<div class="Letter" data-tdm-own="" align="left"><p>b</p></div><p class="letter smsx">c</p><p>d</p></div>',
+    );
+    expect(await page(text)).toContain(text);
   });
 });
 
