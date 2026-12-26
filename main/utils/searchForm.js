@@ -61,6 +61,13 @@ export function normalizeForm(stored) {
 export const tagForm = ({ page, included, excluded }) =>
   normalizeForm({ canonicalTagName: page, additionalTags: included, excludedAdditionalTags: excluded });
 
+/** The form with the tags that were typed but not added yet: `typing` has them by field. */
+export const withTypedTags = (form, typing) =>
+  normalizeForm({
+    ...form,
+    ...Object.fromEntries(Object.entries(typing).map(([field, name]) => [field, [...form[field], name]])),
+  });
+
 const filled = value => (Array.isArray(value) ? value.length > 0 : !!value);
 
 /** Whether a stored form asks for anything: more than the order works come in anyway. */
@@ -68,6 +75,18 @@ export const searchesFor = stored =>
   Object.entries(normalizeForm(stored)).some(
     ([field, value]) => field !== 'typed' && filled(value) && value !== EMPTY_FORM[field],
   );
+
+/**
+ * The words of the search box after a change of the form they led to: they go with what they
+ * brought, which is the words themselves or a tag.
+ */
+export function typedAfter(before, after) {
+  const { typed } = before;
+  const brought =
+    before.canonicalTagName ?? (before.anyField === typed ? typed : before.additionalTags[0]?.name);
+  const kept = [after.canonicalTagName, after.anyField, ...after.additionalTags.map(tag => tag.name)];
+  return searchesFor(after) && (!brought || kept.includes(brought)) ? typed : '';
+}
 
 /**
  * What AO3 is asked for: the conditions in the order they are sent, and the canonical tag whose

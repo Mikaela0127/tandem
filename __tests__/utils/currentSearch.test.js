@@ -1,0 +1,317 @@
+// The search on show and the draft of it in the filter form: who changes which, and when AO3
+// is asked. One test for each line of the table in the design, and the races.
+import { EMPTY_FORM, normalizeForm } from '../../main/utils/searchForm';
+import { conditionsOf } from '../../main/utils/searchConditions';
+
+const t = key => key;
+let mockStored;
+let mockCheckTag;
+
+/** The module as the app has it after a start. */
+const load = (tablet = false) => {
+  let search;
+  jest.isolateModules(() => {
+    jest.doMock('react', () => ({ useSyncExternalStore: (_subscribe, read) => read() }));
+    jest.doMock('../../main/utils/tablet', () => ({ IS_TABLET: tablet }));
+    jest.doMock('../../main/web/other/tagUtils', () => ({ checkTagCanonical: tag => mockCheckTag(tag) }));
+    jest.doMock('../../main/storage/jsonSearches', () => ({
+      getTempPreset: async () => mockStored,
+      setTempPreset: jest.fn(async stored => { mockStored = stored; }),
+    }));
+    search = {
+      ...require('../../main/utils/currentSearch'),
+      stored: require('../../main/storage/jsonSearches').setTempPreset,
+    };
+  });
+  return {
+    ...search,
+    applied: () => search.useSearch().form,
+    draft: () => search.useDraft(),
+    number: () => search.useSearch().number,
+    remove: field =>
+      search.removeCondition(conditionsOf(search.useSearch().form, t).find(condition => condition.field === field)),
+  };
+};
+const form = fields => normalizeForm(fields);
+const names = tags => tags.map(({ name }) => name);
+
+beforeEach(() => {
+  jest.useFakeTimers();
+  jest.spyOn(console, 'warn').mockImplementation(() => {});
+  mockStored = null;
+  mockCheckTag = async tag => ({ isCanonical: tag.includes('|') });
+});
+afterEach(() => {
+  jest.useRealTimers();
+  console.warn.mockRestore();
+});
+
+describe('who changes what', () => {
+  test('a search from elsewhere has nothing of the one before, on show and in the form', () => {
+    const search = load();
+    search.runSearch({ title: 'A', canonicalTagName: 'B | C', wordCount: '>1' });
+    search.editDraft({ kudos: '>5' });
+    search.typeTag('fandoms', 'half');
+    expect(search.runSearch({ additionalTags: ['D'], typed: 'd' })).toBe(true);
+    expect(search.applied()).toEqual(form({ additionalTags: ['D'], typed: 'd' }));
+    expect(search.draft()).toEqual({ form: search.applied(), typing: {} });
+    expect(mockStored.preset).toEqual(search.applied());
+  });
+
+  test('a tag with a page of its own is searched there, any other as a tag of the works', async () => {
+    const search = load();
+    search.runSearch({ title: 'A' });
+    await search.runTagSearch('B | C', { typed: 'b' });
+    expect(search.applied()).toEqual(form({ canonicalTagName: 'B | C', typed: 'b' }));
+    await search.runTagSearch('D');
+    expect(search.applied()).toEqual(form({ additionalTags: ['D'] }));
+    mockCheckTag = async () => { throw new Error('offline'); };
+    await search.runTagSearch('E | F');
+    expect(search.applied()).toEqual(form({ additionalTags: ['E | F'] }));
+  });
+
+  test('a preset picked in the form changes the list only with the search', () => {
+    const search = load();
+    search.runSearch({ title: 'A' });
+    const before = search.useSearch();
+    search.typeTag('fandoms', 'half');
+    search.loadDraft({ creator: 'B' });
+    expect(search.useSearch()).toBe(before);
+    expect(search.draft()).toEqual({ form: form({ creator: 'B' }), typing: {} });
+    search.searchDraft();
+    expect(search.applied()).toEqual(form({ creator: 'B' }));
+  });
+
+  test('edits wait for the search, which takes a typed tag along', () => {
+    const search = load();
+    search.runSearch({ title: 'A' });
+    const before = search.useSearch();
+    search.editDraft({ title: 'B ', fandoms: [{ id: 1, name: 'C' }] });
+    search.typeTag('fandoms', ' D ');
+    search.typeTag('excludedCharacters', 'E');
+    search.typeTag('characters', ' ');
+    expect(search.useSearch()).toBe(before);
+    expect(search.searchDraft()).toBe(true);
+    const { title, fandoms, excludedCharacters, characters } = search.applied();
+    expect([title, names(fandoms), names(excludedCharacters), characters]).toEqual(['B', ['C', 'D'], ['E'], []]);
+    expect(search.draft()).toEqual({ form: search.applied(), typing: {} });
+  });
+
+  test('a condition taken away is gone from the form too, whose other edits stay', () => {
+    const search = load();
+    search.runSearch({ title: 'A', wordCount: '>1' });
+    search.editDraft({ creator: 'B' });
+    search.typeTag('fandoms', 'half');
+    search.remove('title');
+    expect(search.applied()).toEqual(form({ wordCount: '>1' }));
+    expect(search.draft()).toEqual({ form: form({ wordCount: '>1', creator: 'B' }), typing: { fandoms: 'half' } });
+    jest.runAllTimers();
+    expect(search.draft().form.creator).toBe('B');
+  });
+
+  test('clearing empties both', () => {
+    const search = load();
+    search.runSearch({ title: 'A', typed: 'a' });
+    search.editDraft({ creator: 'B' });
+    search.typeTag('fandoms', 'half');
+    search.clearSearch();
+    expect(search.applied()).toEqual(EMPTY_FORM);
+    expect(search.draft()).toEqual({ form: EMPTY_FORM, typing: {} });
+    expect(mockStored.preset).toEqual(EMPTY_FORM);
+  });
+
+  test('clearing a form over the newest works does not ask for these again', () => {
+    const search = load();
+    const before = search.useSearch();
+    search.editDraft({ creator: 'B' });
+    search.clearSearch();
+    expect(search.useSearch()).toBe(before);
+    expect(search.draft().form).toEqual(EMPTY_FORM);
+  });
+});
+
+describe('a start of the app', () => {
+  const last = { timestamp: 1, preset: { title: 'A', additionalTags: ['plain'] } };
+
+  test('a phone begins with nothing, and reads nothing', async () => {
+    mockStored = last;
+    const search = load();
+    expect(search.useSearch()).toMatchObject({ form: EMPTY_FORM, ready: true });
+    await search.restoreSearch();
+    expect(search.applied()).toEqual(EMPTY_FORM);
+  });
+
+  test('a tablet begins with its last search, also in the form', async () => {
+    mockStored = last;
+    const search = load(true);
+    expect(search.useSearch().ready).toBe(false);
+    await search.restoreSearch();
+    expect(search.useSearch()).toMatchObject({ form: form(last.preset), ready: true });
+    expect(search.draft().form).toEqual(form(last.preset));
+    expect(search.stored).not.toHaveBeenCalled();
+  });
+
+  test('nothing stored, or nothing of use', async () => {
+    const search = load(true);
+    mockStored = { preset: 'broken' };
+    await search.restoreSearch();
+    expect(search.useSearch()).toMatchObject({ form: EMPTY_FORM, ready: true });
+  });
+
+  test('a search that started meanwhile wins over the last one', async () => {
+    mockStored = last;
+    const search = load(true);
+    const reading = search.restoreSearch();
+    search.runSearch({ creator: 'B' });
+    await reading;
+    expect(search.applied()).toEqual(form({ creator: 'B' }));
+  });
+});
+
+describe('newest wins', () => {
+  const answers = {};
+  beforeEach(() => {
+    mockCheckTag = tag => new Promise(resolve => { answers[tag] = () => resolve({ isCanonical: true }); });
+  });
+
+  test('of two tags the one tapped last, whichever AO3 answers first', async () => {
+    for (const order of [['A', 'B'], ['B', 'A']]) {
+      const search = load();
+      const runs = { A: search.runTagSearch('A'), B: search.runTagSearch('B') };
+      for (const tag of order) {
+        answers[tag]();
+        await runs[tag];
+      }
+      expect([await runs.A, await runs.B]).toEqual([false, true]);
+      expect(search.applied().canonicalTagName).toBe('B');
+      expect(search.stored).toHaveBeenCalledTimes(1);
+    }
+  });
+
+  test('a search started while a tag is looked up stays', async () => {
+    const search = load();
+    const run = search.runTagSearch('A');
+    search.runSearch({ title: 'B' });
+    answers.A();
+    expect(await run).toBe(false);
+    expect(search.applied()).toEqual(form({ title: 'B' }));
+  });
+
+  test('a tag tapped while a removal waits: the removal asks for nothing', async () => {
+    const search = load();
+    search.runSearch({ title: 'A', creator: 'B' });
+    search.remove('title');
+    const run = search.runTagSearch('A');
+    jest.runAllTimers();
+    expect(search.stored).toHaveBeenCalledTimes(1);
+    answers.A();
+    expect(await run).toBe(true);
+    expect(search.useSearch()).toMatchObject({ waiting: false, form: form({ canonicalTagName: 'A' }) });
+  });
+
+  test('a condition taken away while a tag is looked up: the tag is given up', async () => {
+    const search = load();
+    search.runSearch({ title: 'A', creator: 'B' });
+    const run = search.runTagSearch('A');
+    search.remove('title');
+    answers.A();
+    expect(await run).toBe(false);
+    jest.runAllTimers();
+    expect(search.applied()).toEqual(form({ creator: 'B' }));
+  });
+});
+
+test('several conditions taken away one after the other are one search', () => {
+  const search = load();
+  search.runSearch({ title: 'A', creator: 'B', wordCount: '>1', kudos: '>2' });
+  const shown = search.number();
+  for (const field of ['title', 'creator', 'wordCount']) {
+    search.remove(field);
+    jest.advanceTimersByTime(700);
+    expect(search.useSearch()).toMatchObject({ waiting: true, number: shown });
+  }
+  expect(search.applied()).toEqual(form({ kudos: '>2' }));
+  expect(search.stored).toHaveBeenCalledTimes(1);
+  jest.advanceTimersByTime(100);
+  expect(search.useSearch().waiting).toBe(false);
+  expect(search.number()).toBeGreaterThan(shown);
+  expect(search.stored).toHaveBeenCalledTimes(2);
+  expect(mockStored.preset).toEqual(form({ kudos: '>2' }));
+});
+
+test('works handed over with a search are taken once, and never by a later search', () => {
+  const search = load();
+  search.runSearch({ anyField: 'a' }, { firstPage: 'works of a' });
+  expect(search.takeFirstPage()).toBe('works of a');
+  expect(search.takeFirstPage()).toBeUndefined();
+  search.runSearch({ anyField: 'a' }, { firstPage: 'works of a' });
+  search.runSearch({ anyField: 'b' });
+  expect(search.takeFirstPage()).toBeUndefined();
+  search.runSearch({ anyField: 'a', title: 'c' }, { firstPage: 'works of a' });
+  search.remove('title');
+  jest.runAllTimers();
+  expect(search.takeFirstPage()).toBeUndefined();
+});
+
+describe('the words of the search box', () => {
+  const typed = search => search.applied().typed;
+
+  test('stay while the list still has what they led to', () => {
+    const search = load();
+    search.runSearch({ anyField: 'tea', sortBy: 'hits', typed: 'tea' });
+    search.editDraft({ wordCount: '>1' });
+    search.searchDraft();
+    search.remove('sortBy');
+    expect(typed(search)).toBe('tea');
+    search.remove('anyField');
+    expect(typed(search)).toBe('');
+  });
+
+  test.each([
+    ['the page of a tag', { canonicalTagName: 'Tea | Cha' }, 'canonicalTagName'],
+    ['a tag', { additionalTags: ['Tea time'] }, 'additionalTags'],
+  ])('go with %s', (_name, fields, field) => {
+    const search = load();
+    search.runSearch({ ...fields, typed: 'tea' });
+    search.editDraft({ anyField: 'cup', additionalTags: [...search.draft().form.additionalTags, { id: 1, name: 'Milk' }] });
+    search.searchDraft();
+    expect(typed(search)).toBe('tea');
+    search.remove(field);
+    expect(typed(search)).toBe('');
+  });
+
+  test('go when the words are changed in the form, when a preset takes their place, and with the last condition', () => {
+    const search = load();
+    const start = fields => search.runSearch({ ...fields, typed: 'tea' });
+    start({ anyField: 'tea' });
+    search.editDraft({ anyField: 'coffee' });
+    search.searchDraft();
+    expect(typed(search)).toBe('');
+    start({ canonicalTagName: 'Tea | Cha' });
+    search.loadDraft({ title: 'B' });
+    search.searchDraft();
+    expect(typed(search)).toBe('');
+    start({ rating: '10' }); // a preset that the words found by its name
+    search.remove('rating');
+    expect(typed(search)).toBe('');
+  });
+});
+
+test('listeners hear of a change until they leave', () => {
+  let subscribe;
+  jest.isolateModules(() => {
+    jest.doMock('react', () => ({ useSyncExternalStore: listen => { subscribe = listen; } }));
+    jest.doMock('../../main/utils/tablet', () => ({ IS_TABLET: false }));
+    jest.doMock('../../main/web/other/tagUtils', () => ({}));
+    jest.doMock('../../main/storage/jsonSearches', () => ({ setTempPreset: async () => {} }));
+    const { runSearch, useSearch } = require('../../main/utils/currentSearch');
+    useSearch();
+    const listener = jest.fn();
+    const leave = subscribe(listener);
+    runSearch({ title: 'A' });
+    expect(listener).toHaveBeenCalledTimes(1);
+    leave();
+    runSearch({ title: 'B' });
+    expect(listener).toHaveBeenCalledTimes(1);
+  });
+});
