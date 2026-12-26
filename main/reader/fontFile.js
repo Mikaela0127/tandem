@@ -57,8 +57,9 @@ async function importFont() {
     // Another name each time, or a page could go on with the font it has loaded under the old one.
     const path = `${folder()}${Date.now()}.${OPENTYPE.test(start) ? 'otf' : 'ttf'}`;
     await RNFS.moveFile(from, path);
-    await patchReaderSettings({ face: 'file', font: `file://${path}`, fontFamily: nameOf(file.name) });
-    await Promise.all(former.map(({ path: old }) => RNFS.unlink(old)));
+    const stored = await patchReaderSettings({ face: 'file', font: `file://${path}`, fontFamily: nameOf(file.name) });
+    // Else the next start still goes by the former one.
+    if (stored) await Promise.all(former.map(({ path: old }) => RNFS.unlink(old)));
     return true;
   } finally {
     // With the folder the picker made for it.

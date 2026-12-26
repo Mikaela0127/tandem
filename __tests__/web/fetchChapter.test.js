@@ -17,15 +17,19 @@ jest.mock('@react-native-async-storage/async-storage', () => ({ getItem: async (
 
 import getUrl from '../../main/web/requestManager';
 import { createCompleteHtml, fetchChapter, fetchChapterWithTheme, READER_PAGE_POLICY } from '../../main/web/worksScreen/fetchChapter';
+import { loadReaderSettings, patchReaderSettings } from '../../main/reader/readerSettings';
 import { applyRules } from '../../main/reader/wordRules';
 
-// Settings as a restored library.db could hold them.
-const dao = settings => ({ getSettings: async () => ({ useCustomFont: false, useCustomSize: false, ...settings }) });
+// The page of a chapter, with settings as a restored library.db could hold them.
+function page(chapterHtml, cssStyles = '', settings = {}) {
+  loadReaderSettings({ getSettings: async () => ({ useCustomFont: false, useCustomSize: false, ...settings }), updateSettings: async () => {} });
+  return createCompleteHtml(chapterHtml, cssStyles, null);
+}
 const typeOf = html => /<style id="tdm-type">([^<]*)<\/style>\s*<\/head>/.exec(html)[1];
 
 describe('reader page (createCompleteHtml)', () => {
   test('a script policy comes first in <head>; images, styles, fonts and <base> stay open', async () => {
-    const html = await createCompleteHtml('<p>x</p>', '', null, dao({}));
+    const html = await page('<p>x</p>');
     expect(html.indexOf(READER_PAGE_POLICY)).toBe(html.indexOf('<head>') + '<head>'.length + 3);
     expect(READER_PAGE_POLICY).toBe(
       '<meta http-equiv="Content-Security-Policy" content="script-src \'none\'; object-src \'none\'">',
@@ -34,7 +38,7 @@ describe('reader page (createCompleteHtml)', () => {
   });
 
   test('word rules cannot add anything ahead of the policy or outside the chapter text', async () => {
-    const html = await createCompleteHtml('<p>Y/N</p>', '#workskin p { color: red; }', null, dao({}));
+    const html = await page('<p>Y/N</p>', '#workskin p { color: red; }');
     const out = applyRules(html, [
       { match: '<head>', replace: '<head><script>x()</script>' },
       { match: 'Content-Security-Policy', replace: 'x' },
@@ -44,25 +48,26 @@ describe('reader page (createCompleteHtml)', () => {
   });
 
   test('the text settings stand last in <head>, after the CSS of the work', async () => {
-    const html = await createCompleteHtml('<p>x</p>', '#workskin p { line-height: 1; }', null, dao({ useCustomSize: true, fontSize: 1.4 }));
+    const html = await page('<p>x</p>', '#workskin p { line-height: 1; }', { useCustomSize: true, fontSize: 1.4 });
     expect(html.indexOf('#workskin p { line-height: 1; }')).toBeLessThan(html.indexOf('<style id="tdm-type">'));
     expect(typeOf(html)).toContain("html body { font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif; font-size: 1.4em;");
     expect(typeOf(html)).not.toContain('@font-face');
   });
 
+  test('a page made after a change of them has it from the start', async () => {
+    await page('<p>x</p>');
+    await patchReaderSettings({ customSize: true, size: 2, line: 2 });
+    expect(typeOf(await createCompleteHtml('<p>x</p>', '', null))).toMatch(/font-size: 2em; line-height: 2/);
+  });
+
   test('a stored font or size, of a backup say, cannot leave the <style> element', async () => {
-    const html = await createCompleteHtml(
-      '<p>x</p>',
-      '',
-      null,
-      dao({
-        useCustomFont: true,
-        fontFamily: 'a}</style><script>x()</script><style>',
-        font: "file:///c/My Font (1)'.ttf');}</style><script>x()</script>",
-        useCustomSize: true,
-        fontSize: '1em;}</style><script>x()</script>',
-      }),
-    );
+    const html = await page('<p>x</p>', '', {
+      useCustomFont: true,
+      fontFamily: 'a}</style><script>x()</script><style>',
+      font: "file:///c/My Font (1)'.ttf');}</style><script>x()</script>",
+      useCustomSize: true,
+      fontSize: '1em;}</style><script>x()</script>',
+    });
     expect(html).not.toContain('<script>');
     expect(html.match(/<style/g)).toHaveLength(2);
     expect(typeOf(html)).toContain("@font-face {font-family: 'tdm-custom-font'; src: url('file:///c/My%20Font%20%281%29%27.ttf");
@@ -123,6 +128,6 @@ describe('the page a chapter is fetched from', () => {
 
   test('a page without a chapter is an error that says so', async () => {
     getUrl.mockResolvedValue('<html><body><div id="admin-banner"><div class="userstuff">Notice</div></div></body></html>');
-    await expect(fetchChapterWithTheme('1', 2, null, dao({}))).rejects.toThrow('No chapter text');
+    await expect(fetchChapterWithTheme('1', 2)).rejects.toThrow('No chapter text');
   });
 });

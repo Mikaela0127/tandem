@@ -8,7 +8,7 @@ import RNFS from 'react-native-fs';
 import Toast from 'react-native-toast-message';
 import { keepLocalCopy, pick } from '@react-native-documents/picker';
 import { chooseFont } from '../main/reader/fontFile';
-import { DEFAULTS, getReaderSettings, patchReaderSettings } from '../main/reader/readerSettings';
+import { DEFAULTS, getReaderSettings, loadReaderSettings, patchReaderSettings } from '../main/reader/readerSettings';
 import { usePageType } from '../main/reader/usePageType';
 import { CHUNK_BYTES } from '../main/storage/fileChunks';
 
@@ -18,7 +18,7 @@ jest.mock('react-native', () => ({
   Platform: { OS: 'ios' },
   Dimensions: { get: () => ({ width: 402, height: 874 }) },
 }));
-jest.mock('@react-native-async-storage/async-storage', () => ({ mergeItem: async () => {} }));
+jest.mock('@react-native-async-storage/async-storage', () => ({ getItem: async () => null, mergeItem: async () => {} }));
 jest.mock('react-native-toast-message', () => ({ show: jest.fn() }));
 jest.mock('@react-native-documents/picker', () => ({
   errorCodes: { OPERATION_CANCELED: 'cancelled' },
@@ -54,10 +54,13 @@ const OTF = Buffer.from('OTTO and what follows').toString('base64');
 const COPY = '/app/Library/Caches/uuid/picked-font';
 const fonts = () => [...mockFiles.keys()].filter(path => path.startsWith('/app/Documents/CO3/fonts/'));
 
+const dao = { getSettings: async () => ({}), updateSettings: jest.fn() };
+
 beforeEach(async () => {
   jest.clearAllMocks();
   jest.spyOn(console, 'error').mockImplementation(() => {});
   mockFiles.clear();
+  await loadReaderSettings(dao);
   await patchReaderSettings(DEFAULTS);
 });
 afterEach(() => jest.restoreAllMocks());
@@ -79,6 +82,15 @@ describe('choosing one', () => {
     expect(await choose('霞鹜文楷.otf', OTF)).toBe(true);
     expect([...mockFiles.keys()]).toEqual(['/app/Documents/CO3/fonts/5.otf']);
     expect(getReaderSettings().fontFamily).toBe('霞鹜文楷');
+  });
+
+  test('the one before it stays where the choice could not be stored: the next start needs it', async () => {
+    await choose('One.ttf', TTF);
+    const [first] = fonts();
+    jest.spyOn(Date, 'now').mockReturnValue(5);
+    dao.updateSettings.mockRejectedValueOnce(new Error('database or disk is full'));
+    await choose('Two.ttf', TTF);
+    expect(fonts()).toEqual([first, '/app/Documents/CO3/fonts/5.ttf']);
   });
 
   test('the name it comes with makes no path', async () => {

@@ -76,9 +76,10 @@ function show(next) {
 }
 
 function fromStorage(row, json) {
-  // Before 0.1.8 there was only the switch for a font file.
-  const face = json.readerFace ?? (row.useCustomFont ? 'file' : undefined);
-  const stored = { ...json, readerFace: face };
+  // Before 0.1.8 there was only the switch for a font file. It still says whether that one is used:
+  // here it always goes with the font, and where it does not, an earlier version has set it since.
+  const other = json.readerFace === 'file' ? undefined : json.readerFace;
+  const stored = { ...json, readerFace: row.useCustomFont ? 'file' : other };
   return Object.fromEntries(
     NAMES.map(name => {
       const { column, key, check } = VALUES[name];
@@ -87,16 +88,20 @@ function fromStorage(row, json) {
   );
 }
 
-/** Reads the stored values, once for each SettingsDAO. */
+/** Reads the stored values, and from now on writes to this SettingsDAO: for the start of the app. */
 export function loadReaderSettings(settingsDAO) {
-  if (settingsDAO === source) return loading;
   source = settingsDAO;
   early = {};
   loading = Promise.all([settingsDAO.getSettings(), getJsonSettings()]).then(([row, json]) => {
     if (source === settingsDAO) show({ ...fromStorage(row ?? {}, json ?? {}), ...early });
-    return state;
   });
   return loading;
+}
+
+/** The settings as they are now, once the stored ones are known: for who builds a page. */
+export async function loadedReaderSettings() {
+  await loading;
+  return state;
 }
 
 export const getReaderSettings = () => state;
@@ -108,26 +113,37 @@ export function subscribeReaderSettings(listener) {
 
 export const useReaderSettings = () => useSyncExternalStore(subscribeReaderSettings, getReaderSettings);
 
-let waiting = null; // changes that are not written yet
+let waiting = null; // changes that are not written yet, and the promise of their write
 let writing = Promise.resolve();
 
-// One write after the other. What changes meanwhile, as while a slider moves, goes into the next one.
-async function writeWaiting() {
-  if (!waiting) return;
-  const { row, json } = waiting;
-  waiting = null;
+async function write({ row, json }) {
   try {
     if (Object.keys(row).length > 0) await source?.updateSettings(row);
     if (Object.keys(json).length > 0) await updateJsonSettings(json);
+    return true;
   } catch (error) {
     console.error('Error saving the reader settings:', error);
+    return false;
   }
 }
 
-/** Changes values: at once for everything that shows them, then in the storage. */
+// One write after the other. What changes meanwhile, as while a slider moves, goes into the next one.
+function nextWrite() {
+  const changes = { row: {}, json: {} };
+  changes.written = writing = writing.then(() => {
+    waiting = null;
+    return write(changes);
+  });
+  return changes;
+}
+
+/**
+ * Changes values: at once for everything that shows them, then in the storage. Resolves to whether
+ * they could be stored there.
+ */
 export function patchReaderSettings(changes) {
-  const row = { ...waiting?.row };
-  const json = { ...waiting?.json };
+  waiting ??= nextWrite();
+  const { row, json, written } = waiting;
   const next = { ...state };
   NAMES.filter(name => name in changes).forEach(name => {
     const { column, key, check } = VALUES[name];
@@ -139,8 +155,6 @@ export function patchReaderSettings(changes) {
   });
   // Follows the font, for a backup that an earlier version opens.
   if ('face' in changes) row.useCustomFont = next.face === 'file';
-  waiting = { row, json };
   show(next);
-  writing = writing.then(writeWaiting);
-  return writing;
+  return written;
 }

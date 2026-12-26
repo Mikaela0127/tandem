@@ -264,7 +264,9 @@ const PreferencesScreen = ({ route }) => {
   const preview = useRef(null);
   const [previewsLoaded, setPreviewsLoaded] = useState(0);
   const typeCss = usePageType(preview, previewsLoaded, readerSettings, useTextScale());
-  const firstTypeCss = useRef(typeCss);
+  // The page is made with what holds then, and told of later changes.
+  const latestTypeCss = useRef(typeCss);
+  latestTypeCss.current = typeCss;
   const sampleHtml = useMemo(() => {
     return `
     <!DOCTYPE html>
@@ -296,7 +298,7 @@ const PreferencesScreen = ({ route }) => {
           border-radius: 4px;
         }
       </style>
-      <style id="${TYPE_STYLE_ID}">${firstTypeCss.current}</style>
+      <style id="${TYPE_STYLE_ID}">${latestTypeCss.current}</style>
       <style>
         html body {
           max-width: none;
@@ -316,7 +318,7 @@ const PreferencesScreen = ({ route }) => {
     </body>
     </html>
   `;
-  }, [currentTheme]);
+  }, [currentTheme, t]);
 
   function onBack() {
     navigation.goBack();

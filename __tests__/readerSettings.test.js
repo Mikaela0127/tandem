@@ -20,6 +20,7 @@ const mockStored = new Map();
 jest.mock('@react-native-async-storage/async-storage', () => ({
   getItem: async key => mockStored.get(key) ?? null,
   setItem: async (key, value) => void mockStored.set(key, value),
+  removeItem: async key => void mockStored.delete(key),
   mergeItem: async (key, value) =>
     void mockStored.set(key, JSON.stringify({ ...JSON.parse(mockStored.get(key) ?? '{}'), ...JSON.parse(value) })),
 }));
@@ -36,7 +37,8 @@ async function start() {
   store = require('../main/reader/readerSettings');
   const { SettingsDAO } = require('../main/storage/dao/SettingsDAO');
   dao = new SettingsDAO(mockDb);
-  return store.loadReaderSettings(dao);
+  store.loadReaderSettings(dao);
+  return store.loadedReaderSettings();
 }
 
 beforeEach(async () => {
@@ -69,6 +71,16 @@ test('what was chosen in Preferences up to 0.1.7 still holds', async () => {
   // Chosen again since: the switch of the old versions says less than the font.
   await store.patchReaderSettings({ face: 'serif' });
   expect(await start()).toMatchObject({ face: 'serif', font: 'file:///f.ttf' });
+});
+
+test('the switch for the font file counts where an earlier version has moved it since', async () => {
+  await start();
+  await store.patchReaderSettings({ face: 'file', font: 'file:///f.ttf' });
+  raw.exec('UPDATE settings SET useCustomFont = 0');
+  expect(await start()).toMatchObject({ face: 'system', font: 'file:///f.ttf' });
+  await store.patchReaderSettings({ face: 'kai' });
+  raw.exec('UPDATE settings SET useCustomFont = 1');
+  expect(await start()).toMatchObject({ face: 'file' });
 });
 
 test('a remembered size does not count while the switch for it is off', async () => {
@@ -117,9 +129,10 @@ test('a write that fails does not stop the next one', async () => {
   await start();
   const error = jest.spyOn(console, 'error').mockImplementation(() => {});
   mockDb.executeSql.mockRejectedValueOnce(new Error('locked'));
-  await store.patchReaderSettings({ size: 2 });
+  const both = [store.patchReaderSettings({ size: 2 }), store.patchReaderSettings({ line: 2 })];
+  expect(await Promise.all(both)).toEqual([false, false]);
   expect(error).toHaveBeenCalled();
-  await store.patchReaderSettings({ customSize: true });
+  expect(await store.patchReaderSettings({ customSize: true })).toBe(true);
   expect(row()).toMatchObject({ fontSize: 1, useCustomSize: 1 });
 });
 
@@ -150,6 +163,21 @@ test('a stored value that means nothing counts as the default, a number outside 
   await store.patchReaderSettings({ line: 1.7000000000000002, size: NaN });
   expect(store.getReaderSettings()).toMatchObject({ line: 1.7, size: 1 });
   expect(json().readerLine).toBe(1.7);
+});
+
+test('who asks later gets the values as they are then', async () => {
+  await start();
+  await store.patchReaderSettings({ line: 2, paperDark: 'grey' });
+  expect(await store.loadedReaderSettings()).toMatchObject({ line: 2, paperDark: 'grey' });
+});
+
+test('stored settings that are no object are given up, or nothing could be stored again', async () => {
+  for (const broken of ['{"time":720', '[1]', 'null', '"x"', '7']) {
+    mockStored.set('Settings', broken);
+    expect(await start()).toEqual(store.DEFAULTS);
+    await store.patchReaderSettings({ line: 2 });
+    expect(json()).toEqual({ readerLine: 2 });
+  }
 });
 
 test('a second onboarding keeps what the reader has set since the start', async () => {

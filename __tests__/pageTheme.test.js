@@ -7,10 +7,11 @@ jest.mock('react-native', () => ({
   PixelRatio: { getFontScale: () => 1 },
 }));
 let mockStored = null;
-jest.mock('@react-native-async-storage/async-storage', () => ({ getItem: async () => mockStored }));
+jest.mock('@react-native-async-storage/async-storage', () => ({ getItem: async () => mockStored, mergeItem: async () => {} }));
 
 import { pageThemeJs } from '../main/reader/pageTheme';
 import { papers } from '../main/reader/papers';
+import { loadReaderSettings, patchReaderSettings } from '../main/reader/readerSettings';
 import { createCompleteHtml } from '../main/web/worksScreen/fetchChapter';
 import { themes } from '../main/utils/themes';
 
@@ -36,7 +37,7 @@ test('recolours an open page in place', () => {
 });
 
 test('a new page has the same variables, all of them set', async () => {
-  const html = await createCompleteHtml('<p>x</p>', '', themes.dark, { getSettings: async () => ({}) });
+  const html = await createCompleteHtml('<p>x</p>', '', themes.dark);
   expect(html).toContain(`--bg-color: ${themes.dark.backgroundColor};`);
   expect(html).toContain(`--placeholder-color: ${themes.dark.placeholderColor};`);
   expect(html).not.toMatch(/--[\w-]+: undefined/);
@@ -44,9 +45,12 @@ test('a new page has the same variables, all of them set', async () => {
 
 test("a new page is on the paper that goes with the app's theme from the start", async () => {
   mockStored = JSON.stringify({ readerPaperLight: 'parchment', readerPaperDark: 'black' });
-  const page = theme => createCompleteHtml('<p>x</p>', '', theme, { getSettings: async () => ({}) });
+  loadReaderSettings({ getSettings: async () => ({}) });
+  const page = theme => createCompleteHtml('<p>x</p>', '', theme);
   expect(await page(themes.light)).toContain(`--bg-color: ${papers.parchment.backgroundColor};`);
   expect(await page(themes.dark)).toContain(`--bg-color: ${papers.black.backgroundColor};`);
+  await patchReaderSettings({ paperLight: 'green' });
+  expect(await page(themes.light)).toContain(`--bg-color: ${papers.green.backgroundColor};`);
   // Asked for without a theme, as a page nobody sees.
   expect(await page(null)).not.toContain('--bg-color:');
 });

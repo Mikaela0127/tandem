@@ -1,7 +1,7 @@
 import { PixelRatio } from 'react-native';
 import { pageVariables } from '../../reader/pageTheme';
 import { readerTheme } from '../../reader/papers';
-import { loadReaderSettings } from '../../reader/readerSettings';
+import { loadedReaderSettings } from '../../reader/readerSettings';
 import { pageTypeCss, TYPE_STYLE_ID } from '../../reader/typeCss';
 import { getDownloaded, isDownloaded } from '../../downloads/Downloader';
 import getUrl from '../requestManager';
@@ -63,7 +63,7 @@ export async function fetchChapter(workId, chapterId, noWebview = false, signal)
   return [serializeElement(chapterDiv), cssStyles ];
 }
 
-export async function fetchChapterWithTheme(workId, chapterId, currentTheme = null, settingsDAO) {
+export async function fetchChapterWithTheme(workId, chapterId, currentTheme = null) {
 
   const isDL = await isDownloaded(workId, chapterId);
 
@@ -80,7 +80,7 @@ export async function fetchChapterWithTheme(workId, chapterId, currentTheme = nu
   const [rawHtml, cssStyles] = content;
   const chapterHtml = isDL ? sanitizeStoredHtml(rawHtml) : rawHtml;
 
-  const completeHtml = await createCompleteHtml(chapterHtml, cssStyles, currentTheme, settingsDAO);
+  const completeHtml = await createCompleteHtml(chapterHtml, cssStyles, currentTheme);
 
   console.log(`Successfully fetched content for work ${workId}`);
 
@@ -141,8 +141,8 @@ export const READER_PAGE_POLICY =
   '<meta http-equiv="Content-Security-Policy" content="script-src \'none\'; object-src \'none\'">';
 
 /** The page of a chapter. `appTheme` is the app's: which paper goes with it, the settings say. */
-export async function createCompleteHtml(chapterHtml, cssStyles, appTheme, settingsDAO) {
-  const settings = await loadReaderSettings(settingsDAO);
+export async function createCompleteHtml(chapterHtml, cssStyles, appTheme) {
+  const settings = await loadedReaderSettings();
   const themeCSS = appTheme ? generateThemeCSS(readerTheme(appTheme, settings)) : '';
 
   return `<!DOCTYPE html>

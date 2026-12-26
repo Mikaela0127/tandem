@@ -33,12 +33,24 @@ const DEFAULT_SETTINGS = {
   chapterOrder: 'newest',
 };
 
+// What is stored, or null where it is not the text of an object.
+function objectFrom(settingsString) {
+  try {
+    const value = JSON.parse(settingsString);
+    return typeof value === 'object' && !Array.isArray(value) ? value : null;
+  } catch {
+    return null;
+  }
+}
+
 export async function getJsonSettings() {
   try {
     const settingsString = await AsyncStorage.getItem('Settings');
 
     if (settingsString) {
-      const parsedSettings = JSON.parse(settingsString);
+      const parsedSettings = objectFrom(settingsString);
+      // Such a value, as an edited backup can bring, has to go: nothing could be merged into it.
+      if (!parsedSettings) await AsyncStorage.removeItem('Settings');
       const settings = { ...DEFAULT_SETTINGS, ...parsedSettings };
       return { ...settings, bookmarksCategory: categoryName(settings.bookmarksCategory) };
     }
