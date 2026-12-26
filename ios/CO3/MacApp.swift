@@ -1,8 +1,22 @@
-// What only the Mac app has: a menu bar with the app's own commands, a network cache without a
-// file, and time to save when it quits. Nothing here is in the iOS app.
+// What only the Mac app has: a menu bar with the app's own commands, a save panel that says when
+// a file could not be written, a network cache without a file, and time to save when it quits.
+// Nothing here is in the iOS app.
 
 #if targetEnvironment(macCatalyst)
+import React
 import UIKit
+import UniformTypeIdentifiers
+
+/// What is used here of AppKit's NSSavePanel. AppKit is there in a Mac Catalyst app, but its
+/// headers are not.
+@objc private protocol SavePanel {
+  var nameFieldStringValue: String { get set }
+  var allowedContentTypes: [UTType] { get set }
+  var showsTagField: Bool { get set }
+  @objc(URL) var url: URL? { get }
+  @objc(beginSheetModalForWindow:completionHandler:)
+  func begin(over window: NSObject, completion: @escaping (Int) -> Void)
+}
 
 extension TabletInput {
   /// The keys of the menu bar. The menu takes them, so that they do not count twice.
@@ -82,6 +96,38 @@ extension TabletInput {
     }
     command.title = title
     command.attributes = []
+  }
+
+  /// Asks where to keep the file at `path`, and copies it there. Gives false when the reader closes
+  /// the panel. UIKit's document picker shows the same panel, but if the file cannot be written, for
+  /// want of space say, it tells nobody and takes every click from then on.
+  @objc(savePanel:resolve:reject:)
+  func savePanel(
+    _ path: String, resolve: @escaping RCTPromiseResolveBlock, reject: @escaping RCTPromiseRejectBlock
+  ) {
+    let file = URL(fileURLWithPath: path)
+    let app = (NSClassFromString("NSApplication") as AnyObject).value(forKey: "sharedApplication") as? NSObject
+    let windows = app?.value(forKey: "windows") as? [NSObject] ?? []
+    guard
+      let window = windows.first(where: { $0.value(forKey: "canBecomeMainWindow") as? Bool == true }),
+      let type = NSClassFromString("NSSavePanel") as? NSObject.Type
+    else { return reject("save_panel", "The save panel could not be opened", nil) }
+    let panel = unsafeBitCast(type.init(), to: SavePanel.self)
+    panel.nameFieldStringValue = file.lastPathComponent
+    panel.allowedContentTypes = [UTType(filenameExtension: file.pathExtension) ?? .data]
+    panel.showsTagField = false
+    panel.begin(over: window) { answer in
+      guard answer == 1, let place = panel.url else { return resolve(false) } // NSModalResponseOK
+      DispatchQueue.global(qos: .userInitiated).async {
+        do {
+          // Atomic: a file of the same name stays as it was until the new one is whole.
+          try Data(contentsOf: file, options: .alwaysMapped).write(to: place, options: .atomic)
+          resolve(true)
+        } catch {
+          reject("save_panel", error.localizedDescription, error)
+        }
+      }
+    }
   }
 
   override func addListener(_ eventName: String!) {

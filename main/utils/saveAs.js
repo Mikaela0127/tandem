@@ -1,9 +1,10 @@
 // The system's "save as" dialog, for a temporary file of the app's own. Used where the app
 // cannot write to a folder that the reader looks into: on iOS and on a Mac, and for backups on
 // Android 10 and older.
-import { Platform } from 'react-native';
+import { NativeModules, Platform } from 'react-native';
 import RNFS from 'react-native-fs';
 import { errorCodes, isErrorWithCode, saveDocuments } from '@react-native-documents/picker';
+import { IS_MAC } from './tablet';
 
 // Android 10 does not empty a file the picker writes to: a backup saved over a larger one
 // kept the end of the old one and could not be read. RNFS empties the file first.
@@ -21,6 +22,8 @@ async function replaceWhole(path, uri) {
 // the reader closes the dialog without saving.
 export async function saveAs(path, mimeType) {
   try {
+    // On a Mac the picker never answers if the file could not be written (ios/CO3/MacApp.swift).
+    if (IS_MAC) return await NativeModules.TabletInput.savePanel(path);
     const [saved] = await saveDocuments({
       // A work's title can hold a "#", which would end the address there.
       sourceUris: [`file://${path.split('/').map(encodeURIComponent).join('/')}`],

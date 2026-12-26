@@ -1,7 +1,7 @@
 // Messages of the storage screen stay clear of the Back arrow at its top.
 import React from 'react';
 import { act, create } from 'react-test-renderer';
-import { Alert, Platform } from 'react-native';
+import { Alert, NativeModules, Platform } from 'react-native';
 import RNFS from 'react-native-fs';
 import { keepLocalCopy, pick, saveDocuments } from '@react-native-documents/picker';
 import Toast from 'react-native-toast-message';
@@ -10,8 +10,14 @@ import { backupNeedsSaveDialog, exportBackup, importBackup } from '../../main/st
 
 global.IS_REACT_ACT_ENVIRONMENT = true;
 
+let mockMac = false;
+jest.mock('../../main/utils/tablet', () => ({
+  ...jest.requireActual('../../main/utils/tablet'),
+  get IS_MAC() { return mockMac; },
+}));
 jest.mock('react-native', () => ({
   Alert: { alert: jest.fn() },
+  NativeModules: { TabletInput: { savePanel: jest.fn() } },
   Platform: { OS: 'ios', select: options => options.default },
   ScrollView: 'ScrollView',
   Share: {},
@@ -230,13 +236,31 @@ describe('creating a backup on Android', () => {
     });
   });
 
-  test('a Mac: the same dialog, not the share menu', async () => {
-    Platform.OS = 'ios';
-    saveDocuments.mockResolvedValue([{ uri: 'file:///Users/reader/Desktop/Tandem-backup-17.zip', error: null }]);
-    await createBackup();
-    expect(saveDocuments.mock.calls[0][0]).toMatchObject({ sourceUris: [`file://${FILE}`], copy: true });
-    expect(Toast.show.mock.calls[0][0]).toMatchObject({ type: 'success', text1: SUCCESS });
-    expect(RNFS.unlink).toHaveBeenCalledWith(FILE);
+  describe('a Mac', () => {
+    const { savePanel } = NativeModules.TabletInput;
+    beforeEach(() => {
+      Platform.OS = 'ios';
+      mockMac = true;
+    });
+    afterEach(() => { mockMac = false; });
+
+    test('its save panel, not the share menu', async () => {
+      savePanel.mockResolvedValue(true);
+      await createBackup();
+      expect(savePanel.mock.calls).toEqual([[FILE]]);
+      expect(Toast.show.mock.calls).toEqual([[expect.objectContaining({ type: 'success', text1: SUCCESS })]]);
+      expect(RNFS.unlink).toHaveBeenCalledWith(FILE);
+    });
+
+    test('a full disk is a failure, and the next try works', async () => {
+      savePanel.mockRejectedValueOnce(new Error('No space'));
+      await createBackup();
+      expect(Toast.show.mock.calls).toEqual([[expect.objectContaining({ type: 'error', text1: FAILURE })]]);
+      expect(RNFS.unlink).toHaveBeenCalledWith(FILE);
+      savePanel.mockResolvedValue(true);
+      await createBackup();
+      expect(Toast.show.mock.calls[1][0]).toMatchObject({ type: 'success', text1: SUCCESS });
+    });
   });
 
   test('Android 11 and later: no dialog, the message names the Download folder, the file stays', async () => {
