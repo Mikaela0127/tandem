@@ -156,6 +156,14 @@ test('who opens a chapter before AO3 has answered about a tag stays in it', asyn
   expect(place().type).toBe('Library');
 });
 
+test('so does who goes to another place of the app', async () => {
+  await type('tea');
+  act(() => void place().props.openTagSearch('Fluff'));
+  goBack();
+  await act(async () => answer());
+  expect(shown()).toEqual(['Library', 'tea']);
+});
+
 test('the last search of a tablet leads back to its words, which the search page has not heard of', async () => {
   await act(async () => place().props.openSearch({ anyField: 'tea' }, { typed: 'tea' }));
   goBack();
