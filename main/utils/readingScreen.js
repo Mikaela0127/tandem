@@ -15,6 +15,9 @@ export const HAS_BRIGHTNESS = !!native && !IS_MAC;
 
 // So long after the last touch or scroll the screen may go off again, when the system wants it to.
 const REST = 10 * 60 * 1000;
+// So long the app is in front again before its brightness is set anew. While the notifications are
+// pulled down iOS has it in front for a moment, and the brightness put back before that takes a while.
+const SETTLED = 300;
 
 // Android's brightness is an amount of light, of which the eye takes a twelfth for half of all there
 // is. Its own slider goes by the curve called hybrid log-gamma, from the darkest that the device
@@ -102,12 +105,16 @@ export function useReadingScreen(focused, keepOn) {
       timer = setTimeout(rest, REST, true);
       if (resting) rest(false);
     };
-    const appState = AppState.addEventListener('change', async state => {
-      if (state !== 'active') return;
+    const comeBack = async () => {
       await lookAtBrightness();
       if (!current) return;
       awake.current();
       send();
+    };
+    let settling;
+    const appState = AppState.addEventListener('change', state => {
+      clearTimeout(settling);
+      if (state === 'active') settling = setTimeout(comeBack, SETTLED);
     });
     const unsubscribe = subscribe(send);
     awake.current();
@@ -117,6 +124,7 @@ export function useReadingScreen(focused, keepOn) {
       current = false;
       awake.current = null;
       clearTimeout(timer);
+      clearTimeout(settling);
       appState.remove();
       unsubscribe();
       native.set(false, -1);

@@ -8,10 +8,12 @@ import UIKit
 
 @objc(ReadingScreen)
 final class ReadingScreen: NSObject, RCTInvalidating {
-  /// The device's own brightness, while the app has another one set.
-  private var before: CGFloat?
+  /// The device's own brightness and the screen it belongs to, while the app has another one set.
+  private var before: (screen: UIScreen, light: CGFloat)?
   /// What was put back when something came over the app, until the app sets its own again or is left.
   private var returned: CGFloat?
+  /// What keeps the display of a Mac on: there UIKit's idle timer has no say.
+  private var activity: NSObjectProtocol?
 
   private var screen: UIScreen? {
     UIApplication.shared.connectedScenes.lazy.compactMap { ($0 as? UIWindowScene)?.screen }.first
@@ -32,16 +34,17 @@ final class ReadingScreen: NSObject, RCTInvalidating {
   /// `light`: from 0 to 1, or less than 0 for the device's own.
   @objc(set:light:)
   func set(_ keepOn: Bool, light: Double) {
-    let app = UIApplication.shared
-    app.isIdleTimerDisabled = keepOn
+    keep(keepOn)
     guard light >= 0 else {
       returned = nil
       return putBack()
     }
-    // Not any more once the app is on its way out: nothing would put it back.
-    guard app.applicationState == .active, let screen = screen else { return }
+    // Not any more once the app is on its way out: nothing would put it back. And not on a monitor
+    // beside an iPad, which has none that could be set: it says -1.
+    guard UIApplication.shared.applicationState == .active, let screen = screen, screen.brightness >= 0
+    else { return }
     returned = nil
-    if before == nil { before = screen.brightness }
+    if before == nil { before = (screen, screen.brightness) }
     screen.brightness = light
   }
 
@@ -49,24 +52,38 @@ final class ReadingScreen: NSObject, RCTInvalidating {
   /// over the app, as the Control Centre lets one do.
   @objc(look:reject:)
   func look(_ resolve: RCTPromiseResolveBlock, reject: RCTPromiseRejectBlock) {
-    guard let now = screen?.brightness else { return resolve(["light": -1]) }
-    resolve(["light": before ?? now, "taken": returned.map { abs($0 - now) > 0.05 } ?? false])
+    guard let now = screen?.brightness, now >= 0 else { return resolve(["light": -1]) }
+    resolve(["light": before?.light ?? now, "taken": returned.map { abs($0 - now) > 0.05 } ?? false])
   }
 
   func invalidate() {
-    UIApplication.shared.isIdleTimerDisabled = false
+    keep(false)
     putBack()
   }
 
+  private func keep(_ on: Bool) {
+    #if targetEnvironment(macCatalyst)
+    if on, activity == nil {
+      activity = ProcessInfo.processInfo.beginActivity(
+        options: .idleDisplaySleepDisabled, reason: "A chapter is open")
+    } else if !on, let held = activity {
+      ProcessInfo.processInfo.endActivity(held)
+      activity = nil
+    }
+    #else
+    UIApplication.shared.isIdleTimerDisabled = on
+    #endif
+  }
+
   private func putBack() {
-    guard let value = before else { return }
+    guard let (screen, light) = before else { return }
     before = nil
-    screen?.brightness = value
+    screen.brightness = light
   }
 
   // Comes twice when the notifications are pulled down, with the app in front for a moment between.
   @objc private func covered() {
-    returned = before ?? returned
+    returned = before?.light ?? returned
     putBack()
   }
 

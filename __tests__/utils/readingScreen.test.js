@@ -54,6 +54,10 @@ const read = async ({ useReadingScreen }, { focused = true, keepOn = true } = {}
 };
 const appState = state => act(async () => { mockAppState.forEach(listener => listener(state)); });
 const wait = ms => act(async () => { jest.advanceTimersByTime(ms); });
+const comeBack = async () => {
+  await appState('active');
+  await wait(300);
+};
 const last = () => mockModule.set.mock.calls.at(-1);
 const shown = ({ useBrightness }) => {
   let value;
@@ -84,7 +88,7 @@ describe('the screen', () => {
     expect(last()).toEqual([false, -1]);
     mockModule.set.mockClear();
     await wait(2 * TEN_MINUTES);
-    await appState('active');
+    await comeBack();
     touched();
     expect(mockModule.set).not.toHaveBeenCalled();
     await show({ focused: true });
@@ -110,14 +114,14 @@ describe('the screen', () => {
     // Coming back to the app is as good as a touch.
     await appState('background');
     expect(last()).toEqual([false, -1]);
-    await appState('active');
+    await comeBack();
     expect(last()).toEqual([true, -1]);
   });
 
   test('goes off as always if the reader wants that', async () => {
     const show = await read(load(ANDROID), { keepOn: false });
     touched();
-    await appState('active');
+    await comeBack();
     expect(mockModule.set.mock.calls.every(([on]) => on === false)).toBe(true);
     await show({ keepOn: true });
     expect(last()).toEqual([true, -1]);
@@ -175,9 +179,33 @@ describe('the brightness', () => {
     await appState('inactive');
     expect(mockModule.set).not.toHaveBeenCalled();
     mockSystem = { light: 0.6, taken: false };
-    await appState('active');
+    await comeBack();
     expect(last()).toEqual([true, 0.2]);
     expect(shown(module)).toEqual({ own: 0.2, system: 0.6 });
+  });
+
+  test('stays the old one while the notifications are pulled down, with the app in front for a moment', async () => {
+    const module = load(IPHONE);
+    const show = await read(module);
+    act(() => module.setBrightness(0.2));
+    mockModule.set.mockClear();
+    mockModule.look.mockClear();
+    await appState('inactive');
+    await appState('active');
+    await wait(200);
+    await appState('inactive');
+    await wait(1000);
+    expect(mockModule.look).not.toHaveBeenCalled();
+    expect(mockModule.set).not.toHaveBeenCalled();
+    await comeBack();
+    expect(last()).toEqual([true, 0.2]);
+    // Nor is anything asked for a reader that is left meanwhile.
+    mockModule.look.mockClear();
+    await appState('active');
+    await show({ focused: false });
+    await wait(1000);
+    expect(mockModule.look).not.toHaveBeenCalled();
+    expect(last()).toEqual([false, -1]);
   });
 
   test('is the system’s again after it was changed in the Control Centre', async () => {
@@ -187,7 +215,7 @@ describe('the brightness', () => {
     mockModule.set.mockClear();
     await appState('inactive');
     mockSystem = { light: 0.4, taken: true };
-    await appState('active');
+    await comeBack();
     expect(mockModule.set.mock.calls.every(([, light]) => light === -1)).toBe(true);
     expect(shown(module)).toEqual({ own: null, system: 0.4 });
   });
@@ -198,7 +226,7 @@ describe('the brightness', () => {
     act(() => module.setBrightness(0.2));
     let answer;
     mockModule.look.mockReturnValueOnce(new Promise(resolve => { answer = resolve; }));
-    await appState('active');
+    await comeBack();
     await show({ focused: false });
     await act(async () => answer({ light: 0.5 }));
     expect(last()).toEqual([false, -1]);
@@ -250,7 +278,7 @@ test('without the native module the reader works as before', async () => {
   await read(module);
   touched();
   await act(async () => module.lookAtBrightness());
-  await appState('active');
+  await comeBack();
 });
 
 test("Android's buttons go by the page of a dialog, where the app is drawn under them", () => {
