@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useState } from 'react';
+import React, { useCallback, useState } from 'react';
 import {
   ActivityIndicator,
   StatusBar,
@@ -49,10 +49,6 @@ export const ReaderWrapper = ({ route }) => {
   const [chapterData, setChapterData] = useState(initialChapterData);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState(undefined);
-
-  useEffect(() => {
-    libraryDAO.updateReadIndex(chapterData.workId);
-  }, [chapterData.workId, libraryDAO]);
 
   const handleChapterChange = newChapterData => {
     setError(false);

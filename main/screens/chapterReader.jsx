@@ -312,10 +312,10 @@ const ChapterReader = ({
 
   useEffect(() => {
     if (!progressDAO || isIncognitoMode !== false) return;
-    progressDAO
-      .setLastRead(workId, chapterID)
-      .catch(error => console.error('Error saving the chapter read last:', error));
-  }, [workId, chapterID, progressDAO, isIncognitoMode]);
+    Promise.all([progressDAO.setLastRead(workId, chapterID), libraryDAO.updateReadIndex(workId)]).catch(error =>
+      console.error('Error saving what was read last:', error),
+    );
+  }, [workId, chapterID, progressDAO, libraryDAO, isIncognitoMode]);
 
   // Function to send commands to the WebView
   const sendWebViewCommand = useCallback((action, payload = {}) => {
