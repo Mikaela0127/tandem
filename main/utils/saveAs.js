@@ -18,8 +18,8 @@ async function replaceWhole(path, uri) {
   }
 }
 
-// Offers the file at `path` under its own name, and deletes it afterwards. Returns false when
-// the reader closes the dialog without saving.
+// Offers the file at `path` (on iPhone and iPad also a folder) under its own name, and deletes
+// it afterwards. Returns false when the reader closes the dialog without saving.
 export async function saveAs(path, mimeType) {
   try {
     // On a Mac the picker never answers if the file could not be written (ios/CO3/MacApp.swift).

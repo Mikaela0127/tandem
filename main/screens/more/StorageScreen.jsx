@@ -29,8 +29,10 @@ import {
   types,
 } from '@react-native-documents/picker';
 import RNRestart from 'react-native-restart';
-import { column } from '../../utils/tablet';
+import { column, IS_IPAD, IS_MAC } from '../../utils/tablet';
 import { saveAs } from '../../utils/saveAs';
+import { dayKey } from '../../utils/dates';
+import { EXPORT_FORMATS } from '../../web/download/exportWork';
 import { hairline, radius } from '../../utils/tokens';
 import BackButton from '../../components/common/BackButton';
 import { shareFrom } from '../../utils/shareFrom';
@@ -59,6 +61,7 @@ export default function StorageScreen({ route }) {
   const [downloadedCount, setDownloadedCount] = useState();
   const [cachedWorksCount, setCachedWorksCount] = useState();
   const [cachedChaptersCount, setCachedChaptersCount] = useState();
+  const [oldFiles, setOldFiles] = useState([]);
 
   async function getStorageData() {
     const totalSpace = await DeviceInfo.getTotalDiskCapacity();
@@ -86,10 +89,23 @@ export default function StorageScreen({ route }) {
     setCachedChaptersCount(await chapterDAO.countChapters());
   }
 
+  // On iPhone and iPad, v0.1.2 to v0.1.7 saved a work as a file into this folder, which the
+  // reader cannot open. The app keeps things of its own beside them.
+  async function getOldFiles() {
+    if (Platform.OS !== 'ios' || IS_MAC) return;
+    const entries = await RNFS.readDir(RNFS.DocumentDirectoryPath);
+    setOldFiles(
+      entries.filter(
+        entry => entry.isFile() && EXPORT_FORMATS.some(format => entry.name.endsWith(`.${format}`)),
+      ),
+    );
+  }
+
   useEffect(() => {
     getStorageData();
     getDownloadedCount();
     getCachedCount();
+    getOldFiles();
   }, []);
 
   async function clearCache() {
@@ -148,10 +164,41 @@ export default function StorageScreen({ route }) {
     })
   }
 
-  // One backup or restore from this screen at a time; after a restore it stays set
-  // until the app restarts.
+  // One backup, restore or move of old files from this screen at a time; after a restore it
+  // stays set until the app restarts.
   const busy = useRef(false);
   const backupButton = useRef(null);
+
+  // Copies of them go out in one folder: iOS can save several files at once, but gives up with
+  // a bare error number where one of the names is taken. About a folder it asks. An iPhone and
+  // an iPad may share a place, so the folder's name tells them apart. The app's own files may
+  // be the reader's only ones, and stay until the whole folder is saved.
+  async function takeOutOldFiles() {
+    if (busy.current) return;
+    busy.current = true;
+    const temporary = `${RNFS.CachesDirectoryPath}/old-files`;
+    const folder = `${temporary}/Tandem ${IS_IPAD ? 'iPad' : 'iPhone'} ${dayKey(Date.now())}`;
+    try {
+      // What a try that broke off has left.
+      await RNFS.unlink(temporary).catch(() => {});
+      await RNFS.mkdir(folder);
+      for (const { name, path } of oldFiles) await RNFS.copyFile(path, `${folder}/${name}`);
+      if (await saveAs(folder)) {
+        for (const { path } of oldFiles) await RNFS.unlink(path);
+        showToast({ type: 'success', text1: t('screen_storage_button_old_files_success') });
+      }
+    } catch (err) {
+      showToast({
+        type: 'error',
+        text1: t('screen_storage_button_old_files_err'),
+        text2: err?.message ?? String(err),
+      });
+    } finally {
+      busy.current = false;
+      getOldFiles();
+      getStorageData();
+    }
+  }
 
   async function createBackup() {
     if (busy.current) return;
@@ -367,6 +414,26 @@ export default function StorageScreen({ route }) {
             </Text>
           </View>
 
+          {oldFiles.length > 0 && (
+            <>
+              <Text style={[styles.text, styles.aboveButton, { color: currentTheme.secondaryTextColor }]}>
+                {t('screen_storage_msg_old_files', { count: oldFiles.length })}
+              </Text>
+              <TouchableOpacity onPress={takeOutOldFiles} accessibilityRole="button">
+                <Text
+                  style={[
+                    styles.button,
+                    {
+                      color: currentTheme.primaryColor,
+                      backgroundColor: currentTheme.inputBackground,
+                    },
+                  ]}
+                >
+                  {t('screen_storage_button_old_files')}
+                </Text>
+              </TouchableOpacity>
+            </>
+          )}
           <TouchableOpacity onPress={clearCache} accessibilityRole="button">
             <Text
               style={[
@@ -524,5 +591,8 @@ const styles = StyleSheet.create({
   },
   text: {
     fontSize: 16,
+  },
+  aboveButton: {
+    paddingBottom: 10,
   }
 });
