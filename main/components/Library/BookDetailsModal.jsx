@@ -133,7 +133,7 @@ const BookDetailsModal = ({
           <Pressable style={styles.backdrop} onPress={onClose} accessible={false} importantForAccessibility="no" />
 
           <View
-            style={[styles.modalContainerWrapper, IS_TABLET && { paddingTop: Math.max(16, dialogInsets.top) }]}
+            style={[styles.modalContainerWrapper, { paddingTop: Math.max(16, dialogInsets.top) }]}
             pointerEvents="box-none"
           >
             <View style={[styles.modalContainer, { backgroundColor: theme.cardBackground }]}>
