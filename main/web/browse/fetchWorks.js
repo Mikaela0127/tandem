@@ -189,10 +189,11 @@ export function parseWorkElements(workElements) {
 
     const chapterInfo = parseChapters(stats.chapters);
 
-    // AO3 leaves out a number that is zero, and all of them on a work it does not show yet.
+    // AO3 leaves out a number of a work that is zero, and all of them of one it does not show
+    // yet. A series, among bookmarks, has some of them and no chapters.
     const parseNumber = (str) => {
-      if (!statElements) return "?";
-      const num = parseInt(str?.replace(/,/g, ''), 10);
+      if (!str) return stats.chapters ? 0 : "?";
+      const num = parseInt(str.replace(/,/g, ''), 10);
       return isNaN(num) ? 0 : num;
     };
 

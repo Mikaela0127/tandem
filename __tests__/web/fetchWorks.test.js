@@ -34,13 +34,17 @@ const numbers = async stats => {
 };
 
 test('AO3 leaves out what is zero', async () => {
-  const some = '<dl class="stats"><dd class="words">900</dd><dd class="kudos"><a href="#">1,968</a></dd><dd class="hits">88,140</dd></dl>';
+  const some =
+    '<dl class="stats"><dd class="words">900</dd><dd class="chapters">1/1</dd>' +
+    '<dd class="kudos"><a href="#">1,968</a></dd><dd class="hits">88,140</dd></dl>';
   expect(await numbers(some)).toEqual({ kudos: 1968, bookmarks: 0, hits: 88140 });
-  expect(await numbers('<dl class="stats"><dd class="words">900</dd><dd class="hits">0</dd></dl>')).toEqual({
+  expect(await numbers('<dl class="stats"><dd class="words">900</dd><dd class="chapters">1/?</dd><dd class="hits">0</dd></dl>')).toEqual({
     kudos: 0, bookmarks: 0, hits: 0,
   });
 });
 
-test('a work whose numbers AO3 does not show has none', async () => {
+test('a work whose numbers AO3 does not show has none, and a bookmarked series only its own', async () => {
   expect(await numbers('')).toEqual({ kudos: '?', bookmarks: '?', hits: '?' });
+  const series = '<dl class="stats"><dd>90,000</dd><dd>3</dd><dd class="bookmarks"><a href="#">310</a></dd></dl>';
+  expect(await numbers(series)).toEqual({ kudos: '?', bookmarks: 310, hits: '?' });
 });
