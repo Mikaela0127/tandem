@@ -1,6 +1,7 @@
 // The route of the reader: what stays while the chapters change.
 import React from 'react';
 import { act, create } from 'react-test-renderer';
+import CustomToast from '../../main/components/common/CustomToast';
 import { DEFAULTS, patchReaderSettings } from '../../main/reader/readerSettings';
 import { ReaderWrapper } from '../../main/screens/readerScreen';
 import { themes } from '../../main/utils/themes';
@@ -12,6 +13,7 @@ const mockAwake = jest.fn();
 const mockReadingScreen = jest.fn(() => mockAwake);
 const mockNavigationBar = jest.fn();
 jest.mock('react-native', () => ({
+  AccessibilityInfo: {},
   ActivityIndicator: 'ActivityIndicator',
   Dimensions: { get: () => ({ width: 360, height: 800 }) },
   Platform: { OS: 'android', select: options => options.default },
@@ -23,6 +25,7 @@ jest.mock('react-native', () => ({
 }));
 jest.mock('react-native-vector-icons/MaterialIcons', () => 'Icon');
 jest.mock('react-native-safe-area-context', () => ({ SafeAreaView: 'SafeAreaView' }));
+jest.mock('react-native-toast-message', () => ({ __esModule: true, default: 'Toast', BaseToast: 'BaseToast', ErrorToast: 'ErrorToast' }));
 jest.mock('react-native-system-navigation-bar', () => ({ setNavigationColor: (...args) => mockNavigationBar(...args) }));
 jest.mock('@react-navigation/native', () => ({ useIsFocused: () => mockFocused }));
 jest.mock('react-i18next', () => ({ useTranslation: () => ({ t: key => key }) }));
@@ -63,11 +66,18 @@ const params = {
   jsonSettings: {},
   libraryDAO: { updateReadIndex: jest.fn(), isInLibrary: async () => false },
 };
-const draw = () => <ReaderWrapper route={{ params }} />;
+// The toasts belong to the app, above all its pages.
+const draw = () => (
+  <>
+    <ReaderWrapper route={{ params }} />
+    <CustomToast currentTheme={themes.light} />
+  </>
+);
 const open = () => act(async () => { tree = create(draw()); });
 const again = () => act(async () => tree.update(draw()));
 const chapter = () => tree.root.findByType('ChapterReader').props;
 const colours = () => mockNavigationBar.mock.calls.map(([colour]) => colour);
+const toast = () => tree.root.findByType('Toast').props.config.success({}).props.style.backgroundColor;
 
 beforeEach(() => {
   mockFocused = true;
@@ -104,18 +114,21 @@ describe('the screen', () => {
 });
 
 describe('a paper', () => {
-  test('colours the bars of the system, which are the app’s again when the reader is left', async () => {
+  test('colours the bars of the system and the toasts, which are the app’s again when the reader is left', async () => {
     await open();
     // The app's own colours: nothing to do.
     expect(colours()).toEqual([]);
     expect(tree.root.findByType('StatusBar').props.barStyle).toBe('dark-content');
+    expect(toast()).toBe(themes.light.cardBackground);
     act(() => { patchReaderSettings({ paperLight: 'black' }); });
     expect(colours()).toEqual(['#000000']);
     expect(tree.root.findByType('StatusBar').props.barStyle).toBe('light-content');
+    expect(toast()).toBe(themes.black.cardBackground);
     expect(chapter()).toMatchObject({ currentTheme: { name: 'black', backgroundColor: '#000000' }, appTheme: themes.light });
     mockFocused = false;
     await again();
     expect(colours()).toEqual(['#000000', themes.light.backgroundColor]);
     expect(tree.root.findAllByType('StatusBar')).toHaveLength(0);
+    expect(toast()).toBe(themes.light.cardBackground);
   });
 });

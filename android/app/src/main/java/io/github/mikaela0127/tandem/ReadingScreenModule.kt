@@ -1,7 +1,10 @@
 package io.github.mikaela0127.tandem
 
+import android.os.Build
 import android.provider.Settings
+import android.view.WindowInsetsController.APPEARANCE_LIGHT_NAVIGATION_BARS
 import android.view.WindowManager.LayoutParams
+import android.view.inspector.WindowInspector
 import androidx.core.content.res.ResourcesCompat
 import com.facebook.react.bridge.Arguments
 import com.facebook.react.bridge.Promise
@@ -68,6 +71,17 @@ class ReadingScreenModule(context: ReactApplicationContext) : ReactContextBaseJa
   private fun resource(name: String, type: String) =
       reactApplicationContext.resources.getIdentifier(
           "config_screenBrightnessSetting$name", type, "android")
+
+  /** Android's own buttons under the dialog that came up last: dark ones on a `light` page. */
+  @ReactMethod
+  fun dressDialog(light: Boolean) {
+    if (Build.VERSION.SDK_INT < Build.VERSION_CODES.R) return
+    UiThreadUtil.runOnUiThread {
+      val dialog = WindowInspector.getGlobalWindowViews().lastOrNull() ?: return@runOnUiThread
+      dialog.windowInsetsController?.setSystemBarsAppearance(
+          if (light) APPEARANCE_LIGHT_NAVIGATION_BARS else 0, APPEARANCE_LIGHT_NAVIGATION_BARS)
+    }
+  }
 
   override fun invalidate() {
     set(false, -1.0)

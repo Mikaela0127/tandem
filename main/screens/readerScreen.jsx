@@ -13,6 +13,7 @@ import SystemNavigationBar from 'react-native-system-navigation-bar';
 import { useIsFocused } from '@react-navigation/native';
 import { useTranslation } from 'react-i18next';
 import ChapterReader from './chapterReader';
+import { setToastTheme } from '../components/common/CustomToast';
 import ReaderChapters from '../components/Reader/ReaderChapters';
 import ReaderPanel from '../components/Reader/ReaderPanel';
 import { processQueue } from '../downloads/DownloadManager';
@@ -72,11 +73,16 @@ export const ReaderWrapper = ({ route }) => {
     libraryDAO.updateReadIndex(chapterData.workId);
   }, [chapterData.workId, libraryDAO]);
 
-  // Android's buttons stand on the page. They are the app's again when the reader is left.
+  // Android's buttons stand on the page, and toasts over it. Both are the app's again when the
+  // reader is left.
   useEffect(() => {
     if (!focused || currentTheme === appTheme) return undefined;
     paintNavigationBar(currentTheme);
-    return () => paintNavigationBar(appTheme);
+    setToastTheme(currentTheme);
+    return () => {
+      paintNavigationBar(appTheme);
+      setToastTheme(null);
+    };
   }, [focused, currentTheme, appTheme]);
 
   const handleChapterChange = newChapterData => {

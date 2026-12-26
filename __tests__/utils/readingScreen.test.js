@@ -30,7 +30,7 @@ jest.mock('react-native', () => ({
 // The module as it is on a device, with a store of its own.
 const load = (platform, { without = false } = {}) => {
   mockPlatform = platform;
-  mockModule = without ? undefined : { set: jest.fn(), look: jest.fn(async () => mockSystem) };
+  mockModule = without ? undefined : { set: jest.fn(), look: jest.fn(async () => mockSystem), dressDialog: jest.fn() };
   let module;
   jest.isolateModules(() => {
     jest.doMock('react', () => React);
@@ -251,4 +251,15 @@ test('without the native module the reader works as before', async () => {
   touched();
   await act(async () => module.lookAtBrightness());
   await appState('active');
+});
+
+test("Android's buttons go by the page of a dialog, where the app is drawn under them", () => {
+  const buttons = (platform, name) => {
+    load(platform).dressDialog({ name });
+    return mockModule.dressDialog.mock.calls;
+  };
+  expect(buttons({ OS: 'android', Version: 36 }, 'light')).toEqual([[true]]);
+  expect(buttons({ OS: 'android', Version: 36 }, 'black')).toEqual([[false]]);
+  expect(buttons({ OS: 'android', Version: 34 }, 'black')).toEqual([]);
+  expect(buttons(IPHONE, 'black')).toEqual([]);
 });

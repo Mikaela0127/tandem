@@ -5,6 +5,7 @@
 // puts it back whenever the app is left, and here it is set again when the app comes back.
 import { useCallback, useEffect, useRef, useSyncExternalStore } from 'react';
 import { AppState, NativeModules, Platform } from 'react-native';
+import { EDGE_TO_EDGE } from './edgeToEdge';
 import { IS_MAC } from './tablet';
 
 const native = NativeModules.ReadingScreen;
@@ -68,6 +69,14 @@ export async function lookAtBrightness() {
     ...(taken && { own: null }),
   });
 }
+
+/**
+ * Android's own buttons under a dialog that covers the reader. React Native gives them the look of the
+ * app's theme, and the paper can be dark in the light app.
+ */
+export const dressDialog = theme => {
+  if (EDGE_TO_EDGE) native?.dressDialog(theme.name === 'light');
+};
 
 /**
  * For the reader while it is `focused`: sets the chosen brightness and, if `keepOn`, keeps the screen

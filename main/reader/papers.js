@@ -2,7 +2,10 @@
 // whole theme, for the bars, sheets and panels too.
 import { themes } from '../utils/themes';
 
-const paper = (base, { background, card, control, border, text, secondary, accent, selected, switchOff }) => ({
+const paper = (
+  base,
+  { background, card, control, border, text, secondary, accent, warning = base.warningTextColor, selected, switchOff },
+) => ({
   ...base,
   backgroundColor: background,
   headerBackground: background,
@@ -18,6 +21,7 @@ const paper = (base, { background, card, control, border, text, secondary, accen
   placeholderColor: secondary,
   iconColor: secondary,
   primaryColor: accent,
+  warningTextColor: warning,
   switchOff,
 });
 
@@ -65,6 +69,7 @@ export const papers = {
     text: '#e8e6e1',
     secondary: '#bdbec2',
     accent: '#f3b155',
+    warning: '#ecaeae',
     selected: '#5d6168',
     switchOff: '#90949c',
   }),

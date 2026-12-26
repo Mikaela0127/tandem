@@ -29,6 +29,7 @@ import { useBack } from '../utils/useBack';
 import { useTextScale } from '../utils/windowSize';
 import { IS_ANDROID_TABLET, IS_MAC, IS_TABLET, WEB_CONTENT_MODE } from '../utils/tablet';
 import { EDGE_TO_EDGE } from '../utils/edgeToEdge';
+import { dressDialog } from '../utils/readingScreen';
 import { useTranslation } from 'react-i18next';
 import { useIsFocused, useNavigation } from '@react-navigation/native';
 import { useBeforeQuit } from '../utils/beforeQuit';
@@ -1052,6 +1053,7 @@ const ChapterReader = ({
             visible={commentsVisible}
             statusBarTranslucent={EDGE_TO_EDGE}
             navigationBarTranslucent={EDGE_TO_EDGE}
+            onShow={() => dressDialog(currentTheme)}
             onRequestClose={() => setCommentsVisible(false)}
           >
             <View

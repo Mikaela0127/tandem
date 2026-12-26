@@ -37,7 +37,14 @@ describe.each(own)('%s', (_name, theme) => {
 
   test('text can be read on the page, on cards and on controls; a switch that is off can be seen', () => {
     for (const under of ['backgroundColor', 'cardBackground', 'inputBackground']) {
-      for (const text of ['textColor', 'secondaryTextColor', 'placeholderColor', 'iconColor', 'primaryColor']) {
+      for (const text of [
+        'textColor',
+        'secondaryTextColor',
+        'placeholderColor',
+        'iconColor',
+        'primaryColor',
+        'warningTextColor',
+      ]) {
         expect([under, text, contrast(theme[under], theme[text]) >= 4.5]).toEqual([under, text, true]);
       }
     }
