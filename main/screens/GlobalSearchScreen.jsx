@@ -718,7 +718,8 @@ const styles = StyleSheet.create({
     marginBottom: 8,
     gap: 8,
   },
-  sectionName: { flexGrow: 1, flexShrink: 1, flexDirection: 'row', alignItems: 'center', gap: 8 },
+  // Not flexShrink too: Yoga would take it for as narrow as it can get, and nothing would wrap.
+  sectionName: { flexGrow: 1, flexDirection: 'row', alignItems: 'center', gap: 8 },
   sectionIconWrap: {
     width: 26,
     height: 26,
@@ -729,11 +730,11 @@ const styles = StyleSheet.create({
   sectionTitle: {
     fontSize: 15,
     fontWeight: '600',
-    flexGrow: 1,
     flexShrink: 1,
     letterSpacing: 0.1,
   },
   countBadge: {
+    marginLeft: 'auto',
     paddingHorizontal: 7,
     paddingVertical: 2,
     borderRadius: radius.pill,
@@ -745,7 +746,6 @@ const styles = StyleSheet.create({
   seeAll: {
     flexDirection: 'row',
     alignItems: 'center',
-    marginLeft: 'auto',
     paddingLeft: 10,
     paddingRight: 5,
     paddingVertical: 4,
