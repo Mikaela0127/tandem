@@ -997,7 +997,7 @@ const ChapterInfoScreen = ({ route }) => {
       });
   };
 
-  // Of several chapters tapped while they load, the last one opens.
+  // Of several chapters tapped while they load, the last one opens, and only once.
   const tappedRef = useRef(null);
   const handleChapterPress = useCallback(
     async (chapter, originalIndex) => {
@@ -1020,7 +1020,8 @@ const ChapterInfoScreen = ({ route }) => {
           showToast(t('screen_work_toast_failed_to_load_chapter'), 'error');
           return;
         }
-        if (tappedRef.current !== chapter.id || !(await stillHere())) return;
+        if (!(await stillHere()) || tappedRef.current !== chapter.id) return;
+        tappedRef.current = null;
 
         const initialChapterData = {
           workId: workId,

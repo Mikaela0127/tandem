@@ -350,6 +350,7 @@ describe('what takes long to load', () => {
       await arrive();
       expect(pages()).toEqual(['Main', 'Work']);
       leave();
+      await act(async () => {});
       expect(pages()).toEqual(['Main']);
     });
 
@@ -391,7 +392,20 @@ describe('what takes long to load', () => {
     await press('2. Part 2');
     await first();
     expect(pages()).toEqual(['Main', 'Work', 'Reader']);
+    // Back from the reader before the second one has come.
+    mockPages.pop();
     await again();
+    expect(pages()).toEqual(['Main', 'Work']);
+  });
+
+  test('nor does it open twice when both come during a swipe that is given up', async () => {
+    const [first, again] = [slow(), slow()];
+    await press('2. Part 2');
+    await press('2. Part 2');
+    swipe();
+    await first();
+    await again();
+    await act(async () => mockListeners.gestureCancel?.());
     expect(pages()).toEqual(['Main', 'Work', 'Reader']);
   });
 
