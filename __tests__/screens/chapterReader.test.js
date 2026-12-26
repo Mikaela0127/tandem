@@ -49,6 +49,7 @@ const PANELS = { left: PANEL, right: PANEL, toggle: () => {}, close: () => {} };
 
 let tree;
 let dao;
+const history = { getLatestEntry: async () => null, add: jest.fn(async () => {}) };
 // The chapter `chapterID`, whose place in the library is `read`: a place, or an error.
 const open = async (read, { chapterID = 1, isIncognitoMode = false } = {}) => {
   dao = {
@@ -57,6 +58,7 @@ const open = async (read, { chapterID = 1, isIncognitoMode = false } = {}) => {
       return read;
     }),
     set: jest.fn(async () => {}),
+    setLastRead: jest.fn(async () => {}),
   };
   const page = id => (
     <ChapterReader
@@ -68,6 +70,7 @@ const open = async (read, { chapterID = 1, isIncognitoMode = false } = {}) => {
       hasNextChapter
       htmlContent="<p>One</p>"
       progressDAO={dao}
+      historyDAO={history}
       settingsDAO={SETTINGS[isIncognitoMode]}
       panels={PANELS}
     />
@@ -78,6 +81,7 @@ const open = async (read, { chapterID = 1, isIncognitoMode = false } = {}) => {
 const SETTINGS = {
   true: { getSettings: async () => ({ isIncognitoMode: true, fontSize: 1 }) },
   false: { getSettings: async () => ({ isIncognitoMode: false, fontSize: 1 }) },
+  unknown: { getSettings: async () => { throw new Error('no database'); } },
 };
 // What the page of a chapter says.
 const say = (type, { chapterID = 1, ...data } = {}) =>
@@ -111,6 +115,38 @@ test('a place is saved a second after the reader has come there', async () => {
   expect(dao.set).not.toHaveBeenCalled();
   await act(async () => { jest.advanceTimersByTime(1000); });
   expect(dao.set.mock.calls).toEqual([['7', 1, HALF.progress, HALF.anchor]]);
+});
+
+describe('a chapter that is opened', () => {
+  test('is the one to go on in, without being moved in', async () => {
+    const { turnTo } = await open(HALF);
+    expect(dao.setLastRead.mock.calls).toEqual([['7', 1]]);
+    await turnTo(2);
+    expect(dao.setLastRead.mock.calls).toEqual([['7', 1], ['7', 2]]);
+    expect(dao.set).not.toHaveBeenCalled();
+  });
+
+  test('stands in the history', async () => {
+    history.add.mockClear();
+    await open(NOTHING, { chapterID: 2 });
+    expect(history.add.mock.calls).toEqual([[expect.objectContaining({ workId: '7', chapter: 1, chapterEnd: 1 })]]);
+  });
+
+  test('leaves no trace in incognito mode', async () => {
+    history.add.mockClear();
+    const { turnTo } = await open(HALF, { isIncognitoMode: true });
+    await turnTo(2);
+    expect(history.add).not.toHaveBeenCalled();
+    expect(dao.setLastRead).not.toHaveBeenCalled();
+    // Nor does it start where the work was left.
+    expect(dao.getPosition).not.toHaveBeenCalled();
+  });
+
+  test('is read as always when the settings cannot be', async () => {
+    await open(HALF, { isIncognitoMode: 'unknown' });
+    expect(dao.getPosition).toHaveBeenCalledTimes(1);
+    expect(dao.setLastRead.mock.calls).toEqual([['7', 1]]);
+  });
 });
 
 describe('at the end of the Mac app', () => {

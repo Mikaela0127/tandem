@@ -3,7 +3,7 @@
 // that takes the library, progress, history and chapter rows with it.
 import fs from 'node:fs';
 import path from 'node:path';
-import { DatabaseSync } from 'node:sqlite';
+import { phoneDb } from '../helpers/phoneDb';
 
 jest.mock('react-native', () => ({ Platform: { OS: 'android' } }));
 jest.mock('react-native-fs', () => ({
@@ -21,42 +21,6 @@ jest.mock('react-native-sqlite-storage', () => ({
   default: { enablePromise: () => {}, openDatabase: async () => mockDb },
 }));
 
-// react-native-sqlite-storage's promise interface over node:sqlite.
-function phoneDb() {
-  // Phones start with foreign keys off, node:sqlite with them on.
-  const raw = new DatabaseSync(':memory:', { enableForeignKeyConstraints: false });
-  const bind = v => (v === undefined ? null : typeof v === 'boolean' ? Number(v) : v);
-  const exec = (sql, params = []) => {
-    const st = raw.prepare(sql);
-    const values = params.map(bind);
-    if (st.columns().length) {
-      const rows = st.all(...values);
-      return { rows: { length: rows.length, item: i => ({ ...rows[i] }) }, rowsAffected: 0 };
-    }
-    const r = st.run(...values);
-    return {
-      rows: { length: 0, item: () => undefined },
-      rowsAffected: Number(r.changes),
-      insertId: Number(r.lastInsertRowid),
-    };
-  };
-  return {
-    raw,
-    executeSql: async (sql, params) => [exec(sql, params)],
-    transaction: async fn => {
-      raw.exec('BEGIN');
-      try {
-        fn({ executeSql: exec });
-        raw.exec('COMMIT');
-      } catch (e) {
-        raw.exec('ROLLBACK');
-        throw e;
-      }
-    },
-    close: async () => {},
-  };
-}
-
 const { database } = require('../../main/storage/DatabaseManager');
 const { clearUnusedCache } = require('../../main/storage/Database');
 const { WorkDAO } = require('../../main/storage/dao/WorkDAO');
@@ -66,7 +30,7 @@ const { ChapterDAO } = require('../../main/storage/dao/ChapterDAO');
 const foreignKeys = db => Object.values(db.raw.prepare('PRAGMA foreign_keys').get())[0];
 const count = (db, table, workId = '7') =>
   db.raw.prepare(`SELECT COUNT(*) AS n FROM ${table} WHERE workId = ?`).get(workId).n;
-const TABLES = ['library', 'chapters', 'progress_entries', 'history', 'kudo_history', 'updates'];
+const TABLES = ['library', 'chapters', 'progress_entries', 'last_read', 'history', 'kudo_history', 'updates'];
 const counts = db => Object.fromEntries(TABLES.map(table => [table, count(db, table)]));
 const ALL_KEPT = Object.fromEntries(TABLES.map(table => [table, 1]));
 
@@ -87,6 +51,7 @@ async function readWork(db) {
   await new ChapterDAO(db).syncChaptersForWork('7', [{ id: 70, number: 1, name: 'One', date: 1 }]);
   db.raw.exec(`
     INSERT INTO progress_entries (workId, chapterID, progress) VALUES ('7', 70, 0.5);
+    INSERT INTO last_read (workId, chapterID) VALUES ('7', 70);
     INSERT INTO history (workId, date, chapter) VALUES ('7', 1, 1);
     INSERT INTO kudo_history (workId, date) VALUES ('7', 1);
     INSERT INTO updates (workId, chapterNumber, chapterID, date) VALUES ('7', 1, 70, 1);
@@ -174,6 +139,7 @@ describe('clearing the unused cache', () => {
   it('removes only unused works, with every row they have', async () => {
     db.raw.exec(`
       INSERT INTO progress_entries (workId, chapterID, progress) VALUES ('8', 80, 0.5);
+      INSERT INTO last_read (workId, chapterID) VALUES ('8', 80);
       INSERT INTO updates (workId, chapterNumber, chapterID, date) VALUES ('8', 1, 80, 1);
     `);
     expect(await clearUnusedCache(db)).toBe(1);

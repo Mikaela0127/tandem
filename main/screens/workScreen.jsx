@@ -55,7 +55,7 @@ import { noticeUnlessShown, showPauseNotice } from '../web/pauseNotice';
 import { backdropColor, dialogShadow, hairline, mono, radius } from '../utils/tokens';
 import { nextUp, READ_AT } from '../utils/readingProgress';
 import { factLines } from '../utils/workFacts';
-import { onProgressSaved } from '../storage/dao/ProgressDAO';
+import { onChapterOpened, onProgressSaved } from '../storage/dao/ProgressDAO';
 import { useTranslation } from 'react-i18next';
 import { formatAO3Date } from '../utils/dates';
 import { column, IS_TABLET } from '../utils/tablet';
@@ -616,9 +616,17 @@ const ChapterInfoScreen = ({ route }) => {
     setScreenMode('on');
   };
   const [chapterProgress, setChapterProgress] = useState({});
-  // Positions the reader saves while it covers this page wait until the page is back.
+  // Ids of the chapters that were read, the one read last first.
+  const [readOrder, setReadOrder] = useState([]);
+  // What the reader opens and saves while it covers this page waits until the page is back.
+  const openedRef = useRef([]);
   const savedProgressRef = useRef({});
   const applySavedProgress = useCallback(() => {
+    const opened = openedRef.current;
+    if (opened.length) {
+      openedRef.current = [];
+      setReadOrder(order => [...opened, ...order]);
+    }
     const saved = savedProgressRef.current;
     if (!Object.keys(saved).length) return;
     savedProgressRef.current = {};
@@ -634,7 +642,19 @@ const ChapterInfoScreen = ({ route }) => {
       }),
     [workId, navigation, applySavedProgress],
   );
-  const upNext = useMemo(() => nextUp(chapters, chapterProgress), [chapters, chapterProgress]);
+  useEffect(
+    () =>
+      onChapterOpened(opened => {
+        if (String(opened.workId) !== String(workId)) return;
+        openedRef.current.unshift(opened.chapterID);
+        if (navigation.isFocused()) applySavedProgress();
+      }),
+    [workId, navigation, applySavedProgress],
+  );
+  const upNext = useMemo(
+    () => nextUp(chapters, chapterProgress, readOrder),
+    [chapters, chapterProgress, readOrder],
+  );
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
   const [isDescriptionExpanded, setIsDescriptionExpanded] = useState(false);
@@ -745,9 +765,10 @@ const ChapterInfoScreen = ({ route }) => {
       setLoading(true);
       setError(null);
 
-      const [workData, progressData] = await Promise.all([
+      const [workData, progressData, readBefore] = await Promise.all([
         fetchWorkFromWorkID(workId, workDAO, chapterDAO),
         progressDAO.getProgressList(workId),
+        progressDAO.getReadOrder(workId),
       ]);
 
       if (!workData) throw new Error(t('screen_work_toast_error_loading_work'));
@@ -759,8 +780,9 @@ const ChapterInfoScreen = ({ route }) => {
         acc[item.chapterID] = item.progress;
         return acc;
       }, {});
-      // Positions saved while this loaded are newer than the list.
+      // Positions saved and chapters opened while this loaded are newer than the lists.
       setChapterProgress(p => ({ ...progressMap, ...p }));
+      setReadOrder(order => [...order, ...readBefore]);
 
       const hasLoadChapterIndex = typeof loadChapter === 'number';
       const chapterUrlMatch = url ? url.match(/\/chapters\/(\d+)/) : null;
@@ -1719,11 +1741,13 @@ const ChapterInfoScreen = ({ route }) => {
     if (nb === -2) {
       startIndex = 0;
     } else {
-      if (!upNext || upNext.finished) {
+      // "Unread" is all of it that is, also before the chapter read last.
+      const from = nb === -1 ? nextUp(chapters, chapterProgress) : upNext;
+      if (!from || from.finished) {
         console.log('Book is finished or fully read.');
         return;
       }
-      startIndex = upNext.index;
+      startIndex = from.index;
     }
 
     const chapToDl = [];

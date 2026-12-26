@@ -127,7 +127,8 @@ const ChapterReader = ({
   const [scrollProgress, setScrollProgress] = useState(0);
   const [pullDistance, setPullDistance] = useState(0);
   const [webViewReady, setWebViewReady] = useState(false);
-  const [isIncognitoMode, setIsIncognitoMode] = useState(false);
+  // Null until the settings are read: a chapter opened in incognito mode leaves no trace.
+  const [isIncognitoMode, setIsIncognitoMode] = useState(null);
   const [commentsVisible, setCommentsVisible] = useState(false);
   const [initialProgressLoaded, setInitialProgressLoaded] = useState(false);
   const [initialScrollAttempted, setInitialScrollAttempted] = useState(false);
@@ -201,6 +202,7 @@ const ChapterReader = ({
         setJsonSettings(await getJsonSettings());
       } catch (error) {
         console.error('Error loading settings:', error);
+        setIsIncognitoMode(known => known ?? false);
       }
     };
 
@@ -274,7 +276,7 @@ const ChapterReader = ({
 
   useEffect(() => {
     const manageHistory = async () => {
-      if (!historyDAO || !workId || currentChapterIndex === undefined || isIncognitoMode) {
+      if (!historyDAO || !workId || currentChapterIndex === undefined || isIncognitoMode !== false) {
         return;
       }
 
@@ -307,6 +309,13 @@ const ChapterReader = ({
 
     manageHistory();
   }, [workId, currentChapterIndex, historyDAO, isIncognitoMode]);
+
+  useEffect(() => {
+    if (!progressDAO || isIncognitoMode !== false) return;
+    progressDAO
+      .setLastRead(workId, chapterID)
+      .catch(error => console.error('Error saving the chapter read last:', error));
+  }, [workId, chapterID, progressDAO, isIncognitoMode]);
 
   // Function to send commands to the WebView
   const sendWebViewCommand = useCallback((action, payload = {}) => {

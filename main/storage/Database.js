@@ -31,7 +31,7 @@ const UNUSED = `id NOT IN (SELECT workId FROM library)
          AND id NOT IN (SELECT workId FROM kudo_history)`;
 
 // The other tables that hold rows of a work.
-const WORK_ROWS = ['chapters', 'progress_entries', 'updates', 'work_tags', 'work_warnings'];
+const WORK_ROWS = ['chapters', 'progress_entries', 'last_read', 'updates', 'work_tags', 'work_warnings'];
 
 // Deletes the rows of each table itself instead of turning foreign keys on for a cascade:
 // that setting covers the whole connection, and SQLite ignores turning it off again while
