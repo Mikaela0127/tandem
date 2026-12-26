@@ -58,7 +58,7 @@ jest.mock('../../main/screens/translation/resultTranslation', () => ({
   workLanguage: () => 'en',
 }));
 jest.mock('../../main/storage/categories', () => ({ DEFAULT_CATEGORY: 'Default', loadCategories: async () => ['Default'] }));
-jest.mock('../../main/storage/dao/ProgressDAO', () => ({ onProgressSaved: () => () => {} }));
+jest.mock('../../main/storage/dao/ProgressDAO', () => ({ onChapterOpened: () => () => {}, onProgressSaved: () => () => {} }));
 jest.mock('../../main/storage/dao/WorkDAO', () => ({}));
 jest.mock('../../main/storage/jsonSettings', () => ({ getJsonSettings: async () => ({}) }));
 jest.mock('../../main/translation/chapterName', () => ({}));
@@ -105,7 +105,7 @@ beforeEach(async () => {
     workId: '7',
     currentTheme: {},
     libraryDAO: { isInLibrary: async () => false },
-    progressDAO: { getProgressList: async () => [] },
+    progressDAO: { getProgressList: async () => [], getReadOrder: async () => [] },
   };
   await act(async () => {
     tree = create(<ChapterInfoScreen route={{ params }} />);

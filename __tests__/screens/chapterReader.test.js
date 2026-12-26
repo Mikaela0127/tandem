@@ -58,6 +58,7 @@ const open = async (read, { chapterID = 1, isIncognitoMode = false } = {}) => {
       return read;
     }),
     set: jest.fn(async () => {}),
+    setLastRead: jest.fn(async () => {}),
   };
   const page = id => (
     <ChapterReader
@@ -117,6 +118,14 @@ test('a place is saved a second after the reader has come there', async () => {
 });
 
 describe('a chapter that is opened', () => {
+  test('is the one to go on in, without being moved in', async () => {
+    const { turnTo } = await open(HALF);
+    expect(dao.setLastRead.mock.calls).toEqual([['7', 1]]);
+    await turnTo(2);
+    expect(dao.setLastRead.mock.calls).toEqual([['7', 1], ['7', 2]]);
+    expect(dao.set).not.toHaveBeenCalled();
+  });
+
   test('stands in the history', async () => {
     history.add.mockClear();
     await open(NOTHING, { chapterID: 2 });
@@ -128,6 +137,7 @@ describe('a chapter that is opened', () => {
     const { turnTo } = await open(HALF, { isIncognitoMode: true });
     await turnTo(2);
     expect(history.add).not.toHaveBeenCalled();
+    expect(dao.setLastRead).not.toHaveBeenCalled();
     // Nor does it start where the work was left.
     expect(dao.getPosition).not.toHaveBeenCalled();
   });
@@ -135,6 +145,7 @@ describe('a chapter that is opened', () => {
   test('is read as always when the settings cannot be', async () => {
     await open(HALF, { isIncognitoMode: 'unknown' });
     expect(dao.getPosition).toHaveBeenCalledTimes(1);
+    expect(dao.setLastRead.mock.calls).toEqual([['7', 1]]);
   });
 });
 

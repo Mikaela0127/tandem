@@ -310,6 +310,13 @@ const ChapterReader = ({
     manageHistory();
   }, [workId, currentChapterIndex, historyDAO, isIncognitoMode]);
 
+  useEffect(() => {
+    if (!progressDAO || isIncognitoMode !== false) return;
+    progressDAO
+      .setLastRead(workId, chapterID)
+      .catch(error => console.error('Error saving the chapter read last:', error));
+  }, [workId, chapterID, progressDAO, isIncognitoMode]);
+
   // Function to send commands to the WebView
   const sendWebViewCommand = useCallback((action, payload = {}) => {
     if (webViewRef.current) {

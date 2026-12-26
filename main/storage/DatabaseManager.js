@@ -24,6 +24,7 @@ export const LIBRARY_COLUMNS = {
   ],
   chapters: ['id', 'workId', 'number', 'name', 'date'],
   progress_entries: ['workId', 'chapterID', 'progress', 'anchor_seg', 'anchor_offset'],
+  last_read: ['workId', 'chapterID'],
   tags: ['id', 'name'],
   work_tags: ['workId', 'tagId'],
   warnings: ['id', 'name'],
@@ -352,6 +353,12 @@ class DatabaseManager {
                                                      PRIMARY KEY (workId, chapterID),
         FOREIGN KEY (workId) REFERENCES works (id) ON DELETE CASCADE,
         FOREIGN KEY (chapterID) REFERENCES chapters (id) ON DELETE CASCADE
+        );`,
+      // The chapter of a work that was opened last. The history has it as a place in the list of
+      // chapters, which is another chapter's once the author has taken one away.
+      `CREATE TABLE IF NOT EXISTS last_read (
+                                              workId TEXT PRIMARY KEY,
+                                              chapterID INTEGER NOT NULL
         );`,
       `CREATE TABLE IF NOT EXISTS tags (
                                          id INTEGER PRIMARY KEY AUTOINCREMENT,

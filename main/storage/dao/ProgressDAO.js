@@ -14,17 +14,26 @@ export function normalizeAnchor(anchor) {
 // closed (the save is debounced), so they are told of each save instead of reading
 // again when they come back.
 const saveListeners = new Set();
+const openListeners = new Set();
+
+function addTo(listeners, listener) {
+  listeners.add(listener);
+  return () => {
+    listeners.delete(listener);
+  };
+}
 
 /**
  * Calls `listener({ workId, chapterID, progress })` after each saved position.
  * @returns {() => void} removes the listener
  */
-export function onProgressSaved(listener) {
-  saveListeners.add(listener);
-  return () => {
-    saveListeners.delete(listener);
-  };
-}
+export const onProgressSaved = listener => addTo(saveListeners, listener);
+
+/**
+ * Calls `listener({ workId, chapterID })` after a chapter was opened (setLastRead).
+ * @returns {() => void} removes the listener
+ */
+export const onChapterOpened = listener => addTo(openListeners, listener);
 
 export class ProgressDAO {
   constructor(db) {
@@ -55,6 +64,37 @@ export class ProgressDAO {
       ]
     );
     saveListeners.forEach(listener => listener({ workId, chapterID, progress: validProgress }));
+  }
+
+  /**
+   * Remembers the chapter that was opened: there the work goes on (nextUp), also when no
+   * position in it is ever saved, because it fits on the screen.
+   */
+  async setLastRead(workId, chapterID) {
+    await this.db.executeSql('INSERT OR REPLACE INTO last_read (workId, chapterID) VALUES (?, ?)', [
+      workId,
+      chapterID,
+    ]);
+    openListeners.forEach(listener => listener({ workId, chapterID }));
+  }
+
+  /**
+   * The chapters of a work that were read, the one read last first: the one opened last,
+   * then the others by their last saved position. REPLACE gives a position a new row each
+   * time, so the newest row is the latest. A library from before last_read has only those.
+   * @returns {Promise<number[]>} chapter ids
+   */
+  async getReadOrder(workId) {
+    const [results] = await this.db.executeSql(
+      `SELECT chapterID FROM (
+         SELECT chapterID, 1 AS opened, 0 AS saved FROM last_read WHERE workId = ?
+         UNION ALL
+         SELECT chapterID, 0, rowid FROM progress_entries WHERE workId = ?
+       )
+       GROUP BY chapterID ORDER BY MAX(opened) DESC, MAX(saved) DESC`,
+      [workId, workId]
+    );
+    return Array.from({ length: results.rows.length }, (_, i) => results.rows.item(i).chapterID);
   }
 
   /**
@@ -127,11 +167,14 @@ export class ProgressDAO {
     const readings = new Map();
     if (!workIds.length) return readings;
     const [results] = await this.db.executeSql(
-      `SELECT C.workId, C.id, COALESCE(P.progress, 0.0) AS progress
+      `SELECT C.workId, C.id, COALESCE(P.progress, 0.0) AS progress,
+         L.workId IS NOT NULL AS opened, P.rowid AS saved
        FROM chapters C
        LEFT JOIN progress_entries P ON P.chapterID = C.id AND P.workId = C.workId
+       LEFT JOIN last_read L ON L.chapterID = C.id AND L.workId = C.workId
        WHERE C.workId IN (${workIds.map(() => '?').join(', ')})
-         AND EXISTS (SELECT 1 FROM progress_entries S WHERE S.workId = C.workId AND S.progress > 0)
+         AND (EXISTS (SELECT 1 FROM progress_entries S WHERE S.workId = C.workId AND S.progress > 0)
+           OR EXISTS (SELECT 1 FROM last_read R WHERE R.workId = C.workId))
        ORDER BY C.workId, C.number ASC`,
       workIds.map(String)
     );
@@ -140,12 +183,16 @@ export class ProgressDAO {
     for (let i = 0; i < results.rows.length; i++) {
       const row = results.rows.item(i);
       const id = String(row.workId);
-      if (!works.has(id)) works.set(id, { chapters: [], progress: {} });
-      works.get(id).chapters.push({ id: row.id });
-      works.get(id).progress[row.id] = row.progress;
+      if (!works.has(id)) works.set(id, { chapters: [], progress: {}, read: [] });
+      const work = works.get(id);
+      work.chapters.push({ id: row.id });
+      work.progress[row.id] = row.progress;
+      if (row.opened || row.saved) work.read.push(row);
     }
-    works.forEach(({ chapters, progress }, id) => {
-      const next = nextUp(chapters, progress);
+    works.forEach(({ chapters, progress, read }, id) => {
+      // As in getReadOrder.
+      read.sort((a, b) => b.opened - a.opened || b.saved - a.saved);
+      const next = nextUp(chapters, progress, read.map(row => row.id));
       if (next.started) readings.set(id, { ...next, total: chapters.length });
     });
     return readings;
