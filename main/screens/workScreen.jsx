@@ -485,7 +485,7 @@ const ChapterInfoScreen = ({ route }) => {
   );
   // Translating this page (translation design 11.2). 'auto' follows "Translate search
   // results"; the menu turns it on for this page alone, or off to read the original.
-  const [results, setResults] = useState({ on: false, summaries: true, revision: '', tags: null });
+  const [results, setResults] = useState({ on: false, summaries: true, revision: '' });
   const [screenMode, setScreenMode] = useState('auto');
   // Counts the times the reader asked, so that asking again after a failure does.
   const [attempt, setAttempt] = useState(0);
@@ -500,8 +500,6 @@ const ChapterInfoScreen = ({ route }) => {
             summaries: prefs.resultsScope === 'titles_summaries',
             // What a translation shown here depends on, beyond the switch.
             revision: resultsRevision(prefs, settings),
-            // The same for its tags.
-            tags: `${prefs.translateTags}|${settings.target}|${settings.activeId}`,
           };
           setResults(p => (JSON.stringify(p) === JSON.stringify(next) ? p : next));
         })
@@ -549,7 +547,12 @@ const ChapterInfoScreen = ({ route }) => {
   // On a wide tablet page the work stands at the left, its chapters beside it.
   const { workDetails: detailsWidth } = useWideLayout();
   const beside = detailsWidth > 0;
-  const detailTranslations = useDetailTranslations(work, !beside, results.tags);
+  // Its tags are looked up again each time the reader comes back, and with each refresh: by then
+  // the settings or the glossary may be others, or a provider that failed may answer.
+  const [lookUp, setLookUp] = useState(0);
+  const lookUpAgain = useCallback(() => setLookUp(n => n + 1), []);
+  useFocusEffect(lookUpAgain);
+  const detailTranslations = useDetailTranslations(work, !beside, lookUp);
   // Of the list of chapters.
   const width = Math.min(pageWidth - detailsWidth, column?.maxWidth ?? pageWidth);
   const fontScale = PixelRatio.getFontScale();
@@ -1837,6 +1840,7 @@ const ChapterInfoScreen = ({ route }) => {
   const handleRefresh = async () => {
     // The menu would come back with the page when it has loaded.
     setMenuVisible(false);
+    lookUpAgain();
     try {
       setLoading(true);
       const newWork = await fetchWorkFromWorkID(

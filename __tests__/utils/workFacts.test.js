@@ -68,10 +68,10 @@ describe('the facts of a work on its page', () => {
   });
 
   test('one saved long ago shows what it has', () => {
-    const old = { ...work, words: null, language: null, updated: null, hits: 0, chapterCount: null };
+    const old = { ...work, words: null, language: null, updated: null, kudos: null, hits: 0, chapterCount: null };
     expect(factLines(old, zh).split('\n')).toEqual([
       '?\u00a0字 · 167/?\u00a0章 · screen_work_in_progress',
-      '1,968\u00a0赞 · 744\u00a0书签 · 0\u00a0点击',
+      '?\u00a0赞 · 744\u00a0书签 · 0\u00a0点击',
     ]);
     expect(factLines({ ...work, updated: null }, zh).split('\n')[1]).toBe('中文-普通话 國語');
   });

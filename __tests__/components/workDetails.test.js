@@ -3,6 +3,7 @@ import React from 'react';
 import { act, create } from 'react-test-renderer';
 import WorkDetails, { useDetailTranslations } from '../../main/components/WorkScreen/WorkDetails';
 import { useTagTranslations } from '../../main/screens/translation/tagTranslation';
+import { formatAO3Date } from '../../main/utils/dates';
 
 global.IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -19,10 +20,11 @@ jest.mock('react-i18next', () => {
   const { t } = require('../helpers/english');
   return { useTranslation: () => ({ t }) };
 });
+const mockTranslations = [['Fluff', '甜文'], ['F/M', '女/男'], ['M/M', '男/男']];
 jest.mock('../../main/screens/translation/tagTranslation', () => ({
   TagAttribution: 'TagAttribution',
   TagText: 'TagText',
-  useTagTranslations: jest.fn(() => new Map([['Fluff', '甜文'], ['F/M', '女/男'], ['M/M', '男/男']])),
+  useTagTranslations: jest.fn(() => new Map(mockTranslations)),
 }));
 
 const WORK = {
@@ -47,7 +49,7 @@ const onShowAllTags = jest.fn();
 const Page = ({ work, compact }) => (
   <WorkDetails
     work={work}
-    translations={useDetailTranslations(work, compact, 'on')}
+    translations={useDetailTranslations(work, compact, 3)}
     compact={compact}
     theme={{}}
     openTagSearch={openTagSearch}
@@ -92,18 +94,20 @@ test('beside the chapters: twelve tags, and the numbers too', () => {
   show({}, false);
   expect(buttons()).toHaveLength(13);
   expect(tree.root.findAllByType('TagText')[0].props.numberOfLines).toBeUndefined();
-  expect(rows().map(([label]) => label)).toEqual([
-    'Rating',
-    'Warnings',
-    'Categories',
-    'Word Count',
-    'Chapters',
-    'Kudos',
-    'Bookmarks',
-    'Hits',
-    'Date Updated',
-    'Language',
+  expect(rows().map(([label]) => label).slice(0, 3)).toEqual(['Rating', 'Warnings', 'Categories']);
+  expect(rows().slice(3)).toEqual([
+    ['Word Count', '610,692'],
+    ['Chapters', '167/167 · Complete'],
+    ['Kudos', '1,968'],
+    ['Bookmarks', '744'],
+    ['Hits', '88,140'],
+    ['Date Updated', formatAO3Date(WORK.updated)],
+    ['Language', 'English'],
   ]);
+  act(() => buttons().at(-1).props.onPress());
+  expect(onShowAllTags).toHaveBeenCalledTimes(1);
+  show({ currentChapter: 3, chapterCount: 20 }, false);
+  expect(rows()[4]).toEqual(['Chapters', '3/20 · In progress']);
 });
 
 test('a tap on a tag searches for it, the last button shows all of them', () => {
@@ -115,6 +119,9 @@ test('a tap on a tag searches for it, the last button shows all of them', () => 
   expect(openTagSearch.mock.calls).toEqual([['Fluff']]);
   act(() => all.props.onPress());
   expect(onShowAllTags).toHaveBeenCalledTimes(1);
+  // Translated, with the credit some engines ask for.
+  expect(tag.findByType('TagText').props.translation).toBe('甜文');
+  expect(tree.root.findByType('TagAttribution').props).toMatchObject({ tags: ['Fluff'], translations: new Map(mockTranslations) });
 });
 
 test.each([['None'], ['No category'], [null], ['']])('without a category (%j) there is no row for it', category => {
@@ -153,7 +160,7 @@ test('each of several categories has its own translation', () => {
 test('only what is on show is translated', () => {
   show({ category: 'F/M, M/M' });
   const vocabulary = ['Explicit', 'F/M', 'M/M', ...WORK.warnings];
-  const given = { enabled: true, revision: 'on', workId: '900002' };
+  const given = { revision: 3, workId: '900002' };
   expect(useTagTranslations).toHaveBeenLastCalledWith(WORK.tags.slice(0, 6), { ...given, vocabulary });
   show({ category: 'None' }, false);
   expect(useTagTranslations).toHaveBeenLastCalledWith(WORK.tags.slice(0, 12), {
@@ -162,17 +169,12 @@ test('only what is on show is translated', () => {
   });
 });
 
-test('a page still without its work or the settings asks for nothing', () => {
-  const Waiting = () => (useDetailTranslations(null, true, null), null);
+test('a page still without its work asks for nothing', () => {
+  const Waiting = () => (useDetailTranslations(null, true, 0), null);
   act(() => {
     tree = create(<Waiting />);
   });
-  expect(useTagTranslations).toHaveBeenCalledWith([], {
-    enabled: false,
-    revision: null,
-    workId: undefined,
-    vocabulary: [],
-  });
+  expect(useTagTranslations).toHaveBeenCalledWith([], { revision: 0, workId: undefined, vocabulary: [] });
 });
 
 describe('with large text', () => {

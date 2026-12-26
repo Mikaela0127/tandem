@@ -54,9 +54,12 @@ test('with nothing above the chapters there is nothing to hold', () => {
 });
 
 test('the list hears of every scroll, and gives the rest', () => {
-  show({ style: 'its style', scrollEventThrottle: 100 });
+  // By which it scrolls the view itself.
+  const ref = jest.fn();
+  const given = { style: 'its style', scrollEventThrottle: 100, refreshControl: 'its refresh', ref };
+  show(given);
   const event = scrollTo(12);
   expect(onScroll.mock.calls).toEqual([[event]]);
-  expect(view().props).toMatchObject({ style: 'its style', scrollEventThrottle: 100 });
+  expect(view().props).toMatchObject(given);
   expect(view().props).not.toHaveProperty('from');
 });

@@ -7,6 +7,9 @@ import { useTagTranslations } from '../../main/screens/translation/tagTranslatio
 global.IS_REACT_ACT_ENVIRONMENT = true;
 
 const mockScrollToOffset = jest.fn();
+const mockPush = jest.fn();
+// Runs as soon as the list is drawn, before the effects of the page.
+let mockDrawn;
 jest.mock('react-native', () => {
   const React = require('react');
   return {
@@ -15,6 +18,7 @@ jest.mock('react-native', () => {
     // Draws all of its rows in the scroll view it is given.
     FlatList: ({ ref, data, renderItem, keyExtractor, ListHeaderComponent, renderScrollComponent, ...props }) => {
       React.useImperativeHandle(ref, () => ({ scrollToOffset: mockScrollToOffset }));
+      React.useLayoutEffect(() => mockDrawn?.());
       return React.cloneElement(renderScrollComponent({ ...props, testID: 'chapters' }), {}, [
         <React.Fragment key="$header">{ListHeaderComponent}</React.Fragment>,
         ...data.map(item => <React.Fragment key={keyExtractor(item)}>{renderItem({ item })}</React.Fragment>),
@@ -42,7 +46,7 @@ jest.mock('react-native-safe-area-context', () => ({ SafeAreaView: 'SafeAreaView
 // One more each time the page comes back into view.
 let mockVisit = 0;
 jest.mock('@react-navigation/native', () => {
-  const navigation = { isFocused: () => true };
+  const navigation = { isFocused: () => true, push: (...given) => mockPush(...given) };
   return {
     useFocusEffect: effect => require('react').useEffect(effect, [effect, mockVisit]),
     useNavigation: () => navigation,
@@ -64,10 +68,11 @@ jest.mock('../../main/screens/translation/WholeWorkPanel', () => {
   const state = { reload: () => {}, translated: new Set() };
   return { WholeWorkDialog: 'WholeWorkDialog', WholeWorkStrip: 'WholeWorkStrip', useWholeWork: () => state };
 });
+let mockSummary;
 jest.mock('../../main/screens/translation/resultTranslation', () => ({
   ResultTitle: 'ResultTitle',
-  showsResult: () => false,
-  useResultTranslation: () => ({ madeBy: [] }),
+  showsResult: (original, translation) => Boolean(translation),
+  useResultTranslation: () => ({ madeBy: [], summary: mockSummary }),
   workLanguage: () => 'en',
 }));
 jest.mock('../../main/screens/translation/tagTranslation', () => {
@@ -79,14 +84,8 @@ jest.mock('../../main/storage/dao/ProgressDAO', () => ({ onProgressSaved: () => 
 jest.mock('../../main/storage/dao/WorkDAO', () => ({}));
 jest.mock('../../main/storage/jsonSettings', () => ({ getJsonSettings: async () => ({}), updateJsonSettings: () => {} }));
 jest.mock('../../main/translation/chapterName', () => ({}));
-let mockTarget;
-let mockTranslateTags;
-jest.mock('../../main/translation/configStore', () => ({
-  loadTranslationSettings: async () => ({ target: mockTarget, activeId: 'mine' }),
-}));
-jest.mock('../../main/translation/readerPrefs', () => ({
-  loadReaderPrefs: async () => ({ translateTags: mockTranslateTags }),
-}));
+jest.mock('../../main/translation/configStore', () => ({ loadTranslationSettings: async () => ({}) }));
+jest.mock('../../main/translation/readerPrefs', () => ({ loadReaderPrefs: async () => ({}) }));
 jest.mock('../../main/utils/dialogInsets', () => ({ useDialogInsets: () => ({ top: 0, right: 0, bottom: 0, left: 0 }) }));
 jest.mock('../../main/utils/inAppBrowser', () => ({}));
 jest.mock('../../main/utils/saveAs', () => ({}));
@@ -99,7 +98,7 @@ jest.mock('../../main/web/other/bookmarkVisibility', () => ({}));
 jest.mock('../../main/web/other/kudoRequest', () => jest.fn());
 jest.mock('../../main/web/other/markedLater', () => ({}));
 jest.mock('../../main/web/pauseNotice', () => ({}));
-jest.mock('../../main/web/worksScreen/fetchChapter', () => ({}));
+jest.mock('../../main/web/worksScreen/fetchChapter', () => ({ fetchChapterWithTheme: async () => '<p>Dear M.</p>' }));
 let mockWork;
 jest.mock('../../main/web/worksScreen/fetchWork', () => ({ fetchWorkFromWorkID: async () => mockWork }));
 
@@ -129,6 +128,7 @@ const params = {
   currentTheme: {},
   libraryDAO: { isInLibrary: async () => false },
   progressDAO: { getProgressList: async () => [] },
+  workDAO: { get: async () => WORK },
   openTagSearch,
 };
 const draw = () => act(async () => tree.update(<ChapterInfoScreen route={{ params }} />));
@@ -137,10 +137,11 @@ const textOf = node => {
   if (typeof node === 'string') return node;
   if (node.type === 'TagText') return node.props.tag;
   if (node.type === 'ResultTitle') return node.props.original;
+  if (node.type === 'WorkDescription') return node.props.translation ?? node.props.work.description;
   return node.children.map(textOf).join('');
 };
 // The texts from the top to the bottom, one for each piece on show.
-const PIECES = ['Text', 'TagText', 'ResultTitle'];
+const PIECES = ['Text', 'TagText', 'ResultTitle', 'WorkDescription'];
 const texts = node => {
   if (typeof node === 'string') return [];
   if (PIECES.includes(node.type)) return [textOf(node)];
@@ -161,8 +162,8 @@ beforeEach(async () => {
   jest.clearAllMocks();
   mockDetails = 0;
   mockWork = WORK;
-  mockTarget = 'zh-Hans';
-  mockTranslateTags = true;
+  mockSummary = undefined;
+  mockDrawn = undefined;
   await act(async () => {
     tree = create(<ChapterInfoScreen route={{ params }} />);
   });
@@ -180,7 +181,9 @@ test('on a phone everything AO3 says of the work stands above its chapters', () 
   const [title, author, facts] = shown;
   expect([title, author]).toEqual(['Letters from the Fog', 'by nightferry']);
   expect(facts.split('\n')).toEqual(FACTS);
-  expect(shown.slice(4)).toEqual([
+  expect(shown.slice(3)).toEqual([
+    'Start reading',
+    'A letter without a name.',
     ...WORK.tags.slice(0, 6),
     'See all tags (40)',
     'Rating',
@@ -196,6 +199,25 @@ test('on a phone everything AO3 says of the work stands above its chapters', () 
     '2. Part 2',
     '1. Part 1',
   ]);
+  // A screen reader goes from heading to heading, past all that stands above the chapters.
+  const heading = list().findAllByType('Text').find(node => textOf(node) === 'Chapters');
+  expect(heading.props.accessibilityRole).toBe('header');
+});
+
+test('a translated summary takes the place of the original', async () => {
+  mockSummary = 'Une lettre sans nom.';
+  await draw();
+  expect(texts(list())[4]).toBe('Une lettre sans nom.');
+});
+
+test('a chapter opens with its own place, the button to read with that of the next one', async () => {
+  const opened = async label => {
+    await act(async () => button(label).props.onPress());
+    const [page, { initialChapterData }] = mockPush.mock.lastCall;
+    return [page, initialChapterData.chapterId, initialChapterData.chapterIndex];
+  };
+  expect(await opened('2. Part 2')).toEqual(['Reader', 2, 1]);
+  expect(await opened('Start reading')).toEqual(['Reader', 1, 0]);
 });
 
 test('nothing of it hides behind a button any more', () => {
@@ -208,10 +230,11 @@ test('all tags open in their sheet, and a tap on one searches for it', () => {
   act(() => button('See all tags (40)').props.onPress());
   expect(sheet()).toMatchObject({ isOpen: true, mode: 'allTags' });
   expect(sheet().book).toMatchObject({ id: '900002', title: 'Letters from the Fog', tags: WORK.tags });
+  act(() => sheet().openTagSearch('Tag 9'));
   act(() => sheet().onClose());
   expect(sheet().isOpen).toBe(false);
   act(() => button('Tag 2').props.onPress());
-  expect(openTagSearch.mock.calls).toEqual([['Tag 2']]);
+  expect(openTagSearch.mock.calls).toEqual([['Tag 9'], ['Tag 2']]);
 });
 
 test('on a wide window it stands beside them, with the numbers in its table', async () => {
@@ -237,23 +260,25 @@ test('its tags are translated once, wherever they stand', async () => {
   expect(tree.root.findAllByProps({ translations: useTagTranslations.mock.results.at(-1).value })).not.toHaveLength(0);
 });
 
-test('they are translated again once the reader comes back with other settings', async () => {
-  const asked = () => useTagTranslations.mock.lastCall[1];
-  const comeBack = async () => {
+describe('its tags are looked up again', () => {
+  const revision = () => useTagTranslations.mock.lastCall[1].revision;
+
+  test('each time the reader comes back', async () => {
+    const first = revision();
+    await draw();
+    expect(revision()).toBe(first);
     mockVisit += 1;
     await draw();
-    return asked().revision;
-  };
-  // Not before the settings are known.
-  expect(useTagTranslations.mock.calls[0][1].enabled).toBe(false);
-  expect(asked().enabled).toBe(true);
-  const first = asked().revision;
-  expect(await comeBack()).toBe(first);
-  mockTarget = 'zh-Hant';
-  const second = await comeBack();
-  mockTranslateTags = false;
-  const third = await comeBack();
-  expect(new Set([first, second, third]).size).toBe(3);
+    expect(revision()).not.toBe(first);
+  });
+
+  test('with Refresh, which shows what AO3 says of the work by now', async () => {
+    const first = revision();
+    mockWork = { ...WORK, kudos: 1969 };
+    await act(async () => list().props.refreshControl.props.onRefresh());
+    expect(texts(list())[2]).toContain('1,969\u00a0likes');
+    expect(revision()).not.toBe(first);
+  });
 });
 
 describe('the place in the chapters', () => {
@@ -305,6 +330,21 @@ describe('the place in the chapters', () => {
     expect(offsets()).toHaveLength(2);
   });
 
+  test('stays too where the parts are measured before the page has heard of the change', async () => {
+    mockDetails = 400;
+    await draw();
+    scroll(310);
+    mockDetails = 0;
+    mockDrawn = () => {
+      mockDrawn = undefined;
+      const [work, , heading] = views();
+      work.props.onLayout({ nativeEvent: { layout: { y: 0, height: 700 } } });
+      heading.props.onLayout({ nativeEvent: { layout: { y: 0, height: 60 } } });
+    };
+    await draw();
+    expect(offsets().at(-1)).toBe(1070);
+  });
+
   test('the top of the chapters becomes the top of the page', async () => {
     mockDetails = 400;
     await draw();
@@ -330,6 +370,6 @@ test('a work with little to say', async () => {
   await act(async () => tree.update(<ChapterInfoScreen key="another" route={{ params }} />));
   const shown = texts(list());
   expect(shown[2].split('\n')[1]).toMatch(/^Updated \S+$/);
-  expect(shown.slice(4)).toEqual(['Rating', 'Explicit', 'Chapters', '1 chapter', '1. Part 1']);
+  expect(shown.slice(5)).toEqual(['Rating', 'Explicit', 'Chapters', '1 chapter', '1. Part 1']);
   expect(button('See all tags (0)')).toBeUndefined();
 });
