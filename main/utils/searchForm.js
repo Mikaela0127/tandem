@@ -90,9 +90,10 @@ export function typedAfter(before, after) {
 
 /**
  * What AO3 is asked for: the conditions in the order they are sent, and the canonical tag whose
- * page they are for, or null for a search. An empty form has no conditions, not even an order.
+ * page they are for, or null for a search. An empty form has no conditions, not even an order:
+ * AO3 has its newest works as one page. Those after it come from a search for all works.
  */
-export function toSearch(stored) {
+export function toSearch(stored, page = 1) {
   const form = normalizeForm(stored);
   const names = items => items.map(item => item.name).join(',');
   const conditions = {
@@ -131,7 +132,7 @@ export function toSearch(stored) {
   };
   return {
     tagName: form.canonicalTagName,
-    filters: searchesFor(form)
+    filters: searchesFor(form) || page > 1
       ? Object.fromEntries(Object.entries(conditions).filter(([, value]) => filled(value)))
       : {},
   };

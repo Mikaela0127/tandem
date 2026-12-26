@@ -28,12 +28,24 @@ test.each([...SEARCH_FORMS, ...OLD_FORMS])('%s', (_name, form, tagName, filters)
   expect(toSearch(JSON.parse(JSON.stringify(normalizeForm(form))))).toEqual(search);
 });
 
+test('the newest works are one page; those after it come from a search for all works', () => {
+  expect(toSearch(EMPTY_FORM, 2)).toEqual({
+    tagName: null,
+    filters: { 'work_search[sort_column]': 'revised_at', 'work_search[sort_direction]': 'desc' },
+  });
+});
+
 test('a stored form gets every field, tags once and with a name', () => {
   const form = normalizeForm({
     anyField: ' tea ',
     rating: null,
     fandoms: ['A', { name: 'a' }, { id: 7, name: ' B ' }, null, { id: 8 }, ''],
+    characters: 'broken',
     warnings: 'broken',
+    categories: [null, '23', ''],
+    hits: 1000,
+    canonicalTagName: ' C ',
+    typed: ' tea ',
     language: undefined,
     old: 'field',
   });
@@ -42,6 +54,10 @@ test('a stored form gets every field, tags once and with a name', () => {
     ...EMPTY_FORM,
     anyField: 'tea',
     fandoms: [{ id: 'custom-A', name: 'A' }, { id: 7, name: 'B' }],
+    categories: ['23'],
+    hits: '1000',
+    canonicalTagName: 'C',
+    typed: 'tea',
   });
 });
 

@@ -2,7 +2,7 @@
 // list, the line of conditions, the round button and the form always say the same.
 import React from 'react';
 import { act, create } from 'react-test-renderer';
-import { Alert } from 'react-native';
+import { Alert, Keyboard } from 'react-native';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import BrowseScreen from '../../main/screens/Browse';
 import { fetchFilteredWorks } from '../../main/web/browse/fetchWorks';
@@ -56,7 +56,10 @@ jest.mock('@react-native-async-storage/async-storage', () => {
   };
 });
 jest.mock('../../main/components/common/AppModal', () => ({ visible, children }) => (visible ? children : null));
-jest.mock('../../main/components/common/CustomDropdown', () => Object.assign(() => null, { Item: () => null }));
+jest.mock('../../main/components/common/CustomDropdown', () => {
+  const Dropdown = () => null;
+  return Object.assign(Dropdown, { Item: () => null });
+});
 jest.mock('../../main/components/Library/BookCard', () => 'BookCard');
 jest.mock('../../main/components/Library/WorkList', () => 'WorkList');
 let mockBeside = 0;
@@ -137,19 +140,18 @@ afterEach(() => {
 
 const WAYS = {
   // A tag tapped, tags chosen in the sheet of a work, a preset of the search page.
-  'a search from elsewhere': async form => {
-    runSearch(form);
-    await open();
-  },
+  'a search from elsewhere': form => search(form),
   'the form, filled in': async form => {
-    await open();
     act(() => loadDraft(form));
     await press('Search');
   },
 };
 describe.each(Object.keys(WAYS))('what AO3 is asked for by %s', way => {
   test.each([...SEARCH_FORMS, ...OLD_FORMS])('%s', async (_name, form, tagName, filters) => {
+    runSearch({ title: 'the search before' });
+    await open();
     await WAYS[way](form);
+    expect(asked()).toBe(2);
     expect(last()).toEqual({ tagName, filters: Object.entries(filters), page: 1 });
   });
 });
@@ -168,12 +170,19 @@ describe('the list', () => {
     expect(works()).toHaveLength(45);
   });
 
-  test('of the newest works is a single page', async () => {
-    fetchFilteredWorks.mockResolvedValue(page('new'));
+  // AO3 has the newest works as one page.
+  test('of the newest works goes on with a search for all works', async () => {
+    fetchFilteredWorks.mockImplementation(async (_filters, number) => page(number));
     await open();
-    await act(async () => list().onEndReached());
-    expect(asked()).toBe(1);
     expect(last()).toEqual({ tagName: null, filters: [], page: 1 });
+    await act(async () => list().onEndReached());
+    expect(asked()).toBe(2);
+    expect(last()).toEqual({
+      tagName: null,
+      filters: [['work_search[sort_column]', 'revised_at'], ['work_search[sort_direction]', 'desc']],
+      page: 2,
+    });
+    expect(works()).toHaveLength(40);
   });
 
   test('begins with the page that was handed over, and goes on after it', async () => {
@@ -325,6 +334,64 @@ describe('the filter form', () => {
     expect(pills()).toEqual(['Title: A']);
   });
 
+  test('each of its fields is a condition of its own', async () => {
+    await open();
+    await search({ canonicalTagName: 'A | B' });
+    for (const name of ['Work Info', 'Work Tags', 'Work Tag Exclude', 'Work Stats']) await press(name);
+    // Into every field its own name.
+    for (const { props } of tree.root.findAllByType('TextInput')) {
+      await act(async () => props.onChangeText(props.accessibilityLabel));
+    }
+    const choose = async (name, nth = 0) => {
+      const named = buttons().filter(it => it.findAll(({ props }) => props.children === name).length);
+      await act(async () => named[nth].props.onPress());
+    };
+    for (const name of ['Complete works only', 'Exclude crossovers', 'Single Chapter', 'Major Character Death', 'F/M', 'Mature']) {
+      await choose(name);
+    }
+    await choose('Major Character Death', 1);
+    const pick = (name, value) =>
+      act(async () => {
+        tree.root.find(({ props }) => props.onValueChange && props.accessibilityLabel === name).props.onValueChange(value);
+      });
+    await pick('Rating', '12');
+    await pick('Language', 'zh');
+    await press('Search Options, Date Updated, Descending');
+    await pick('Sort by', 'hits');
+    await pick('Sort Direction', 'asc');
+    await press('Search');
+    expect(last()).toEqual({
+      tagName: 'A | B',
+      page: 1,
+      filters: Object.entries({
+        query: 'Any Field',
+        title: 'Title',
+        creators: 'Creator',
+        revised_at: 'Date',
+        complete: 'T',
+        crossover: 'F',
+        single_chapter: '1',
+        word_count: 'Word Count',
+        language_id: 'zh',
+        fandom_names: 'Fandoms',
+        rating_ids: '12',
+        'archive_warning_ids][': ['18'],
+        'category_ids][': ['22'],
+        character_names: 'Characters',
+        relationship_names: 'Relationships',
+        freeform_names: 'Additional Tags',
+        excluded_tag_names:
+          'Exclude Fandoms,Exclude Characters,Exclude Relationships,Exclude Additional Tags,Mature,Major Character Death',
+        hits: 'Hits',
+        kudos_count: 'Kudos',
+        comments_count: 'Comments',
+        bookmarks_count: 'Bookmarks',
+        sort_column: 'hits',
+        sort_direction: 'asc',
+      }).map(([name, value]) => [`work_search[${name}]`, value]),
+    });
+  });
+
   test('a tag that is typed and not added yet counts', async () => {
     await open();
     await press('Work Search');
@@ -353,8 +420,35 @@ describe('the filter form', () => {
     const warning = "No canonical tag was provided. Excludes won't be available.";
     expect(shows(warning)).toBe(true);
     await search({ excludedAdditionalTags: ['Angst'] });
-    expect(heads()).toContain('Work Tag Exclude, Angst (Collapsed)');
+    await press('Work Tag Exclude, Angst');
     expect(shows(warning)).toBe(false);
+    // Taken out, to be replaced by another one.
+    await press('Delete Angst');
+    expect(heads()).toContain('Work Tag Exclude (Expanded)');
+    await press('Search');
+    expect(heads().some(head => head.startsWith('Work Tag Exclude'))).toBe(false);
+    expect(shows(warning)).toBe(true);
+  });
+
+  // Android gives the focus of a field that goes away to the search box, which opens the search.
+  test('lets go of the field in use before it takes fields away', async () => {
+    const fields = () => tree.root.findAllByType('TextInput').length;
+    await open();
+    await search({ canonicalTagName: 'A | B' });
+    await press('Work Info');
+    const info = fields();
+    await press('Work Tag Exclude');
+    const both = fields();
+    const seen = [];
+    Keyboard.dismiss.mockImplementation(() => seen.push(fields()));
+    await press('Remove canonical tag: A | B');
+    await press('Work Info');
+    Keyboard.dismiss.mockReset();
+    expect(both).toBeGreaterThan(info);
+    expect(seen).toEqual([both, info]);
+    expect(fields()).toBe(0);
+    await press('Search');
+    expect(last()).toEqual({ tagName: null, filters: [], page: 1 });
   });
 
   test('a preset is saved with the typed tag, and picked without a search', async () => {
@@ -373,7 +467,12 @@ describe('the filter form', () => {
     expect(pills()).toEqual([]);
     expect(heads().slice(0, 1)).toEqual(['Work Info, Title: A (Collapsed)']);
     await press('Search');
-    expect(last().filters.slice(0, 2)).toEqual([['work_search[title]', 'A'], ['work_search[fandom_names]', 'Tea']]);
+    expect(last().filters).toEqual([
+      ['work_search[title]', 'A'],
+      ['work_search[fandom_names]', 'Tea'],
+      ['work_search[sort_column]', 'revised_at'],
+      ['work_search[sort_direction]', 'desc'],
+    ]);
   });
 
   test('stands beside the works where there is room, and stays open', async () => {

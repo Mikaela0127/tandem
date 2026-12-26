@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import {
   ActivityIndicator,
   Alert,
@@ -166,9 +166,6 @@ const BrowseScreen = ({
 
   // The search on show: the list and everything that says what is in it come from its form.
   const { form, number, waiting, ready } = useSearch();
-  const { tagName, filters } = useMemo(() => toSearch(form), [form]);
-  // Without conditions the list has the newest works, which are one page.
-  const hasFilters = searchesFor(form);
 
   const [jsonSettings, setJsonSettings] = useState();
 
@@ -204,6 +201,7 @@ const BrowseScreen = ({
         setError(null);
 
         const pageToLoad = reset ? 1 : currentPage + 1;
+        const { tagName, filters } = toSearch(form, pageToLoad);
 
         const result =
           (reset && takeFirstPage()) ||
@@ -231,7 +229,7 @@ const BrowseScreen = ({
 
         setCurrentPage(pageToLoad);
 
-        if (!hasFilters || isLastPage) setHasMore(false);
+        if (isLastPage) setHasMore(false);
       } catch (err) {
         console.error('Error loading worksScreen:', err);
         if (mine !== latestLoad.current) return;
@@ -252,7 +250,7 @@ const BrowseScreen = ({
         }
       }
     },
-    [tagName, filters, hasFilters, currentPage, hasMore, loadingMore],
+    [form, currentPage, hasMore, loadingMore],
   );
 
   useEffect(() => {
@@ -351,7 +349,7 @@ const BrowseScreen = ({
       );
     }
 
-    if (!hasMore && works.length > 0 && hasFilters) {
+    if (!hasMore && works.length > 0) {
       return (
         <View style={styles.footerLoader}>
           <Text
@@ -528,7 +526,7 @@ const BrowseScreen = ({
         )}
 
         {/* Clear Filters FAB */}
-        {hasFilters && (
+        {searchesFor(form) && (
           <TouchableOpacity
             style={[
               styles.clearFab,

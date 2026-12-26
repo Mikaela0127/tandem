@@ -38,6 +38,14 @@ export const SEARCH_FORMS = [
     { 'work_search[sort_column]': 'kudos_count', 'work_search[sort_direction]': 'asc' },
   ],
   [
+    'the oldest works first',
+    { sortDirection: 'asc' },
+    null,
+    { 'work_search[sort_column]': 'revised_at', 'work_search[sort_direction]': 'asc' },
+  ],
+  one('excludedRatings', ['Explicit', 'Mature'], 'excluded_tag_names', 'Explicit,Mature'),
+  one('excludedWarnings', ['Major Character Death'], 'excluded_tag_names', 'Major Character Death'),
+  [
     'excluded tags, ratings and warnings',
     {
       excludedFandoms: [tag('A')],
