@@ -3,6 +3,7 @@ import React from 'react';
 import { act, create } from 'react-test-renderer';
 import ChapterInfoScreen from '../../main/screens/workScreen';
 import { useTagTranslations } from '../../main/screens/translation/tagTranslation';
+import { ProgressDAO } from '../../main/storage/dao/ProgressDAO';
 
 global.IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -80,7 +81,6 @@ jest.mock('../../main/screens/translation/tagTranslation', () => {
   return { TagAttribution: 'TagAttribution', TagText: 'TagText', useTagTranslations: jest.fn(() => translations) };
 });
 jest.mock('../../main/storage/categories', () => ({ DEFAULT_CATEGORY: 'Default', loadCategories: async () => ['Default'] }));
-jest.mock('../../main/storage/dao/ProgressDAO', () => ({ onProgressSaved: () => () => {} }));
 jest.mock('../../main/storage/dao/WorkDAO', () => ({}));
 jest.mock('../../main/storage/jsonSettings', () => ({ getJsonSettings: async () => ({}), updateJsonSettings: () => {} }));
 jest.mock('../../main/translation/chapterName', () => ({}));
@@ -127,7 +127,8 @@ const params = {
   workId: '900002',
   currentTheme: {},
   libraryDAO: { isInLibrary: async () => false },
-  progressDAO: { getProgressList: async () => [] },
+  // Nothing read yet.
+  progressDAO: new ProgressDAO({ executeSql: async () => [{ rows: { length: 0 } }] }),
   workDAO: { get: async () => WORK },
   openTagSearch,
 };
