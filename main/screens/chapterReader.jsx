@@ -1,6 +1,7 @@
 import React, { Fragment, useCallback, useEffect, useRef, useState } from 'react';
 import {
   Animated,
+  AppState,
   Linking,
   Platform,
   ScrollView,
@@ -471,6 +472,17 @@ const ChapterReader = ({
     const wait = setTimeout(() => focusScreenReader(toolButtons.current[before]), 100);
     return () => clearTimeout(wait);
   }, [over, beside, screenReader]);
+
+  // On a phone the comments cover everything. Android's buttons under them are dressed as they show,
+  // again for another paper, and whenever the app comes back: React Native then goes by its theme.
+  useEffect(() => {
+    if (!commentsVisible) return undefined;
+    dressDialog(currentTheme);
+    const appState = AppState.addEventListener('change', state => {
+      if (state === 'active') dressDialog(currentTheme);
+    });
+    return () => appState.remove();
+  }, [commentsVisible, currentTheme]);
 
   const handleForwardButton = useCallback(async () => {
     if (!hasNextChapter) return;

@@ -13,6 +13,7 @@ const mockInjected = [];
 const mockNavigationBar = [];
 const mockDialogs = [];
 const mockFocused = [];
+const mockAppState = new Set();
 let mockBack = [];
 let mockScreenReader = false;
 jest.mock('react-native', () => ({
@@ -24,7 +25,12 @@ jest.mock('react-native', () => ({
   },
   ActivityIndicator: 'ActivityIndicator',
   Animated: { Value: class {}, View: 'Animated.View', timing: () => ({ start: () => {} }) },
-  AppState: { addEventListener: () => ({ remove: () => {} }) },
+  AppState: {
+    addEventListener: (_name, listener) => {
+      mockAppState.add(listener);
+      return { remove: () => mockAppState.delete(listener) };
+    },
+  },
   BackHandler: {
     addEventListener: (_name, listener) => {
       mockBack.push(listener);
@@ -221,10 +227,27 @@ test('the list lies over the text until it is closed or a chapter is chosen', as
   expect(page().source.html).toContain('<p>Two</p>');
 });
 
-test("Android's buttons under the comments go by the paper", async () => {
-  await act(async () => { patchReaderSettings({ paperLight: 'night' }); });
+test("Android's buttons under the comments go by the paper, also when the app comes back", async () => {
+  const paper = name => act(async () => { patchReaderSettings({ paperLight: name }); });
+  const appState = state => act(async () => { mockAppState.forEach(listener => listener(state)); });
+  // Dark buttons or light ones: what the dialog was given last.
+  const given = () => mockDialogs.splice(0).at(-1);
+  await paper('night');
+  await press('component_comments_title');
+  mockDialogs.length = 0;
   act(() => tree.root.findByType('Modal').props.onShow());
-  expect(mockDialogs).toEqual([false]);
+  expect(given()).toBe(false);
+  await appState('background');
+  expect(given()).toBeUndefined();
+  await appState('active');
+  expect(given()).toBe(false);
+  await paper('white');
+  expect(given()).toBe(true);
+  await appState('active');
+  expect(given()).toBe(true);
+  act(() => tree.root.findByType('Modal').props.onRequestClose());
+  await appState('active');
+  expect(given()).toBeUndefined();
 });
 
 describe('a screen reader', () => {
