@@ -42,7 +42,11 @@ jest.mock('../../main/components/common/Popover', () => 'Popover');
 jest.mock('../../main/components/Library/BookDetailsModal', () => 'BookDetailsModal');
 jest.mock('../../main/components/WorkScreen/CategorySelectionModal', () => 'CategorySelectionModal');
 jest.mock('../../main/components/WorkScreen/DescriptionComponent', () => ({ WorkDescription: 'WorkDescription' }));
-jest.mock('../../main/components/WorkScreen/WorkDetails', () => 'WorkDetails');
+jest.mock('../../main/components/WorkScreen/WorkDetails', () => ({
+  __esModule: true,
+  default: 'WorkDetails',
+  useDetailTranslations: () => new Map(),
+}));
 jest.mock('../../main/components/WorkScreen/confirmRemoval', () => ({}));
 jest.mock('../../main/components/WorkScreen/useChapterTitle', () => ({ resultsRevision: () => '' }));
 jest.mock('../../main/downloads/DownloadManager', () => ({}));
