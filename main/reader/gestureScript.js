@@ -42,19 +42,19 @@ export const gestureScript = `
       tdmScrolledAt = now;
     }, { passive: true });
     window.addEventListener('wheel', function () { tdmTarget = null; }, { passive: true });
+    tdmAppScrolls = function () { return tdmTarget !== null && Date.now() - tdmScrolledAt < 600; };
 
     // By parts of the window, or to one end of the chapter. What comes while the page is still on
     // its way is added to where it goes: of quick taps and keys every one counts.
     function tdmScrollBy(payload) {
-      const now = Date.now();
-      const from = tdmTarget !== null && now - tdmScrolledAt < 600 ? tdmTarget : window.scrollY;
+      const from = tdmAppScrolls() ? tdmTarget : window.scrollY;
       const last = Math.max(0, document.body.scrollHeight - window.innerHeight);
       const to = payload.end === 'top' ? 0 : payload.end === 'bottom' ? last : from + payload.pages * window.innerHeight;
       const top = Math.min(last, Math.max(0, to));
       const calm = payload.held || window.matchMedia('(prefers-reduced-motion: reduce)').matches;
       tdmReaderScrolls();
       tdmTarget = calm || Math.abs(top - window.scrollY) < 2 ? null : top;
-      tdmScrolledAt = now;
+      tdmScrolledAt = Date.now();
       window.scrollTo({ top: top, behavior: calm ? 'auto' : 'smooth' });
     }
 

@@ -143,13 +143,82 @@ afterEach(() => {
   console.error.mockRestore();
 });
 
-test('a place is saved a second after the reader has come there', async () => {
-  await open(NOTHING);
-  await say('webview-ready');
-  await say('scroll', HALF);
-  expect(dao.set).not.toHaveBeenCalled();
-  await act(async () => { jest.advanceTimersByTime(1000); });
-  expect(dao.set.mock.calls).toEqual([['7', 1, HALF.progress, HALF.anchor]]);
+const second = () => act(async () => { jest.advanceTimersByTime(1000); });
+
+describe('the place in a chapter', () => {
+  const shown = () => tree.root.findByType('Slider').props.value;
+  const again = async (place, props) => {
+    await open(place, { hasPreviousChapter: true, ...props });
+    await restored();
+  };
+
+  test('is saved a second after the reader has come there', async () => {
+    await open(NOTHING);
+    await say('webview-ready');
+    await say('scroll', HALF);
+    expect(dao.set).not.toHaveBeenCalled();
+    await second();
+    expect(dao.set.mock.calls).toEqual([['7', 1, HALF.progress, HALF.anchor]]);
+    // Also a few lines further on in the same long paragraph.
+    await say('scroll', { progress: 0.501, anchor: { seg: 12, offset: 0.27 } });
+    await second();
+    expect(dao.set).toHaveBeenLastCalledWith('7', 1, 0.501, { seg: 12, offset: 0.27 });
+    // Going on writes nothing again.
+    await say('swipeEnd', { next: true, distance: 200 });
+    expect(dao.set).toHaveBeenCalledTimes(2);
+  });
+
+  test('is saved at once when the chapter is left, by whatever way', async () => {
+    await open(NOTHING);
+    await say('webview-ready');
+    await say('scroll', HALF);
+    act(() => { jest.advanceTimersByTime(400); });
+    await act(async () => tree.unmount());
+    expect(dao.set.mock.calls).toEqual([['7', 1, HALF.progress, HALF.anchor]]);
+    await second();
+    expect(dao.set).toHaveBeenCalledTimes(1);
+    await open(NOTHING);
+  });
+
+  test.each([['next', 1], ['previous', -1]])('is saved for the %s chapter, also at the start', async (_name, way) => {
+    await again(HALF);
+    await say('scroll', { progress: 0, anchor: { seg: 0, offset: 0 } });
+    await say('swipeEnd', { next: way > 0, distance: 200 });
+    expect(way > 0 ? onNext : onPrevious).toHaveBeenCalledTimes(1);
+    expect(dao.set.mock.calls).toEqual([['7', 1, 0, { seg: 0, offset: 0 }]]);
+  });
+
+  test('stays as it is saved when only the page moves: a read chapter stays read', async () => {
+    const end = { progress: 1, anchor: { seg: 38, offset: 0.4 } };
+    await again(end);
+    // Its translations have come, or its text is larger now.
+    await say('scroll', { progress: 0.84, anchor: { seg: 36, offset: 0 }, moved: false });
+    expect(shown()).toBe(0.84);
+    await second();
+    await mockQuit();
+    await say('swipeEnd', { next: true, distance: 200 });
+    await say('swipeEnd', { next: false, distance: 200 });
+    expect(onNext).toHaveBeenCalledTimes(1);
+    expect(onPrevious).toHaveBeenCalledTimes(1);
+    expect(dao.set).not.toHaveBeenCalled();
+    // A page that loads anew goes there too.
+    inject.mockClear();
+    await say('webview-ready');
+    expect(inject.mock.calls.flat().join()).toContain(JSON.stringify({ key: '7:1', ...end }));
+  });
+
+  test('who goes on from the end has read the chapter, also where the end came into sight by itself', async () => {
+    const near = { progress: 0.95, anchor: HALF.anchor };
+    await again(near);
+    await say('scroll', { progress: 0.96, anchor: { seg: 11, offset: 0 }, moved: false });
+    await say('swipeEnd', { next: true, distance: 200 });
+    await say('scroll', { progress: 0.9998, anchor: { seg: 11, offset: 0 }, moved: false });
+    await second();
+    await say('swipeEnd', { next: false, distance: 200 });
+    expect(dao.set).not.toHaveBeenCalled();
+    await say('swipeEnd', { next: true, distance: 200 });
+    expect(dao.set.mock.calls).toEqual([['7', 1, 0.9998, HALF.anchor]]);
+  });
 });
 
 describe('at the end of the Mac app', () => {
@@ -183,6 +252,7 @@ describe('at the end of the Mac app', () => {
     await open(HALF);
     await restored();
     await act(async () => tree.root.findByType('Slider').props.onSlidingComplete(0.75));
+    expect(dao.set.mock.calls).toEqual([['7', 1, 0.75, null]]);
     dao.set.mockClear();
     await mockQuit();
     expect(dao.set.mock.calls).toEqual([['7', 1, 0.75, null]]);
@@ -223,6 +293,10 @@ describe('at the end of the Mac app', () => {
     await say('scroll', HALF);
     await act(async () => tree.root.findByType('Slider').props.onSlidingComplete(0.75));
     await mockQuit();
+    await say('scroll', { progress: 1, anchor: HALF.anchor });
+    await second();
+    await say('swipeEnd', { next: true, distance: 200 });
+    expect(onNext).toHaveBeenCalledTimes(1);
     expect(dao.set).not.toHaveBeenCalled();
   });
 });

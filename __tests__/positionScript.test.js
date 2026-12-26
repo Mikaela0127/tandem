@@ -441,6 +441,17 @@ describe('a change of the text on an open page', () => {
     expect(win.scrollY).toBe(2400);
   });
 
+  test('another share of that block is above it then, which is told as a new place', () => {
+    const { api, wrap } = oneBlock(2400);
+    const before = api.tdmReportedPosition();
+    expect(before.anchor.offset).toBeCloseTo(2400 / 4000, 2);
+    wrap(5);
+    jest.runAllTimers();
+    const after = api.tdmReportedPosition();
+    expect(after.moved).toBe(true);
+    expect(after.anchor.offset).toBeCloseTo(2800 / 6000, 2);
+  });
+
   test('after the reader has moved, it is another letter', () => {
     const { win, api, wrap } = oneBlock(2400);
     api.tdmReportedPosition();

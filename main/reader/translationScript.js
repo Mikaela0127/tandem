@@ -10,6 +10,9 @@
 //   innerHTML; model output is untrusted input to a page that runs JavaScript.
 // - Commands come through window.tdmTrCommand, not CO3's onMessageFromReactNative,
 //   which logs every payload (chapter text and translations must not reach a log).
+// - They are obeyed in their order, and only while the page is at rest. New text would end a
+//   scroll of the app's on its way, and a finger on text that is taken out of the page is not
+//   heard of any more.
 // - A credit line some engines' terms ask for (see main/translation/attribution.ts) sits
 //   above #workskin, outside the block list. Its text is init's optional
 //   labels.attribution; each apply's `credit` says whether the translations shown need
@@ -159,7 +162,7 @@ export const TRANSLATION_SCRIPT_BODY = `
     // place restored within a translation is taken up when that translation arrives.
     function tdmTrKeepPlace(fn) {
       tdmHeightsWillChange();
-      tdmStillAwaited();
+      tdmNoticeMove();
       let ref = null;
       let place = null;
       let before = 0;
@@ -176,7 +179,7 @@ export const TRANSLATION_SCRIPT_BODY = `
         const delta = tdmPlaceTop(ref, place) - before;
         if (delta) window.scrollBy(0, delta);
       }
-      tdmAwaitedAt = window.scrollY;
+      tdmKnownAt = window.scrollY;
       tdmHeightsChanged();
     }
 
@@ -389,8 +392,20 @@ export const TRANSLATION_SCRIPT_BODY = `
       tdmTrPost({ type: 'tr:' + chip.getAttribute('data-tdm-action'), seg: Number(block.getAttribute('data-seg')) });
     }, true);
 
+    const tdmTrWaiting = [];
+    let tdmTrTimer = null;
     window.tdmTrCommand = function (cmd) {
       if (!cmd || cmd.key !== TDM_CHAPTER_KEY) return;
+      tdmTrWaiting.push(cmd);
+      tdmTrObeyWaiting();
+    };
+    function tdmTrObeyWaiting() {
+      clearTimeout(tdmTrTimer);
+      while (tdmTrWaiting.length > 0 && tdmAtRest()) tdmTrObey(tdmTrWaiting.shift());
+      if (tdmTrWaiting.length > 0) tdmTrTimer = setTimeout(tdmTrObeyWaiting, 100);
+    }
+
+    function tdmTrObey(cmd) {
       switch (cmd.cmd) {
         case 'init':
           tdmTrInstallStyle();
@@ -434,7 +449,7 @@ export const TRANSLATION_SCRIPT_BODY = `
           break;
         }
       }
-    };
+    }
 `;
 
 export function translationScript() {

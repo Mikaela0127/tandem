@@ -29,6 +29,7 @@ import { useBack } from '../utils/useBack';
 import { useTextScale } from '../utils/windowSize';
 import { IS_ANDROID_TABLET, IS_MAC, IS_TABLET, WEB_CONTENT_MODE } from '../utils/tablet';
 import { EDGE_TO_EDGE } from '../utils/edgeToEdge';
+import { READ_AT } from '../utils/readingProgress';
 import { dressDialog } from '../utils/readingScreen';
 import { useTranslation } from 'react-i18next';
 import { useIsFocused, useNavigation } from '@react-navigation/native';
@@ -139,8 +140,6 @@ const ChapterReader = ({
   const fadeAnim = useRef(new Animated.Value(0)).current;
   const webViewRef = useRef(null);
   const indicatorRef = useRef(null);
-  const progressSaveTimeoutRef = useRef(null);
-  const lastSavedProgressRef = useRef(0);
   // Latest paragraph anchor reported by the WebView (see injected positionScript).
   const anchorRef = useRef(null);
   // Saved position waiting to be applied once this chapter's page is ready.
@@ -151,12 +150,19 @@ const ChapterReader = ({
   // True once this chapter's saved position has been read from the database.
   const positionLoadedRef = useRef(false);
   const currentProgressRef = useRef(0);
-  const lastSavedAnchorSegRef = useRef(null);
   // The chapter the reader has moved in since it was opened.
   const movedInRef = useRef(null);
   const chapterKey = `${workId}:${chapterID}`;
-  const chapterKeyRef = useRef(chapterKey);
-  chapterKeyRef.current = chapterKey;
+  // A new place is saved once the page has rested for a second, and at once when its chapter is left.
+  const waitingSaveRef = useRef(null);
+  const saveTimerRef = useRef(null);
+  const saveNow = useCallback(() => {
+    clearTimeout(saveTimerRef.current);
+    const save = waitingSaveRef.current;
+    waitingSaveRef.current = null;
+    save?.();
+  }, []);
+  useEffect(() => saveNow, [chapterKey, saveNow]);
   // The reader runs under the home indicator; its controls sit above it.
   const insets = useSafeAreaInsets();
   // What stands at the bottom, over the page.
@@ -216,13 +222,11 @@ const ChapterReader = ({
       positionRestoredRef.current = false;
       positionLoadedRef.current = false;
       currentProgressRef.current = 0;
-      lastSavedAnchorSegRef.current = null;
       movedInRef.current = null;
 
       if (isIncognitoMode) {
         setInitialProgressLoaded(true);
         setScrollProgress(0); // Ensure progress is 0 in incognito
-        lastSavedProgressRef.current = 0;
         positionRestoredRef.current = true;
         positionLoadedRef.current = true;
         return;
@@ -234,10 +238,8 @@ const ChapterReader = ({
           // A late answer for a chapter the reader has already left is dropped.
           if (cancelled) return;
           setScrollProgress(savedProgress);
-          lastSavedProgressRef.current = savedProgress;
           currentProgressRef.current = savedProgress;
           anchorRef.current = anchor;
-          lastSavedAnchorSegRef.current = anchor ? anchor.seg : null;
           positionLoadedRef.current = true;
           if (savedProgress > 0 || anchor) {
             pendingPositionRef.current = { key: `${workId}:${chapterID}`, progress: savedProgress, anchor };
@@ -249,7 +251,6 @@ const ChapterReader = ({
           if (cancelled) return;
           console.error('Error loading saved progress:', error);
           setScrollProgress(0);
-          lastSavedProgressRef.current = 0;
           positionRestoredRef.current = true;
           positionLoadedRef.current = true;
         } finally {
@@ -366,11 +367,6 @@ const ChapterReader = ({
     setWebViewReady(false);
     setInitialProgressLoaded(false); // Reset this so it reloads for the new chapter
     setInitialScrollAttempted(false); // Reset scroll attempt status
-    lastSavedProgressRef.current = 0;
-
-    if (progressSaveTimeoutRef.current) {
-      clearTimeout(progressSaveTimeoutRef.current);
-    }
   }, [currentChapterIndex, workId, chapterID]);
 
   useEffect(() => {
@@ -393,21 +389,19 @@ const ChapterReader = ({
     async (value) => {
       onProgressUpdate?.(value);
       if (!isIncognitoMode) {
-        if (progressSaveTimeoutRef.current) clearTimeout(progressSaveTimeoutRef.current);
         // Save immediately on slider complete. The slider sets a scroll fraction, so
         // any earlier paragraph anchor no longer describes this position.
         anchorRef.current = null;
-        lastSavedAnchorSegRef.current = null;
         currentProgressRef.current = value;
         movedInRef.current = chapterKey;
         // The reader chose a place; a restore still waiting must not move them back.
         pendingPositionRef.current = null;
         positionRestoredRef.current = true;
-        progressDAO.set(workId, chapterID, value, null);
-        lastSavedProgressRef.current = value; // Update last saved reference
+        waitingSaveRef.current = () => progressDAO.set(workId, chapterID, value, null);
+        saveNow();
       }
     },
-    [onProgressUpdate, isIncognitoMode, workId, chapterID, chapterKey, progressDAO]
+    [onProgressUpdate, isIncognitoMode, workId, chapterID, chapterKey, progressDAO, saveNow]
   );
 
   // Links leave the reader for the in-app browser, and only as http(s).
@@ -477,26 +471,21 @@ const ChapterReader = ({
   }, [over, screenReader]);
 
   const handleForwardButton = useCallback(async () => {
-    if (hasNextChapter) {
-      if (progressSaveTimeoutRef.current) clearTimeout(progressSaveTimeoutRef.current);
-      if (!isIncognitoMode && scrollProgress > 0 && positionRestoredRef.current) {
-        progressDAO.set(workId, chapterID, scrollProgress, anchorRef.current);
-        lastSavedProgressRef.current = scrollProgress;
-      }
-      onNextChapter?.();
+    if (!hasNextChapter) return;
+    // Who goes on from its end has read the chapter, also where nobody has scrolled there: smaller
+    // text or a turned device can bring the end into the window.
+    if (!isIncognitoMode && scrollProgress >= READ_AT) {
+      waitingSaveRef.current = () => progressDAO.set(workId, chapterID, scrollProgress, anchorRef.current);
     }
-  }, [hasNextChapter, onNextChapter, isIncognitoMode, scrollProgress, workId, chapterID, progressDAO]);
+    saveNow();
+    onNextChapter?.();
+  }, [hasNextChapter, onNextChapter, isIncognitoMode, scrollProgress, workId, chapterID, progressDAO, saveNow]);
 
   const handleBackButton = useCallback(async () => {
-    if (hasPreviousChapter) {
-      if (progressSaveTimeoutRef.current) clearTimeout(progressSaveTimeoutRef.current);
-      if (!isIncognitoMode && scrollProgress > 0 && positionRestoredRef.current) {
-        progressDAO.set(workId, chapterID, scrollProgress, anchorRef.current);
-        lastSavedProgressRef.current = scrollProgress;
-      }
-      onPreviousChapter?.();
-    }
-  }, [hasPreviousChapter, onPreviousChapter, isIncognitoMode, scrollProgress, workId, chapterID, progressDAO]);
+    if (!hasPreviousChapter) return;
+    saveNow();
+    onPreviousChapter?.();
+  }, [hasPreviousChapter, onPreviousChapter, saveNow]);
 
   // Handle messages coming from the WebView
   const handleMessage = useCallback(
@@ -544,39 +533,18 @@ const ChapterReader = ({
             const progress = Math.min(1, Math.max(0, data.progress));
             const anchor = normalizeAnchor(data.anchor);
             if (!positionRestoredRef.current) break;
+            setScrollProgress(progress);
+            // The page stands where it was put, at the place that is saved. There can be more text now,
+            // in another size or with its translations: a chapter that was read stays read.
+            if (data.moved === false) break;
+            onProgressUpdate?.(progress);
             anchorRef.current = anchor;
             currentProgressRef.current = progress;
             movedInRef.current = chapterKey;
-            setScrollProgress(progress);
-            onProgressUpdate?.(progress);
-
-            // Debounce saving progress
-            if (!isIncognitoMode && positionRestoredRef.current) {
-              if (progressSaveTimeoutRef.current) {
-                clearTimeout(progressSaveTimeoutRef.current);
-              }
-              const savedKey = chapterKey;
-              progressSaveTimeoutRef.current = setTimeout(() => {
-                // The reader may have changed chapter since: still save this position
-                // for its own chapter, but leave the new chapter's state alone.
-                if (chapterKeyRef.current !== savedKey) {
-                  progressDAO.set(workId, chapterID, progress, anchor);
-                  return;
-                }
-                // Only save if progress has actually changed significantly
-                const anchorSeg = anchor ? anchor.seg : null;
-                if (
-                  Math.abs(progress - lastSavedProgressRef.current) > 0.01 || // 1% change threshold
-                  anchorSeg !== lastSavedAnchorSegRef.current || // moved to another paragraph
-                  (progress >= 1 && lastSavedProgressRef.current < 1) // reached the end
-                ) {
-                  progressDAO.set(workId, chapterID, progress, anchor);
-                  lastSavedProgressRef.current = progress;
-                  lastSavedAnchorSegRef.current = anchorSeg;
-                  console.log(`Progress saved: ${Math.round(progress * 100)}%`);
-                }
-              }, PROGRESS_SAVE_DEBOUNCE);
-            }
+            if (isIncognitoMode) break;
+            waitingSaveRef.current = () => progressDAO.set(workId, chapterID, progress, anchor);
+            clearTimeout(saveTimerRef.current);
+            saveTimerRef.current = setTimeout(saveNow, PROGRESS_SAVE_DEBOUNCE);
             break;
           }
           case 'tap': {
@@ -651,6 +619,7 @@ const ChapterReader = ({
       chapterID,
       chapterKey,
       progressDAO,
+      saveNow,
       sendWebViewCommand,
       translation,
       takeChineseFonts,
@@ -758,12 +727,9 @@ const ChapterReader = ({
       scrollTimeout = setTimeout(() => {
         const position = tdmReportedPosition();
         if (position && window.ReactNativeWebView) {
-          window.ReactNativeWebView.postMessage(JSON.stringify({
-            type: 'scroll',
-            key: TDM_CHAPTER_KEY,
-            progress: position.progress,
-            anchor: position.anchor,
-          }));
+          window.ReactNativeWebView.postMessage(JSON.stringify(
+            Object.assign({ type: 'scroll', key: TDM_CHAPTER_KEY }, position)
+          ));
         }
       }, 50);
     }
