@@ -1,5 +1,5 @@
-import React, { useCallback, useEffect, useRef, useState } from 'react';
-import { FlatList, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { Dimensions, FlatList, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useTranslation } from 'react-i18next';
 import { onProgressSaved } from '../../storage/dao/ProgressDAO';
@@ -47,6 +47,15 @@ const ChapterRow = React.memo(({ index, title: name, progress, selected, titles,
   );
 });
 
+const ROW = 52; // the height of a row with a short name, the lowest there is
+const HOLD = { minIndexForVisible: 0 };
+
+// How many rows it takes to fill the window, and how many surely show in it at once.
+function rowsOf(textScale) {
+  const { height } = Dimensions.get('window');
+  return { fill: Math.ceil(height / ROW), sure: Math.max(1, Math.floor((height - 110) / (70 * textScale))) };
+}
+
 /** The chapters of a work beside its text, with the open one marked and in view. */
 export default function ReaderChapters({
   workId,
@@ -86,46 +95,76 @@ export default function ReaderChapters({
     [workId],
   );
 
-  const list = useRef(null);
   const latest = useRef(onOpen);
   latest.current = onOpen;
   const open = useCallback(index => latest.current(index), []);
 
-  // Also when the chapter changes from the text.
-  const show = useCallback(
-    animated => list.current?.scrollToIndex({ index: current, viewPosition: 0.3, animated }),
-    [current],
+  // At first the list has only the chapters from a little before the open one on: in a long work it
+  // would have to run through all rows up to there, a screen at a time. The others come right after,
+  // and it stays where it is.
+  const list = useRef(null);
+  const textScale = useTextScale();
+  const [{ fill, sure }] = useState(() => rowsOf(textScale));
+  const [first, setFirst] = useState(() =>
+    Math.max(0, Math.min(current - Math.floor(sure / 3), chapters.length - fill)),
   );
-  const laidOut = useRef(false);
+  const rows = useMemo(() => (first ? chapters.slice(first) : chapters), [chapters, first]);
+  // Near the end too few rows follow: then it is moved to the open one, and not seen before.
+  const [placed, setPlaced] = useState(current - first < sure);
+  const later = useRef(null);
+  useEffect(() => () => clearTimeout(later.current), []);
+  const getRest = () => {
+    clearTimeout(later.current);
+    // The list loses its place if this falls together with a step of its own: not in the same
+    // moment as other timers.
+    later.current = setTimeout(() => requestAnimationFrame(() => setFirst(0)), 100);
+  };
+  const show = animated => {
+    clearTimeout(later.current);
+    later.current = null;
+    list.current?.scrollToIndex({ index: current - first, viewPosition: 0.3, animated });
+    if (later.current) return; // it did not know the row's place yet, and tries again
+    setPlaced(true);
+    if (first) getRest();
+  };
+  const latestShow = useRef(show);
+  latestShow.current = show;
+  // Also when the chapter changes from the text. Away from the screen the rows have no places.
+  const at = useRef(current);
   useEffect(() => {
-    if (laidOut.current) show(true);
-  }, [show]);
+    if (!placed || !shown || at.current === current) return;
+    at.current = current;
+    latestShow.current(true);
+  }, [current, placed, shown]);
 
   return (
     <View style={styles.fill}>
       <PanelHeader title={t('screen_work_chapters_header')} onClose={onClose} theme={theme} />
       <FlatList
         ref={list}
-        data={chapters}
+        data={rows}
         extraData={progress}
         keyExtractor={chapter => String(chapter.id)}
-        initialNumToRender={20}
+        initialNumToRender={fill}
+        windowSize={first ? 1 : undefined}
+        maintainVisibleContentPosition={HOLD}
+        style={!placed && styles.notYet}
         contentContainerStyle={{ paddingBottom: insets.bottom + 12 }}
-        onLayout={() => {
-          if (laidOut.current) return;
-          laidOut.current = true;
-          show(false);
+        onContentSizeChange={() => {
+          if (!placed) show(false);
+          else if (first) getRest();
         }}
         onScrollToIndexFailed={({ index, averageItemLength }) => {
+          // The row is not there yet.
           list.current?.scrollToOffset({ offset: averageItemLength * index, animated: false });
-          setTimeout(() => list.current?.scrollToIndex({ index, viewPosition: 0.3, animated: false }), 60);
+          later.current = setTimeout(() => latestShow.current(false), 30);
         }}
         renderItem={({ item, index }) => (
           <ChapterRow
-            index={index}
+            index={index + first}
             title={item.title}
             progress={progress.get(String(item.id)) ?? 0}
-            selected={index === current}
+            selected={index + first === current}
             titles={titles}
             onOpen={open}
             theme={theme}
@@ -138,11 +177,12 @@ export default function ReaderChapters({
 
 const styles = StyleSheet.create({
   fill: { flex: 1 },
+  notYet: { opacity: 0 },
   row: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: 12,
-    minHeight: 52,
+    minHeight: ROW,
     paddingHorizontal: 20,
     paddingVertical: 10,
     borderBottomWidth: hairline,

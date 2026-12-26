@@ -6,12 +6,13 @@ import { useTranslation } from 'react-i18next';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useEscape } from '../../utils/keyCommands';
 import { ShellInset } from '../../utils/shell';
+import { IS_TABLET } from '../../utils/tablet';
 import { useBack } from '../../utils/useBack';
 import { backdropColor, dialogShadow, hairline } from '../../utils/tokens';
 import { useTextScale, useWindowWidth } from '../../utils/windowSize';
 
 /**
- * One panel of the reader on a tablet (utils/readerPanels.js). It keeps its content while
+ * One panel of the reader (utils/readerPanels.js). It keeps its content while
  * it moves between beside the text, over it and away. `besideOther`: the other panel is open
  * beside the text.
  */
@@ -50,7 +51,8 @@ export default function ReaderPanel({ side, panel, besideOther = false, onClose,
           over && [
             styles.over,
             cover,
-            { paddingTop: top },
+            // On a phone the strip of the status bar stays the dimmed page's.
+            IS_TABLET ? { paddingTop: top } : { top },
             panel.width >= window - left - right
               ? { width: 'auto', paddingLeft: left, paddingRight: right }
               : side === 'left'

@@ -228,21 +228,19 @@ export const ReaderWrapper = ({ route }) => {
       ]}
     >
       {statusBar}
-      {IS_TABLET ? (
-        <ReaderPanel side="left" panel={panels.left} onClose={() => panels.close('left')} theme={currentTheme}>
-          <ReaderChapters
-            workId={chapterData.workId}
-            chapters={chapterList}
-            current={chapterData.chapterIndex}
-            shown={panels.left.where !== 'away'}
-            titles={chapterTitles}
-            progressDAO={progressDAO}
-            onOpen={openChapter}
-            onClose={() => panels.close('left')}
-            theme={currentTheme}
-          />
-        </ReaderPanel>
-      ) : null}
+      <ReaderPanel side="left" panel={panels.left} onClose={() => panels.close('left')} theme={currentTheme}>
+        <ReaderChapters
+          workId={chapterData.workId}
+          chapters={chapterList}
+          current={chapterData.chapterIndex}
+          shown={panels.left.where !== 'away'}
+          titles={chapterTitles}
+          progressDAO={progressDAO}
+          onOpen={openChapter}
+          onClose={() => panels.close('left')}
+          theme={currentTheme}
+        />
+      </ReaderPanel>
       {loading ? (
         <>
           <View style={styles.loadingContainer}>
@@ -255,6 +253,7 @@ export const ReaderWrapper = ({ route }) => {
         <ChapterReader
           panels={panels}
           currentTheme={currentTheme}
+          appTheme={appTheme}
           workId={chapterData.workId}
           workTitle={chapterData.workTitle}
           chapterTitle={chapterData.chapterTitle}
