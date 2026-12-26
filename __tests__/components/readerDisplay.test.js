@@ -87,6 +87,11 @@ beforeEach(() => {
 
 describe('brightness', () => {
   const pill = ({ all }) => all({ accessibilityRole: 'button' }).find(node => node.props.accessibilityState?.selected !== undefined);
+  // Lit while the brightness is the system's: its fill and its words.
+  const look = opened => [pill(opened), pill(opened).findByType('Text')].map(({ props }) => {
+    const { backgroundColor, color } = Object.assign({}, ...[props.style].flat(9));
+    return backgroundColor ?? color;
+  });
   const slider = ({ named }) => named('reader_brightness').findByType('Slider');
   // The sheet has asked for the system's brightness once it is open.
   const light = async props => {
@@ -97,18 +102,27 @@ describe('brightness', () => {
   afterEach(() => act(() => setBrightness(null)));
 
   test("is the system's until the slider is moved, and again after a tap on its button", async () => {
-    const opened = await light();
+    const { dark } = themes;
+    const opened = await light({ theme: dark });
     expect(opened.words()).toEqual(expect.arrayContaining(['reader_light_title', 'reader_background', 'reader_brightness_system']));
     // Half of the light of an Android device is far beyond the middle of its slider.
     expect(slider(opened).props.value).toBeCloseTo(0.87, 2);
     expect(opened.named('reader_brightness').props.accessibilityValue).toEqual({ text: '87%' });
     expect(pill(opened).props.accessibilityState).toEqual({ selected: true });
+    expect(look(opened)).toEqual([dark.accentFill, dark.onAccent]);
     act(() => slider(opened).props.onValueChange(0.25));
     expect(slider(opened).props.value).toBe(0.25);
     expect(pill(opened).props.accessibilityState).toEqual({ selected: false });
+    expect(look(opened)).toEqual([dark.inputBackground, dark.textColor]);
     act(() => pill(opened).props.onPress());
     expect(slider(opened).props.value).toBeCloseTo(0.87, 2);
     expect(pill(opened).props.accessibilityState).toEqual({ selected: true });
+  });
+
+  test('has the small sun at the dark end of the slider', async () => {
+    const { all } = await light();
+    const names = tree => tree.map(({ props }) => props.name).filter(name => /^brightness/.test(name));
+    expect(names(all({ size: 22 }))).toEqual(['brightness-low', 'brightness-high']);
   });
 
   test('goes by steps with a screen reader, and each one counts', async () => {

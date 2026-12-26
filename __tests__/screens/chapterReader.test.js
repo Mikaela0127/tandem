@@ -25,7 +25,7 @@ jest.mock('react-native', () => ({
 }));
 jest.mock('react-native-webview', () => ({ WebView: 'WebView' }));
 jest.mock('react-native-gesture-handler', () => ({ GestureHandlerRootView: 'GestureHandlerRootView' }));
-jest.mock('react-native-safe-area-context', () => ({ useSafeAreaInsets: () => ({ top: 0, right: 0, bottom: 0, left: 0 }) }));
+jest.mock('react-native-safe-area-context', () => ({ useSafeAreaInsets: () => ({ top: 24, right: 0, bottom: 0, left: 0 }) }));
 jest.mock('react-native-vector-icons/MaterialIcons', () => 'Icon');
 jest.mock('react-native-vector-icons/MaterialCommunityIcons', () => 'Icon');
 jest.mock('react-native-svg', () => ({ __esModule: true, default: 'Svg', Circle: 'Circle' }));
@@ -316,9 +316,18 @@ describe('a panel over the text, with a screen reader', () => {
     mockScreenReader = true;
     const { change } = await open(NOTHING, { panels: over });
     await change({ panels: { ...over, right: { ...over.right, what: 'display' } } });
+    await second();
     mockScreenReader = false;
     await change({ panels: PANELS });
-    act(() => { jest.advanceTimersByTime(1000); });
+    await second();
+    expect(mockFocus).not.toHaveBeenCalled();
+  });
+
+  test('keeps it where the window has become wide enough for both', async () => {
+    mockScreenReader = true;
+    const { change } = await open(NOTHING, { panels: over });
+    await change({ panels: { ...over, right: { ...over.right, where: 'beside' } } });
+    await second();
     expect(mockFocus).not.toHaveBeenCalled();
   });
 });
@@ -397,7 +406,7 @@ describe('fingers on the page', () => {
     const bar = tree.root.findAll(node => node.props.onLayout && [node.props.style].flat(9).some(style => style?.top === 0))[0];
     await act(async () => bar.props.onLayout({ nativeEvent: { layout: { height: 56 } } }));
     await tap('middle');
-    expect(Toast.show.mock.calls[0][0].topOffset).toBeGreaterThan(56);
+    expect(Toast.show.mock.calls[0][0].topOffset).toBe(24 + 56 + 8);
   });
 
   test('a swipe that went far enough changes the chapter and saves the place', async () => {

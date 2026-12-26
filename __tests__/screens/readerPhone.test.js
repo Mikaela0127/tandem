@@ -11,12 +11,16 @@ global.IS_REACT_ACT_ENVIRONMENT = true;
 
 const mockInjected = [];
 const mockNavigationBar = [];
+const mockDialogs = [];
+const mockFocused = [];
 let mockBack = [];
+let mockScreenReader = false;
 jest.mock('react-native', () => ({
   AccessibilityInfo: {
     addEventListener: () => ({ remove: () => {} }),
     announceForAccessibility: () => {},
-    isScreenReaderEnabled: async () => false,
+    isScreenReaderEnabled: async () => mockScreenReader,
+    sendAccessibilityEvent: ({ props }) => mockFocused.push(props.accessibilityLabel ?? props.children),
   },
   ActivityIndicator: 'ActivityIndicator',
   Animated: { Value: class {}, View: 'Animated.View', timing: () => ({ start: () => {} }) },
@@ -29,7 +33,13 @@ jest.mock('react-native', () => ({
   },
   Dimensions: { get: () => ({ width: 360, height: 800 }), addEventListener: () => ({ remove: () => {} }) },
   Linking: {},
-  NativeModules: { ReadingScreen: { look: async () => ({ light: 0.5, darkest: 0.02 }), set: () => {} } },
+  NativeModules: {
+    ReadingScreen: {
+      look: async () => ({ light: 0.5, darkest: 0.02 }),
+      set: () => {},
+      dressDialog: light => mockDialogs.push(light),
+    },
+  },
   PixelRatio: { getFontScale: () => 1 },
   Platform: { OS: 'android', Version: 36, select: options => options.default },
   Pressable: 'Pressable',
@@ -112,7 +122,7 @@ const wear = appTheme => {
   const reader = <ReaderWrapper route={{ params: { ...params, currentTheme: appTheme, initialChapterData: chapter } }} />;
   return act(async () => {
     if (tree) tree.update(reader);
-    else tree = create(reader);
+    else tree = create(reader, { createNodeMock: element => element });
   });
 };
 const page = () => tree.root.findByType('Page').props;
@@ -132,7 +142,7 @@ const colours = () => [
   mockNavigationBar.at(-1),
 ];
 
-beforeEach(async () => {
+const begin = async () => {
   jest.spyOn(console, 'log').mockImplementation(() => {});
   mockInjected.length = 0;
   mockNavigationBar.length = 0;
@@ -152,7 +162,8 @@ beforeEach(async () => {
   await wear(themes.light);
   await say({ type: 'webview-ready', key: '7:1' });
   await say({ type: 'tap', zone: 'middle' });
-});
+};
+beforeEach(begin);
 afterEach(async () => {
   await act(async () => tree.unmount());
   console.log.mockRestore();
@@ -196,4 +207,67 @@ test('the second row has three tools; a sheet stands in place of the bars until 
   await back();
   // Nothing is open any more: Back leaves the reader.
   expect(await back()).toBe(false);
+});
+
+test('the list lies over the text until it is closed or a chapter is chosen', async () => {
+  const list = () => tree.root.findAllByType('ReaderChapters')[0]?.props;
+  await press('reader_tool_contents');
+  expect(list()).toMatchObject({ current: 0, shown: true });
+  await press('general_close');
+  expect(list()).toBeUndefined();
+  await press('reader_tool_contents');
+  await act(async () => list().onOpen(1));
+  expect(list()).toBeUndefined();
+  expect(page().source.html).toContain('<p>Two</p>');
+});
+
+test("Android's buttons under the comments go by the paper", async () => {
+  await act(async () => { patchReaderSettings({ paperLight: 'night' }); });
+  act(() => tree.root.findByType('Modal').props.onShow());
+  expect(mockDialogs).toEqual([false]);
+});
+
+describe('a screen reader', () => {
+  beforeEach(async () => {
+    await act(async () => tree.unmount());
+    mockScreenReader = true;
+    await begin();
+    jest.useFakeTimers();
+    mockFocused.length = 0;
+  });
+  afterEach(() => {
+    jest.useRealTimers();
+    mockScreenReader = false;
+  });
+  const focused = () => {
+    act(() => { jest.advanceTimersByTime(1000); });
+    return mockFocused.splice(0);
+  };
+
+  test('goes to what a tool opens, and back to its button', async () => {
+    for (const [tool, title] of [['light', 'reader_light_title'], ['text', 'reader_text_title']]) {
+      for (const close of [() => press('general_close'), back]) {
+        await press(`reader_tool_${tool}`);
+        expect(focused()).toEqual([title]);
+        await close();
+        expect(focused()).toEqual([`reader_tool_${tool}`]);
+      }
+    }
+    await press('reader_tool_contents');
+    await press('general_close');
+    expect(focused()).toEqual(['reader_tool_contents']);
+  });
+
+  test('does not reach the text under the list', async () => {
+    const hidden = () => {
+      let above = tree.root.findByType('Page');
+      while (above && above.props.importantForAccessibility !== 'no-hide-descendants') above = above.parent;
+      return !!above;
+    };
+    expect(hidden()).toBe(false);
+    await press('reader_tool_contents');
+    expect(hidden()).toBe(true);
+    await press('general_close');
+    expect(hidden()).toBe(false);
+  });
 });

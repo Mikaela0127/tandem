@@ -459,16 +459,18 @@ const ChapterReader = ({
     setTool(null);
     if (screenReader) setTimeout(() => focusScreenReader(toolButtons.current[tool]), BARS_FADE + 50);
   }, [tool, screenReader]);
-  // The same after a panel that lay over the text.
-  const over = [panels.left, panels.right].find(panel => panel.where === 'over')?.what;
+  // The same after a panel that lay over the text. One that has got room beside it is still open.
+  const panelsThat = where => [panels.left, panels.right].filter(panel => panel.where === where).map(panel => panel.what);
+  const [over] = panelsThat('over');
+  const beside = panelsThat('beside').join(' ');
   const wasOver = useRef();
   useEffect(() => {
     const before = wasOver.current;
     wasOver.current = over;
-    if (!before || over || !screenReader) return undefined;
+    if (!before || over || beside.includes(before) || !screenReader) return undefined;
     const wait = setTimeout(() => focusScreenReader(toolButtons.current[before]), 100);
     return () => clearTimeout(wait);
-  }, [over, screenReader]);
+  }, [over, beside, screenReader]);
 
   const handleForwardButton = useCallback(async () => {
     if (!hasNextChapter) return;
