@@ -100,8 +100,13 @@ export function removeCondition({ remove }) {
 
 /** Empties the search and the filter form. */
 export function clearSearch() {
-  if (searchesFor(search.form)) runSearch(EMPTY_FORM);
-  else loadDraft(EMPTY_FORM);
+  if (searchesFor(search.form) || search.waiting) {
+    runSearch(EMPTY_FORM);
+  } else {
+    // A tag that is still being looked up comes no more.
+    takeNumber();
+    loadDraft(EMPTY_FORM);
+  }
 }
 
 /**

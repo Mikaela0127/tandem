@@ -137,6 +137,23 @@ describe('who changes what', () => {
     expect(search.useSearch()).toBe(before);
     expect(search.draft().form).toEqual(EMPTY_FORM);
   });
+
+  test('clearing wins over a tag that is still being looked up, and over the removal of the last condition', async () => {
+    const search = load();
+    const slow = search.runTagSearch('A | B');
+    search.clearSearch();
+    expect(await slow).toBe(false);
+    expect(search.applied()).toEqual(EMPTY_FORM);
+    search.runSearch({ title: 'A' });
+    const before = search.number();
+    search.remove('title');
+    search.clearSearch();
+    expect(search.useSearch()).toMatchObject({ form: EMPTY_FORM, waiting: false });
+    const cleared = search.number();
+    expect(cleared).toBeGreaterThan(before);
+    jest.runAllTimers();
+    expect(search.number()).toBe(cleared);
+  });
 });
 
 describe('a start of the app', () => {

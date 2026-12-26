@@ -7,6 +7,7 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import BrowseScreen from '../../main/screens/Browse';
 import { fetchFilteredWorks } from '../../main/web/browse/fetchWorks';
 import { fetchTagWorks } from '../../main/web/browse/fetchTagsWorks';
+import { getJsonSettings } from '../../main/storage/jsonSettings';
 import { forgetSearch, loadDraft, runSearch } from '../../main/utils/currentSearch';
 import { OLD_FORMS, SEARCH_FORMS } from '../helpers/searchForms';
 
@@ -78,6 +79,7 @@ jest.mock('../../main/utils/tablet', () => ({
 let mockBeside = 0;
 jest.mock('../../main/utils/wideLayout', () => ({ usePageSides: () => null, useWideLayout: () => ({ filterPanel: mockBeside }) }));
 jest.mock('../../main/web/other/tagUtils', () => ({ checkTagCanonical: jest.fn() }));
+jest.mock('../../main/storage/jsonSettings', () => ({ getJsonSettings: jest.fn(async () => ({})) }));
 jest.mock('../../main/web/browse/fetchWorks', () => ({ fetchFilteredWorks: jest.fn() }));
 jest.mock('../../main/web/browse/fetchTagsWorks', () => ({ fetchTagWorks: jest.fn() }));
 
@@ -225,6 +227,20 @@ describe('the list', () => {
     await act(async () => answers[1](page('A')));
     await settle();
     expect(works()[0]).toBe('B 0');
+  });
+
+  test('of a search is not ended by the last page of the one before, read a moment too late', async () => {
+    fetchFilteredWorks.mockResolvedValueOnce(page('A', 5)).mockResolvedValue(page('B'));
+    // The settings are read once the works are there.
+    let settings;
+    getJsonSettings.mockImplementationOnce(() => new Promise(resolve => { settings = resolve; }));
+    await open();
+    await search({ title: 'B' });
+    await act(async () => settings({}));
+    await settle();
+    expect(works()).toHaveLength(20);
+    await act(async () => list().onEndReached());
+    expect(last()).toMatchObject({ page: 2 });
   });
 
   test('is asked for again after another tab, with the form as it was left', async () => {
@@ -437,6 +453,7 @@ describe('the filter form', () => {
     const warning = "No canonical tag was provided. Excludes won't be available.";
     expect(shows(warning)).toBe(true);
     await search({ excludedAdditionalTags: ['Angst'] });
+    await press('Work Search');
     await press('Work Tag Exclude, Angst');
     expect(shows(warning)).toBe(false);
     // Taken out, to be replaced by another one.
@@ -448,24 +465,27 @@ describe('the filter form', () => {
   });
 
   // Android gives the focus of a field that goes away to the search box, which opens the search.
-  test('lets go of the field in use before it takes fields away', async () => {
+  test('takes no field away that may be in use, unless it lets go of it before', async () => {
     const fields = () => tree.root.findAllByType('TextInput').length;
     await open();
-    await search({ canonicalTagName: 'A | B' });
-    await press('Work Info');
-    const info = fields();
-    await press('Work Tag Exclude');
-    const both = fields();
+    act(() => loadDraft({ canonicalTagName: 'A | B', excludedAdditionalTags: ['Angst'], excludedRatings: ['Mature'] }));
+    await press('Work Tag Exclude, Angst · Mature');
+    const excludes = fields();
+    // Nothing keeps the open section any more.
+    await press('Remove canonical tag: A | B');
+    await press('Delete Angst');
+    await act(async () => field('Exclude Characters').props.onChangeText('half'));
+    await press('Mature');
+    await act(async () => field('Exclude Characters').props.onChangeText(''));
+    expect(heads()).toContain('Work Tag Exclude (Expanded)');
+    expect(fields()).toBe(excludes);
     const seen = [];
     Keyboard.dismiss.mockImplementation(() => seen.push(fields()));
-    await press('Remove canonical tag: A | B');
-    await press('Work Info');
+    await press('Work Tag Exclude');
     Keyboard.dismiss.mockReset();
-    expect(both).toBeGreaterThan(info);
-    expect(seen).toEqual([both, info]);
+    expect(seen).toEqual([excludes]);
     expect(fields()).toBe(0);
-    await press('Search');
-    expect(last()).toEqual({ tagName: null, filters: [], page: 1 });
+    expect(heads().some(head => head.startsWith('Work Tag Exclude'))).toBe(false);
   });
 
   test('a preset is saved with the typed tag, and picked without a search', async () => {

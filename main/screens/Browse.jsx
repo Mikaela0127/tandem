@@ -208,6 +208,7 @@ const BrowseScreen = ({
           (tagName
             ? await fetchTagWorks(tagName, filters, pageToLoad)
             : await fetchFilteredWorks(filters, pageToLoad));
+        const settings = await getJsonSettings();
         if (mine !== latestLoad.current) return;
         const newWorks = result.works || [];
 
@@ -215,7 +216,7 @@ const BrowseScreen = ({
 
         const isLastPage = newWorks.length < 20;
 
-        setJsonSettings(await getJsonSettings());
+        setJsonSettings(settings);
 
         if (reset) {
           setWorks(newWorks);

@@ -480,16 +480,16 @@ const AdvancedSearchScreen = ({ currentTheme, onClose, onSearch, open }) => {
 
   const options = searchOptions(t);
   const { form: draft, typing } = useDraft();
-  const { form: applied, number } = useSearch();
+  const { number } = useSearch();
   const set = field => value => editDraft({ [field]: value });
   // What would be searched for now.
   const filledIn = withTypedTags(draft, typing);
   const conditions = conditionsOf(filledIn, t);
-  // The sheet of a work's tags excludes some without a canonical tag, too. These can be
-  // replaced here: their section stays when the last one is taken out.
-  const hasExcludes = [...conditions, ...conditionsOf(applied, t)].some(condition => condition.excluded);
-
   const [openSections, setOpenSections] = useState(OPEN_SECTIONS);
+  // The sheet of a work's tags excludes some without a canonical tag, too. Once open, their
+  // section stays: the last one can be replaced, and no field in use goes (see leaveField).
+  const excluding =
+    !!draft.canonicalTagName || !!openSections.exclude || conditions.some(condition => condition.excluded);
   const section = name => ({
     summary: summaryOf(name, conditions, filledIn, t),
     isOpen: !!openSections[name],
@@ -880,10 +880,7 @@ const AdvancedSearchScreen = ({ currentTheme, onClose, onSearch, open }) => {
               })}
             </Text>
             <TouchableOpacity
-              onPress={() => {
-                leaveField();
-                editDraft({ canonicalTagName: null });
-              }}
+              onPress={() => editDraft({ canonicalTagName: null })}
               style={styles.canonicalTagDismiss}
               accessibilityRole="button"
               accessibilityLabel={t('screen_advancedSearch_remove_canonical_tag', {
@@ -897,7 +894,7 @@ const AdvancedSearchScreen = ({ currentTheme, onClose, onSearch, open }) => {
               />
             </TouchableOpacity>
           </View>
-        ) : hasExcludes ? null : (
+        ) : excluding ? null : (
           <View
             style={[
               styles.canonicalTagBanner,
@@ -1168,7 +1165,7 @@ const AdvancedSearchScreen = ({ currentTheme, onClose, onSearch, open }) => {
           />
         </FilterSection>
 
-        {(draft.canonicalTagName || hasExcludes) && (
+        {excluding && (
           <FilterSection
             title={t('screen_advancedSearch_filter_exclude')}
             {...section('exclude')}
