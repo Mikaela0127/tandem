@@ -94,25 +94,22 @@ class SceneDelegate: UIResponder, UIWindowSceneDelegate {
 // WebKit writes down what comes back, and AO3 sends the session with every page. No file should
 // hold the keys in plain text, and none but the cookie store the session.
 enum NetworkCache {
-  private static let folder = FileManager.default
-    .urls(for: .cachesDirectory, in: .userDomainMask)[0]
-    .appendingPathComponent(Bundle.main.bundleIdentifier!, isDirectory: true)
-
   // The files are those of earlier versions.
   static func keepOffDisk() {
     URLCache.shared = URLCache(memoryCapacity: 4 << 20, diskCapacity: 0)
+    let folder = FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask)[0]
+      .appendingPathComponent(Bundle.main.bundleIdentifier!, isDirectory: true)
     for file in ["Cache.db", "Cache.db-shm", "Cache.db-wal", "fsCachedData"] {
       try? FileManager.default.removeItem(at: folder.appendingPathComponent(file))
     }
   }
 
-  // Those of the hidden web view that passes AO3's bot check (main/web/WebviewFetcher.jsx).
-  // WebKit has no cache in memory alone that also keeps the cookies of the check and AO3's style
-  // sheets from one page to the next, so the pages go when the app is left, and at the next start
-  // if it ended in front. The pictures that chapters show from other sites stay.
+  // Those of the hidden web view that passes AO3's bot check (main/web/WebviewFetcher.jsx). To keep
+  // them off the disk, each page would need a store of its own, without the cookies of the check and
+  // AO3's style sheets. So they go when the app is left, and at the next start if that was cut
+  // short. The pictures that chapters show from other sites stay. WebKit is asked each time, never
+  // its folder: that is another one on a device than in the simulator.
   static func removeAO3Pages() {
-    let pages = folder.appendingPathComponent("WebKit/NetworkCache")
-    guard FileManager.default.fileExists(atPath: pages.path) else { return }
     let app = UIApplication.shared
     var task = UIBackgroundTaskIdentifier.invalid
     let end = {
