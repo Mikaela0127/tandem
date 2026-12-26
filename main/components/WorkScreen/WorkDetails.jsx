@@ -10,7 +10,7 @@ const TAGS_SHOWN = 12;
 const TAGS_SHOWN_COMPACT = 6;
 // Above the chapters: room for the longest label, French "Avertissements", so that the values
 // stand under each other in every language.
-const LABEL_WIDTH = 100;
+const LABEL_WIDTH = 102;
 
 const number = value => (typeof value === 'number' ? value.toLocaleString() : value || '?');
 

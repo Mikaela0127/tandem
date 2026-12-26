@@ -13,9 +13,9 @@ jest.mock('react-native', () => {
     ActivityIndicator: 'ActivityIndicator',
     DeviceEventEmitter: { addListener: () => ({ remove: () => {} }) },
     // Draws all of its rows in the scroll view it is given.
-    FlatList: ({ ref, data, renderItem, keyExtractor, ListHeaderComponent, renderScrollComponent, onScroll }) => {
+    FlatList: ({ ref, data, renderItem, keyExtractor, ListHeaderComponent, renderScrollComponent, onScroll, scrollEventThrottle }) => {
       React.useImperativeHandle(ref, () => ({ scrollToOffset: mockScrollToOffset }));
-      return React.cloneElement(renderScrollComponent({ onScroll, testID: 'chapters' }), {}, [
+      return React.cloneElement(renderScrollComponent({ onScroll, scrollEventThrottle, testID: 'chapters' }), {}, [
         <React.Fragment key="$header">{ListHeaderComponent}</React.Fragment>,
         ...data.map(item => <React.Fragment key={keyExtractor(item)}>{renderItem({ item })}</React.Fragment>),
       ]);
@@ -247,6 +247,8 @@ describe('the place in the chapters', () => {
     expect(held()).toBe(1);
     expect(texts(list()).slice(-3)).toEqual(['1. Part 1', '2. Part 2', '3. Part 3']);
     expect(offsets()).toEqual([]);
+    // From 17 on Android may keep the last step of a fling to itself.
+    expect(list().props.scrollEventThrottle).toBeLessThan(17);
   });
 
   test('stays when the window is made wider and narrower', async () => {

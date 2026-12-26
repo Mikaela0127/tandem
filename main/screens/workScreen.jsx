@@ -1944,7 +1944,8 @@ const ChapterInfoScreen = ({ route }) => {
             ref={chapterList}
             renderScrollComponent={props => <ChapterScroll {...props} from={detailsTop} alone={beside} />}
             onScroll={onChapterScroll}
-            scrollEventThrottle={100}
+            // From 17 on Android would leave out events, the last of a fast fling among them.
+            scrollEventThrottle={16}
             data={beside ? orderedChapters : headedChapters}
             renderItem={({ item }) =>
               item === CHAPTERS_HEADING ? (
