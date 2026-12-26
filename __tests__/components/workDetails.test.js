@@ -129,6 +129,15 @@ test('a work with nothing but a rating', () => {
   expect(rows()).toEqual([['Rating', 'Explicit']]);
 });
 
+test('a work of which nothing is stored leaves no line behind', () => {
+  const lines = () =>
+    tree.root.findAllByType('View').filter(({ props }) => [].concat(props.style).flat().some(style => style?.borderTopWidth));
+  show({});
+  expect(lines()).toHaveLength(1);
+  show({ tags: [], warnings: [], category: null, rating: null });
+  expect(lines()).toHaveLength(0);
+});
+
 test('each of several categories has its own translation', () => {
   show({ category: 'F/M, M/M' });
   expect(rows()[2]).toEqual(['Categories', 'F/M, M/M']);

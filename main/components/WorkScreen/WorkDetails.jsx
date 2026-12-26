@@ -114,7 +114,8 @@ const WorkDetails = ({ work, translations, compact = false, theme, openTagSearch
       )}
       <TagAttribution tags={tags} translations={translations} style={{ color: theme.secondaryTextColor }} />
 
-      <View style={[styles.rows, compact && styles.rowsCompact, { borderTopColor: theme.borderColor }]}>
+      {/* None on a work that an old version stored, until it is loaded anew. */}
+      <View style={shown.length > 0 && [styles.rows, compact && styles.rowsCompact, { borderTopColor: theme.borderColor }]}>
         {shown.map(([label, content]) => (
           <View key={label} style={[styles.row, compact && styles.rowCompact, stacked && styles.rowStacked]} accessible>
             <Text
