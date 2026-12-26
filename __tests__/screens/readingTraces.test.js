@@ -4,6 +4,7 @@ import { act, create } from 'react-test-renderer';
 import { phoneDb } from '../helpers/phoneDb';
 import ChapterReader from '../../main/screens/chapterReader';
 import { ReaderWrapper } from '../../main/screens/readerScreen';
+import { addToDownloadQueue } from '../../main/downloads/DownloadQueue';
 import { database } from '../../main/storage/DatabaseManager';
 import { HistoryDAO } from '../../main/storage/dao/HistoryDAO';
 import { LibraryDAO } from '../../main/storage/dao/LibraryDAO';
@@ -94,9 +95,9 @@ const read = async isIncognitoMode => {
   const db = await database.open();
   const params = {
     initialChapterData: { workId: '7', workTitle: 'Work', chapterIndex: 0, chapterId: 71, htmlContent: '<p>One</p>', hasNextChapter: true },
-    chapterList: [{ id: 71, title: 'One' }, { id: 72, title: 'Two' }],
+    chapterList: [{ id: 71, title: 'One' }, { id: 72, title: 'Two' }, { id: 73, title: 'Three' }],
     currentTheme: themes.light,
-    jsonSettings: {},
+    jsonSettings: { downloadWhileReading: 1 },
     historyDAO: new HistoryDAO(db),
     libraryDAO: new LibraryDAO(db),
     progressDAO: new ProgressDAO(db),
@@ -113,6 +114,7 @@ const read = async isIncognitoMode => {
 };
 
 beforeEach(async () => {
+  jest.clearAllMocks();
   jest.useFakeTimers();
   jest.spyOn(console, 'log').mockImplementation(() => {});
   await database.close();
@@ -127,8 +129,11 @@ afterEach(() => {
 
 test('reading is kept: the places, the chapter read last, the history and the order of the library', async () => {
   expect(await read(false)).toEqual(['history', 'last_read', 'library', 'progress_entries']);
+  // With "Download while reading" on, the chapter ahead comes too.
+  expect(addToDownloadQueue.mock.calls).toEqual([[{ workId: '7', chapterId: 73 }]]);
 });
 
 test('reading in incognito mode leaves everything as it was', async () => {
   expect(await read(true)).toEqual([]);
+  expect(addToDownloadQueue).not.toHaveBeenCalled();
 });
