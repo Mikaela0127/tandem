@@ -21,6 +21,7 @@ import { chooseFont } from '../../reader/fontFile';
 import { papers, paperSetting } from '../../reader/papers';
 import {
   FACES,
+  getReaderSettings,
   MARGINS,
   PAPERS,
   patchReaderSettings,
@@ -135,9 +136,9 @@ const Stepper = ({ name, label, value, theme }) => {
         style={[styles.stepperButton, { backgroundColor: theme.inputBackground }, !enabled && styles.off]}
         hitSlop={BUTTON_HIT_SLOP}
         onPress={() => {
-          const next = Math.round((value + by) * 10) / 10;
-          patchReaderSettings({ [name]: next });
-          AccessibilityInfo.announceForAccessibility(next.toFixed(1));
+          // Not from `value`: the second of two quick taps comes before the first is drawn.
+          patchReaderSettings({ [name]: getReaderSettings()[name] + by });
+          AccessibilityInfo.announceForAccessibility(getReaderSettings()[name].toFixed(1));
         }}
         disabled={!enabled}
         accessibilityRole="button"
@@ -195,7 +196,7 @@ export function TextSettings({ theme, chinese }) {
           accessibilityLabel={t('screen_preferences_label_font_size')}
           valueText={percent}
           saysValue
-          onStep={by => setSize(size + by * RANGES.size.step)}
+          onStep={by => setSize(textSize(getReaderSettings()) + by * RANGES.size.step)}
         />
         <Text style={[styles.largeA, { color: theme.textColor }]} allowFontScaling={false} {...hiddenFromScreenReader(true)}>
           A

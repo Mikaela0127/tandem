@@ -131,6 +131,23 @@ describe('font and layout', () => {
     expect(named('reader_text_more(reader_text_para)').props.disabled).toBe(false);
   });
 
+  test('of quick taps each one counts, also before the first is drawn', () => {
+    const { named } = text();
+    act(() => {
+      const more = named('reader_text_more(reader_text_line)').props;
+      more.onPress();
+      more.onPress();
+      const less = named('reader_text_less(reader_text_para)').props;
+      for (let taps = 0; taps < 7; taps++) less.onPress();
+      const size = named('screen_preferences_label_font_size').props;
+      size.onAccessibilityAction({ nativeEvent: { actionName: 'increment' } });
+      size.onAccessibilityAction({ nativeEvent: { actionName: 'increment' } });
+    });
+    expect(getReaderSettings()).toMatchObject({ line: 1.8, para: 0, size: 1.2 });
+    // Never a value past the end.
+    expect(mockSpoken).toEqual(['1.7', '1.8', '0.8', '0.6', '0.4', '0.2', '0.0', '0.0', '0.0']);
+  });
+
   test('Kai is offered only where the page has found one, and stands for a serif elsewhere', () => {
     const faces = chinese => text({ chinese }).segments()[0].options.map(option => option.value);
     expect(faces(null)).toEqual(['system', 'serif', 'file']);
