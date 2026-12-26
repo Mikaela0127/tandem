@@ -370,7 +370,7 @@ describe('the works', () => {
     await show({ libraryDAO: dao, setActiveScreen, setSelectedCollection });
     await pass(700);
     expect(page()).toEqual(expect.arrayContaining(['global_search_section_library', '1,035', 'row 5']));
-    await press('global_search_show_all 1,035');
+    await press('global_search_see_all_total 1,035');
     expect(setSelectedCollection).toHaveBeenLastCalledWith(null);
     expect(setActiveScreen).toHaveBeenLastCalledWith('library');
     // All of them are here: the section opens.

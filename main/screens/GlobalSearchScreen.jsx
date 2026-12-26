@@ -162,7 +162,9 @@ function Section({ name, title, values, total = values.length, shown = SHOWN, op
             accessibilityRole="button"
           >
             <Text style={[styles.showAllText, { color: currentTheme.primaryColor }]}>
-              {t('global_search_show_all', { number: total.toLocaleString() })}
+              {elsewhere
+                ? t('global_search_see_all_total', { total: total.toLocaleString() })
+                : t('global_search_show_all', { number: total.toLocaleString() })}
             </Text>
             <Icon name={elsewhere ? 'chevron-right' : 'chevron-down'} size={20} color={currentTheme.primaryColor} />
           </TouchableOpacity>
