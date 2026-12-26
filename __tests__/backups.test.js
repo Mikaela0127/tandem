@@ -322,6 +322,12 @@ describe('exportBackup', () => {
       const uuid = '1F755DC8-5415-4618-B450-B8F44E3E8FC';
       mockFs.files.set(`${CACHE}/${uuid}6/restore.zip`, Buffer.from('copy'));
       mockFs.files.set(`${CACHE}/${uuid}7/other`, Buffer.from('kept'));
+      // A work that was being loaded, one under the save dialog, and old files on their way out.
+      mockFs.files.set(`${CACHE}/export-123-1700000000000-1.html`, Buffer.from('half'));
+      mockFs.files.set(`${CACHE}/Ilse’s map #7.epub`, Buffer.from('copy'));
+      mockFs.files.set(`${CACHE}/Ilse’s map #7.epub.tandem-1700000000000-1.partial`, Buffer.from('new'));
+      mockFs.files.set(`${CACHE}/Ilse’s map #7.epub.tandem-1700000000000-1.previous`, Buffer.from('old'));
+      mockFs.files.set(`${CACHE}/old-files/Tandem iPad 2026-12-26/Tide tables.html`, Buffer.from('copy'));
       await deleteOldTemporaryBackups();
       expect(inCache()).toEqual([`${CACHE}/${uuid}7/other`]);
       mockFs.files.delete(`${CACHE}/${uuid}7/other`);

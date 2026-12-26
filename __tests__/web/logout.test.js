@@ -3,6 +3,7 @@
 jest.mock('react-native-toast-message', () => ({ show: jest.fn() }));
 jest.mock('i18next', () => ({ t: key => key }));
 jest.mock('react-native', () => ({ Platform: { OS: 'ios' } }));
+jest.mock('../../main/utils/beforeQuit', () => ({ finishBeforeQuit: jest.fn(task => task()) }));
 jest.mock('react-native-keychain', () => ({
   resetGenericPassword: jest.fn(async () => true),
   getGenericPassword: jest.fn(async () => false),
@@ -24,6 +25,7 @@ import {
   sendAo3Logout,
 } from '../../main/web/account/logout';
 import { clearAllCookies } from '../../main/storage/Credentials';
+import { finishBeforeQuit } from '../../main/utils/beforeQuit';
 import { AO3_USER_AGENT } from '../../main/web/userAgent';
 
 const CONFIRM_PAGE = `<html><head><meta name="csrf-token" content="META_TOKEN" /></head><body>
@@ -42,6 +44,18 @@ const page = (html, { ok = true, status = 200, url = LOGOUT_URL } = {}) => ({
   status,
   url,
   text: async () => html,
+});
+
+test.each([
+  ['a Mac', true, 15],
+  ['an iPhone', false, 20],
+])('on %s each of the two requests has its own limit', (_name, isMacCatalyst, seconds) => {
+  const { Platform } = require('react-native');
+  Platform.isMacCatalyst = isMacCatalyst;
+  jest.isolateModules(() => {
+    expect(require('../../main/web/account/logout').LOGOUT_TIMEOUT_MS).toBe(seconds * 1000);
+  });
+  delete Platform.isMacCatalyst;
 });
 
 describe('findLogoutToken', () => {
@@ -140,6 +154,26 @@ describe('logout', () => {
     });
     expect(result).toBe('signed-out');
     expect(order).toEqual(['ao3', 'local', 'sweep scheduled']);
+  });
+
+  test('a Mac app that is closed meanwhile does not end before all of it is done', async () => {
+    const order = [];
+    finishBeforeQuit.mockImplementationOnce(async task => {
+      order.push('held open');
+      const result = await task();
+      order.push('may end');
+      return result;
+    });
+    const result = await logout({
+      sendLogout: async () => {
+        order.push('ao3');
+        return 'signed-out';
+      },
+      clearLocal: async () => order.push('local'),
+      sweep: () => {},
+    });
+    expect(result).toBe('signed-out');
+    expect(order).toEqual(['held open', 'ao3', 'local', 'may end']);
   });
 
   test('clears this phone when AO3 cannot be reached, and says so', async () => {
