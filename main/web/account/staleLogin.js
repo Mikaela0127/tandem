@@ -69,6 +69,7 @@ let sessionGeneration = 0;
 export function endSessionGeneration() {
   sessionGeneration += 1;
 }
+export const sessionStamp = () => sessionGeneration;
 
 export function createSessionSeen({
   getLastLogin,

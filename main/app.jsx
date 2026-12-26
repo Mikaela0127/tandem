@@ -245,9 +245,12 @@ const AppWrapper = () => {
     closePages();
     setActiveScreen('browse');
   };
-  /** Shows on Browse what this form asks for, and nothing else (see runSearch for the options). */
-  const openSearch = (form, options) => {
-    if (runSearch({ ...form, typed: leadingWords() }, options)) showResults();
+  /**
+   * Shows on Browse what this form asks for, and nothing else. `typed`: the words it came from.
+   * `firstPage`: see runSearch.
+   */
+  const openSearch = (form, { typed = leadingWords(), firstPage } = {}) => {
+    if (runSearch({ ...form, typed }, { firstPage })) showResults();
   };
   // Uses only setters, refs and the navigation ref, so one function serves every render.
   const openTagSearch = useCallback(async tag => {
