@@ -1,12 +1,5 @@
 /* eslint-disable no-new-func -- the script is a source string; the tests load it as the web view would */
-import fs from 'fs';
-import path from 'path';
-
-// The part of the page's script that hears taps and pulls, as the reader's file has it now.
-const reader = fs.readFileSync(path.join(__dirname, '../main/screens/chapterReader.jsx'), 'utf8');
-const from = reader.indexOf('    // Handle tap events and send to RN');
-const to = reader.indexOf('    // Indicate that initial JavaScript');
-const script = new Function('PULL_THRESHOLD', `return \`${reader.slice(from, to)}\``)(150);
+import { gestureScript } from '../main/reader/gestureScript';
 
 // A piece of the page inside another one; closest() knows names of tags only.
 function el(tagName, parent = null) {
@@ -33,7 +26,7 @@ function page({ height = 3000, scrollY = 0 } = {}) {
       listeners[name] = { listener, options };
     },
   };
-  new Function('window', 'document', 'tdmUserTookOver', script)(window, document, tookOver);
+  new Function('window', 'document', 'tdmUserTookOver', gestureScript)(window, document, tookOver);
   // Hands the script an event and returns whether the page's own answer to it was held back.
   const send = (name, event) => {
     const preventDefault = jest.fn();

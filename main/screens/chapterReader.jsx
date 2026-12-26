@@ -31,6 +31,7 @@ import { useIsFocused, useNavigation } from '@react-navigation/native';
 import { useBeforeQuit } from '../utils/beforeQuit';
 import { useKeyCommands } from '../utils/keyCommands';
 import InAppBrowser from '../utils/inAppBrowser';
+import { gestureScript, PULL_THRESHOLD } from '../reader/gestureScript';
 import { macClickScript } from '../reader/macClickScript';
 import { positionScript } from '../reader/positionScript';
 import { pageThemeJs } from '../reader/pageTheme';
@@ -39,7 +40,6 @@ import { normalizeAnchor } from '../storage/dao/ProgressDAO';
 import { applyWordReplaceRules } from '../reader/wordRules';
 import { useChapterTranslation } from './translation/useChapterTranslation';
 
-const PULL_THRESHOLD = 150;
 const PROGRESS_SAVE_DEBOUNCE = 1000;
 // Height of the bottom bar without the padding that lifts it over the home indicator.
 const BOTTOM_BAR_HEIGHT = 50;
@@ -678,60 +678,7 @@ const ChapterReader = ({
     window.addEventListener('scroll', handleScroll, { passive: true });
     tdmOnSettled = handleScroll;
 
-    // Handle tap events and send to RN
-    document.addEventListener('click', (e) => {
-      if (e.target.closest('summary')) return;
-      if (!['A', 'BUTTON', 'INPUT'].includes(e.target.tagName)) {
-        e.preventDefault();
-        if (window.ReactNativeWebView) {
-          window.ReactNativeWebView.postMessage(JSON.stringify({ type: 'tap' }));
-        }
-      }
-    });
-
-    // Handle pull-to-refresh/next-chapter gesture
-    const PULL_THRESHOLD = ${PULL_THRESHOLD};
-    let touchStartY = 0;
-    let isPulling = false;
-    let currentPullDistance = 0;
-
-    document.addEventListener('touchstart', (e) => {
-      tdmUserTookOver();
-      touchStartY = e.touches[0].clientY;
-      isPulling = false;
-      document.body.style.transition = 'none';
-    }, { passive: true });
-
-    document.addEventListener('touchmove', (e) => {
-      const isAtBottom = window.scrollY + window.innerHeight >= document.body.scrollHeight - 5;
-      if (!isAtBottom) return;
-
-      const touchCurrentY = e.touches[0].clientY;
-      const deltaY = touchStartY - touchCurrentY;
-
-      if (deltaY > 0) {
-        e.preventDefault();
-        isPulling = true;
-        currentPullDistance = deltaY;
-        const elasticDistance = currentPullDistance * 0.4;
-        document.body.style.transform = \`translateY(-\${elasticDistance}px)\`;
-        if (window.ReactNativeWebView) {
-          window.ReactNativeWebView.postMessage(JSON.stringify({ type: 'pull', distance: currentPullDistance }));
-        }
-      }
-    }, { passive: false });
-
-    document.addEventListener('touchend', (e) => {
-      if (isPulling) {
-        document.body.style.transition = 'transform 0.25s ease-out';
-        document.body.style.transform = 'translateY(0px)';
-        if (window.ReactNativeWebView) {
-          window.ReactNativeWebView.postMessage(JSON.stringify({ type: 'pullEnd', distance: currentPullDistance }));
-        }
-      }
-      isPulling = false;
-      currentPullDistance = 0;
-    });
+    ${gestureScript}
 
     // Indicate that initial JavaScript has been injected and WebView is ready for commands
     if (window.ReactNativeWebView) {
