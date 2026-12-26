@@ -45,6 +45,7 @@ import { withLiveTheme } from './utils/withLiveTheme';
 import { onAppLayout, useTextScale } from './utils/windowSize';
 import { useKeyCommands } from './utils/keyCommands';
 import { useMacMenu } from './utils/macMenu';
+import { runSearch, runTagSearch, useSearch } from './utils/currentSearch';
 import { searchFieldEvents } from './utils/searchField';
 import { loadSidebar, ShellReady, showSidebar, useOwnTitle, useShell } from './utils/shell';
 import { useDisplaySettings } from './utils/useDisplaySettings';
@@ -71,8 +72,6 @@ import {
 import SystemNavigationBar from 'react-native-system-navigation-bar';
 import { setup, setupNotificationListeners } from './web/updater';
 import { getJsonSettings, saveJsonSettings } from './storage/jsonSettings';
-import { getTempPreset, setTempPreset } from './storage/jsonSearches';
-import { checkTagCanonical } from './web/other/tagUtils';
 import { UpdateDAO } from './storage/dao/UpdateDAO';
 import notifee from 'react-native-notify-kit';
 import RNRestart from 'react-native-restart';
@@ -153,6 +152,9 @@ const morePages = {
 };
 ['Work', 'Reader', 'User', 'UserWork'].forEach(name => delete morePages[name]);
 
+// Whether a page lies over the places.
+const pageOver = () => navigationRef.isReady() && navigationRef.getRootState()?.index > 0;
+
 // Closes the pages over the places. By name of the navigator: More has one of its own on
 // a tablet, which would take the action.
 const closePages = () => {
@@ -211,10 +213,7 @@ const AppWrapper = () => {
 
   const [screens, setScreens] = useState([]);
 
-  const [selectedTag, setSelectedTag] = useState();
-  const [selectedPreset, setSelectedPreset] = useState();
   const [selectedCollection, setSelectedCollection] = useState(null);
-  const [applyTempPreset, setApplyTempPreset] = useState(0);
 
   const contextRef = useRef({
     workDAO,
@@ -237,45 +236,22 @@ const AppWrapper = () => {
     }
   };
 
-  const openSearch = () => {
+  // The words that lead to a list opened now: those of the search page, if it is on show.
+  const onShow = useRef();
+  onShow.current = { activeScreen, searchTerm };
+  const leadingWords = () =>
+    onShow.current.activeScreen === 'search' && !pageOver() ? onShow.current.searchTerm : '';
+  const showResults = () => {
     closePages();
-    setApplyTempPreset(Date.now());
     setActiveScreen('browse');
   };
-
-  // Uses only setters and the navigation ref, so one function serves every render.
+  /** Shows on Browse what this form asks for, and nothing else (see runSearch for the options). */
+  const openSearch = (form, options) => {
+    if (runSearch({ ...form, typed: leadingWords() }, options)) showResults();
+  };
+  // Uses only setters, refs and the navigation ref, so one function serves every render.
   const openTagSearch = useCallback(async tag => {
-    let isCanonical = false;
-    try {
-      const info = await checkTagCanonical(tag);
-      isCanonical = !!info?.isCanonical;
-    } catch (error) {
-      console.warn(
-        'checkTagCanonical failed, treating tag as additional:',
-        error,
-      );
-    }
-
-    const current = await getTempPreset();
-    const currentPreset = current?.preset || {};
-
-    const preset = { ...currentPreset };
-
-    if (isCanonical && !preset.canonicalTagName) {
-      preset.canonicalTagName = tag;
-    } else {
-      const additionalTags = preset.additionalTags ?? [];
-      const tagExists = additionalTags.some(
-        item => (typeof item === 'string' ? item : item?.name) === tag,
-      );
-      preset.additionalTags = tagExists
-        ? additionalTags
-        : [...additionalTags, { id: `custom-${tag}`, name: tag }];
-    }
-
-    await setTempPreset({ timestamp: Date.now(), preset });
-
-    openSearch();
+    if (await runTagSearch(tag, { typed: leadingWords() })) showResults();
   }, []);
 
   // The page on top has the window for itself, so the sidebar of a tablet is away.
@@ -323,15 +299,9 @@ const AppWrapper = () => {
           kudoHistoryDAO,
           openTagSearch,
           openSearch,
-          selectedTag,
-          setSelectedTag,
           updateDAO,
           databaseObj,
           chapterDAO,
-          selectedPreset,
-          setSelectedPreset,
-          applyTempPreset,
-          setApplyTempPreset,
           setSelectedCollection,
           selectedCollection,
           setJsonSettings,
@@ -468,6 +438,7 @@ const AppWrapper = () => {
 // menu button (38) and the space before the button (12).
 const headerContent = column && { maxWidth: column.maxWidth - 2 * 16 - 38 - 12 };
 
+// `backToSearch`: only on a list that the search page led to.
 const TopBar = ({
   currentTheme,
   activeScreen,
@@ -475,6 +446,7 @@ const TopBar = ({
   searchTerm,
   setSearchTerm,
   setActiveScreen,
+  backToSearch,
   fieldRef,
   challengeShown,
 }) => {
@@ -513,7 +485,18 @@ const TopBar = ({
 
       {showSearch ? (
         <View style={[styles.searchContainer, content, !bar && styles.searchBesideSidebar]}>
-          <Icon name="search" size={20} color={currentTheme.iconColor} />
+          {backToSearch ? (
+            <TouchableOpacity
+              onPress={backToSearch}
+              hitSlop={10}
+              accessibilityRole="button"
+              accessibilityLabel={t('general_back')}
+            >
+              <Icon name="arrow-back" size={24} color={currentTheme.iconColor} />
+            </TouchableOpacity>
+          ) : (
+            <Icon name="search" size={20} color={currentTheme.iconColor} />
+          )}
           <TextInput
             ref={fieldRef}
             style={[
@@ -531,7 +514,7 @@ const TopBar = ({
             // Android gives the focus to the first field when the page of a check goes
             // away: that must not open the search.
             editable={!challengeShown}
-            {...searchFieldEvents(setSearchTerm, () => setActiveScreen('search'))}
+            {...searchFieldEvents(setSearchTerm, () => setActiveScreen('search'), searchTerm)}
           />
         </View>
       ) : (
@@ -671,15 +654,10 @@ const App = () => {
     kudoDAO,
     kudoHistoryDAO,
     openTagSearch,
-    selectedTag,
-    setSelectedTag,
+    openSearch,
     updateDAO,
     databaseObj,
     chapterDAO,
-    selectedPreset,
-    setSelectedPreset,
-    applyTempPreset,
-    setApplyTempPreset,
     setSelectedCollection,
     selectedCollection,
     setJsonSettings,
@@ -881,14 +859,27 @@ const App = () => {
     }
   };
 
+  // On Browse the search box has the words that led to the list, or none.
+  const { typed } = useSearch().form;
+  const words = activeScreen === 'browse' ? typed : searchTerm;
+  const backToSearch = () => {
+    // The search page comes back with its own words. After a start of the app it has none.
+    if (!searchTerm.trim()) setSearchTerm(typed);
+    setActiveScreen('search');
+  };
+  // Back leads from a list to the search page that opened it, and from there to the library.
+  const leavePlace = () => {
+    if (activeScreen === 'browse' && typed) backToSearch();
+    else if (activeScreen === 'search') setActiveScreen('library');
+    else return false;
+    return true;
+  };
   const backAction = useRef(null);
   backAction.current = () => {
     // A page over this one: the navigation goes back.
     if (navigationRef.isReady() && navigationRef.canGoBack()) return false;
     if (screens.length > 0) return true;
-    if (activeScreen !== 'search') return false;
-    setActiveScreen('library');
-    return true;
+    return leavePlace();
   };
   // Added once: the latest listener is asked first, and an open panel must come before this.
   useEffect(() => {
@@ -903,9 +894,15 @@ const App = () => {
     if (field && wantsSearch.current) field.focus();
     if (field) wantsSearch.current = false;
   }, []);
+  // The field stays when the search page goes. Only a new focus opens the search again, and
+  // its keyboard would cover the works.
+  useEffect(() => {
+    if (activeScreen !== 'search') searchField.current?.blur();
+  }, [activeScreen]);
   const startSearch = () => {
-    const covered = navigationRef.isReady() && navigationRef.getRootState()?.index > 0;
+    const covered = pageOver();
     closePages();
+    setSearchTerm(words);
     if (searchField.current) {
       const focus = () => {
         setActiveScreen('search');
@@ -920,7 +917,7 @@ const App = () => {
   };
   const goBack = () => {
     if (navigationRef.isReady() && navigationRef.canGoBack()) navigationRef.goBack();
-    else if (activeScreen === 'search') setActiveScreen('library');
+    else leavePlace();
   };
   useKeyCommands([
     ...PLACES.map((place, index) => ({
@@ -1074,15 +1071,10 @@ const App = () => {
     kudoDAO,
     kudoHistoryDAO,
     openTagSearch,
-    selectedTag,
-    setSelectedTag,
+    openSearch,
     updateDAO,
     databaseObj,
     chapterDAO,
-    selectedPreset,
-    setSelectedPreset,
-    applyTempPreset,
-    setApplyTempPreset,
     setSelectedCollection,
     selectedCollection,
     setJsonSettings,
@@ -1211,9 +1203,10 @@ const App = () => {
             currentTheme={currentTheme}
             activeScreen={activeScreen}
             setIsSideMenuOpen={setIsSideMenuOpen}
-            searchTerm={searchTerm}
+            searchTerm={words}
             setSearchTerm={setSearchTerm}
             setActiveScreen={setActiveScreen}
+            backToSearch={activeScreen === 'browse' && typed ? backToSearch : undefined}
             fieldRef={holdSearchField}
             challengeShown={challengeShown}
           />

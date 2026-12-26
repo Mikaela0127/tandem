@@ -76,8 +76,6 @@
   "screen_update_loading": "載入更新中...",
   "screen_browse_title": "瀏覽作品",
   "screen_browse_subtitle": "已載入 {{count}} 篇作品",
-  "screen_browse_filter_summary_one": "套用了 {{count}} 個篩選條件",
-  "screen_browse_filter_summary_other": "套用了 {{count}} 個篩選條件",
   "screen_browse_condition": "{{label}}: {{value}}",
   "screen_browse_condition_excluded": "排除: {{value}}",
   "screen_browse_condition_sort": "排序: {{value}}",

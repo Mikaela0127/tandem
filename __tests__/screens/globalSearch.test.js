@@ -161,14 +161,15 @@ test('a library search that ends late does not replace a newer one', async () =>
   found.mockRestore();
 });
 
-test('the keyboard goes away with the search page', async () => {
+test('a preset is searched for, and the library opens without the keyboard', async () => {
   fetchFilteredWorks.mockResolvedValue({ works: [] });
-  searchJsonPreset.mockResolvedValueOnce([{ name: 'Long ones' }]);
-  const open = jest.fn();
+  const preset = { wordCount: '>100000' };
+  searchJsonPreset.mockResolvedValueOnce([{ name: 'Long ones', preset }]);
+  const [open, openSearch] = [jest.fn(), jest.fn()];
   const page = (
     <GlobalSearchScreen
       currentTheme={{}} searchTerm="long" libraryDAO={libraryDAO}
-      setActiveScreen={open} setSelectedPreset={jest.fn()} setSelectedCollection={jest.fn()}
+      setActiveScreen={open} openSearch={openSearch} setSelectedCollection={jest.fn()}
     />
   );
   await act(async () => { tree = create(page); });
@@ -177,11 +178,10 @@ test('the keyboard goes away with the search page', async () => {
   const rowWith = text =>
     tree.root.findAllByType('TouchableOpacity').find(row => row.findAllByProps({ children: text }).length);
   act(() => rowWith('Long ones').props.onPress());
-  expect(open).toHaveBeenLastCalledWith('browse');
-  expect(Keyboard.dismiss).toHaveBeenCalledTimes(1);
+  expect(openSearch).toHaveBeenLastCalledWith(preset);
   act(() => rowWith('global_search_search_in_library').props.onPress());
   expect(open).toHaveBeenLastCalledWith('library');
-  expect(Keyboard.dismiss).toHaveBeenCalledTimes(2);
+  expect(Keyboard.dismiss).toHaveBeenCalledTimes(1);
 });
 
 test('on a wide iPad the empty part says so, and the found one stays mounted at another width', async () => {

@@ -84,8 +84,6 @@
 
   "screen_browse_title": "Browse Works",
   "screen_browse_subtitle": "{{count}} works loaded",
-  "screen_browse_filter_summary_one": "{{count}} filter applied",
-  "screen_browse_filter_summary_other": "{{count}} filters applied",
   "screen_browse_condition": "{{label}}: {{value}}",
   "screen_browse_condition_excluded": "Exclude: {{value}}",
   "screen_browse_condition_sort": "Sort: {{value}}",

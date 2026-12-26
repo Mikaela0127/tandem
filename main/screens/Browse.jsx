@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import {
   ActivityIndicator,
   Alert,
@@ -16,13 +16,12 @@ import {
 } from 'react-native';
 import { fetchFilteredWorks } from '../web/browse/fetchWorks';
 import { fetchTagWorks } from '../web/browse/fetchTagsWorks';
-import { checkTagCanonical } from '../web/other/tagUtils';
 import BookCard from '../components/Library/BookCard';
 import WorkList from '../components/Library/WorkList';
+import SearchConditions from '../components/Library/SearchConditions';
 import AdvancedSearchScreen from './advancedSearch';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { getJsonSettings } from '../storage/jsonSettings';
-import { getAllPresets, getTempPreset, setTempPreset } from '../storage/jsonSearches';
 import Icon from 'react-native-vector-icons/MaterialIcons';
 import { useTranslation } from 'react-i18next';
 import { formatAO3Date } from '../utils/dates';
@@ -31,9 +30,17 @@ import { useIsFocused } from '@react-navigation/native';
 import { useBack } from '../utils/useBack';
 import { focusByKeys, useEscape } from '../utils/keyCommands';
 import { IS_ANDROID_TABLET, IS_TABLET } from '../utils/tablet';
-import { useWideLayout } from '../utils/wideLayout';
+import { usePageSides, useWideLayout } from '../utils/wideLayout';
 import { useTextScale } from '../utils/windowSize';
-import { EMPTY_FORM, searchesFor, toSearch } from '../utils/searchForm';
+import { searchesFor, toSearch } from '../utils/searchForm';
+import { conditionsOf } from '../utils/searchConditions';
+import {
+  clearSearch,
+  removeCondition,
+  restoreSearch,
+  takeFirstPage,
+  useSearch,
+} from '../utils/currentSearch';
 import { hiddenFromScreenReader } from '../utils/accessibility';
 
 // Out of sight whichever way the phone is held: it may be turned while the panel is closed.
@@ -65,13 +72,7 @@ const BrowseScreen = ({
   progressDAO,
   kudoHistoryDAO,
   openTagSearch,
-  selectedTag,
-  setSelectedTag,
   chapterDAO,
-  selectedPreset,
-  setSelectedPreset,
-  applyTempPreset,
-  setApplyTempPreset,
   onSearchPanel,
 }) => {
   const insets = useSafeAreaInsets();
@@ -163,10 +164,11 @@ const BrowseScreen = ({
   const [currentPage, setCurrentPage] = useState(1);
   const [hasMore, setHasMore] = useState(true);
 
-  const [appliedFilters, setAppliedFilters] = useState({});
-  const [hasFilters, setHasFilters] = useState(false);
-
-  const [tagMode, setTagMode] = useState({ active: false, tagName: null });
+  // The search on show: the list and everything that says what is in it come from its form.
+  const { form, number, waiting, ready } = useSearch();
+  const { tagName, filters } = useMemo(() => toSearch(form), [form]);
+  // Without conditions the list has the newest works, which are one page.
+  const hasFilters = searchesFor(form);
 
   const [jsonSettings, setJsonSettings] = useState();
 
@@ -183,12 +185,7 @@ const BrowseScreen = ({
   const latestLoad = useRef(0);
   const loadWorks = useCallback(
     async (reset = false) => {
-      const isTagMode = tagMode.active && tagMode.tagName;
-      if (!reset && !isTagMode && Object.keys(appliedFilters).length === 0)
-        return;
-
-      if (loadingMore && !reset) return;
-      if (!reset && !hasMore) return;
+      if (!reset && (loadingMore || !hasMore)) return;
 
       // A search that a later one has replaced shows nothing any more.
       latestLoad.current += 1;
@@ -208,9 +205,11 @@ const BrowseScreen = ({
 
         const pageToLoad = reset ? 1 : currentPage + 1;
 
-        const result = isTagMode
-          ? await fetchTagWorks(tagMode.tagName, appliedFilters, pageToLoad)
-          : await fetchFilteredWorks(appliedFilters, pageToLoad);
+        const result =
+          (reset && takeFirstPage()) ||
+          (tagName
+            ? await fetchTagWorks(tagName, filters, pageToLoad)
+            : await fetchFilteredWorks(filters, pageToLoad));
         if (mine !== latestLoad.current) return;
         const newWorks = result.works || [];
 
@@ -232,11 +231,7 @@ const BrowseScreen = ({
 
         setCurrentPage(pageToLoad);
 
-        if (!isTagMode && Object.keys(appliedFilters).length === 0) {
-          setHasMore(false);
-        } else if (isLastPage) {
-          setHasMore(false);
-        }
+        if (!hasFilters || isLastPage) setHasMore(false);
       } catch (err) {
         console.error('Error loading worksScreen:', err);
         if (mine !== latestLoad.current) return;
@@ -257,174 +252,31 @@ const BrowseScreen = ({
         }
       }
     },
-    [tagMode, appliedFilters, currentPage, hasMore, loadingMore],
+    [tagName, filters, hasFilters, currentPage, hasMore, loadingMore],
   );
 
-  // A tablet shows the form beside the results, and the form keeps the last search: the
-  // page starts with that search too, not with works the form says nothing about.
-  const [restoring, setRestoring] = useState(IS_TABLET);
-  // Something else to show by now: it wins over the last search.
-  const chosen = useRef(false);
-  chosen.current =
-    !!applyTempPreset ||
-    selectedPreset != null ||
-    selectedTag != null ||
-    tagMode.active ||
-    Object.keys(appliedFilters).length > 0;
   useEffect(() => {
-    if (!restoring) return undefined;
-    if (chosen.current) {
-      // A preset is still to be read: until then there is nothing to search for.
-      if (selectedPreset == null) setRestoring(false);
-      return undefined;
-    }
-    let live = true;
-    getTempPreset()
-      .catch(() => null)
-      .then(last => {
-        if (!live) return;
-        if (!chosen.current && searchesFor(last?.preset)) setApplyTempPreset(Date.now());
-        setRestoring(false);
-      });
-    return () => {
-      live = false;
-    };
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- once, as the page opens
+    restoreSearch();
   }, []);
-
   useEffect(() => {
-    if (applyTempPreset || restoring) return;
-    loadWorks(true);
-  }, [tagMode, appliedFilters, applyTempPreset, restoring]);
-
-  // Handle preset selection
-  useEffect(() => {
-    if (selectedPreset == null) return;
-
-    console.log('Applying preset:', selectedPreset);
-
-    const applyPreset = async () => {
-      try {
-        const presets = await getAllPresets();
-        const found = presets.find(p => p.name === selectedPreset);
-        if (!found) {
-          console.warn('Preset not found:', selectedPreset);
-          return;
-        }
-
-        const { tagName, filters } = toSearch(found.preset);
-        // For the form, which may be on show beside the results.
-        if (IS_TABLET) await setTempPreset({ timestamp: Date.now(), preset: found.preset });
-        setTagMode({ active: !!tagName, tagName });
-        setAppliedFilters(filters);
-        setHasFilters(Object.keys(filters).length > 0);
-      } catch (err) {
-        console.error('Error applying preset:', err);
-        setError({
-          message: t('screen_browse_preset_failed', { error: err.message }),
-          status: 'Error',
-          statusText: 'Preset Error',
-        });
-      } finally {
-        setRestoring(false);
-        setTimeout(() => {
-          setSelectedPreset(null);
-        }, 0);
-      }
-    };
-
-    applyPreset();
-  }, [selectedPreset, setSelectedPreset]);
-
-  useEffect(() => {
-    if (!applyTempPreset) return;
-
-    const runTempSearch = async () => {
-      try {
-        const temp = await getTempPreset();
-        const preset = temp?.preset;
-        if (!preset) {
-          setApplyTempPreset(0);
-          return;
-        }
-
-        const { tagName, filters } = toSearch(preset);
-        setTagMode({ active: !!tagName, tagName });
-        setAppliedFilters(filters);
-        setHasFilters(Object.keys(filters).length > 0);
-      } catch (err) {
-        console.error('BrowseScreen temp preset apply failed:', err);
-      } finally {
-        setApplyTempPreset(0);
-      }
-    };
-
-    runTempSearch();
-  }, [applyTempPreset, setApplyTempPreset]);;
-
-  useEffect(() => {
-    if (selectedTag == null) return;
-
-    const resolveTag = async () => {
-      setLoading(true);
-      try {
-        const info = await checkTagCanonical(selectedTag);
-        if (info.isCanonical) {
-          setTagMode({ active: true, tagName: selectedTag });
-          setAppliedFilters({});
-          setHasFilters(true);
-        } else {
-          setTagMode({ active: false, tagName: null });
-          setAppliedFilters({ 'work_search[freeform_names]': selectedTag });
-          setHasFilters(true);
-        }
-      } catch (err) {
-        console.warn(
-          'checkTagCanonical failed, falling back to generic search:',
-          err,
-        );
-        setTagMode({ active: false, tagName: null });
-        setAppliedFilters({ 'work_search[freeform_names]': selectedTag });
-        setHasFilters(true);
-      } finally {
-        setSelectedTag(null);
-      }
-    };
-
-    resolveTag();
-  }, [selectedTag, setSelectedTag]);
+    if (ready && !waiting) loadWorks(true);
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- once for each search
+  }, [number, ready]);
 
   const handleRefresh = useCallback(() => {
     setRefreshing(true);
-    loadWorks(true);
-  }, [loadWorks]);
+    // After a condition was taken away the search comes by itself.
+    if (!waiting) loadWorks(true);
+  }, [loadWorks, waiting]);
 
   const handleLoadMore = useCallback(() => {
-    if (!tagMode.active && Object.keys(appliedFilters).length === 0) return;
+    // Not of a list that is about to be another one.
+    if (waiting) return;
 
     if (!loading && !loadingMore && hasMore && works.length > 0) {
       loadWorks(false);
     }
-  }, [
-    tagMode,
-    loading,
-    loadingMore,
-    hasMore,
-    works.length,
-    loadWorks,
-    appliedFilters,
-  ]);
-
-  const handleSearchFilters = (filters, canonicalTagName) => {
-    if (canonicalTagName) {
-      setTagMode({ active: true, tagName: canonicalTagName });
-    } else {
-      setTagMode({ active: false, tagName: null });
-    }
-    setAppliedFilters(filters);
-    setHasFilters(Object.keys(filters).length > 0 || !!canonicalTagName);
-    closeSearch();
-  };
+  }, [waiting, loading, loadingMore, hasMore, works.length, loadWorks]);
 
   const handleClearFilters = () => {
     Alert.alert(
@@ -434,13 +286,7 @@ const BrowseScreen = ({
         { text: t('general_cancel'), style: 'cancel' },
         {
           text: t('component_book_details_modal_clear'),
-          onPress: async () => {
-            // First, for the form that may be on show beside the results.
-            if (IS_TABLET) await setTempPreset({ timestamp: Date.now(), preset: EMPTY_FORM });
-            setTagMode({ active: false, tagName: null });
-            setAppliedFilters({});
-            setHasFilters(false);
-          },
+          onPress: clearSearch,
         },
       ],
       { cancelable: true },
@@ -473,35 +319,17 @@ const BrowseScreen = ({
     };
   };
 
-  const getFilterSummary = () => {
-    if (!hasFilters) return '';
-    const filterCount = Object.keys(appliedFilters).length;
-    return t('screen_browse_filter_summary', { count: filterCount });
-  };
-
   const renderHeader = () => (
     <View style={styles.headerContainer}>
       <View>
         <Text style={[styles.title, { color: currentTheme.textColor }]} accessibilityRole="header">
           {t('screen_browse_title')}
         </Text>
-        <View style={styles.subtitleContainer}>
-          <Text
-            style={[styles.subtitle, { color: currentTheme.placeholderColor }]}
-          >
-            {t('screen_browse_subtitle', { count: works.length })}
-          </Text>
-          {hasFilters && (
-            <Text
-              style={[
-                styles.filterStatus,
-                { color: currentTheme.primaryColor },
-              ]}
-            >
-              • {getFilterSummary()}
-            </Text>
-          )}
-        </View>
+        <Text
+          style={[styles.subtitle, { color: currentTheme.placeholderColor }]}
+        >
+          {t('screen_browse_subtitle', { count: works.length })}
+        </Text>
       </View>
     </View>
   );
@@ -566,6 +394,8 @@ const BrowseScreen = ({
   );
 
   const textScale = useTextScale();
+  const sides = usePageSides(filterPanel);
+  const conditions = conditionsOf(form, t);
   const renderLoading = () => {
     return (
       <View
@@ -618,7 +448,7 @@ const BrowseScreen = ({
               styles.retryButton,
               { backgroundColor: currentTheme.accentFill },
             ]}
-            onPress={() => loadWorks(true)}
+            onPress={() => waiting || loadWorks(true)}
             accessibilityRole="button"
           >
             <Text style={[styles.retryButtonText, { color: currentTheme.onAccent }]}>{t('general_retry')}</Text>
@@ -636,6 +466,16 @@ const BrowseScreen = ({
         collapsable={false}
         {...hiddenFromScreenReader(searchOpen)}
       >
+        {conditions.length > 0 && (
+          <SearchConditions
+            key={textScale}
+            conditions={conditions}
+            onRemove={removeCondition}
+            onMore={beside ? undefined : openSearch}
+            sides={sides}
+            theme={currentTheme}
+          />
+        )}
         {loading ? (
           renderLoading()
         ) : error ? (
@@ -728,9 +568,8 @@ const BrowseScreen = ({
           <AdvancedSearchScreen
             currentTheme={currentTheme}
             onClose={beside ? undefined : closeSearch}
-            onSearch={handleSearchFilters}
-            savedFilters={appliedFilters}
-            tagMode={tagMode}
+            onSearch={closeSearch}
+            open={searchOpen || beside}
           />
         </Animated.View>
       )}
@@ -755,18 +594,9 @@ const styles = StyleSheet.create({
     fontSize: 24,
     fontWeight: '600',
   },
-  subtitleContainer: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    marginTop: 4,
-  },
   subtitle: {
     fontSize: 16,
-  },
-  filterStatus: {
-    fontSize: 14,
-    marginLeft: 8,
-    fontWeight: '500',
+    marginTop: 4,
   },
   centerContainer: {
     flex: 1,

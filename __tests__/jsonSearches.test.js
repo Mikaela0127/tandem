@@ -1,7 +1,6 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { containsPreset, pushJsonPreset } from '../main/storage/jsonSearches';
 
-jest.mock('react-native', () => ({ DeviceEventEmitter: { emit: jest.fn() } }));
 jest.mock('@react-native-async-storage/async-storage', () => ({ getItem: jest.fn(), setItem: jest.fn() }));
 
 test('a preset saved with a space after its name is updated, not doubled', async () => {

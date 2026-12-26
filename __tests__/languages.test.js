@@ -112,7 +112,7 @@ test('no text on screen is written in the code', () => {
       ObjectProperty: path =>
         SHOWN.test(path.node.key.name) &&
         // The names of the languages stay in their own language.
-        !(path.node.key.name === 'label' && /advancedSearch|LanguageManager/.test(file)) &&
+        !(path.node.key.name === 'label' && /LanguageManager/.test(file)) &&
         check(path.node.value),
       CallExpression: ({ node }) => {
         const name = node.callee.property?.name ?? node.callee.name;

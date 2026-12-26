@@ -84,8 +84,6 @@
 
   "screen_browse_title": "浏览作品",
   "screen_browse_subtitle": "已加载 {{count}} 篇作品",
-  "screen_browse_filter_summary_one": "应用了 {{count}} 个筛选条件",
-  "screen_browse_filter_summary_other": "应用了 {{count}} 个筛选条件",
   "screen_browse_condition": "{{label}}: {{value}}",
   "screen_browse_condition_excluded": "排除: {{value}}",
   "screen_browse_condition_sort": "排序: {{value}}",

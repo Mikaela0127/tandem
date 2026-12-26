@@ -11,11 +11,11 @@ import Modal from '../common/AppModal';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import Icon from 'react-native-vector-icons/MaterialIcons';
 import { useTranslation } from 'react-i18next';
-import { getTempPreset, setTempPreset } from '../../storage/jsonSearches';
 import { AppContext } from '../../app';
 import { useDialogInsets } from '../../utils/dialogInsets';
 import { IS_TABLET } from '../../utils/tablet';
 import { backdropColor, dialogShadow, hairline, radius } from '../../utils/tokens';
+import { tagForm } from '../../utils/searchForm';
 import { TagAttribution, TagText, useTagTranslations } from '../../screens/translation/tagTranslation';
 import { ResultAttribution, showsResult, useResultTranslation } from '../../screens/translation/resultTranslation';
 
@@ -99,57 +99,10 @@ const BookDetailsModal = ({
     openTagSearch(tag);
   }
 
-  async function applyTag(tags = undefined) {
-    const included = [];
-    const excluded = [];
-
-    Object.entries(tags || selected).forEach(([tag, state]) => {
-      if (state === 'include') {
-        included.push({ id: `custom-${tag}`, name: tag });
-      } else if (state === 'exclude') {
-        excluded.push({ id: `custom-${tag}`, name: tag });
-      }
-    });
-
-    const current = await getTempPreset();
-    const currentPreset = current?.preset || {};
-
-    // Normalize strings → objects and merge without duplicates (by name, case-insensitive)
-    const normalizeTag = item => {
-      if (typeof item === 'string') {
-        return { id: `custom-${item}`, name: item };
-      }
-      if (item && typeof item === 'object' && item.name) {
-        return item;
-      }
-      return null;
-    };
-
-    const mergeTagArrays = (existing = [], incoming = []) => {
-      const map = new Map();
-      [...existing, ...incoming].forEach(item => {
-        const normalized = normalizeTag(item);
-        if (normalized) {
-          map.set(normalized.name.toLowerCase(), normalized);
-        }
-      });
-      return Array.from(map.values());
-    };
-
-    await setTempPreset({
-      timestamp: Date.now(),
-      preset: {
-        ...currentPreset,
-        additionalTags: mergeTagArrays(currentPreset.additionalTags, included),
-        excludedAdditionalTags: mergeTagArrays(
-          currentPreset.excludedAdditionalTags,
-          excluded,
-        ),
-      },
-    });
-
+  function applyTags() {
+    const chosen = state => Object.keys(selected).filter(tag => selected[tag] === state);
     onClose();
-    openSearch();
+    openSearch(tagForm({ included: chosen('include'), excluded: chosen('exclude') }));
   }
 
   // In the sheet of all tags the colour of a tag says whether the search takes it.
@@ -571,7 +524,7 @@ const BookDetailsModal = ({
                         styles.applyButton,
                         { backgroundColor: theme.accentFill },
                       ]}
-                      onPress={() => applyTag()}
+                      onPress={applyTags}
                       accessibilityRole="button"
                     >
                       <Text

@@ -76,8 +76,6 @@
   "screen_update_loading": "업데이트 불러오는 중...",
   "screen_browse_title": "작품 탐색",
   "screen_browse_subtitle": "작품 {{count}}개 불러옴",
-  "screen_browse_filter_summary_one": "필터 {{count}}개 적용됨",
-  "screen_browse_filter_summary_other": "필터 {{count}}개 적용됨",
   "screen_browse_condition": "{{label}}: {{value}}",
   "screen_browse_condition_excluded": "제외: {{value}}",
   "screen_browse_condition_sort": "정렬: {{value}}",

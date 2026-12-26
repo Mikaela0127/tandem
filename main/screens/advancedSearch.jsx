@@ -1,8 +1,9 @@
 import React, { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import {
   ActivityIndicator,
-  DeviceEventEmitter,
+  Keyboard,
   KeyboardAvoidingView,
+  PixelRatio,
   Platform,
   ScrollView,
   StyleSheet,
@@ -17,10 +18,8 @@ import CustomDropdown from '../components/common/CustomDropdown';
 import {
   containsPreset,
   getAllPresets,
-  getTempPreset,
   pushJsonPreset,
   removePreset,
-  setTempPreset,
 } from '../storage/jsonSearches';
 import Icon from 'react-native-vector-icons/MaterialIcons';
 import { useTranslation } from 'react-i18next';
@@ -28,7 +27,18 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { column, IS_TABLET } from '../utils/tablet';
 import { useTextScale } from '../utils/windowSize';
 import { backdropColor, dialogShadow, hairline, radius } from '../utils/tokens';
-import { EMPTY_FORM, toSearch } from '../utils/searchForm';
+import { withTypedTags } from '../utils/searchForm';
+import { conditionsOf, summaryOf } from '../utils/searchConditions';
+import { searchOptions } from '../utils/searchOptions';
+import {
+  clearSearch,
+  editDraft,
+  loadDraft,
+  searchDraft,
+  typeTag,
+  useDraft,
+  useSearch,
+} from '../utils/currentSearch';
 
 const AO3_BASE_URL = 'https://archiveofourown.org/autocomplete';
 
@@ -91,39 +101,30 @@ const LABEL_ROOM = 48;
 // Brings a field to the top of the form (AdvancedSearchScreen); nothing on phones.
 const BringToTop = createContext(undefined);
 
-// What the parts of the form hold themselves, kept by the form: another text size draws
-// them anew.
-const Kept = createContext(null);
-const useKept = (key, initial) => {
-  const kept = useContext(Kept);
-  const [value, setValue] = useState(() => (kept?.has(key) ? kept.get(key) : initial));
-  const change = next => {
-    kept?.set(key, next);
-    setValue(next);
-  };
-  return [value, change];
-};
-
 /**
  * A reusable component for text inputs with autocomplete and tag-style multi-selection.
  */
 const AutocompleteInput = ({
+  field,
   label,
   placeholder,
   fetchSuggestions,
-  selectedItems,
-  onItemsChange,
   theme,
   redText = false,
 }) => {
-  const [inputValue, setInputValue] = useKept(`${label} ${redText}`, '');
+  const draft = useDraft();
+  const selectedItems = draft.form[field];
+  const inputValue = draft.typing[field] ?? '';
+  const onItemsChange = items => editDraft({ [field]: items });
+  const setInputValue = text => typeTag(field, text);
   const [suggestions, setSuggestions] = useState([]);
   const [loading, setLoading] = useState(false);
   const [isFocused, setIsFocused] = useState(false);
   const { t } = useTranslation();
   const input = useRef(null);
   const bringToTop = useContext(BringToTop);
-  const suggesting = isFocused && suggestions.length > 0;
+  // None for a text that is gone, as after a preset was picked.
+  const suggesting = isFocused && !!inputValue && suggestions.length > 0;
 
   // The keyboard would lie over the suggestions: the form keeps only the field itself
   // above it.
@@ -289,9 +290,14 @@ const AutocompleteInput = ({
 // These fields take ">1000" or "<500": the number pads have no such signs.
 const COMPARISON_KEYBOARD = Platform.OS === 'ios' ? 'numbers-and-punctuation' : 'default';
 
-const FilterSection = ({ title, children, theme, defaultOpen = false }) => {
+/**
+ * A section of the form. Closed, it says beside its title what is chosen in it, or under the
+ * title where that leaves no room.
+ */
+const FilterSection = ({ title, summary, isOpen, onToggle, children, theme }) => {
   const { t } = useTranslation();
-  const [isOpen, setIsOpen] = useKept(title, defaultOpen);
+  const [under, setUnder] = useState(false);
+  const told = isOpen ? '' : summary;
   return (
     <View
       style={[
@@ -303,7 +309,7 @@ const FilterSection = ({ title, children, theme, defaultOpen = false }) => {
       ]}
     >
       <TouchableOpacity
-        onPress={() => setIsOpen(!isOpen)}
+        onPress={onToggle}
         style={[
           styles.sectionHeader,
           { backgroundColor: theme.inputBackground },
@@ -311,12 +317,27 @@ const FilterSection = ({ title, children, theme, defaultOpen = false }) => {
         accessibilityRole="button"
         // In words: `expanded` says nothing on iOS while it is false, and gives TalkBack an
         // action that does not reach the app.
-        accessibilityLabel={title}
+        accessibilityLabel={[title, told].filter(Boolean).join(', ')}
         accessibilityValue={{ text: t(isOpen ? 'general_expanded' : 'general_collapsed') }}
       >
-        <Text style={[styles.sectionTitle, { color: theme.textColor }]}>
-          {title}
-        </Text>
+        <View style={styles.sectionNames}>
+          <Text style={[styles.sectionTitle, { color: theme.textColor }]}>
+            {title}
+          </Text>
+          {told ? (
+            <Text
+              numberOfLines={PixelRatio.getFontScale() > 1.3 ? 2 : 1}
+              onLayout={event => setUnder(event.nativeEvent.layout.x === 0)}
+              style={[
+                styles.sectionSummary,
+                { color: theme.primaryColor },
+                !under && styles.sectionSummaryBeside,
+              ]}
+            >
+              {told}
+            </Text>
+          ) : null}
+        </View>
         <Text
           style={[styles.sectionToggle, { color: theme.secondaryTextColor }]}
         >
@@ -446,15 +467,15 @@ const ToggleCheckbox = ({ label, checked, onToggle, theme }) => {
   );
 };
 
-// Without `onClose` it stands beside the results (Browse, on a wide tablet window) and
-// leaves out the close button.
-const AdvancedSearchScreen = ({
-  currentTheme,
-  onClose,
-  onSearch,
-  savedFilters = {},
-  tagMode = { active: false, tagName: null },
-}) => {
+// Open at first on a tablet and a Mac. A phone shows what is chosen in all five at a glance.
+const OPEN_SECTIONS = IS_TABLET ? { info: true, options: true } : {};
+
+/**
+ * The filter form: a draft of the search on show (see utils/currentSearch). Without `onClose`
+ * it stands beside the results (Browse, on a wide tablet window) and leaves out the close
+ * button. `open`: whether it is to be seen.
+ */
+const AdvancedSearchScreen = ({ currentTheme, onClose, onSearch, open }) => {
   const { t } = useTranslation();
   const textScale = useTextScale();
   const { bottom: bottomInset, left: leftInset, right } = useSafeAreaInsets();
@@ -463,316 +484,34 @@ const AdvancedSearchScreen = ({
   const dialogInsets = useDialogInsets();
   const dialogRoom = { paddingTop: dialogInsets.top, paddingBottom: dialogInsets.bottom };
 
-  const sortOptions = [
-    { label: t('screen_advancedSearch_sort_best_match'), value: '_score' },
-    {
-      label: t('screen_advancedSearch_sort_creator'),
-      value: 'authors_to_sort_on',
-    },
-    { label: t('screen_advancedSearch_sort_title'), value: 'title_to_sort_on' },
-    { label: t('screen_advancedSearch_sort_date_posted'), value: 'created_at' },
-    {
-      label: t('screen_advancedSearch_sort_date_updated'),
-      value: 'revised_at',
-    },
-    { label: t('screen_advancedSearch_sort_word_count'), value: 'word_count' },
-    { label: t('screen_advancedSearch_sort_hits'), value: 'hits' },
-    { label: t('screen_advancedSearch_sort_kudos'), value: 'kudos_count' },
-    {
-      label: t('screen_advancedSearch_sort_comments'),
-      value: 'comments_count',
-    },
-    {
-      label: t('screen_advancedSearch_sort_bookmarks'),
-      value: 'bookmarks_count',
-    },
-  ];
-  const sortDirectionOptions = [
-    { label: t('screen_advancedSearch_sort_ascending'), value: 'asc' },
-    { label: t('screen_advancedSearch_sort_descending'), value: 'desc' },
-  ];
-  const ratingOptions = [
-    { label: t('screen_advancedSearch_rating_not_rated'), value: '9' },
-    { label: t('screen_advancedSearch_rating_general_audiences'), value: '10' },
-    { label: t('screen_advancedSearch_rating_teen_and_up'), value: '11' },
-    { label: t('screen_advancedSearch_rating_mature'), value: '12' },
-    { label: t('screen_advancedSearch_rating_explicit'), value: '13' },
-  ];
-  const warningOptions = [
-    {
-      label: t('screen_advancedSearch_warning_creator_chose_not_to_use'),
-      value: '14',
-    },
-    {
-      label: t('screen_advancedSearch_warning_graphic_depictions'),
-      value: '17',
-    },
-    {
-      label: t('screen_advancedSearch_warning_major_character_death'),
-      value: '18',
-    },
-    {
-      label: t('screen_advancedSearch_warning_no_archive_warnings'),
-      value: '16',
-    },
-    { label: t('screen_advancedSearch_warning_rape_noncon'), value: '19' },
-    { label: t('screen_advancedSearch_warning_underage_sex'), value: '20' },
-  ];
-  const categoryOptions = [
-    { label: t('screen_advancedSearch_category_ff'), value: '116' },
-    { label: t('screen_advancedSearch_category_fm'), value: '22' },
-    { label: t('screen_advancedSearch_category_gen'), value: '21' },
-    { label: t('screen_advancedSearch_category_mm'), value: '23' },
-    { label: t('screen_advancedSearch_category_multi'), value: '2246' },
-    { label: t('screen_advancedSearch_category_other'), value: '24' },
-  ];
-  const crossoverOptions = [
-    { label: t('screen_advancedSearch_crossover_include'), value: '' },
-    { label: t('screen_advancedSearch_crossover_exclude'), value: 'F' },
-    { label: t('screen_advancedSearch_crossover_only'), value: 'T' },
-  ];
-  const excludeRatingOptions = [
-    { label: t('screen_advancedSearch_rating_not_rated'), value: 'Not Rated' },
-    {
-      label: t('screen_advancedSearch_rating_general_audiences'),
-      value: 'General Audiences',
-    },
-    {
-      label: t('screen_advancedSearch_rating_teen_and_up'),
-      value: 'Teen And Up Audiences',
-    },
-    { label: t('screen_advancedSearch_rating_mature'), value: 'Mature' },
-    { label: t('screen_advancedSearch_rating_explicit'), value: 'Explicit' },
-  ];
-  const excludeWarningOptions = [
-    {
-      label: t('screen_advancedSearch_warning_creator_chose_not_to_use'),
-      value: 'Creator Chose Not To Use Archive Warnings',
-    },
-    {
-      label: t('screen_advancedSearch_warning_graphic_depictions'),
-      value: 'Graphic Depictions Of Violence',
-    },
-    {
-      label: t('screen_advancedSearch_warning_major_character_death'),
-      value: 'Major Character Death',
-    },
-    {
-      label: t('screen_advancedSearch_warning_no_archive_warnings'),
-      value: 'No Archive Warnings Apply',
-    },
-    {
-      label: t('screen_advancedSearch_warning_rape_noncon'),
-      value: 'Rape/Non-Con',
-    },
-    {
-      label: t('screen_advancedSearch_warning_underage_sex'),
-      value: 'Underage Sex',
-    },
-  ];
-  const completionOptions = [
-    { label: t('screen_advancedSearch_completion_all'), value: '' },
-    { label: t('screen_advancedSearch_completion_complete_only'), value: 'T' },
-    { label: t('screen_advancedSearch_completion_wip_only'), value: 'F' },
-  ];
-  const languageOptions = [
-    { label: t('screen_advancedSearch_language_any'), value: '' },
-    { label: 'English', value: 'en' },
-    { label: 'Español', value: 'es' },
-    { label: 'Français', value: 'fr' },
-    { label: 'Deutsch', value: 'de' },
-    { label: 'Português brasileiro', value: 'ptBR' },
-    { label: 'Português europeu', value: 'ptPT' },
-    { label: '日本語', value: 'ja' },
-    { label: '中文-普通话 國語', value: 'zh' },
-    { label: '한국어', value: 'ko' },
-    { label: 'Русский', value: 'ru' },
-    { label: 'Italiano', value: 'it' },
-    { label: 'العربية', value: 'ar' },
-    { label: 'Nederlands', value: 'nl' },
-    { label: 'Polski', value: 'pl' },
-    { label: 'Türkçe', value: 'tr' },
-    { label: 'Tiếng Việt', value: 'vi' },
-    { label: 'Bahasa Indonesia', value: 'id' },
-    { label: 'ไทย', value: 'th' },
-    { label: 'فارسی', value: 'fa' },
-    { label: 'עברית', value: 'he' },
-    { label: 'हिन्दी', value: 'hi' },
-    { label: 'বাংলা', value: 'bn' },
-    { label: 'Filipino', value: 'fil' },
-    { label: 'українська', value: 'uk' },
-    { label: 'ελληνικά', value: 'el' },
-    { label: 'Română', value: 'ro' },
-    { label: 'magyar', value: 'hu' },
-    { label: 'Svenska', value: 'sv' },
-    { label: 'Čeština', value: 'cs' },
-    { label: 'Dansk', value: 'da' },
-    { label: 'suomi', value: 'fi' },
-    { label: 'Norsk', value: 'no' },
-    { label: 'Bahasa Malaysia', value: 'ms' },
-    { label: 'Hrvatski', value: 'hr' },
-    { label: 'Català', value: 'ca' },
-    { label: 'Eesti', value: 'et' },
-    { label: 'Slovenčina', value: 'sk' },
-    { label: 'Afrikaans', value: 'afr' },
-    { label: 'Български', value: 'bg' },
-    { label: 'Latviešu', value: 'lv' },
-    { label: 'Lietuvių', value: 'lt' },
-    { label: 'Slovenščina', value: 'slv' },
-    { label: 'Srpski', value: 'sr' },
-    { label: 'Kiswahili', value: 'sw' },
-    { label: 'Kurdî', value: 'ku' },
-    { label: 'اردو', value: 'urd' },
-    { label: 'தமிழ்', value: 'ta' },
-    { label: 'తెలుగు', value: 'tel' },
-    { label: 'ਪੰਜਾਬੀ', value: 'pa' },
-    { label: 'മലയാളം', value: 'ml' },
-    { label: 'ქართული', value: 'kat' },
-    { label: 'հայերեն', value: 'hy' },
-    { label: 'Kreyòl ayisyen', value: 'ht' },
-    { label: 'Gaeilge', value: 'ga' },
-    { label: 'Cymraeg', value: 'cy' },
-    { label: 'Asturianu', value: 'ast' },
-    { label: 'Euskara', value: 'eu' },
-    { label: 'Galego', value: 'gl' },
-    { label: 'Brezhoneg', value: 'br' },
-    { label: 'Esperanto', value: 'eo' },
-    { label: 'American Sign Language', value: 'ase' },
-    { label: 'British Sign Language', value: 'bfi' },
-    { label: 'Langue des signes québécoise', value: 'fcs' },
-    { label: '中文-广东话 粵語', value: 'yue' },
-    { label: '中文-闽南话 臺語', value: 'nan' },
-    { label: '中文-客家话', value: 'hak' },
-    { label: '中文-吴语', value: 'wuu' },
-    { label: 'ʻŌlelo Hawaiʻi', value: 'haw' },
-    { label: 'te reo Māori', value: 'mri' },
-    { label: 'Chinuk Wawa', value: 'chn' },
-    { label: 'Anishinaabemowin', value: 'oji' },
-    { label: 'Diné bizaad', value: 'nav' },
-    { label: 'Lingua latina', value: 'la' },
-    { label: 'Eald Englisċ', value: 'ang' },
-    { label: 'tlhIngan-Hol', value: 'tlh' },
-    { label: 'Quenya', value: 'qya' },
-    { label: 'Sindarin', value: 'sjn' },
-    { label: 'toki pona', value: 'tok' },
-    { label: 'Volapük', value: 'vol' },
-    { label: 'af Soomaali', value: 'so' },
-    { label: 'Aynu itak | アイヌ イタㇰ', value: 'ain' },
-    { label: '𒀝𒅗𒁺𒌑', value: 'akk' },
-    { label: 'አማርኛ', value: 'amh' },
-    { label: '𓂋𓏺𓈖 𓆎𓅓𓏏𓊖', value: 'egy' },
-    { label: 'ܐܪܡܝܐ | ארמיא', value: 'arc' },
-    { label: 'Azərbaycan dili | آذربایجان دیلی', value: 'azj' },
-    { label: 'Basa Jawa', value: 'jv' },
-    { label: 'Башҡорт теле', value: 'ba' },
-    { label: 'беларуская', value: 'be' },
-    { label: 'Boarisch', value: 'bar' },
-    { label: 'Bosanski', value: 'bos' },
-    { label: 'Буряад хэлэн | ᠪᠤᠷᠢᠶᠠᠳ ᠮᠣᠩᠭᠣᠯ ᠬᠡᠯᠡ', value: 'bua' },
-    { label: 'Cebuano', value: 'ceb' },
-    { label: 'къырымтатар тили | qırımtatar tili', value: 'crh' },
-    { label: 'Creolese', value: 'gyn' },
-    { label: 'Hausa | هَرْشَن هَوْسَ', value: 'hau' },
-    { label: 'Interlingua', value: 'ia' },
-    { label: 'isiZulu', value: 'zu' },
-    { label: 'Íslenska', value: 'is' },
-    { label: 'Kalaallisut', value: 'kal' },
-    { label: 'Хальмг Өөрдин келн', value: 'xal' },
-    { label: 'ಕನ್ನಡ', value: 'kan' },
-    { label: 'Kernewek', value: 'cor' },
-    { label: 'ភាសាខ្មែរ', value: 'khm' },
-    { label: 'Khuzdul', value: 'qkz' },
-    { label: 'Кыргызча', value: 'kir' },
-    { label: 'Lëtzebuergesch', value: 'lb' },
-    { label: 'македонски', value: 'mk' },
-    { label: 'Malti', value: 'mt' },
-    { label: 'ᠮᠠᠨᠵᡠ ᡤᡳᠰᡠᠨ', value: 'mnc' },
-    { label: "Mando'a", value: 'qmd' },
-    { label: 'मराठी', value: 'mr' },
-    { label: 'Mikisúkî', value: 'mik' },
-    { label: 'ᠮᠣᠩᠭᠣᠯ ᠪᠢᠴᠢᠭ᠌ | Монгол Кирилл үсэг', value: 'mon' },
-    { label: 'မြန်မာဘာသာ', value: 'my' },
-    { label: 'Эрзянь кель', value: 'myv' },
-    { label: 'Nāhuatl', value: 'nah' },
-    { label: 'Nawat', value: 'ppl' },
-    { label: 'Нохчийн мотт', value: 'ce' },
-    { label: 'O’odham Ñiok', value: 'ood' },
-    { label: 'لسان عثمانى', value: 'ota' },
-    { label: 'پښتو', value: 'ps' },
-    { label: 'Plattdüütsch', value: 'nds' },
-    { label: 'Pulaar', value: 'fuc' },
-    { label: 'qazaqşa | қазақша', value: 'kaz' },
-    { label: 'Uncategorized Constructed Languages', value: 'qlq' },
-    { label: 'RRomani Ćhib', value: 'rom' },
-    { label: 'Sámi', value: 'smi' },
-    { label: 'саха тыла', value: 'sah' },
-    { label: 'Scots', value: 'sco' },
-    { label: 'Shqip', value: 'sq' },
-    { label: 'සිංහල', value: 'si' },
-    { label: 'Slověnьskъ Językъ', value: 'sla' },
-    { label: 'Sprēkō Þiudiskō', value: 'gem' },
-    { label: 'татар теле', value: 'tat' },
-    { label: 'ትግርኛ', value: 'tir' },
-    { label: 'Thermian', value: 'tqx' },
-    { label: 'བོད་སྐད་', value: 'bod' },
-    { label: 'ϯⲙⲉⲧⲣⲉⲙⲛ̀ⲭⲏⲙⲓ', value: 'cop' },
-    { label: 'Trinidadian Creole', value: 'trf' },
-    { label: 'τσακώνικα', value: 'tsd' },
-    { label: 'ᏣᎳᎩ ᎦᏬᏂᎯᏍᏗ', value: 'chr' },
-    { label: 'Unangam Tunuu', value: 'ale' },
-    { label: 'ئۇيغۇر تىلى', value: 'uig' },
-    { label: 'יידיש', value: 'yi' },
-    { label: 'maayaʼ tʼàan', value: 'yua' },
-    { label: '𒅴𒂠', value: 'sux' },
-    { label: '𐌲𐌿𐍄𐌹𐍃𐌺𐌰', value: 'got' },
-    { label: 'Furlan', value: 'fur' },
-    { label: 'Friisk', value: 'frr' },
-    { label: 'Frysk', value: 'fry' },
-    { label: 'Gàidhlig', value: 'gd' },
-    { label: 'Finuʼ Chamorro', value: 'cha' },
-  ];
+  const options = searchOptions(t);
+  const { form: draft, typing } = useDraft();
+  const { number } = useSearch();
+  const set = field => value => editDraft({ [field]: value });
+  // What would be searched for now.
+  const filledIn = withTypedTags(draft, typing);
+  const conditions = conditionsOf(filledIn, t);
+  // The sheet of a work's tags excludes some without a canonical tag, too.
+  const hasExcludes = conditions.some(condition => condition.excluded);
 
-  const stringToItems = str =>
-    str
-      ? str
-          .split(',')
-          .map((name, index) => ({ id: `${name}-${index}`, name: name.trim() }))
-      : [];
-
-  const normalizeItems = items => {
-    if (!Array.isArray(items)) return [];
-    return items
-      .map((item, index) => {
-        if (typeof item === 'string') {
-          const name = item.trim();
-          return name ? { id: `${name}-${index}`, name } : null;
-        }
-        if (item && typeof item === 'object') {
-          const name = (item.name ?? '').toString().trim();
-          if (!name) return null;
-          const id = item.id ?? `${name}-${index}`;
-          return { id, name };
-        }
-        return null;
-      })
-      .filter(Boolean);
-  };
-
-  const [restoredCanonicalTag, setRestoredCanonicalTag] = useState(
-    tagMode.active ? tagMode.tagName : null,
-  );
-  const [canonicalTagDismissed, setCanonicalTagDismissed] = useState(false);
-
-  const activeCanonicalTag = canonicalTagDismissed
-    ? null
-    : restoredCanonicalTag;
-
+  const [openSections, setOpenSections] = useState(OPEN_SECTIONS);
+  const section = name => ({
+    summary: summaryOf(name, conditions, filledIn, t),
+    isOpen: !!openSections[name],
+    onToggle: () => setOpenSections(now => ({ ...now, [name]: !now[name] })),
+    theme: currentTheme,
+  });
   const form = useRef(null);
+  // A phone's form is ready for the next time once it is out of sight: closed, at its top.
+  useEffect(() => {
+    if (IS_TABLET || open) return;
+    setOpenSections(OPEN_SECTIONS);
+    form.current?.scrollTo({ y: 0, animated: false });
+  }, [open]);
   const formOffset = useRef(0);
   const onFormScroll = useCallback(event => {
     formOffset.current = event.nativeEvent.contentOffset.y;
   }, []);
-  const [kept] = useState(() => new Map());
   // Drawn anew for another text size, the form goes back to about where it was.
   const drawnScale = useRef(textScale);
   useEffect(() => {
@@ -803,127 +542,11 @@ const AdvancedSearchScreen = ({
     // Asked again when the dialog opens: the name may have been saved since.
   }, [trimmedPresetName, showAddModal]);
 
-  const [anyField, setAnyField] = useState(
-    savedFilters['work_search[query]'] || '',
-  );
-  const [title, setTitle] = useState(savedFilters['work_search[title]'] || '');
-  const [creator, setCreator] = useState(
-    savedFilters['work_search[creators]'] || '',
-  );
-  const [date, setDate] = useState(
-    savedFilters['work_search[revised_at]'] || '',
-  );
-  const [completionStatus, setCompletionStatus] = useState(
-    savedFilters['work_search[complete]'] || '',
-  );
-  const [crossoverStatus, setCrossoverStatus] = useState(
-    savedFilters['work_search[crossover]'] || '',
-  );
-  const [singleChapter, setSingleChapter] = useState(
-    savedFilters['work_search[single_chapter]'] === '1',
-  );
-  const [wordCount, setWordCount] = useState(
-    savedFilters['work_search[word_count]'] || '',
-  );
-  const [language, setLanguage] = useState(
-    savedFilters['work_search[language_id]'] || '',
-  );
-
-  const [fandoms, setFandoms] = useState(
-    stringToItems(savedFilters['work_search[fandom_names]']),
-  );
-  const [rating, setRating] = useState(
-    savedFilters['work_search[rating_ids]'] || '',
-  );
-  const [warnings, setWarnings] = useState(
-    savedFilters['work_search[archive_warning_ids][]'] || [],
-  );
-  const [categories, setCategories] = useState(
-    savedFilters['work_search[category_ids][]'] || [],
-  );
-  const [characters, setCharacters] = useState(
-    stringToItems(savedFilters['work_search[character_names]']),
-  );
-  const [relationships, setRelationships] = useState(
-    stringToItems(savedFilters['work_search[relationship_names]']),
-  );
-  const [additionalTags, setAdditionalTags] = useState(
-    stringToItems(savedFilters['work_search[freeform_names]']),
-  );
-
-  const [excludedFandoms, setExcludedFandoms] = useState([]);
-  const [excludedCharacters, setExcludedCharacters] = useState([]);
-  const [excludedRelationships, setExcludedRelationships] = useState([]);
-  const [excludedAdditionalTags, setExcludedAdditionalTags] = useState(
-    stringToItems(savedFilters['work_search[excluded_tag_names]']),
-  );
-  const [excludedRatings, setExcludedRatings] = useState([]);
-  const [excludedWarnings, setExcludedWarnings] = useState([]);
-
-  const [hits, setHits] = useState(savedFilters['work_search[hits]'] || '');
-  const [kudos, setKudos] = useState(
-    savedFilters['work_search[kudos_count]'] || '',
-  );
-  const [comments, setComments] = useState(
-    savedFilters['work_search[comments_count]'] || '',
-  );
-  const [bookmarks, setBookmarks] = useState(
-    savedFilters['work_search[bookmarks_count]'] || '',
-  );
-
-  const [sortBy, setSortBy] = useState(
-    savedFilters['work_search[sort_column]'] || 'revised_at',
-  );
-  const [sortDirection, setSortDirection] = useState(
-    savedFilters['work_search[sort_direction]'] || 'desc',
-  );
-
   useEffect(() => {
-    if (
-      //This is fucking bad but it works really well so i'm not changing it
-      anyField !== '' ||
-      title !== '' ||
-      creator !== '' ||
-      date !== '' ||
-      completionStatus !== '' ||
-      crossoverStatus !== '' ||
-      singleChapter !== false ||
-      wordCount !== '' ||
-      language !== '' ||
-      fandoms.length !== 0 ||
-      rating !== '' ||
-      warnings.length !== 0 ||
-      categories.length !== 0 ||
-      characters.length !== 0 ||
-      relationships.length !== 0 ||
-      additionalTags.length !== 0 ||
-      excludedFandoms.length !== 0 ||
-      excludedCharacters.length !== 0 ||
-      excludedRelationships.length !== 0 ||
-      excludedAdditionalTags.length !== 0 ||
-      excludedRatings.length !== 0 ||
-      excludedWarnings.length !== 0 ||
-      hits !== '' ||
-      kudos !== '' ||
-      comments !== '' ||
-      bookmarks !== '' ||
-      sortBy !== 'revised_at' ||
-      sortDirection !== 'desc'
-    ) {
-      console.log('Filters applied, skipping loading temporary preset');
-    } else {
-      loadTempPreset();
-    }
     loadPresetsFromStorage();
   }, []);
-
-  useEffect(() => {
-     const events = DeviceEventEmitter.addListener('tempPreset', p => {
-       loadTempPreset();
-     });
-
-    return () => events.remove();
-  }, []);
+  // The name of a picked preset is for saving it again, not for the next search.
+  useEffect(() => setPresetName(''), [number]);
 
   const loadPresetsFromStorage = async () => {
     try {
@@ -935,43 +558,14 @@ const AdvancedSearchScreen = ({
     }
   };
 
-  // The form as it is filled in now.
-  const draft = {
-    anyField,
-    title,
-    creator,
-    date,
-    completionStatus,
-    crossoverStatus,
-    singleChapter,
-    wordCount,
-    language,
-    fandoms,
-    rating,
-    warnings,
-    categories,
-    characters,
-    relationships,
-    additionalTags,
-    excludedFandoms,
-    excludedCharacters,
-    excludedRelationships,
-    excludedAdditionalTags,
-    excludedRatings,
-    excludedWarnings,
-    hits,
-    kudos,
-    comments,
-    bookmarks,
-    sortBy,
-    sortDirection,
-    canonicalTagName: activeCanonicalTag,
+  const handleSearch = () => {
+    searchDraft();
+    onSearch();
   };
 
-  const handleSearch = () => {
-    saveTempPreset();
-    const { tagName, filters } = toSearch(draft);
-    onSearch(filters, tagName);
+  const handleClear = () => {
+    Keyboard.dismiss();
+    clearSearch();
   };
 
   function addPreset() {
@@ -984,126 +578,16 @@ const AdvancedSearchScreen = ({
     const newPreset = {
       name: name,
       timestamp: Date.now(),
-      preset: draft,
+      preset: { ...filledIn, typed: '' },
     };
 
     await pushJsonPreset(newPreset);
     await loadPresetsFromStorage();
   }
 
-  async function saveTempPreset() {
-    const newPreset = {
-      timestamp: Date.now(),
-      preset: draft,
-    };
-
-    await setTempPreset(newPreset);
-  }
-
-  async function loadTempPreset() {
-    let presetToLoad;
-    try {
-      presetToLoad = await getTempPreset();
-    } catch (error) {
-      console.error('Error loading temporary preset:', error);
-      return;
-    }
-
-    if (!presetToLoad || !presetToLoad.preset) {
-      return;
-    }
-
-    console.log('Preset: ', presetToLoad);
-
-    setAnyField(presetToLoad.preset.anyField || '');
-    setTitle(presetToLoad.preset.title || '');
-    setCreator(presetToLoad.preset.creator || '');
-    setDate(presetToLoad.preset.date || '');
-    setCompletionStatus(presetToLoad.preset.completionStatus || '');
-    setCrossoverStatus(presetToLoad.preset.crossoverStatus || '');
-    setSingleChapter(presetToLoad.preset.singleChapter || false);
-    setWordCount(presetToLoad.preset.wordCount || '');
-    setLanguage(presetToLoad.preset.language || '');
-
-    setFandoms(normalizeItems(presetToLoad.preset.fandoms));
-    setRating(presetToLoad.preset.rating || '');
-    setWarnings(presetToLoad.preset.warnings || []);
-    setCategories(presetToLoad.preset.categories || []);
-    setCharacters(normalizeItems(presetToLoad.preset.characters));
-    setRelationships(normalizeItems(presetToLoad.preset.relationships));
-    setAdditionalTags(normalizeItems(presetToLoad.preset.additionalTags));
-    setExcludedFandoms(normalizeItems(presetToLoad.preset.excludedFandoms));
-    setExcludedCharacters(
-      normalizeItems(presetToLoad.preset.excludedCharacters),
-    );
-    setExcludedRelationships(
-      normalizeItems(presetToLoad.preset.excludedRelationships),
-    );
-    setExcludedAdditionalTags(
-      normalizeItems(
-        presetToLoad.preset.excludedAdditionalTags ||
-          presetToLoad.preset.excludedTags,
-      ),
-    );
-    setExcludedRatings(presetToLoad.preset.excludedRatings || []);
-    setExcludedWarnings(presetToLoad.preset.excludedWarnings || []);
-    setRestoredCanonicalTag(presetToLoad.preset.canonicalTagName || null);
-    setCanonicalTagDismissed(false);
-
-    setHits(presetToLoad.preset.hits || '');
-    setKudos(presetToLoad.preset.kudos || '');
-    setComments(presetToLoad.preset.comments || '');
-    setBookmarks(presetToLoad.preset.bookmarks || '');
-    setSortBy(presetToLoad.preset.sortBy || EMPTY_FORM.sortBy);
-    setSortDirection(presetToLoad.preset.sortDirection || EMPTY_FORM.sortDirection);
-
-    setPresetName(presetToLoad.name || '');
-  }
-
-  function loadPreset(presetToLoad) {
-    setAnyField(presetToLoad.preset.anyField || '');
-    setTitle(presetToLoad.preset.title || '');
-    setCreator(presetToLoad.preset.creator || '');
-    setDate(presetToLoad.preset.date || '');
-    setCompletionStatus(presetToLoad.preset.completionStatus || '');
-    setCrossoverStatus(presetToLoad.preset.crossoverStatus || '');
-    setSingleChapter(presetToLoad.preset.singleChapter || false);
-    setWordCount(presetToLoad.preset.wordCount || '');
-    setLanguage(presetToLoad.preset.language || '');
-
-    setFandoms(normalizeItems(presetToLoad.preset.fandoms));
-    setRating(presetToLoad.preset.rating || '');
-    setWarnings(presetToLoad.preset.warnings || []);
-    setCategories(presetToLoad.preset.categories || []);
-    setCharacters(normalizeItems(presetToLoad.preset.characters));
-    setRelationships(normalizeItems(presetToLoad.preset.relationships));
-    setAdditionalTags(normalizeItems(presetToLoad.preset.additionalTags));
-    setExcludedFandoms(normalizeItems(presetToLoad.preset.excludedFandoms));
-    setExcludedCharacters(
-      normalizeItems(presetToLoad.preset.excludedCharacters),
-    );
-    setExcludedRelationships(
-      normalizeItems(presetToLoad.preset.excludedRelationships),
-    );
-    setExcludedAdditionalTags(
-      normalizeItems(
-        presetToLoad.preset.excludedAdditionalTags ||
-          presetToLoad.preset.excludedTags,
-      ),
-    );
-    setExcludedRatings(presetToLoad.preset.excludedRatings || []);
-    setExcludedWarnings(presetToLoad.preset.excludedWarnings || []);
-    setRestoredCanonicalTag(presetToLoad.preset.canonicalTagName || null);
-    setCanonicalTagDismissed(false);
-
-    setHits(presetToLoad.preset.hits || '');
-    setKudos(presetToLoad.preset.kudos || '');
-    setComments(presetToLoad.preset.comments || '');
-    setBookmarks(presetToLoad.preset.bookmarks || '');
-    setSortBy(presetToLoad.preset.sortBy || EMPTY_FORM.sortBy);
-    setSortDirection(presetToLoad.preset.sortDirection || EMPTY_FORM.sortDirection);
-
-    setPresetName(presetToLoad.name || '');
+  function loadPreset({ name, preset }) {
+    loadDraft(preset);
+    setPresetName(name || '');
   }
 
   const deletePreset = async index => {
@@ -1352,7 +836,6 @@ const AdvancedSearchScreen = ({
         </View>
       </View>
 
-      <Kept.Provider value={kept}>
       <BringToTop.Provider value={IS_TABLET ? bringToTop : undefined}>
       <ScrollView
         ref={form}
@@ -1368,7 +851,7 @@ const AdvancedSearchScreen = ({
         automaticallyAdjustKeyboardInsets
         keyboardShouldPersistTaps="handled"
       >
-        {activeCanonicalTag ? (
+        {draft.canonicalTagName ? (
           <View
             style={[
               styles.canonicalTagBanner,
@@ -1390,15 +873,15 @@ const AdvancedSearchScreen = ({
               ]}
             >
               {t('screen_advancedSearch_canonical_tag_banner', {
-                tag: activeCanonicalTag,
+                tag: draft.canonicalTagName,
               })}
             </Text>
             <TouchableOpacity
-              onPress={() => setCanonicalTagDismissed(true)}
+              onPress={() => editDraft({ canonicalTagName: null })}
               style={styles.canonicalTagDismiss}
               accessibilityRole="button"
               accessibilityLabel={t('screen_advancedSearch_remove_canonical_tag', {
-                tag: activeCanonicalTag,
+                tag: draft.canonicalTagName,
               })}
             >
               <Icon
@@ -1408,7 +891,7 @@ const AdvancedSearchScreen = ({
               />
             </TouchableOpacity>
           </View>
-        ) : (
+        ) : hasExcludes ? null : (
           <View
             style={[
               styles.canonicalTagBanner,
@@ -1439,8 +922,7 @@ const AdvancedSearchScreen = ({
 
         <FilterSection
           title={t('screen_advancedSearch_filter_work_info')}
-          theme={currentTheme}
-          defaultOpen={true}
+          {...section('info')}
         >
           <View style={styles.inputGroup}>
             <Text style={[styles.label, { color: currentTheme.textColor }]}>
@@ -1458,8 +940,8 @@ const AdvancedSearchScreen = ({
               placeholder={t('screen_advancedSearch_placeholder_any_field')}
               placeholderTextColor={currentTheme.placeholderColor}
               accessibilityLabel={t('screen_advancedSearch_label_any_field')}
-              value={anyField}
-              onChangeText={setAnyField}
+              value={draft.anyField}
+              onChangeText={set('anyField')}
             />
           </View>
           <View style={styles.inputGroup}>
@@ -1478,8 +960,8 @@ const AdvancedSearchScreen = ({
               placeholder={t('screen_advancedSearch_placeholder_title')}
               placeholderTextColor={currentTheme.placeholderColor}
               accessibilityLabel={t('screen_advancedSearch_label_title')}
-              value={title}
-              onChangeText={setTitle}
+              value={draft.title}
+              onChangeText={set('title')}
             />
           </View>
           <View style={styles.inputGroup}>
@@ -1498,8 +980,8 @@ const AdvancedSearchScreen = ({
               placeholder={t('screen_advancedSearch_placeholder_creator')}
               placeholderTextColor={currentTheme.placeholderColor}
               accessibilityLabel={t('screen_advancedSearch_label_creator')}
-              value={creator}
-              onChangeText={setCreator}
+              value={draft.creator}
+              onChangeText={set('creator')}
             />
           </View>
           <View style={styles.inputGroup}>
@@ -1518,29 +1000,29 @@ const AdvancedSearchScreen = ({
               placeholder={t('screen_advancedSearch_placeholder_date')}
               placeholderTextColor={currentTheme.placeholderColor}
               accessibilityLabel={t('screen_advancedSearch_label_date')}
-              value={date}
-              onChangeText={setDate}
+              value={draft.date}
+              onChangeText={set('date')}
             />
           </View>
           <RadioGroup
             title={t('screen_advancedSearch_label_completion_status')}
-            options={completionOptions}
-            selected={completionStatus}
-            onSelect={setCompletionStatus}
+            options={options.completionStatus}
+            selected={draft.completionStatus}
+            onSelect={set('completionStatus')}
             theme={currentTheme}
           />
           <RadioGroup
             title={t('screen_advancedSearch_label_crossovers')}
-            options={crossoverOptions}
-            selected={crossoverStatus}
-            onSelect={setCrossoverStatus}
+            options={options.crossoverStatus}
+            selected={draft.crossoverStatus}
+            onSelect={set('crossoverStatus')}
             theme={currentTheme}
           />
           <View style={styles.groupContainer}>
             <ToggleCheckbox
               label={t('screen_advancedSearch_label_single_chapter')}
-              checked={singleChapter}
-              onToggle={() => setSingleChapter(!singleChapter)}
+              checked={draft.singleChapter}
+              onToggle={() => editDraft({ singleChapter: !draft.singleChapter })}
               theme={currentTheme}
             />
           </View>
@@ -1560,8 +1042,8 @@ const AdvancedSearchScreen = ({
               placeholder={t('screen_advancedSearch_placeholder_word_count')}
               placeholderTextColor={currentTheme.placeholderColor}
               accessibilityLabel={t('screen_advancedSearch_label_word_count')}
-              value={wordCount}
-              onChangeText={setWordCount}
+              value={draft.wordCount}
+              onChangeText={set('wordCount')}
             />
           </View>
           <View style={styles.inputGroup}>
@@ -1579,13 +1061,13 @@ const AdvancedSearchScreen = ({
             >
               <CustomDropdown
                 theme={currentTheme}
-                selectedValue={language}
-                onValueChange={itemValue => setLanguage(itemValue)}
+                selectedValue={draft.language}
+                onValueChange={set('language')}
                 style={{ color: currentTheme.textColor }}
                 dropdownIconColor={currentTheme.textColor}
                 accessibilityLabel={t('screen_advancedSearch_label_language')}
               >
-                {languageOptions.map(opt => (
+                {options.language.map(opt => (
                   <CustomDropdown.Item
                     key={opt.value}
                     label={opt.label}
@@ -1599,14 +1081,13 @@ const AdvancedSearchScreen = ({
 
         <FilterSection
           title={t('screen_advancedSearch_filter_work_tags')}
-          theme={currentTheme}
+          {...section('tags')}
         >
           <AutocompleteInput
+            field="fandoms"
             label={t('screen_advancedSearch_label_fandoms')}
             placeholder={t('screen_advancedSearch_placeholder_fandoms')}
             fetchSuggestions={fetchFandomSuggestions}
-            selectedItems={fandoms}
-            onItemsChange={setFandoms}
             theme={currentTheme}
           />
           <View style={styles.inputGroup}>
@@ -1624,8 +1105,8 @@ const AdvancedSearchScreen = ({
             >
               <CustomDropdown
                 theme={currentTheme}
-                selectedValue={rating}
-                onValueChange={itemValue => setRating(itemValue)}
+                selectedValue={draft.rating}
+                onValueChange={set('rating')}
                 style={{ color: currentTheme.textColor }}
                 dropdownIconColor={currentTheme.textColor}
                 accessibilityLabel={t('screen_advancedSearch_label_rating')}
@@ -1634,7 +1115,7 @@ const AdvancedSearchScreen = ({
                   label={t('screen_advancedSearch_rating_any')}
                   value=""
                 />
-                {ratingOptions.map(opt => (
+                {options.rating.map(opt => (
                   <CustomDropdown.Item
                     key={opt.value}
                     label={opt.label}
@@ -1646,55 +1127,51 @@ const AdvancedSearchScreen = ({
           </View>
           <CheckboxGroup
             title={t('screen_advancedSearch_label_warnings')}
-            options={warningOptions}
-            selected={warnings}
-            onSelect={setWarnings}
+            options={options.warnings}
+            selected={draft.warnings}
+            onSelect={set('warnings')}
             theme={currentTheme}
           />
           <CheckboxGroup
             title={t('screen_advancedSearch_label_categories')}
-            options={categoryOptions}
-            selected={categories}
-            onSelect={setCategories}
+            options={options.categories}
+            selected={draft.categories}
+            onSelect={set('categories')}
             theme={currentTheme}
           />
           <AutocompleteInput
+            field="characters"
             label={t('screen_advancedSearch_label_characters')}
             placeholder={t('screen_advancedSearch_placeholder_characters')}
             fetchSuggestions={fetchCharacterSuggestions}
-            selectedItems={characters}
-            onItemsChange={setCharacters}
             theme={currentTheme}
           />
           <AutocompleteInput
+            field="relationships"
             label={t('screen_advancedSearch_label_relationships')}
             placeholder={t('screen_advancedSearch_placeholder_relationships')}
             fetchSuggestions={fetchRelationshipSuggestions}
-            selectedItems={relationships}
-            onItemsChange={setRelationships}
             theme={currentTheme}
           />
           <AutocompleteInput
+            field="additionalTags"
             label={t('screen_advancedSearch_label_additional_tags')}
             placeholder={t('screen_advancedSearch_placeholder_additional_tags')}
             fetchSuggestions={fetchFreeformSuggestions}
-            selectedItems={additionalTags}
-            onItemsChange={setAdditionalTags}
             theme={currentTheme}
           />
         </FilterSection>
 
-        {activeCanonicalTag && (
+        {(draft.canonicalTagName || hasExcludes) && (
           <FilterSection
             title={t('screen_advancedSearch_filter_exclude')}
-            theme={currentTheme}
+            {...section('exclude')}
           >
             <AutocompleteInput
+              field="excludedFandoms"
               label={t('screen_advancedSearch_label_exclude_fandoms')}
               placeholder={t('screen_advancedSearch_placeholder_fandoms')}
               fetchSuggestions={fetchFandomSuggestions}
-              selectedItems={excludedFandoms}
-              onItemsChange={setExcludedFandoms}
               theme={{
                 ...currentTheme,
                 primaryColor: currentTheme.warningTextColor,
@@ -1702,11 +1179,10 @@ const AdvancedSearchScreen = ({
               redText={true}
             />
             <AutocompleteInput
+              field="excludedCharacters"
               label={t('screen_advancedSearch_label_exclude_characters')}
               placeholder={t('screen_advancedSearch_placeholder_characters')}
               fetchSuggestions={fetchCharacterSuggestions}
-              selectedItems={excludedCharacters}
-              onItemsChange={setExcludedCharacters}
               theme={{
                 ...currentTheme,
                 primaryColor: currentTheme.warningTextColor,
@@ -1714,11 +1190,10 @@ const AdvancedSearchScreen = ({
               redText={true}
             />
             <AutocompleteInput
+              field="excludedRelationships"
               label={t('screen_advancedSearch_label_exclude_relationships')}
               placeholder={t('screen_advancedSearch_placeholder_relationships')}
               fetchSuggestions={fetchRelationshipSuggestions}
-              selectedItems={excludedRelationships}
-              onItemsChange={setExcludedRelationships}
               theme={{
                 ...currentTheme,
                 primaryColor: currentTheme.warningTextColor,
@@ -1726,13 +1201,12 @@ const AdvancedSearchScreen = ({
               redText={true}
             />
             <AutocompleteInput
+              field="excludedAdditionalTags"
               label={t('screen_advancedSearch_label_exclude_additional_tags')}
               placeholder={t(
                 'screen_advancedSearch_placeholder_additional_tags',
               )}
               fetchSuggestions={fetchFreeformSuggestions}
-              selectedItems={excludedAdditionalTags}
-              onItemsChange={setExcludedAdditionalTags}
               theme={{
                 ...currentTheme,
                 primaryColor: currentTheme.warningTextColor,
@@ -1741,16 +1215,16 @@ const AdvancedSearchScreen = ({
             />
             <CheckboxGroup
               title={t('screen_advancedSearch_label_exclude_ratings')}
-              options={excludeRatingOptions}
-              selected={excludedRatings}
-              onSelect={setExcludedRatings}
+              options={options.excludedRatings}
+              selected={draft.excludedRatings}
+              onSelect={set('excludedRatings')}
               theme={currentTheme}
             />
             <CheckboxGroup
               title={t('screen_advancedSearch_label_exclude_warnings')}
-              options={excludeWarningOptions}
-              selected={excludedWarnings}
-              onSelect={setExcludedWarnings}
+              options={options.excludedWarnings}
+              selected={draft.excludedWarnings}
+              onSelect={set('excludedWarnings')}
               theme={currentTheme}
             />
           </FilterSection>
@@ -1758,7 +1232,7 @@ const AdvancedSearchScreen = ({
 
         <FilterSection
           title={t('screen_advancedSearch_filter_stats')}
-          theme={currentTheme}
+          {...section('stats')}
         >
           <View style={styles.inputGroup}>
             <Text style={[styles.label, { color: currentTheme.textColor }]}>
@@ -1776,8 +1250,8 @@ const AdvancedSearchScreen = ({
               placeholder={t('screen_advancedSearch_placeholder_hits')}
               placeholderTextColor={currentTheme.placeholderColor}
               accessibilityLabel={t('screen_advancedSearch_label_hits')}
-              value={hits}
-              onChangeText={setHits}
+              value={draft.hits}
+              onChangeText={set('hits')}
               keyboardType={COMPARISON_KEYBOARD}
             />
           </View>
@@ -1797,8 +1271,8 @@ const AdvancedSearchScreen = ({
               placeholder={t('screen_advancedSearch_placeholder_kudos')}
               placeholderTextColor={currentTheme.placeholderColor}
               accessibilityLabel={t('screen_advancedSearch_label_kudos')}
-              value={kudos}
-              onChangeText={setKudos}
+              value={draft.kudos}
+              onChangeText={set('kudos')}
               keyboardType={COMPARISON_KEYBOARD}
             />
           </View>
@@ -1818,8 +1292,8 @@ const AdvancedSearchScreen = ({
               placeholder={t('screen_advancedSearch_placeholder_comments')}
               placeholderTextColor={currentTheme.placeholderColor}
               accessibilityLabel={t('screen_advancedSearch_label_comments')}
-              value={comments}
-              onChangeText={setComments}
+              value={draft.comments}
+              onChangeText={set('comments')}
               keyboardType={COMPARISON_KEYBOARD}
             />
           </View>
@@ -1839,8 +1313,8 @@ const AdvancedSearchScreen = ({
               placeholder={t('screen_advancedSearch_placeholder_bookmarks')}
               placeholderTextColor={currentTheme.placeholderColor}
               accessibilityLabel={t('screen_advancedSearch_label_bookmarks')}
-              value={bookmarks}
-              onChangeText={setBookmarks}
+              value={draft.bookmarks}
+              onChangeText={set('bookmarks')}
               keyboardType={COMPARISON_KEYBOARD}
             />
           </View>
@@ -1848,8 +1322,7 @@ const AdvancedSearchScreen = ({
 
         <FilterSection
           title={t('screen_advancedSearch_filter_search_options')}
-          theme={currentTheme}
-          defaultOpen={true}
+          {...section('options')}
         >
           <View style={styles.inputGroup}>
             <Text style={[styles.label, { color: currentTheme.textColor }]}>
@@ -1866,13 +1339,13 @@ const AdvancedSearchScreen = ({
             >
               <CustomDropdown
                 theme={currentTheme}
-                selectedValue={sortBy}
-                onValueChange={itemValue => setSortBy(itemValue)}
+                selectedValue={draft.sortBy}
+                onValueChange={set('sortBy')}
                 style={{ color: currentTheme.textColor }}
                 dropdownIconColor={currentTheme.textColor}
                 accessibilityLabel={t('screen_advancedSearch_label_sort_by')}
               >
-                {sortOptions.map(opt => (
+                {options.sortBy.map(opt => (
                   <CustomDropdown.Item
                     key={opt.value}
                     label={opt.label}
@@ -1897,13 +1370,13 @@ const AdvancedSearchScreen = ({
             >
               <CustomDropdown
                 theme={currentTheme}
-                selectedValue={sortDirection}
-                onValueChange={itemValue => setSortDirection(itemValue)}
+                selectedValue={draft.sortDirection}
+                onValueChange={set('sortDirection')}
                 style={{ color: currentTheme.textColor }}
                 dropdownIconColor={currentTheme.textColor}
                 accessibilityLabel={t('screen_advancedSearch_label_sort_direction')}
               >
-                {sortDirectionOptions.map(opt => (
+                {options.sortDirection.map(opt => (
                   <CustomDropdown.Item
                     key={opt.value}
                     label={opt.label}
@@ -1914,21 +1387,35 @@ const AdvancedSearchScreen = ({
             </View>
           </View>
         </FilterSection>
-        <TouchableOpacity
-          style={[
-            styles.button,
-            { backgroundColor: currentTheme.accentFill },
-          ]}
-          onPress={handleSearch}
-          accessibilityRole="button"
-        >
-          <Text style={[styles.buttonText, { color: currentTheme.onAccent }]}>
-            {t('screen_advancedSearch_search_button')}
-          </Text>
-        </TouchableOpacity>
+        <View style={styles.buttons}>
+          <TouchableOpacity
+            style={[
+              styles.button,
+              { backgroundColor: currentTheme.inputBackground },
+            ]}
+            onPress={handleClear}
+            accessibilityRole="button"
+          >
+            <Text style={[styles.buttonText, { color: currentTheme.textColor }]}>
+              {t('screen_advancedSearch_clear_button')}
+            </Text>
+          </TouchableOpacity>
+          <TouchableOpacity
+            style={[
+              styles.button,
+              styles.searchButton,
+              { backgroundColor: currentTheme.accentFill },
+            ]}
+            onPress={handleSearch}
+            accessibilityRole="button"
+          >
+            <Text style={[styles.buttonText, { color: currentTheme.onAccent }]}>
+              {t('screen_advancedSearch_search_button')}
+            </Text>
+          </TouchableOpacity>
+        </View>
       </ScrollView>
       </BringToTop.Provider>
-      </Kept.Provider>
     </View>
   );
 };
@@ -1980,7 +1467,10 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     padding: 12,
   },
+  sectionNames: { flex: 1, flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', columnGap: 12, rowGap: 4, marginRight: 10 },
   sectionTitle: { fontSize: 18, fontWeight: '600' },
+  sectionSummary: { flex: 1, minWidth: 120, fontSize: 14 },
+  sectionSummaryBeside: { textAlign: 'right' },
   sectionToggle: { fontSize: 24, fontWeight: 'bold' },
   sectionContent: { padding: 12 },
   groupContainer: { marginBottom: 16 },
@@ -2010,12 +1500,15 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
   },
   radioInner: { width: 12, height: 12, borderRadius: radius.pill },
+  // Beside each other, or one under the other where long words in large text need the room.
+  buttons: { flexDirection: 'row', flexWrap: 'wrap', gap: 10, marginTop: 4 },
   button: {
+    minWidth: 118,
     padding: 15,
     borderRadius: radius.controlInner,
     alignItems: 'center',
-    marginTop: 20,
   },
+  searchButton: { flexGrow: 1 },
   buttonText: { fontSize: 18, fontWeight: '600' },
   autocompleteContainer: {
     borderWidth: hairline,

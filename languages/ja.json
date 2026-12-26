@@ -76,8 +76,6 @@
   "screen_update_loading": "更新を読み込み中...",
   "screen_browse_title": "作品を探す",
   "screen_browse_subtitle": "{{count}}件の作品を読み込み済み",
-  "screen_browse_filter_summary_one": "{{count}}件のフィルターを適用中",
-  "screen_browse_filter_summary_other": "{{count}}件のフィルターを適用中",
   "screen_browse_condition": "{{label}}：{{value}}",
   "screen_browse_condition_excluded": "除外：{{value}}",
   "screen_browse_condition_sort": "並び順：{{value}}",

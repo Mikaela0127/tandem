@@ -265,7 +265,7 @@ function CategoryList({ sectionKey, title, values, currentTheme, setActiveScreen
   );
 }
 
-function PresetList({ sectionKey, title, values, currentTheme, setActiveScreen, openPreset }) {
+function PresetList({ sectionKey, title, values, currentTheme, openSearch }) {
   if (values.length === 0) return null;
 
   return (
@@ -277,10 +277,7 @@ function PresetList({ sectionKey, title, values, currentTheme, setActiveScreen, 
             <PresetItem
               value={v}
               currentTheme={currentTheme}
-              onPress={() => {
-                openPreset(v.name)
-                setActiveScreen("browse")
-              }}
+              onPress={() => openSearch(v.preset)}
             />
             {i < Math.min(values.length, 5) - 1 && (
               <View style={[styles.divider, { backgroundColor: currentTheme.borderColor }]} />
@@ -327,7 +324,7 @@ function NothingHere({ searching, currentTheme, t }) {
   );
 }
 
-export default function GlobalSearchScreen({ currentTheme, searchTerm, setActiveScreen, libraryDAO, setScreens, settingsDAO, workDAO, historyDAO, progressDAO, kudoHistoryDAO, chapterDAO, openTagSearch, setSelectedPreset, setSelectedCollection }) {
+export default function GlobalSearchScreen({ currentTheme, searchTerm, setActiveScreen, libraryDAO, setScreens, settingsDAO, workDAO, historyDAO, progressDAO, kudoHistoryDAO, chapterDAO, openTagSearch, openSearch, setSelectedCollection }) {
   const { t } = useTranslation();
   const [debouncedSearchTerm, setDebouncedSearchTerm] = useState(searchTerm);
   const latestTerm = useRef(searchTerm);
@@ -551,8 +548,7 @@ export default function GlobalSearchScreen({ currentTheme, searchTerm, setActive
                 title={t('global_search_section_presets')}
                 values={presetResults}
                 currentTheme={currentTheme}
-                setActiveScreen={openPage}
-                openPreset={setSelectedPreset}
+                openSearch={openSearch}
               />
               <WorksList
                 sectionKey="library"

@@ -84,8 +84,6 @@
 
   "screen_browse_title": "Parcourir les œuvres",
   "screen_browse_subtitle": "{{count}} œuvres chargées",
-  "screen_browse_filter_summary_one": "{{count}} filtre appliqué",
-  "screen_browse_filter_summary_other": "{{count}} filtres appliqués",
   "screen_browse_condition": "{{label}} : {{value}}",
   "screen_browse_condition_excluded": "Exclure : {{value}}",
   "screen_browse_condition_sort": "Tri : {{value}}",
@@ -745,7 +743,6 @@
   "screen_update_time_minute_zero": "il y a {{count}} minute",
   "screen_update_time_hour_zero": "il y a {{count}} heure",
   "screen_update_time_day_zero": "il y a {{count}} jour",
-  "screen_browse_filter_summary_zero": "{{count}} filtre appliqué",
   "screen_stats_work_count_zero": "{{count}} œuvre",
   "screen_work_chapters_count_zero": "{{count}} chapitre",
   "component_history_header_count_filtered_zero": "{{totalCount}} entrée pour cette période",
