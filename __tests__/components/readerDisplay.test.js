@@ -1,9 +1,11 @@
-// The tools of the reader: papers, font and layout, as a sheet on a phone and in a panel on a tablet.
+// The tools of the reader: brightness, papers, font and layout, as a sheet on a phone and in a panel on a
+// tablet.
 import React from 'react';
 import { act, create } from 'react-test-renderer';
 import { chooseFont } from '../../main/reader/fontFile';
 import { DEFAULTS, getReaderSettings, patchReaderSettings } from '../../main/reader/readerSettings';
 import { ReaderDisplay, ReaderSheet, TextSettings } from '../../main/components/Reader/ReaderDisplay';
+import { setBrightness } from '../../main/utils/readingScreen';
 import { themes } from '../../main/utils/themes';
 
 global.IS_REACT_ACT_ENVIRONMENT = true;
@@ -16,7 +18,7 @@ jest.mock('react-native', () => ({
     sendAccessibilityEvent: (_view, event) => mockSpoken.push(event),
   },
   Dimensions: { get: () => ({ width: 360, height: 800 }), addEventListener: () => ({ remove: () => {} }) },
-  NativeModules: {},
+  NativeModules: { ReadingScreen: { look: async () => ({ light: 0.5 }) } },
   PixelRatio: { getFontScale: () => mockTextScale },
   Platform: { OS: 'android', select: options => options.default },
   Pressable: 'Pressable',
@@ -76,6 +78,60 @@ beforeEach(() => {
   chooseFont.mockClear();
   act(() => {
     patchReaderSettings(DEFAULTS);
+  });
+});
+
+describe('brightness', () => {
+  const pill = ({ all }) => all({ accessibilityRole: 'button' }).find(node => node.props.accessibilityState?.selected !== undefined);
+  const slider = ({ named }) => named('reader_brightness').findByType('Slider');
+  // The sheet has asked for the system's brightness once it is open.
+  const light = async props => {
+    const opened = sheet('light', props);
+    await act(async () => {});
+    return opened;
+  };
+  afterEach(() => act(() => setBrightness(null)));
+
+  test("is the system's until the slider is moved, and again after a tap on its button", async () => {
+    const opened = await light();
+    expect(opened.words()).toEqual(expect.arrayContaining(['reader_light_title', 'reader_background', 'reader_brightness_system']));
+    // Half of the light of an Android device is far beyond the middle of its slider.
+    expect(slider(opened).props.value).toBeCloseTo(0.87, 2);
+    expect(opened.named('reader_brightness').props.accessibilityValue).toEqual({ text: '87%' });
+    expect(pill(opened).props.accessibilityState).toEqual({ selected: true });
+    act(() => slider(opened).props.onValueChange(0.25));
+    expect(slider(opened).props.value).toBe(0.25);
+    expect(pill(opened).props.accessibilityState).toEqual({ selected: false });
+    act(() => pill(opened).props.onPress());
+    expect(slider(opened).props.value).toBeCloseTo(0.87, 2);
+    expect(pill(opened).props.accessibilityState).toEqual({ selected: true });
+  });
+
+  test('goes by steps with a screen reader, and each one counts', async () => {
+    const opened = await light();
+    act(() => slider(opened).props.onValueChange(0.3));
+    act(() => {
+      const { onAccessibilityAction } = opened.named('reader_brightness').props;
+      onAccessibilityAction({ nativeEvent: { actionName: 'decrement' } });
+      onAccessibilityAction({ nativeEvent: { actionName: 'decrement' } });
+    });
+    expect(opened.named('reader_brightness').props.accessibilityValue).toEqual({ text: '20%' });
+  });
+
+  test('is not there where the app cannot set it, and the title does not promise it', () => {
+    let Sheet;
+    jest.isolateModules(() => {
+      jest.doMock('react', () => React);
+      jest.doMock('../../main/utils/readingScreen', () => ({ HAS_BRIGHTNESS: false }));
+      Sheet = require('../../main/components/Reader/ReaderDisplay').ReaderSheet;
+    });
+    const { words, named, all } = open(
+      <Sheet tool="light" theme={themes.light} appTheme={themes.light} onClose={() => {}} onHeight={() => {}} />,
+    );
+    expect(words().filter(word => word === 'reader_background')).toHaveLength(1);
+    expect(words()).not.toContain('reader_light_title');
+    expect(named('reader_brightness')).toBeUndefined();
+    expect(all({ accessibilityRole: 'radio' })).toHaveLength(8);
   });
 });
 
@@ -234,6 +290,6 @@ test('the panel of a tablet has both', () => {
   const { words, all } = open(
     <ReaderDisplay theme={themes.dark} appTheme={themes.dark} chinese={null} onClose={() => {}} />,
   );
-  expect(words()).toEqual(expect.arrayContaining(['reader_display', 'reader_background', 'reader_text_title', 'reader_text_reset']));
+  expect(words()).toEqual(expect.arrayContaining(['reader_display', 'reader_light_title', 'reader_background', 'reader_text_title', 'reader_text_reset']));
   expect(all({ accessibilityRole: 'radio' })).toHaveLength(8);
 });

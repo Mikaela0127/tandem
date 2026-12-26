@@ -599,6 +599,26 @@ const PreferencesScreen = ({ route }) => {
             style={[
               styles.settingItem,
               { borderBottomColor: currentTheme.borderColor },
+            ]}
+          >
+            <View style={styles.switchContainer}>
+              <Text
+                style={[{ color: currentTheme.textColor }, styles.settingText]}
+              >
+                {t('screen_preferences_setting_keep_on')}
+              </Text>
+              <Switch
+                value={readerSettings.keepOn}
+                onValueChange={keepOn => patchReaderSettings({ keepOn })}
+                {...switchColors(currentTheme)}
+                accessibilityLabel={t('screen_preferences_setting_keep_on')}
+              />
+            </View>
+          </View>
+          <View
+            style={[
+              styles.settingItem,
+              { borderBottomColor: currentTheme.borderColor },
               { borderBottomWidth: 0 },
             ]}
           >

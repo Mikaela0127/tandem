@@ -1,4 +1,4 @@
-// What can be set while reading: the paper behind the text, and its font and layout. On a phone each
+// What can be set while reading: brightness and the paper behind the text, and its font and layout. On a phone each
 // of the two stands in a low sheet in place of the bars, with the text above it changing at once; on
 // a tablet both stand in the panel at the right.
 import React, { Fragment, useEffect, useRef } from 'react';
@@ -31,6 +31,13 @@ import {
   useReaderSettings,
 } from '../../reader/readerSettings';
 import { focusScreenReader, hiddenFromScreenReader } from '../../utils/accessibility';
+import {
+  HAS_BRIGHTNESS,
+  lookAtBrightness,
+  moveBrightness,
+  setBrightness,
+  useBrightness,
+} from '../../utils/readingScreen';
 import { hairline, mono, radius } from '../../utils/tokens';
 import { themes } from '../../utils/themes';
 import { useTextScale } from '../../utils/windowSize';
@@ -44,6 +51,7 @@ const LABEL = 56;
 // The circles and buttons are smaller than a finger.
 const CIRCLE_HIT_SLOP = { top: 7, bottom: 7, left: 4, right: 4 };
 const BUTTON_HIT_SLOP = { top: 6, bottom: 6, left: 3, right: 3 };
+const PILL_HIT_SLOP = { top: 9, bottom: 9 };
 // Numbers with a place of their own width.
 const MAX_FONT_SCALE = 1.4;
 // From here on a name stands over its control instead of beside it.
@@ -81,14 +89,70 @@ const PaperCircle = ({ name, selected, theme, onPress }) => {
   );
 };
 
-/** The papers. `appTheme` is the theme of the app: its light one has a paper of its own. */
+// The brightness of the screen while reading: the system's until the slider is moved.
+const Brightness = ({ theme }) => {
+  const { t } = useTranslation();
+  const { own, system } = useBrightness();
+  const value = own ?? system;
+  const same = own === null;
+  useEffect(() => {
+    lookAtBrightness();
+  }, []);
+  return (
+    <View style={styles.brightness}>
+      <View style={styles.brightnessSlider}>
+        <Icon name="brightness-low" size={22} color={theme.iconColor} />
+        <AccessibleSlider
+          style={styles.slider}
+          minimumValue={0}
+          maximumValue={1}
+          value={value}
+          onValueChange={setBrightness}
+          minimumTrackTintColor={theme.accentFill}
+          maximumTrackTintColor={theme.borderColor}
+          thumbTintColor={theme.accentFill}
+          accessibilityLabel={t('reader_brightness')}
+          valueText={`${Math.round(value * 100)}%`}
+          saysValue
+          onStep={by => moveBrightness(by * 0.05)}
+        />
+        <Icon name="brightness-high" size={22} color={theme.iconColor} />
+      </View>
+      <TouchableOpacity
+        style={[styles.pill, { backgroundColor: same ? theme.accentFill : theme.inputBackground }]}
+        hitSlop={PILL_HIT_SLOP}
+        onPress={() => setBrightness(null)}
+        accessibilityRole="button"
+        accessibilityState={{ selected: same }}
+      >
+        <Text style={[styles.pillText, { color: same ? theme.onAccent : theme.textColor }, same && styles.pillOn]}>
+          {t('reader_brightness_system')}
+        </Text>
+      </TouchableOpacity>
+    </View>
+  );
+};
+
+const lightTitle = t => (HAS_BRIGHTNESS ? t('reader_light_title') : t('reader_background'));
+
+/** Brightness and papers. `appTheme` is the theme of the app: its light one has a paper of its own. */
 export function LightSettings({ theme, appTheme }) {
   const { t } = useTranslation();
+  const textScale = useTextScale();
   const setting = paperSetting(appTheme);
   const chosen = useReaderSettings()[setting];
   return (
     <View>
+      {HAS_BRIGHTNESS ? <Brightness theme={theme} /> : null}
       <View style={styles.paperName}>
+        {/* Without the brightness this is what the title says. */}
+        {HAS_BRIGHTNESS ? (
+          <Text
+            style={[styles.text, { minWidth: Math.round(LABEL * textScale), color: theme.secondaryTextColor }]}
+          >
+            {t('reader_background')}
+          </Text>
+        ) : null}
         <Text style={[styles.text, { color: theme.textColor }]}>{t(`reader_paper_${chosen}`)}</Text>
       </View>
       <View style={styles.circles} accessibilityRole="radiogroup" accessibilityLabel={t('reader_background')}>
@@ -304,7 +368,7 @@ export function ReaderSheet({ tool, theme, appTheme, chinese, screenReader, onCl
             accessibilityRole="header"
             numberOfLines={1}
           >
-            {tool === 'light' ? t('reader_background') : t('reader_text_title')}
+            {tool === 'light' ? lightTitle(t) : t('reader_text_title')}
           </Text>
           {tool === 'text' ? <Reset theme={theme} /> : null}
           <TouchableOpacity
@@ -345,7 +409,7 @@ export function ReaderDisplay({ theme, appTheme, chinese, onClose }) {
       <PanelHeader title={t('reader_display')} onClose={onClose} theme={theme} />
       <ScrollView contentContainerStyle={[styles.panel, { paddingBottom: insets.bottom + 12 }]}>
         <View key={useTextScale()}>
-          {heading(t('reader_background'))}
+          {heading(lightTitle(t))}
           <LightSettings theme={theme} appTheme={appTheme} />
           <View style={[styles.rule, { backgroundColor: theme.borderColor }]} />
           {heading(t('reader_text_title'), <Reset theme={theme} />)}
@@ -384,7 +448,13 @@ const styles = StyleSheet.create({
   panel: { paddingHorizontal: 20, paddingTop: 8 },
   rule: { height: hairline, marginTop: 16, marginBottom: 8 },
 
-  paperName: { minHeight: 36, justifyContent: 'center' },
+  // Two rows where the text is very large.
+  brightness: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', columnGap: 12, paddingVertical: 2 },
+  brightnessSlider: { flexGrow: 1, flexBasis: 180, minHeight: 44, flexDirection: 'row', alignItems: 'center' },
+  pill: { paddingHorizontal: 12, paddingVertical: 6, borderRadius: radius.pill },
+  pillText: { fontSize: 13 },
+  pillOn: { fontWeight: '600' },
+  paperName: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', columnGap: 12, minHeight: 36 },
   // The ring around the chosen one needs the padding.
   circles: {
     flexDirection: 'row',
