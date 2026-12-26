@@ -6,6 +6,8 @@
 // nobody is signed in. A browser sends the DELETE as a form POST with
 // _method=delete, which is what is sent here. Signing out on AO3 also ends
 // "remember me" on the reader's other devices, as AO3's own Log Out link does.
+import { finishBeforeQuit } from '../../utils/beforeQuit';
+import { IS_MAC } from '../../utils/tablet';
 import { pacedFetch } from '../pacedFetch';
 import { AO3_USER_AGENT } from '../userAgent';
 import { endSessionGeneration, looksSignedOut } from './staleLogin';
@@ -21,7 +23,8 @@ import {
 const DomParser = require('react-native-html-parser').DOMParser;
 
 export const LOGOUT_URL = 'https://archiveofourown.org/users/logout';
-export const LOGOUT_TIMEOUT_MS = 20 * 1000;
+// For each of the two requests. A Mac app that was closed meanwhile has 35 seconds for all of it.
+export const LOGOUT_TIMEOUT_MS = (IS_MAC ? 15 : 20) * 1000;
 
 // A request already on its way when the reader logs out (a library update, say)
 // can bring back a Set-Cookie for the old session after the cookies were cleared.
@@ -167,7 +170,9 @@ export function scheduleCookieSweep({
 // Logs out: AO3 first, then this phone, whatever AO3 answered. Returns what AO3
 // answered ('signed-out', 'not-signed-in' or 'failed'); throws only when the local
 // clean-up failed.
-export async function logout({
+export const logout = options => finishBeforeQuit(() => logOut(options));
+
+async function logOut({
   sendLogout = sendAo3Logout,
   clearLocal = clearLocalSession,
   sweep = scheduleCookieSweep,

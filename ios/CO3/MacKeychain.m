@@ -59,18 +59,29 @@ RCT_EXPORT_MODULE()
   return queue;
 }
 
-// The name that macOS shows when it asks, and the app it belongs to.
+// The name that macOS shows when it asks.
 static const char *const name = "Tandem";
 
-static const char *account(void)
+// The account says which app an item belongs to. There are two, and between updates one of them is
+// free: what another version stored is stored anew there before the old item is deleted. So the
+// secrets are in the keychain at every moment, whatever ends the app or fails. If both are taken,
+// the app has ended in between: the first counts, and the second is a copy.
+static NSString *account(BOOL second)
 {
-  return NSBundle.mainBundle.bundleIdentifier.UTF8String;
+  return [NSBundle.mainBundle.bundleIdentifier stringByAppendingString:second ? @".2" : @""];
 }
 
-static OSStatus find(CFTypeRef *item)
+static OSStatus find(BOOL second, CFTypeRef *item)
 {
-  return KeychainFind(
-      NULL, (UInt32)strlen(name), name, (UInt32)strlen(account()), account(), NULL, NULL, item);
+  const char *app = account(second).UTF8String;
+  return KeychainFind(NULL, (UInt32)strlen(name), name, (UInt32)strlen(app), app, NULL, NULL, item);
+}
+
+static OSStatus add(BOOL second, NSData *data)
+{
+  const char *app = account(second).UTF8String;
+  return KeychainAdd(
+      NULL, (UInt32)strlen(name), name, (UInt32)strlen(app), app, (UInt32)data.length, data.bytes, NULL);
 }
 
 /// All secrets by their service, or nil when macOS or the reader keeps them back.
@@ -78,7 +89,8 @@ static OSStatus find(CFTypeRef *item)
 {
   if (!KeychainFind) return nil;
   CFTypeRef item = NULL;
-  OSStatus status = find(&item);
+  OSStatus status = find(NO, &item);
+  if (status == errSecItemNotFound) status = find(YES, &item);
   if (status == errSecItemNotFound) return [Secrets new];
   if (status != errSecSuccess) return nil;
 
@@ -110,18 +122,24 @@ static OSStatus find(CFTypeRef *item)
 {
   NSData *data = [NSJSONSerialization dataWithJSONObject:secrets options:0 error:nil];
   if (!data) return NO; // An empty item would take the place of all the secrets.
-  CFTypeRef item = NULL;
-  OSStatus status = find(&item);
-  if (status == errSecSuccess && !anew && secrets.count) {
+  CFTypeRef item = NULL, copy = NULL;
+  BOOL second = NO;
+  OSStatus status = find(NO, &item);
+  if (status == errSecItemNotFound) status = find(second = YES, &item);
+  if (status != errSecSuccess && status != errSecItemNotFound) return NO;
+
+  status = find(!second, &copy);
+  if (status == errSecSuccess) {
+    status = KeychainDelete(copy);
+    CFRelease(copy);
+  } else if (status == errSecItemNotFound) {
+    status = errSecSuccess;
+  }
+  if (status == errSecSuccess && item && !anew && secrets.count) {
     status = KeychainChange(item, NULL, (UInt32)data.length, data.bytes);
-  } else if (status == errSecSuccess || status == errSecItemNotFound) {
-    if (item) status = KeychainDelete(item);
-    else status = errSecSuccess;
-    if (status == errSecSuccess && secrets.count) {
-      status = KeychainAdd(
-          NULL, (UInt32)strlen(name), name, (UInt32)strlen(account()), account(),
-          (UInt32)data.length, data.bytes, NULL);
-    }
+  } else if (status == errSecSuccess) {
+    if (secrets.count) status = add(!second, data);
+    if (item && status == errSecSuccess) status = KeychainDelete(item);
   }
   if (item) CFRelease(item);
   return status == errSecSuccess;

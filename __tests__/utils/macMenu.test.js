@@ -1,4 +1,7 @@
+import { readFileSync } from 'fs';
 import { NativeModules } from 'react-native';
+import { PLACES } from '../../main/components/app/places';
+import { idOf } from '../../main/utils/keyCommands';
 import { macMenus, useMacMenu } from '../../main/utils/macMenu';
 
 jest.mock('react-native', () => ({
@@ -27,14 +30,17 @@ test('no key stands in the menu twice, and each needs Command', () => {
   for (const entry of entries) expect(entry).toMatchObject({ command: true, id: expect.stringMatching(/^command\+/) });
 });
 
-test('its entries are the keys that the app and the reader take', () => {
-  // By the same name, or ios/CO3/MacApp.swift would never switch them on.
-  const ids = entriesOf(macMenus(key => key)).map(entry => entry.id);
-  expect(ids).toEqual([
-    'command+,', 'command+f', 'command+control+s',
-    'command+1', 'command+2', 'command+3', 'command+4', 'command+5', 'command+[',
-    'command+right', 'command+left', 'command+t', 'command+shift+t',
-  ]);
+test('its entries are keys that the app or the reader takes, and names', () => {
+  // By the same id and with a title, or ios/CO3/MacApp.swift would never switch them on.
+  const key = /input: (?:'([^']+)'|String\(index \+ 1\)),((?:\s*(?:command|control|shift): true,)*)\s*title: /g;
+  const taken = ['app.jsx', 'screens/chapterReader.jsx', 'screens/translation/useChapterTranslation.jsx']
+    .flatMap(file => [...readFileSync(`${__dirname}/../../main/${file}`, 'utf8').matchAll(key)])
+    .flatMap(([, input, flags]) => {
+      const has = Object.fromEntries((flags.match(/\w+(?=:)/g) ?? []).map(flag => [flag, true]));
+      return (input ? [input] : PLACES.map((_, index) => String(index + 1))).map(one => idOf({ input: one, ...has }));
+    });
+  const ids = entriesOf(macMenus(name => name)).map(entry => entry.id);
+  expect(ids.filter(id => !taken.includes(id))).toEqual([]);
 });
 
 test('the menu bar is told which language its entries are in', () => {

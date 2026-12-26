@@ -14,6 +14,24 @@ if (native) {
   });
 }
 
+let unfinished = 0;
+
+/**
+ * Runs `task`, and gives what it gives. A Mac app that the reader closes meanwhile ends only when
+ * that is done, or after 35 seconds. While it ends (below) it could not remove cookies any more:
+ * the web view does so on the main thread, which then waits.
+ */
+export const finishBeforeQuit = async task => {
+  unfinished += 1;
+  if (unfinished === 1) native?.hold(true);
+  try {
+    return await task();
+  } finally {
+    unfinished -= 1;
+    if (unfinished === 0) native?.hold(false);
+  }
+};
+
 /** Calls the latest `save` when the Mac app is about to end, and waits for it. */
 export const useBeforeQuit = save => {
   const latest = useRef(save);

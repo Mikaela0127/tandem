@@ -74,7 +74,7 @@ describe('on a Mac', () => {
     expect(native.get).toHaveBeenLastCalledWith('login', 'sign in');
   });
 
-  test('macOS is asked again only by what the reader does', async () => {
+  test('of the reads, only the list of all secrets asks macOS again after a No', async () => {
     const { keychain, native } = load(MAC);
     await keychain.hasGenericPassword({ service: 'one' });
     expect(native.services).toHaveBeenLastCalledWith(false);

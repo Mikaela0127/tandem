@@ -2,9 +2,10 @@
 //
 // 1. While the pointer has not moved since a page came up under it, the web view tells the
 //    page of each click twice: as a touch, which makes a click where the pointer is, and as a
-//    click of the mouse that has no place, only negative coordinates. The reader's bars would
-//    open and close at once, so the click without a place is dropped. This has to run before
-//    the page's other scripts, or they would see that click first.
+//    click of the mouse. The button of that one goes down at no place, only at negative
+//    coordinates. The reader's bars would open and close at once, so the click after such a
+//    press is dropped. This has to run before the page's other scripts, or they would see that
+//    click first.
 // 2. The second button opens the menu of a paragraph, which touch has by holding it
 //    (translationScript.js). A link and selected text have the system's own menu.
 export const macClickScript = `
