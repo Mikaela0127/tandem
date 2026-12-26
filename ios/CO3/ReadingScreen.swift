@@ -12,6 +12,8 @@ final class ReadingScreen: NSObject, RCTInvalidating {
   private var before: (screen: UIScreen, light: CGFloat)?
   /// What was put back when something came over the app, until the app sets its own again or is left.
   private var returned: CGFloat?
+  /// Whether the screen is to stay on.
+  private var keepOn = false { didSet { hold() } }
   /// What keeps the display of a Mac on: there UIKit's idle timer has no say.
   private var activity: NSObjectProtocol?
 
@@ -26,6 +28,10 @@ final class ReadingScreen: NSObject, RCTInvalidating {
       self, selector: #selector(covered), name: UIApplication.willResignActiveNotification, object: nil)
     center.addObserver(
       self, selector: #selector(left), name: UIApplication.didEnterBackgroundNotification, object: nil)
+    // All that a Mac tells of a window that is hidden or in the Dock. React Native hears nothing.
+    for name in [UIScene.didEnterBackgroundNotification, UIScene.didActivateNotification] {
+      center.addObserver(self, selector: #selector(hold), name: name, object: nil)
+    }
   }
 
   @objc static func requiresMainQueueSetup() -> Bool { false }
@@ -34,7 +40,7 @@ final class ReadingScreen: NSObject, RCTInvalidating {
   /// `light`: from 0 to 1, or less than 0 for the device's own.
   @objc(set:light:)
   func set(_ keepOn: Bool, light: Double) {
-    keep(keepOn)
+    self.keepOn = keepOn
     guard light >= 0 else {
       returned = nil
       return putBack()
@@ -57,21 +63,23 @@ final class ReadingScreen: NSObject, RCTInvalidating {
   }
 
   func invalidate() {
-    keep(false)
+    keepOn = false
     putBack()
   }
 
-  private func keep(_ on: Bool) {
+  /// iOS heeds this only for the app in front. A Mac would keep its display on for a hidden one too.
+  @objc private func hold() {
     #if targetEnvironment(macCatalyst)
-    if on, activity == nil {
+    let shown = UIApplication.shared.connectedScenes.contains { $0.activationState != .background }
+    if keepOn, shown, activity == nil {
       activity = ProcessInfo.processInfo.beginActivity(
         options: .idleDisplaySleepDisabled, reason: "A chapter is open")
-    } else if !on, let held = activity {
+    } else if !keepOn || !shown, let held = activity {
       ProcessInfo.processInfo.endActivity(held)
       activity = nil
     }
     #else
-    UIApplication.shared.isIdleTimerDisabled = on
+    UIApplication.shared.isIdleTimerDisabled = keepOn
     #endif
   }
 
