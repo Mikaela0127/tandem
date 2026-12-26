@@ -1,0 +1,111 @@
+// What AO3 is asked for each field of the search form: [name, stored form, tag page or null,
+// conditions in the order they are sent].
+const tag = name => ({ id: `custom-${name}`, name });
+const SORT = { 'work_search[sort_column]': 'revised_at', 'work_search[sort_direction]': 'desc' };
+const one = (field, value, key, sent = value) => [
+  field,
+  { [field]: value },
+  null,
+  { [`work_search[${key}]`]: sent, ...SORT },
+];
+
+export const SEARCH_FORMS = [
+  one('anyField', '诡秘之主', 'query'),
+  one('title', 'Winter', 'title'),
+  one('creator', 'jiux', 'creators'),
+  one('date', '>2023-01-01', 'revised_at'),
+  one('completionStatus', 'T', 'complete'),
+  one('crossoverStatus', 'F', 'crossover'),
+  one('singleChapter', true, 'single_chapter', '1'),
+  one('wordCount', '>10000', 'word_count'),
+  one('language', 'zh', 'language_id'),
+  one('fandoms', [tag('A/B'), tag('C. D')], 'fandom_names', 'A/B,C. D'),
+  one('rating', '12', 'rating_ids'),
+  one('warnings', ['18', '14'], 'archive_warning_ids][', ['18', '14']),
+  one('categories', ['23'], 'category_ids][', ['23']),
+  one('characters', [tag('Klein Moretti')], 'character_names', 'Klein Moretti'),
+  one('relationships', [tag('A/B'), tag('A & B')], 'relationship_names', 'A/B,A & B'),
+  one('additionalTags', [tag('Fluff')], 'freeform_names', 'Fluff'),
+  one('hits', '>1000', 'hits'),
+  one('kudos', '100-200', 'kudos_count'),
+  one('comments', '<10', 'comments_count'),
+  one('bookmarks', '5', 'bookmarks_count'),
+  [
+    'another order',
+    { sortBy: 'kudos_count', sortDirection: 'asc' },
+    null,
+    { 'work_search[sort_column]': 'kudos_count', 'work_search[sort_direction]': 'asc' },
+  ],
+  [
+    'excluded tags, ratings and warnings',
+    {
+      excludedFandoms: [tag('A')],
+      excludedCharacters: [tag('B')],
+      excludedRelationships: [tag('C/D')],
+      excludedAdditionalTags: [tag('E')],
+      excludedRatings: ['Explicit'],
+      excludedWarnings: ['Major Character Death'],
+    },
+    null,
+    { 'work_search[excluded_tag_names]': 'A,B,C/D,E,Explicit,Major Character Death', ...SORT },
+  ],
+  ['a canonical tag', { canonicalTagName: '斗罗大陆 | Douluo Dalu' }, '斗罗大陆 | Douluo Dalu', SORT],
+  [
+    'everything at once',
+    {
+      anyField: 'a', title: 'b', creator: 'c', date: 'd', completionStatus: 'F', crossoverStatus: 'T',
+      singleChapter: true, wordCount: 'e', language: 'en', fandoms: [tag('f')], rating: '9', warnings: ['16'],
+      categories: ['21', '22'], characters: [tag('g')], relationships: [tag('h')], additionalTags: [tag('i')],
+      excludedFandoms: [tag('j')], hits: 'k', kudos: 'l', comments: 'm', bookmarks: 'n',
+      sortBy: 'hits', sortDirection: 'desc', canonicalTagName: 'o',
+    },
+    'o',
+    {
+      'work_search[query]': 'a',
+      'work_search[title]': 'b',
+      'work_search[creators]': 'c',
+      'work_search[revised_at]': 'd',
+      'work_search[complete]': 'F',
+      'work_search[crossover]': 'T',
+      'work_search[single_chapter]': '1',
+      'work_search[word_count]': 'e',
+      'work_search[language_id]': 'en',
+      'work_search[fandom_names]': 'f',
+      'work_search[rating_ids]': '9',
+      'work_search[archive_warning_ids][]': ['16'],
+      'work_search[category_ids][]': ['21', '22'],
+      'work_search[character_names]': 'g',
+      'work_search[relationship_names]': 'h',
+      'work_search[freeform_names]': 'i',
+      'work_search[excluded_tag_names]': 'j',
+      'work_search[hits]': 'k',
+      'work_search[kudos_count]': 'l',
+      'work_search[comments_count]': 'm',
+      'work_search[bookmarks_count]': 'n',
+      'work_search[sort_column]': 'hits',
+      'work_search[sort_direction]': 'desc',
+    },
+  ],
+];
+
+// As presets of the first versions were saved.
+export const OLD_FORMS = [
+  [
+    'tags as plain strings',
+    { fandoms: ['A', ' B '], characters: ['C'], relationships: ['D/E'], additionalTags: ['F', ''] },
+    null,
+    {
+      'work_search[fandom_names]': 'A,B',
+      'work_search[character_names]': 'C',
+      'work_search[relationship_names]': 'D/E',
+      'work_search[freeform_names]': 'F',
+      ...SORT,
+    },
+  ],
+  [
+    'the key of excluded tags before each kind had its own',
+    { canonicalTagName: 'A', excludedTags: ['B', 'C'] },
+    'A',
+    { 'work_search[excluded_tag_names]': 'B,C', ...SORT },
+  ],
+];
