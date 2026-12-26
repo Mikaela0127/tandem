@@ -17,14 +17,14 @@ export function bytesToBase64(bytes) {
 }
 
 // The base64 text of `length` bytes from `at` on, a multiple of CHUNK_BYTES.
-async function partReader(path) {
+export async function partReader(path, fs = RNFS) {
   // react-native-fs cannot read a part of a file on iOS (its native method declares the
   // numbers as pointers, which React Native refuses). iOS has no such limit for one string.
   if (Platform.OS === 'ios') {
-    const text = await RNFS.readFile(path, 'base64');
+    const text = await fs.readFile(path, 'base64');
     return (length, at) => text.slice((at / 3) * 4, (at / 3) * 4 + Math.ceil(length / 3) * 4);
   }
-  return (length, at) => RNFS.read(path, length, at, 'base64');
+  return (length, at) => fs.read(path, length, at, 'base64');
 }
 
 export async function readBytes(path) {

@@ -1,9 +1,11 @@
+/* eslint-env node */
 // "Download as EPUB/...": AO3's own link, paced as interactive AO3 requests, never
 // retried, one export at a time, written to a temp file, copied beside the
 // destination and swapped in by rename.
 jest.mock('react-native-fs', () => ({}));
 jest.mock('react-native', () => ({ Platform: { OS: 'android', constants: { Release: '16' } } }));
 jest.mock('../../main/web/requestManager', () => jest.fn());
+import { Platform } from 'react-native';
 import { createPacer, RateLimitedError } from '../../main/web/ao3Pace';
 import {
   downloadLinks,
@@ -46,7 +48,12 @@ function fakeFs(answers, existing = {}, { failMove = () => false } = {}) {
           promise: a.fail ? Promise.reject(a.fail) : Promise.resolve({ statusCode: a.status, bytesWritten }),
         };
       },
-      read: async (p, length) => (files.get(p) ?? '').slice(0, length),
+      // On iOS React Native refuses this call at once, before there is a promise.
+      read: (p, length, at, encoding) => {
+        if (Platform.OS === 'ios') throw new Error('Objective C type NSInteger is unsupported.');
+        return Promise.resolve(Buffer.from(files.get(p) ?? '').subarray(at, at + length).toString(encoding));
+      },
+      readFile: async (p, encoding) => Buffer.from(files.get(p) ?? '').toString(encoding),
       exists: async p => files.has(p),
       unlink: async p => {
         files.delete(p);
@@ -66,7 +73,10 @@ function fakeFs(answers, existing = {}, { failMove = () => false } = {}) {
 
 const contents = f => Object.fromEntries(f.files);
 
-beforeEach(() => forgetDownloadLinks());
+beforeEach(() => {
+  Platform.OS = 'android';
+  forgetDownloadLinks();
+});
 
 test("AO3's links are read from its download menu, for this work only", () => {
   expect(downloadLinks(PAGE, 123)).toEqual({
@@ -137,7 +147,8 @@ test('an earlier export survives failed downloads and web pages, and is replaced
   expect(contents(f)).toEqual({ '/dl/T.epub': 'new' });
 });
 
-test("an HTML export that is AO3's login form or a Cloudflare challenge is refused", async () => {
+test.each(['android', 'ios'])("an HTML export that is AO3's login form or a Cloudflare challenge is refused (%s)", async os => {
+  Platform.OS = os;
   rememberDownloadLinks(123, PAGE);
   const f = fakeFs(
     [

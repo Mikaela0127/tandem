@@ -15,7 +15,9 @@
 // is complete, so a failed or cut-off download never replaces an earlier export. iOS has
 // no Downloads folder for apps: there the file stays in the cache folder under its own
 // name, and the caller hands it on and deletes it (utils/saveAs.js).
+/* global atob */
 import RNFS from 'react-native-fs';
+import { partReader } from '../../storage/fileChunks';
 import { ao3Pacer } from '../ao3Pace';
 import getUrl from '../requestManager';
 import { AO3_USER_AGENT } from '../userAgent';
@@ -175,8 +177,10 @@ async function exportOnce(
 
 async function notADownload(fs, temp, format, contentType) {
   if (format !== 'html') return /text\/html/i.test(contentType);
-  if (typeof fs.read !== 'function') return false;
-  const head = await fs.read(temp, SNIFF_BYTES, 0, 'ascii').catch(() => '');
+  const head = await partReader(temp, fs)
+    .then(read => read(SNIFF_BYTES, 0))
+    .then(text => atob(text))
+    .catch(() => '');
   return NOT_A_DOWNLOAD.some(mark => head.includes(mark));
 }
 
