@@ -46,9 +46,21 @@ jest.mock('react-i18next', () => {
 jest.mock('react-native-safe-area-context', () => ({ SafeAreaView: 'SafeAreaView', useSafeAreaInsets: () => ({ bottom: 0 }) }));
 // One more each time the page comes back into view.
 let mockVisit = 0;
+// The pages that lie over each other. As in the app, an action changes the one on top,
+// also when the page that sends it is gone.
+const mockPage = { name: 'Work' };
+let mockPages;
 jest.mock('@react-navigation/native', () => {
-  const navigation = { isFocused: () => true, push: (...given) => mockPush(...given) };
+  const navigation = {
+    dispatch: action => action(mockPages),
+    isFocused: () => mockPages.at(-1) === mockPage,
+    push: (...given) => mockPush(...given),
+  };
   return {
+    StackActions: {
+      push: (name, params) => pages => pages.push({ name, params }),
+      replace: (name, params) => pages => pages.splice(-1, 1, { name, params }),
+    },
     useFocusEffect: effect => require('react').useEffect(effect, [effect, mockVisit]),
     useNavigation: () => navigation,
   };
@@ -98,7 +110,8 @@ jest.mock('../../main/web/other/bookmarkVisibility', () => ({}));
 jest.mock('../../main/web/other/kudoRequest', () => jest.fn());
 jest.mock('../../main/web/other/markedLater', () => ({}));
 jest.mock('../../main/web/pauseNotice', () => ({}));
-jest.mock('../../main/web/worksScreen/fetchChapter', () => ({ fetchChapterWithTheme: async () => '<p>Dear M.</p>' }));
+const mockFetchChapter = jest.fn(async () => '<p>Dear M.</p>');
+jest.mock('../../main/web/worksScreen/fetchChapter', () => ({ fetchChapterWithTheme: (...given) => mockFetchChapter(...given) }));
 let mockWork;
 jest.mock('../../main/web/worksScreen/fetchWork', () => ({ fetchWorkFromWorkID: async () => mockWork }));
 
@@ -165,6 +178,7 @@ beforeEach(async () => {
   mockWork = WORK;
   mockSummary = undefined;
   mockDrawn = undefined;
+  mockPages = [{ name: 'Main' }, mockPage];
   await act(async () => {
     tree = create(<ChapterInfoScreen route={{ params }} />);
   });
@@ -259,6 +273,56 @@ test('its tags are translated once, wherever they stand', async () => {
   // The page asks, not the part that is drawn anew when it moves.
   expect(useTagTranslations.mock.results.length).toBeGreaterThan(0);
   expect(tree.root.findAllByProps({ translations: useTagTranslations.mock.results.at(-1).value })).not.toHaveLength(0);
+});
+
+describe('opened at a chapter, as from the history', () => {
+  const pages = () => mockPages.map(({ name }) => name);
+  const open = () =>
+    act(async () => {
+      tree.unmount();
+      tree = create(<ChapterInfoScreen route={{ params: { ...params, loadChapter: 1 } }} />);
+    });
+  const goBack = () =>
+    act(() => {
+      mockPages.pop();
+      tree.unmount();
+    });
+  // What is asked for next comes only when it is told to.
+  let arrive;
+  const slow = answer => new Promise(resolve => (arrive = () => act(async () => resolve(answer))));
+
+  test('it shows the chapter, with the page of the work under it', async () => {
+    await open();
+    expect(pages()).toEqual(['Main', 'Work', 'Reader']);
+    expect(mockPages.at(-1).params.initialChapterData).toMatchObject({ chapterId: 2, chapterIndex: 1 });
+  });
+
+  test('who goes back while the work loads stays there, and the chapter is not asked for', async () => {
+    mockWork = slow(WORK);
+    await open();
+    goBack();
+    await arrive();
+    expect(pages()).toEqual(['Main']);
+    expect(mockFetchChapter).not.toHaveBeenCalled();
+  });
+
+  test('who goes back while the chapter loads stays there', async () => {
+    mockFetchChapter.mockReturnValueOnce(slow('<p>Dear M.</p>'));
+    await open();
+    goBack();
+    await arrive();
+    expect(pages()).toEqual(['Main']);
+  });
+
+  test('a page opened over it meanwhile stays, and the work is there on the way back', async () => {
+    mockFetchChapter.mockReturnValueOnce(slow('<p>Dear M.</p>'));
+    await open();
+    mockPages.push({ name: 'User' });
+    await arrive();
+    expect(pages()).toEqual(['Main', 'Work', 'User']);
+    expect(mockPages[1]).toBe(mockPage);
+    expect(button('Start reading')).toBeDefined();
+  });
 });
 
 describe('its tags are looked up again', () => {

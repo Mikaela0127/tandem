@@ -817,12 +817,18 @@ const ChapterInfoScreen = ({ route }) => {
         }
 
         if (chapterToLoad && actualIndex !== -1 && actualIndex !== 0) {
+          // Whoever has gone back or opened another page by now stays there: the chapter
+          // would take the place of the page on top, and that can be the home page.
+          if (!navigation.isFocused()) return;
+
           const chapterContent = await fetchChapterWithTheme(
             workId,
             chapterToLoad.id,
             currentTheme,
             settingsDAO,
           );
+
+          if (!navigation.isFocused()) return;
 
           if (chapterContent) {
             const initialChapterData = {
