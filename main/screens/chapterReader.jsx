@@ -4,7 +4,6 @@ import {
   Linking,
   Platform,
   ScrollView,
-  StatusBar,
   StyleSheet,
   Text,
   TouchableOpacity,
@@ -899,11 +898,6 @@ const ChapterReader = ({
         // As iOS does by itself under a view that is modal.
         {...(IS_ANDROID_TABLET && hiddenFromScreenReader([panels.left.where, panels.right.where].includes('over')))}
       >
-        <StatusBar
-          barStyle={currentTheme.name === 'light' ? 'dark-content' : 'light-content'}
-          backgroundColor={currentTheme.backgroundColor}
-        />
-
         <WebView
           ref={webViewRef}
           contentMode={WEB_CONTENT_MODE}

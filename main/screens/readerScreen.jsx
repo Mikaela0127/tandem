@@ -9,12 +9,16 @@ import {
 } from 'react-native';
 import Icon from 'react-native-vector-icons/MaterialIcons';
 import { SafeAreaView } from 'react-native-safe-area-context';
+import SystemNavigationBar from 'react-native-system-navigation-bar';
+import { useIsFocused } from '@react-navigation/native';
 import { useTranslation } from 'react-i18next';
 import ChapterReader from './chapterReader';
 import ReaderChapters from '../components/Reader/ReaderChapters';
 import ReaderPanel from '../components/Reader/ReaderPanel';
 import { processQueue } from '../downloads/DownloadManager';
 import { addToDownloadQueue } from '../downloads/DownloadQueue';
+import { readerTheme } from '../reader/papers';
+import { useReaderSettings } from '../reader/readerSettings';
 import { getJsonSettings } from '../storage/jsonSettings';
 import {
   navigateToChapter,
@@ -25,11 +29,19 @@ import { useReaderPanels } from '../utils/readerPanels';
 import { IS_TABLET } from '../utils/tablet';
 import { radius } from '../utils/tokens';
 
+const paintNavigationBar = theme =>
+  SystemNavigationBar.setNavigationColor(
+    theme.backgroundColor,
+    theme.name === 'light' ? 'dark' : 'light',
+    'navigation',
+  );
+
 // The route "Reader": one chapter at a time, and what stays while the chapters change.
 export const ReaderWrapper = ({ route }) => {
   const {
     initialChapterData,
-    currentTheme,
+    // Also what a chapter is asked for with: its page finds the paper by itself.
+    currentTheme: appTheme,
     setScreens,
     screens,
     chapterList,
@@ -45,7 +57,10 @@ export const ReaderWrapper = ({ route }) => {
   } = route.params;
 
   const { t } = useTranslation();
+  const focused = useIsFocused();
   const panels = useReaderPanels();
+  // The colours of everything here, from the paper that was chosen.
+  const currentTheme = readerTheme(appTheme, useReaderSettings());
   const [chapterData, setChapterData] = useState(initialChapterData);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState(undefined);
@@ -53,6 +68,13 @@ export const ReaderWrapper = ({ route }) => {
   useEffect(() => {
     libraryDAO.updateReadIndex(chapterData.workId);
   }, [chapterData.workId, libraryDAO]);
+
+  // Android's buttons stand on the page. They are the app's again when the reader is left.
+  useEffect(() => {
+    if (!focused || currentTheme === appTheme) return undefined;
+    paintNavigationBar(currentTheme);
+    return () => paintNavigationBar(appTheme);
+  }, [focused, currentTheme, appTheme]);
 
   const handleChapterChange = newChapterData => {
     setError(false);
@@ -74,7 +96,7 @@ export const ReaderWrapper = ({ route }) => {
         workId: chapterData.workId,
         chapterList: chapterList,
         currentChapterIndex: chapterData.chapterIndex,
-        currentTheme: currentTheme,
+        currentTheme: appTheme,
         onChapterChange: handleChapterChange,
         historyDAO,
         settingsDAO,
@@ -104,7 +126,7 @@ export const ReaderWrapper = ({ route }) => {
     loading,
     chapterData,
     chapterList,
-    currentTheme,
+    appTheme,
     historyDAO,
     settingsDAO,
     jsonSettings,
@@ -119,7 +141,7 @@ export const ReaderWrapper = ({ route }) => {
         workId: chapterData.workId,
         chapterList: chapterList,
         currentChapterIndex: chapterData.chapterIndex,
-        currentTheme: currentTheme,
+        currentTheme: appTheme,
         onChapterChange: handleChapterChange,
         historyDAO,
         settingsDAO,
@@ -132,7 +154,7 @@ export const ReaderWrapper = ({ route }) => {
     loading,
     chapterData,
     chapterList,
-    currentTheme,
+    appTheme,
     historyDAO,
     settingsDAO,
   ]);
@@ -147,7 +169,7 @@ export const ReaderWrapper = ({ route }) => {
         workId: chapterData.workId,
         chapterList,
         index,
-        currentTheme,
+        currentTheme: appTheme,
         onChapterChange: handleChapterChange,
         historyDAO,
         settingsDAO,
@@ -158,6 +180,13 @@ export const ReaderWrapper = ({ route }) => {
     }
   };
 
+  const statusBar = focused ? (
+    <StatusBar
+      barStyle={currentTheme.name === 'light' ? 'dark-content' : 'light-content'}
+      backgroundColor={currentTheme.headerBackground}
+    />
+  ) : null;
+
   if (error) {
     return (
       <SafeAreaView
@@ -166,6 +195,7 @@ export const ReaderWrapper = ({ route }) => {
           { backgroundColor: currentTheme.backgroundColor },
         ]}
       >
+        {statusBar}
         <View style={styles.errorContainer}>
           <Icon name="error-outline" size={48} color={currentTheme.iconColor} />
           <Text style={[styles.errorText, { color: currentTheme.textColor }]}>
@@ -197,7 +227,7 @@ export const ReaderWrapper = ({ route }) => {
         IS_TABLET && styles.withPanels,
       ]}
     >
-      <StatusBar backgroundColor={currentTheme.headerBackground} />
+      {statusBar}
       {IS_TABLET ? (
         <ReaderPanel side="left" panel={panels.left} onClose={() => panels.close('left')} theme={currentTheme}>
           <ReaderChapters

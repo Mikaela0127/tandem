@@ -1,5 +1,6 @@
 import { PixelRatio } from 'react-native';
 import { pageVariables } from '../../reader/pageTheme';
+import { readerTheme } from '../../reader/papers';
 import { loadReaderSettings } from '../../reader/readerSettings';
 import { pageTypeCss, TYPE_STYLE_ID } from '../../reader/typeCss';
 import { getDownloaded, isDownloaded } from '../../downloads/Downloader';
@@ -139,10 +140,10 @@ function getElementText(element) {
 export const READER_PAGE_POLICY =
   '<meta http-equiv="Content-Security-Policy" content="script-src \'none\'; object-src \'none\'">';
 
-export async function createCompleteHtml(chapterHtml, cssStyles, currentTheme, settingsDAO) {
-  const themeCSS = currentTheme ? generateThemeCSS(currentTheme) : '';
-
+/** The page of a chapter. `appTheme` is the app's: which paper goes with it, the settings say. */
+export async function createCompleteHtml(chapterHtml, cssStyles, appTheme, settingsDAO) {
   const settings = await loadReaderSettings(settingsDAO);
+  const themeCSS = appTheme ? generateThemeCSS(readerTheme(appTheme, settings)) : '';
 
   return `<!DOCTYPE html>
 <html lang="en">
