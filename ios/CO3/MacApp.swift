@@ -124,7 +124,9 @@ extension TabletInput {
           try Data(contentsOf: file, options: .alwaysMapped).write(to: place, options: .atomic)
           resolve(true)
         } catch {
-          reject("save_panel", error.localizedDescription, error)
+          // The reason alone: with the file's name before it, a message is cut before the reason.
+          let reason = (error as NSError).localizedFailureReason ?? error.localizedDescription
+          reject("save_panel", reason, error)
         }
       }
     }
