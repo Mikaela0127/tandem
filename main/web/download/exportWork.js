@@ -37,7 +37,11 @@ function digitsOf(workId) {
   return String(workId).replace(/[^0-9]/g, '');
 }
 
+// "Title (123456).epub". Without the number a second work of the same title would replace the
+// first one's file: in Downloads, and on iOS after "Keep Both", which replaces the file as well.
 export function exportFileName(title, workId, format) {
+  const digits = digitsOf(workId);
+  const number = digits && ` (${digits})`;
   const cleaned = String(title || '')
     .replace(/[\u0000-\u001f\u007f]/g, '')
     .replace(/[/\\?%*:|"<>]/g, '_')
@@ -47,11 +51,11 @@ export function exportFileName(title, workId, format) {
   let bytes = 0;
   for (const ch of cleaned) {
     bytes += utf8Bytes(ch.codePointAt(0));
-    if (bytes > MAX_NAME_BYTES) break;
+    if (bytes > MAX_NAME_BYTES - number.length) break;
     name += ch;
   }
-  name = name.trim() || `work_${digitsOf(workId) || 'unknown'}`;
-  return `${name}.${format}`;
+  name = name.trim();
+  return name ? `${name}${number}.${format}` : `work_${digits || 'unknown'}.${format}`;
 }
 
 // The download links on an AO3 work or chapter page, by format.
