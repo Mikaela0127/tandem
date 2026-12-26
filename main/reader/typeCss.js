@@ -51,9 +51,10 @@ export const probedFonts = {
   kai: `'Kaiti SC', 'Kaiti TC', ${SYSTEM}`,
 };
 
-// Between the text and the edge of a phone, and the longest line there, which only a phone held
-// sideways reaches.
-const PHONE_MARGINS = {
+// Between the text and the edge of the window, and the longest line on a phone, which only one held
+// sideways reaches. A tablet has longest lines of its own (tablet.js), and with large text or in a
+// narrow window nothing but the edge.
+const MARGINS = {
   narrow: { side: 12, width: 900 },
   normal: { side: 20, width: 800 },
   wide: { side: 32, width: 680 },
@@ -87,7 +88,7 @@ const PLAIN_P = `html #workskin p:where(:not(.userstuff [${OWN_LOOK}], .userstuf
 export function typeCss(settings, { longest = null, hant = false, opensFile = true } = {}) {
   const { face, font, line, para, margin } = settings;
   const { stack, hant: trHant, hans: trHans } = faces(hant)[face];
-  const phone = PHONE_MARGINS[margin];
+  const { side, width } = MARGINS[margin];
   const story = [];
   const variables = [];
   if (face !== 'system') {
@@ -103,9 +104,9 @@ export function typeCss(settings, { longest = null, hant = false, opensFile = tr
     // Always the first line (see parts()).
     face === 'file' && opensFile ? `@font-face {font-family: '${FILE_FONT}'; src: url('${fontUrl(font)}')}` : '',
     `html body { font-family: ${stack}; font-size: ${textSize(settings)}em; line-height: ${line}; ` +
-      `max-width: ${longest ?? `${phone.width}px`}; ` +
+      `max-width: ${longest ?? `${width}px`}; ` +
       // The reader's bars and sheets need more (tdmSetRoom of positionScript.js).
-      `padding: 20px ${longest ? 20 : phone.side}px var(--tdm-room, ${PAGE_ROOM}px); }`,
+      `padding: 20px ${side}px var(--tdm-room, ${PAGE_ROOM}px); }`,
     variables.length > 0 ? `:root { ${variables.join(' ')} }` : '',
     ...(story.length > 0 ? [`${ROOTS}, ${STORY_P}`, PLAIN_P].map(which => `${which} { ${story.join(' ')} }`) : []),
     // The gap is the larger one of the two margins that meet, so both are set.

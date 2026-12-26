@@ -86,10 +86,10 @@ test("every paragraph follows, but for those with a look of the author's; old we
   ]);
 });
 
-test('the margins of a phone; on a tablet they change the line, not the edge', () => {
+test('the margins: the edge of the window, and the longest line, which a tablet has of its own', () => {
   expect(css({ margin: 'narrow' })).toContain('max-width: 900px; padding: 20px 12px var(--tdm-room, 120px);');
   expect(css({ margin: 'wide' })).toContain('max-width: 680px; padding: 20px 32px var(--tdm-room, 120px);');
-  expect(css({ margin: 'wide' }, { longest: '34em' })).toContain('max-width: 34em; padding: 20px 20px var(--tdm-room, 120px);');
+  expect(css({ margin: 'wide' }, { longest: '34em' })).toContain('max-width: 34em; padding: 20px 32px var(--tdm-room, 120px);');
 });
 
 test("a translation follows the settings, and has today's look without them", () => {
