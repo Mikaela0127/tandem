@@ -22,11 +22,11 @@ test.each([
   // [widths, width of the counter, room, how many fit]; 8 points between two pills
   ['none', [], 40, 300, 0],
   ['one', [135], 40, 300, 1],
-  ['two lines of two, to the point', [146, 146, 146, 146], 40, 300, 4],
-  ['a rounding more than the room', [146.2, 146.2, 146.2, 146.2], 40, 300, 4],
+  ['two lines of two', [145, 145, 145, 145], 40, 300, 4],
+  ['so little to spare that a rounding could make it three', [146, 146, 146, 146], 40, 300, 2],
   ['a line of short ones and a long one', [60, 60, 60, 60, 135, 135], 40, 300, 6],
-  ['one too many: the counter needs a place, too', [146, 146, 146, 146, 60], 40, 300, 3],
-  ['the counter finds room after the last', [146, 146, 146, 90, 60, 60], 40, 300, 4],
+  ['one too many: the counter needs a place, too', [145, 145, 145, 145, 60], 40, 300, 3],
+  ['the counter finds room after the last', [145, 145, 145, 90, 60, 60], 40, 300, 4],
   ['a pill as wide as a line', [300, 300, 300], 40, 300, 1],
   ['no room at all', [50, 50, 50], 40, 0, 1],
 ])('fit: %s', (_name, widths, counter, room, count) => {

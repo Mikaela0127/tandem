@@ -296,7 +296,6 @@ const COMPARISON_KEYBOARD = Platform.OS === 'ios' ? 'numbers-and-punctuation' : 
  */
 const FilterSection = ({ title, summary, isOpen, onToggle, children, theme }) => {
   const { t } = useTranslation();
-  const [under, setUnder] = useState(false);
   const told = isOpen ? '' : summary;
   return (
     <View
@@ -327,12 +326,7 @@ const FilterSection = ({ title, summary, isOpen, onToggle, children, theme }) =>
           {told ? (
             <Text
               numberOfLines={PixelRatio.getFontScale() > 1.3 ? 2 : 1}
-              onLayout={event => setUnder(event.nativeEvent.layout.x === 0)}
-              style={[
-                styles.sectionSummary,
-                { color: theme.primaryColor },
-                !under && styles.sectionSummaryBeside,
-              ]}
+              style={[styles.sectionSummary, { color: theme.primaryColor }]}
             >
               {told}
             </Text>
@@ -1478,12 +1472,20 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     padding: 12,
   },
-  sectionNames: { flex: 1, flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', columnGap: 12, rowGap: 4, marginRight: 10 },
+  // What is chosen stands at the end of the title's line, or under the title where it is longer.
+  sectionNames: {
+    flex: 1,
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    columnGap: 12,
+    rowGap: 4,
+    marginRight: 10,
+  },
   sectionTitle: { fontSize: 18, fontWeight: '600' },
-  // As wide as its text, so that it goes to a line of its own before anything of it is cut. With
-  // flexShrink as well, Yoga would count it as 0 wide and never break the line.
-  sectionSummary: { flexGrow: 1, maxWidth: '100%', fontSize: 14 },
-  sectionSummaryBeside: { textAlign: 'right' },
+  // Not flexible: Yoga would take it for 0 wide then, and cut it instead of breaking the line.
+  sectionSummary: { maxWidth: '100%', fontSize: 14 },
   sectionToggle: { fontSize: 24, fontWeight: 'bold' },
   sectionContent: { padding: 12 },
   groupContainer: { marginBottom: 16 },

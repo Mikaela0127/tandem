@@ -19,6 +19,9 @@ const SECTIONS = {
   stats: ['hits', 'kudos', 'comments', 'bookmarks'],
 };
 
+// The categories Other and Multi, whose names say nothing alone.
+const UNCLEAR = ['24', '2246'];
+
 const same = (a, b) => String(a ?? '').trim().toLowerCase() === String(b ?? '').trim().toLowerCase();
 
 const nameOf = (options, value) => options.find(option => option.value === value)?.label ?? value;
@@ -26,7 +29,10 @@ const nameOf = (options, value) => options.find(option => option.value === value
 /** The order of the works, in words: "Hits, Descending". */
 export const orderText = (form, t) => {
   const { sortBy, sortDirection } = searchOptions(t);
-  return `${nameOf(sortBy, form.sortBy)}, ${nameOf(sortDirection, form.sortDirection)}`;
+  return t('screen_browse_condition_order', {
+    by: nameOf(sortBy, form.sortBy),
+    direction: nameOf(sortDirection, form.sortDirection),
+  });
 };
 
 /**
@@ -54,7 +60,9 @@ export function conditionsOf(stored, t) {
   const inWords = (field, value) => {
     if (field === 'singleChapter') return t('screen_advancedSearch_label_single_chapter');
     const name = options[field] ? nameOf(options[field], value) : value;
-    return LABELS[field] ? t('screen_browse_condition', { label: LABELS[field], value: name }) : name;
+    const label =
+      field === 'categories' && UNCLEAR.includes(value) ? t('screen_advancedSearch_label_categories') : LABELS[field];
+    return label ? t('screen_browse_condition', { label, value: name }) : name;
   };
 
   const conditions = [];

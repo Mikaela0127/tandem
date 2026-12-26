@@ -36,10 +36,11 @@ test('the conditions in words, in the order of the form', () => {
       fandoms: [tag('Original Work')],
       rating: '13',
       warnings: ['18'],
-      categories: ['23', '21'],
+      categories: ['23', '21', '24'],
       relationships: [tag('A/B')],
       excludedCharacters: [tag('C')],
       excludedWarnings: ['Major Character Death'],
+      hits: '24',
       kudos: '>100',
     }),
   ).toEqual([
@@ -55,9 +56,11 @@ test('the conditions in words, in the order of the form', () => {
     'Major Character Death',
     'M/M',
     'Gen',
+    'Categories: Other',
     'A/B',
     'C',
     'Major Character Death',
+    'Hits: 24',
     'Kudos: >100',
   ]);
 });

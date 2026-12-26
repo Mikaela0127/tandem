@@ -6,6 +6,9 @@ import { hairline, radius } from '../../utils/tokens';
 
 const LINES = 2;
 const GAP = 8;
+// Room that stays free: "+9" is a little wider than the "+7" that was measured, and the layout
+// goes to another line for the smallest excess.
+const SPARE = 2;
 // A finger needs more height than a pill has: up to the next line of them.
 const REACH = { top: GAP, bottom: GAP };
 
@@ -19,8 +22,7 @@ export function pillsThatFit(widths, counter, room) {
     let end = 0;
     for (const width of row) {
       const next = end ? end + GAP + width : width;
-      // Half a point for what the layout rounds.
-      if (end && next > room + 0.5) {
+      if (end && next > room - SPARE) {
         count += 1;
         end = width;
       } else {

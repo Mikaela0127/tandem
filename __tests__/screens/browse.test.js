@@ -108,6 +108,7 @@ const button = name =>
   buttons().find(({ props }) => props.accessibilityLabel === name) ??
   buttons().find(it => it.findAllByProps({ children: name }).length);
 const press = async name => {
+  expect(button(name).props.disabled).not.toBe(true);
   // Not waiting for what it starts: some answers come only later in the test.
   await act(async () => { button(name).props.onPress(); });
   await settle();
