@@ -14,11 +14,14 @@ import {
 const t = (key, options = {}) => [key, ...Object.values(options)].join(' ');
 
 test('a work of a list as its card takes it', () => {
-  const work = { id: '7', title: 'Tea', tags: ['Fluff'], kudos: 0, hits: 95, bookmarks: 3, updated: '2026-11-02' };
-  const { likes, views, bookmarks, lastUpdated, ...rest } = listedBook(work, t);
-  expect({ likes, views, bookmarks }).toEqual({ likes: 0, views: 95, bookmarks: 3 });
-  expect(lastUpdated).toBe(formatAO3Date('2026-11-02'));
-  expect(rest).toMatchObject({ id: '7', title: 'Tea', tags: ['Fluff'] });
+  const same = {
+    id: '7', title: 'Tea', author: 'harborbell', rating: 'Explicit', category: 'M/M', warningStatus: 'chooseNotToWarn',
+    isCompleted: true, tags: ['Fluff'], warnings: ['Major Character Death'], description: 'Two cups.',
+    descriptionHTML: '<p>Two cups.</p>', words: '48,210', language: 'English', currentChapter: 3, chapterCount: 7,
+    bookmarks: 3,
+  };
+  const work = { ...same, kudos: 0, hits: 95, updated: '2026-11-02' };
+  expect(listedBook(work, t)).toEqual({ ...same, likes: 0, views: 95, lastUpdated: formatAO3Date('2026-11-02') });
   expect(listedBook({ ...work, updated: null }, t).lastUpdated).toBe('general_unknown');
 });
 
