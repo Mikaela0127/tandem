@@ -26,6 +26,7 @@ import {
   navigateToPreviousChapter,
 } from '../utils/ChapterNavigationHelpers';
 import { useReaderPanels } from '../utils/readerPanels';
+import { useReadingScreen } from '../utils/readingScreen';
 import { IS_TABLET } from '../utils/tablet';
 import { radius } from '../utils/tokens';
 
@@ -59,8 +60,10 @@ export const ReaderWrapper = ({ route }) => {
   const { t } = useTranslation();
   const focused = useIsFocused();
   const panels = useReaderPanels();
+  const settings = useReaderSettings();
   // The colours of everything here, from the paper that was chosen.
-  const currentTheme = readerTheme(appTheme, useReaderSettings());
+  const currentTheme = readerTheme(appTheme, settings);
+  const stayAwake = useReadingScreen(focused, settings.keepOn);
   const [chapterData, setChapterData] = useState(initialChapterData);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState(undefined);
@@ -226,6 +229,8 @@ export const ReaderWrapper = ({ route }) => {
         { backgroundColor: currentTheme.backgroundColor },
         IS_TABLET && styles.withPanels,
       ]}
+      // Every touch, also one in a dialog that the reader has opened.
+      onTouchStartCapture={stayAwake}
     >
       {statusBar}
       <ReaderPanel side="left" panel={panels.left} onClose={() => panels.close('left')} theme={currentTheme}>
@@ -268,6 +273,7 @@ export const ReaderWrapper = ({ route }) => {
           nextTitle={chapterList[chapterData.chapterIndex + 1]?.title}
           previousTitle={chapterList[chapterData.chapterIndex - 1]?.title}
           chapterTitles={chapterTitles}
+          onProgressUpdate={stayAwake}
           settingsDAO={settingsDAO}
           progressDAO={progressDAO}
           historyDAO={historyDAO}

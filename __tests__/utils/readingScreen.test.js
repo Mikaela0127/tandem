@@ -1,0 +1,254 @@
+// The screen while reading: it stays on, and has the brightness that was chosen for it.
+import React from 'react';
+import { act, create } from 'react-test-renderer';
+
+global.IS_REACT_ACT_ENVIRONMENT = true;
+
+const TEN_MINUTES = 10 * 60 * 1000;
+let mockPlatform;
+let mockSystem;
+let mockModule;
+let mockAppState;
+jest.mock('react-native', () => ({
+  AppState: {
+    addEventListener: (_event, listener) => {
+      mockAppState.add(listener);
+      return { remove: () => mockAppState.delete(listener) };
+    },
+  },
+  Dimensions: { get: () => ({ width: 360, height: 800 }) },
+  NativeModules: {
+    get ReadingScreen() {
+      return mockModule;
+    },
+  },
+  get Platform() {
+    return mockPlatform;
+  },
+}));
+
+// The module as it is on a device, with a store of its own.
+const load = (platform, { without = false } = {}) => {
+  mockPlatform = platform;
+  mockModule = without ? undefined : { set: jest.fn(), look: jest.fn(async () => mockSystem) };
+  let module;
+  jest.isolateModules(() => {
+    jest.doMock('react', () => React);
+    module = require('../../main/utils/readingScreen');
+  });
+  return module;
+};
+const ANDROID = { OS: 'android' };
+const IPHONE = { OS: 'ios' };
+const MAC = { OS: 'ios', isPad: true, isMacCatalyst: true };
+
+let reader;
+let touched;
+const read = async ({ useReadingScreen }, { focused = true, keepOn = true } = {}) => {
+  const Reader = props => {
+    touched = useReadingScreen(props.focused, props.keepOn);
+    return null;
+  };
+  await act(async () => { reader = create(<Reader focused={focused} keepOn={keepOn} />); });
+  return changes => act(async () => reader.update(<Reader focused={focused} keepOn={keepOn} {...changes} />));
+};
+const appState = state => act(async () => { mockAppState.forEach(listener => listener(state)); });
+const wait = ms => act(async () => { jest.advanceTimersByTime(ms); });
+const last = () => mockModule.set.mock.calls.at(-1);
+const shown = ({ useBrightness }) => {
+  let value;
+  const Slider = () => {
+    value = useBrightness();
+    return null;
+  };
+  act(() => { create(<Slider />); });
+  return value;
+};
+
+beforeEach(() => {
+  jest.useFakeTimers();
+  mockSystem = { light: 0.5 };
+  mockAppState = new Set();
+  reader = null;
+});
+afterEach(() => {
+  if (reader) act(() => reader.unmount());
+  jest.useRealTimers();
+});
+
+describe('the screen', () => {
+  test('stays on while the reader is open, and until it is left', async () => {
+    const show = await read(load(ANDROID));
+    expect(last()).toEqual([true, -1]);
+    await show({ focused: false });
+    expect(last()).toEqual([false, -1]);
+    mockModule.set.mockClear();
+    await wait(2 * TEN_MINUTES);
+    await appState('active');
+    touched();
+    expect(mockModule.set).not.toHaveBeenCalled();
+    await show({ focused: true });
+    expect(last()).toEqual([true, -1]);
+    act(() => reader.unmount());
+    reader = null;
+    expect(last()).toEqual([false, -1]);
+    expect(mockAppState.size).toBe(0);
+  });
+
+  test('may go off ten minutes after the last touch, and stays on again from the next', async () => {
+    await read(load(IPHONE));
+    await wait(TEN_MINUTES - 1000);
+    touched();
+    await wait(TEN_MINUTES - 1000);
+    expect(last()).toEqual([true, -1]);
+    await wait(1000);
+    expect(last()).toEqual([false, -1]);
+    touched();
+    expect(last()).toEqual([true, -1]);
+    await wait(TEN_MINUTES);
+    expect(last()).toEqual([false, -1]);
+    // Coming back to the app is as good as a touch.
+    await appState('background');
+    expect(last()).toEqual([false, -1]);
+    await appState('active');
+    expect(last()).toEqual([true, -1]);
+  });
+
+  test('goes off as always if the reader wants that', async () => {
+    const show = await read(load(ANDROID), { keepOn: false });
+    touched();
+    await appState('active');
+    expect(mockModule.set.mock.calls.every(([on]) => on === false)).toBe(true);
+    await show({ keepOn: true });
+    expect(last()).toEqual([true, -1]);
+  });
+
+  test('stays on on a Mac too, which keeps its brightness', async () => {
+    const module = load(MAC);
+    expect(module.HAS_BRIGHTNESS).toBe(false);
+    act(() => module.setBrightness(0.3));
+    await read(module);
+    expect(last()).toEqual([true, -1]);
+    expect(mockModule.look).not.toHaveBeenCalled();
+  });
+});
+
+describe('the brightness', () => {
+  test('is the one that was chosen, also in the next chapter or work, until it is the system’s again', async () => {
+    const module = load(IPHONE);
+    const show = await read(module);
+    act(() => module.setBrightness(0.3));
+    expect(last()).toEqual([true, 0.3]);
+    await show({ focused: false });
+    expect(last()).toEqual([false, -1]);
+    act(() => reader.unmount());
+    await read(module);
+    expect(last()).toEqual([true, 0.3]);
+    // Also once the screen may go off.
+    await wait(TEN_MINUTES);
+    expect(last()).toEqual([false, 0.3]);
+    act(() => module.setBrightness(null));
+    expect(last()).toEqual([false, -1]);
+  });
+
+  test('starts from where the system has it', async () => {
+    const module = load(IPHONE);
+    mockSystem = { light: 0.8 };
+    await read(module);
+    expect(shown(module)).toEqual({ own: null, system: 0.8 });
+    act(() => module.moveBrightness(-0.05));
+    act(() => module.moveBrightness(-0.05));
+    expect(shown(module).own).toBeCloseTo(0.7);
+    act(() => module.moveBrightness(1));
+    expect(last()).toEqual([true, 1]);
+    // Unknown: the slider stays where it was.
+    mockSystem = { light: -1 };
+    await act(async () => module.lookAtBrightness());
+    expect(shown(module).system).toBe(0.8);
+  });
+
+  test('is set anew when the app comes back to the front: iOS has put the old one back', async () => {
+    const module = load(IPHONE);
+    await read(module);
+    act(() => module.setBrightness(0.2));
+    mockModule.set.mockClear();
+    await appState('inactive');
+    expect(mockModule.set).not.toHaveBeenCalled();
+    mockSystem = { light: 0.6, taken: false };
+    await appState('active');
+    expect(last()).toEqual([true, 0.2]);
+    expect(shown(module)).toEqual({ own: 0.2, system: 0.6 });
+  });
+
+  test('is the system’s again after it was changed in the Control Centre', async () => {
+    const module = load(IPHONE);
+    await read(module);
+    act(() => module.setBrightness(0.2));
+    mockModule.set.mockClear();
+    await appState('inactive');
+    mockSystem = { light: 0.4, taken: true };
+    await appState('active');
+    expect(mockModule.set.mock.calls.every(([, light]) => light === -1)).toBe(true);
+    expect(shown(module)).toEqual({ own: null, system: 0.4 });
+  });
+
+  test('nothing is set by a reader that was left while the app asked', async () => {
+    const module = load(IPHONE);
+    const show = await read(module);
+    act(() => module.setBrightness(0.2));
+    let answer;
+    mockModule.look.mockReturnValueOnce(new Promise(resolve => { answer = resolve; }));
+    await appState('active');
+    await show({ focused: false });
+    await act(async () => answer({ light: 0.5 }));
+    expect(last()).toEqual([false, -1]);
+  });
+
+  test('goes by the curve of Android’s own slider there', async () => {
+    const module = load(ANDROID);
+    await read(module);
+    const light = place => {
+      act(() => module.setBrightness(place));
+      return last()[1];
+    };
+    expect(light(0)).toBeCloseTo(0.01);
+    // Half of the way is a twelfth of the light, on top of the least there is.
+    expect(light(0.5)).toBeCloseTo(0.01 + 0.99 / 12);
+    expect(light(1)).toBeCloseTo(1);
+    // And back: the slider stands where that light is.
+    for (const place of [0, 0.1, 0.3, 0.5, 0.51, 0.8, 1]) {
+      mockSystem = { light: light(place) };
+      // eslint-disable-next-line no-await-in-loop
+      await act(async () => module.lookAtBrightness());
+      expect(shown(module).system).toBeCloseTo(place);
+    }
+    mockSystem = { light: 0 };
+    await act(async () => module.lookAtBrightness());
+    expect(shown(module).system).toBe(0);
+  });
+
+  test('begins on Android with the darkest that the device allows', async () => {
+    mockSystem = { light: 0.035, darkest: 0.035 };
+    const module = load(ANDROID);
+    await read(module);
+    expect(shown(module).system).toBe(0);
+    act(() => module.setBrightness(0));
+    expect(last()[1]).toBeCloseTo(0.035);
+    act(() => module.setBrightness(1));
+    expect(last()[1]).toBeCloseTo(1);
+    // Not every device says it.
+    mockSystem = { light: 0.5, darkest: -1 };
+    await act(async () => module.lookAtBrightness());
+    act(() => module.setBrightness(0));
+    expect(last()[1]).toBeCloseTo(0.035);
+  });
+});
+
+test('without the native module the reader works as before', async () => {
+  const module = load(ANDROID, { without: true });
+  expect(module.HAS_BRIGHTNESS).toBe(false);
+  await read(module);
+  touched();
+  await act(async () => module.lookAtBrightness());
+  await appState('active');
+});
