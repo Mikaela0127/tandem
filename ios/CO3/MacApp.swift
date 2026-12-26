@@ -89,12 +89,25 @@ extension TabletInput {
     let title = key?["title"] as? String ?? ""
     // With Command the arrows move the cursor of a text field.
     let ofField = typing && names[key?["input"] as? String ?? ""] != nil
-    guard !title.isEmpty, !alertShown, !ofField else {
+    // Over the window: the panel to open or to save a file.
+    let panelShown = window?.value(forKey: "attachedSheet") != nil
+    guard !title.isEmpty, !alertShown, !panelShown, !ofField else {
       command.attributes = .disabled
       return
     }
     command.title = title
     command.attributes = []
+  }
+
+  /// The app's window as AppKit has it. Also while the app is hidden or the window is in the Dock, when
+  /// AppKit says that it cannot be the main window: a panel that opens over it brings it back.
+  private static var window: NSObject? {
+    let app = (NSClassFromString("NSApplication") as AnyObject).value(forKey: "sharedApplication") as? NSObject
+    let windows = app?.value(forKey: "windows") as? [NSObject] ?? []
+    guard let panel = NSClassFromString("NSPanel") else { return nil }
+    return windows.first {
+      !$0.isKind(of: panel) && ($0.value(forKey: "styleMask") as? Int ?? 0) & 1 != 0 // NSWindowStyleMaskTitled
+    }
   }
 
   /// Asks where to keep the file at `path`, and copies it there. Gives false when the reader closes
@@ -105,11 +118,7 @@ extension TabletInput {
     _ path: String, resolve: @escaping RCTPromiseResolveBlock, reject: @escaping RCTPromiseRejectBlock
   ) {
     let file = URL(fileURLWithPath: path)
-    let app = (NSClassFromString("NSApplication") as AnyObject).value(forKey: "sharedApplication") as? NSObject
-    let windows = app?.value(forKey: "windows") as? [NSObject] ?? []
-    guard
-      let window = windows.first(where: { $0.value(forKey: "canBecomeMainWindow") as? Bool == true }),
-      let type = NSClassFromString("NSSavePanel") as? NSObject.Type
+    guard let window = TabletInput.window, let type = NSClassFromString("NSSavePanel") as? NSObject.Type
     else { return reject("save_panel", "The save panel could not be opened", nil) }
     let panel = unsafeBitCast(type.init(), to: SavePanel.self)
     panel.nameFieldStringValue = file.lastPathComponent
