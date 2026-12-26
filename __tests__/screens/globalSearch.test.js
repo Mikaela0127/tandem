@@ -178,6 +178,18 @@ test('a library search that ends late does not replace a newer one', async () =>
   found.mockRestore();
 });
 
+test('nothing is on show before the search of the words begins, also when the library changes', async () => {
+  fetchFilteredWorks.mockResolvedValue({ works: [] });
+  const found = jest.spyOn(libraryDAO, 'search').mockResolvedValue([{ work: { id: 1 }, library: {} }]);
+  await search('winter');
+  await act(async () => { mockBack(); });
+  expect(tree.root.findAllByType('SmallBookCard')).toHaveLength(0);
+  await pass(700);
+  expect(tree.root.findAllByType('SmallBookCard')).toHaveLength(1);
+  expect(found).toHaveBeenCalledTimes(1);
+  found.mockRestore();
+});
+
 test('a preset is searched for, and the library opens without the keyboard', async () => {
   fetchFilteredWorks.mockResolvedValue({ works: [] });
   const preset = { wordCount: '>100000' };
@@ -318,7 +330,8 @@ describe('the works', () => {
     await act(async () => tree.update(<GlobalSearchScreen {...settled({ openSearch, searchTerm: 'coffee' })} />));
     await pass(5000);
     await press('global_search_see_all_works_total 1,234');
-    expect(openSearch).toHaveBeenLastCalledWith(FORM, expect.objectContaining({ typed: 'tea' }));
+    expect(openSearch).toHaveBeenLastCalledWith(FORM, { typed: 'tea', firstPage: expect.anything() });
+    expect(openSearch.mock.lastCall[1].firstPage.works).toHaveLength(20);
   });
 
   test('are asked for anew by the list where they are from before a login', async () => {
@@ -425,6 +438,27 @@ describe('the works', () => {
       act(() => scroll().onContentSizeChange(400, 5100));
       expect(mockScroll).not.toHaveBeenCalled();
       found.mockRestore();
+    });
+
+    test('a request that fails now takes nothing away', async () => {
+      await show();
+      await pass(1700);
+      const before = page();
+      Toast.show.mockClear();
+      leave();
+      autoComplete.fetchAutocompleteSuggestions.mockRejectedValueOnce(new Error('offline'));
+      await show();
+      await pass(10);
+      expect(page()).toEqual(before);
+      leave();
+      autoComplete.fetchFandomSuggestions.mockRejectedValueOnce(new Error('offline'));
+      await show();
+      await pass(10);
+      expect(page()).toEqual(before);
+      expect(Toast.show.mock.calls.map(([{ text1 }]) => text1)).toEqual([
+        'global_search_failed global_search_section_all_tags',
+        'global_search_failed global_search_section_fandoms',
+      ]);
     });
 
     test('what had not come yet is asked for: the kinds of tags, and not the works a second time', async () => {

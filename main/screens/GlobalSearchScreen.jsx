@@ -30,7 +30,7 @@ import { useTextScale } from '../utils/windowSize';
 import { CARD_GAP, PAGE_PADDING, usePageSides, useWideLayout } from '../utils/wideLayout';
 import { listedBook } from '../utils/workFacts';
 import { toSearch } from '../utils/searchForm';
-import { newPage, pageLeft } from '../utils/searchPage';
+import { askedNow, newPage, pageLeft, stillStands } from '../utils/searchPage';
 
 // How long the reader must have stopped typing before anything is searched.
 const TYPED_AFTER_MS = 700;
@@ -92,7 +92,8 @@ async function searchWorks(words) {
   // From two characters on, like AO3's tag suggestions.
   if (words.length < 2) return null;
   const form = { anyField: words, sortBy: 'hits' };
-  return { ...(await fetchFilteredWorks(toSearch(form).filters)), form };
+  const asked = askedNow();
+  return { ...(await fetchFilteredWorks(toSearch(form).filters)), form, asked };
 }
 
 function Item({ icon, text, translation, onPress, currentTheme }) {
@@ -208,11 +209,8 @@ function WorksSection({ title, found, openSearch, currentTheme, renderCard }) {
   if (works.length === 0) return null;
   const total = found.total?.toLocaleString();
   const caption = total ? t('global_search_see_all_works_total', { total }) : t('global_search_see_all_works');
-  const openAll = () => {
-    const words = found.form.anyField;
-    // Not one from before a login.
-    openSearch(found.form, { typed: words, firstPage: pageLeft(words) ? found : undefined });
-  };
+  const openAll = () =>
+    openSearch(found.form, { typed: found.form.anyField, firstPage: stillStands(found.asked) ? found : undefined });
   const more = works.length > SHOWN;
   return (
     <View style={[styles.section, !more && styles.endsWithCard]}>
@@ -341,11 +339,13 @@ function SearchPage({
     const keep = section => found => {
       if (live) show({ [section]: found });
     };
+    // The same words again: what AO3 has answered stands, and only the rest is asked for.
+    const left = pageLeft(words);
     // Errors for older words are not shown either.
     const failed = (section, title) => e => {
       if (!live) return;
       failures = true;
-      show({ [section]: NOTHING[section] }); // not the results of the words before
+      if (!left) show({ [section]: NOTHING[section] }); // not the results of the words before
       // During a pause AO3 asked for, the requests fail at once; the pause notice
       // says so (shown already when one of them started the pause).
       if (e instanceof RateLimitedError) noticeUnlessShown(e);
@@ -357,8 +357,6 @@ function SearchPage({
         bottomOffset: 100,
       });
     };
-    // The same words again: what AO3 has answered stands, and only the rest is asked for.
-    const left = pageLeft(words);
     const search = () => {
       if (left) {
         setResults({ ...NOTHING, ...left.found, words });
@@ -382,8 +380,9 @@ function SearchPage({
           failed('works', 'global_search_section_works')(e);
         }),
       ];
+      // Not those of the words before.
       const noKinds = () => {
-        if (live) show(NO_KINDS);
+        if (live && !left) show(NO_KINDS);
       };
       const askKinds = () => Promise.all([
         autoComplete.fetchFandomSuggestions(words)
@@ -406,7 +405,7 @@ function SearchPage({
           .then(found => {
             if (!live) return undefined;
             keep('tags')(found);
-            if (!left) noKinds(); // those of the words before
+            noKinds();
             if (found.length === 0) return undefined;
             return new Promise(done => {
               kindsTimer = setTimeout(() => askKinds().then(done), left ? 0 : KINDS_AFTER_MS);
@@ -435,7 +434,8 @@ function SearchPage({
 
   // The library part alone: AO3 is not asked again.
   useLibraryRefresh(() => {
-    if (!words || results.words !== words) return;
+    // Nor before the search of these words, which asks it too.
+    if (!words || !kept.current || results.words !== words) return;
     latestLibrarySearch.current += 1;
     const mine = latestLibrarySearch.current;
     searchLibrary(libraryDAO, words)
