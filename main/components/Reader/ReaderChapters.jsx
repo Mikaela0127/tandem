@@ -122,6 +122,12 @@ export default function ReaderChapters({
   const show = animated => {
     clearTimeout(later.current);
     later.current = null;
+    if (current < first) {
+      // Read back, while the list was away and got no others.
+      setFirst(0);
+      setPlaced(false);
+      return;
+    }
     list.current?.scrollToIndex({ index: current - first, viewPosition: 0.3, animated });
     if (later.current) return; // it did not know the row's place yet, and tries again
     setPlaced(true);

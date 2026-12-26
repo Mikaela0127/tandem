@@ -131,3 +131,14 @@ test('it follows when the text goes on to another chapter, but not while it is a
   panel.show({ current: 101, shown: true });
   expect(mockMoves.at(-1)).toEqual([102, true]);
 });
+
+test('back to a chapter before the ones it began with, while it was away: it gets the others first', () => {
+  const panel = open(167, 100, { shown: false });
+  panel.show({ current: 90, shown: true });
+  expect(mockMoves).toEqual([]);
+  expect(panel.ids()).toHaveLength(167);
+  expect(panel.seen()).toBe(false);
+  panel.laidOut();
+  expect(mockMoves).toEqual([[91, false]]);
+  expect(panel.seen()).toBe(true);
+});
