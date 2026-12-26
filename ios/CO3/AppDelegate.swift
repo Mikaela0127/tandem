@@ -132,6 +132,11 @@ enum NetworkCache {
         store.removeData(ofTypes: types, for: ao3, completionHandler: done)
       }
     }
+    #if targetEnvironment(macCatalyst)
+    // A Mac app is not suspended, but it only quits once this task has ended.
+    remove(then: end)
+    DispatchQueue.main.asyncAfter(deadline: .now() + 2, execute: end)
+    #else
     remove {
       guard app.applicationState == .background else { return end() }
       // An app that was left runs on for some seconds, in which a page that was on its way is
@@ -140,6 +145,7 @@ enum NetworkCache {
         if app.applicationState == .background { remove(then: end) } else { end() }
       }
     }
+    #endif
   }
 }
 
