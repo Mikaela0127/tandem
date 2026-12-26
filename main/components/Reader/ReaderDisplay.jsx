@@ -455,7 +455,15 @@ const styles = StyleSheet.create({
   pill: { paddingHorizontal: 12, paddingVertical: 6, borderRadius: radius.pill },
   pillText: { fontSize: 13 },
   pillOn: { fontWeight: '600' },
-  paperName: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', columnGap: 12, minHeight: 36 },
+  // Lines of a row that wraps stand at its top, unless told otherwise.
+  paperName: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    alignItems: 'center',
+    alignContent: 'center',
+    columnGap: 12,
+    minHeight: 36,
+  },
   // The ring around the chosen one needs the padding: what scrolls is cut at its edge.
   circles: {
     flexDirection: 'row',
