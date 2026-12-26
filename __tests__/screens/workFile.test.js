@@ -40,8 +40,6 @@ jest.mock('../../main/components/common/AppModal', () => 'Modal');
 jest.mock('../../main/components/common/FourSquare', () => 'FourSquare');
 jest.mock('../../main/components/common/Popover', () => 'Popover');
 jest.mock('../../main/components/Library/BookDetailsModal', () => 'BookDetailsModal');
-jest.mock('../../main/components/Reader/ReaderChapters', () => 'ReaderChapters');
-jest.mock('../../main/components/Reader/ReaderPanel', () => 'ReaderPanel');
 jest.mock('../../main/components/WorkScreen/CategorySelectionModal', () => 'CategorySelectionModal');
 jest.mock('../../main/components/WorkScreen/DescriptionComponent', () => ({ WorkDescription: 'WorkDescription' }));
 jest.mock('../../main/components/WorkScreen/WorkDetails', () => 'WorkDetails');
@@ -50,7 +48,6 @@ jest.mock('../../main/components/WorkScreen/useChapterTitle', () => ({ resultsRe
 jest.mock('../../main/downloads/DownloadManager', () => ({}));
 jest.mock('../../main/downloads/DownloadQueue', () => ({}));
 jest.mock('../../main/downloads/Downloader', () => ({}));
-jest.mock('../../main/screens/chapterReader', () => 'ChapterReader');
 jest.mock('../../main/screens/translation/WholeWorkPanel', () => {
   const state = { reload: () => {}, translated: new Set() };
   return { WholeWorkDialog: 'WholeWorkDialog', WholeWorkStrip: 'WholeWorkStrip', useWholeWork: () => state };
@@ -67,10 +64,8 @@ jest.mock('../../main/storage/jsonSettings', () => ({ getJsonSettings: async () 
 jest.mock('../../main/translation/chapterName', () => ({}));
 jest.mock('../../main/translation/configStore', () => ({ loadTranslationSettings: async () => ({}) }));
 jest.mock('../../main/translation/readerPrefs', () => ({ loadReaderPrefs: async () => ({}) }));
-jest.mock('../../main/utils/ChapterNavigationHelpers', () => ({}));
 jest.mock('../../main/utils/dialogInsets', () => ({ useDialogInsets: () => ({ top: 0, right: 0, bottom: 0, left: 0 }) }));
 jest.mock('../../main/utils/inAppBrowser', () => ({}));
-jest.mock('../../main/utils/readerPanels', () => ({}));
 jest.mock('../../main/utils/saveAs', () => ({ saveAs: jest.fn() }));
 jest.mock('../../main/utils/shell', () => ({ useContentWidth: () => 390 }));
 jest.mock('../../main/utils/wideLayout', () => ({ PAGE_PADDING: 16, useWideLayout: () => ({ workDetails: 0 }) }));
