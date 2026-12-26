@@ -11,13 +11,24 @@ import { fetchFilteredWorks } from '../../main/web/browse/fetchWorks';
 import { toSearch } from '../../main/utils/searchForm';
 import { loginStamp } from '../../main/web/account/login';
 import { endSessionGeneration } from '../../main/web/account/staleLogin';
+import { RateLimitedError } from '../../main/web/ao3Pace';
+import { noticeUnlessShown } from '../../main/web/pauseNotice';
+import { useTagTranslations } from '../../main/screens/translation/tagTranslation';
 
+let mockTextScale = 1;
+const mockWindow = new Set();
 jest.mock('react-native', () => ({
   ActivityIndicator: 'ActivityIndicator',
   Keyboard: { dismiss: jest.fn() },
   Platform: { select: options => options.default },
-  Dimensions: { get: () => ({ width: 1366 }), addEventListener: () => ({ remove: () => {} }) },
-  PixelRatio: { getFontScale: () => 1 },
+  Dimensions: {
+    get: () => ({ width: 1366 }),
+    addEventListener: (_, listener) => {
+      mockWindow.add(listener);
+      return { remove: () => mockWindow.delete(listener) };
+    },
+  },
+  PixelRatio: { getFontScale: () => mockTextScale },
   ScrollView: 'ScrollView',
   StyleSheet: { create: styles => styles, hairlineWidth: 1 },
   Text: 'Text',
@@ -28,9 +39,15 @@ jest.mock('react-native-vector-icons/MaterialCommunityIcons', () => 'Icon');
 jest.mock('react-i18next', () => ({
   useTranslation: () => ({ t: (key, options = {}) => [key, ...Object.values(options)].join(' ') }),
 }));
+let mockTablet = false;
+jest.mock('../../main/utils/tablet', () => ({
+  ...jest.requireActual('../../main/utils/tablet'),
+  get IS_TABLET() { return mockTablet; },
+}));
 let mockBack;
+const mockPush = jest.fn();
 jest.mock('@react-navigation/native', () => ({
-  useNavigation: () => ({ push: jest.fn() }),
+  useNavigation: () => ({ push: mockPush }),
   useFocusEffect: effect => {
     const { useEffect } = require('react');
     useEffect(() => {
@@ -54,7 +71,7 @@ jest.mock('../../main/components/Library/CardDialogs', () => ({ CardDialogsHost:
 jest.mock('../../main/storage/jsonSettings', () => ({ getJsonSettings: jest.fn(async () => ({ showStatusBadge: true })) }));
 jest.mock('../../main/web/account/login', () => ({ loginStamp: jest.fn(() => 0) }));
 jest.mock('../../main/screens/translation/tagTranslation', () => ({
-  TagText: ({ tag }) => require('react').createElement('Text', null, tag),
+  TagText: ({ tag, translation }) => require('react').createElement('Text', null, translation ?? tag),
   useTagTranslations: jest.fn(() => new Map()),
 }));
 jest.mock('../../main/storage/jsonSearches', () => ({ searchJsonPreset: jest.fn(async () => []) }));
@@ -106,13 +123,14 @@ test('waits for every source before it says that nothing was found', async () =>
   await search('zzz');
   // From the first letter on.
   expect(waiting(tree)).toBe(true);
+  expect(tree.root.findByType('ActivityIndicator').props.accessibilityLabel).toBe('general_loading');
   await pass(700);
   expect(waiting(tree)).toBe(true);
   expect(texts(tree)).not.toContain('global_search_no_results');
   await act(async () => answer({ works: [] }));
   await pass(0);
   expect(waiting(tree)).toBe(false);
-  expect(texts(tree)).toContain('global_search_no_results');
+  expect(texts(tree)).toEqual(expect.arrayContaining(['global_search_no_results', 'global_search_nothing_found zzz']));
 });
 
 test('also ends the wait when a source fails', async () => {
@@ -154,14 +172,23 @@ test('a failed source does not keep the results of the term before', async () =>
 test('coming back from a work asks the library again, and not AO3', async () => {
   fetchFilteredWorks.mockResolvedValue({ works: [] });
   const found = jest.spyOn(libraryDAO, 'search');
+  const count = jest.spyOn(libraryDAO, 'getSearchCount').mockResolvedValue(25);
   await search('winter');
   await pass(800);
   const asked = fetchFilteredWorks.mock.calls.length;
-  expect(found).toHaveBeenCalledTimes(1);
+  expect(found.mock.calls).toEqual([['winter', 1, 20]]);
+  expect(searchJsonPreset).toHaveBeenLastCalledWith('winter');
+  found.mockResolvedValue(numbered(20, id => ({ work: { id }, library: {} })));
   await act(async () => { mockBack(); });
   expect(found).toHaveBeenCalledTimes(2);
+  expect(page()).toEqual(expect.arrayContaining(['25', 'row 5', 'global_search_see_all_total 25']));
   expect(fetchFilteredWorks).toHaveBeenCalledTimes(asked);
+  // Not for a word that is still being typed.
+  await search('winters');
+  await act(async () => { mockBack(); });
+  expect(found).toHaveBeenCalledTimes(2);
   found.mockRestore();
+  count.mockRestore();
 });
 
 test('a library search that ends late does not replace a newer one', async () => {
@@ -173,6 +200,13 @@ test('a library search that ends late does not replace a newer one', async () =>
   found.mockReturnValueOnce(new Promise(resolve => { late = resolve; }));
   await act(async () => { mockBack(); });
   await act(async () => { mockBack(); });
+  await act(async () => late([{ work: { id: 1 }, library: {} }]));
+  expect(tree.root.findAllByType('SmallBookCard')).toHaveLength(0);
+  // Nor the one of other words.
+  found.mockReturnValueOnce(new Promise(resolve => { late = resolve; }));
+  await act(async () => { mockBack(); });
+  await search('spring');
+  await pass(800);
   await act(async () => late([{ work: { id: 1 }, library: {} }]));
   expect(tree.root.findAllByType('SmallBookCard')).toHaveLength(0);
   found.mockRestore();
@@ -214,14 +248,19 @@ test('a preset is searched for, and the library opens without the keyboard', asy
 });
 
 test('on a wide iPad the empty part says so, and the found one stays mounted at another width', async () => {
-  fetchFilteredWorks.mockResolvedValue({ works: [{ id: '1', title: 'Harry' }] });
+  let answer;
+  fetchFilteredWorks.mockReturnValueOnce(new Promise(resolve => { answer = resolve; }));
   mockColumns = 2;
-  await search('harry');
+  await search('wint');
   await pass(700);
+  expect(texts(tree)).toContain('Winter');
+  expect(texts(tree)).not.toContain('global_search_no_results');
+  await act(async () => answer({ works: [{ id: '1', title: 'Harry' }] }));
+  await pass(0);
   expect(texts(tree).filter(text => text === 'global_search_no_results')).toHaveLength(1);
   const card = tree.root.findByType('BookCard');
   mockColumns = 1;
-  await search('harry');
+  await search('wint');
   expect(tree.root.findByType('BookCard')).toBe(card);
   expect(texts(tree)).not.toContain('global_search_no_results');
 });
@@ -255,7 +294,10 @@ const show = async props => {
   });
 };
 const mockScroll = jest.fn();
+const scroll = () => tree.root.findByType('ScrollView').props;
 const FORM = { anyField: 'tea', sortBy: 'hits' };
+const type = async (searchTerm, props) =>
+  act(async () => tree.update(<GlobalSearchScreen {...settled({ ...props, searchTerm })} />));
 
 describe('the works', () => {
   const answer = (count, total) => ({ works: numbered(count, id => ({ id: String(id), title: `Work ${id}`, kudos: 0 })), total });
@@ -295,6 +337,123 @@ describe('the works', () => {
     });
   });
 
+  test('late answers and errors of older words are not seen, and a word on the way is not searched for', async () => {
+    const late = [];
+    fetchFilteredWorks.mockImplementation(() => new Promise((resolve, reject) => late.push({ resolve, reject })));
+    Toast.show.mockClear();
+    for (const words of ['t', 'tea', 'teap', 'teapo', 'teapot']) {
+      if (tree) await type(words);
+      else await show({ searchTerm: words });
+      await pass(words === 'teap' ? 300 : 700);
+    }
+    // One letter finds nothing.
+    expect(fetchFilteredWorks.mock.calls.map(([filters]) => filters)).toEqual(
+      ['tea', 'teapo', 'teapot'].map(anyField => toSearch({ ...FORM, anyField }).filters),
+    );
+    await act(async () => late[2].resolve(answer(2, 2)));
+    await act(async () => late[1].resolve(answer(4, 4)));
+    await act(async () => late[0].reject(new Error('offline')));
+    await pass(0);
+    expect(page().filter(text => text.startsWith('card'))).toEqual(['card 1', 'card 2']);
+    expect(Toast.show).not.toHaveBeenCalled();
+  });
+
+  test('a pause that AO3 asked for has its own notice, and another error says what did not come', async () => {
+    [Toast.show, noticeUnlessShown].forEach(say => say.mockClear());
+    const pause = new RateLimitedError('pause');
+    fetchFilteredWorks.mockRejectedValueOnce(pause);
+    await show();
+    await pass(700);
+    expect(noticeUnlessShown.mock.calls).toEqual([[pause]]);
+    expect(Toast.show).not.toHaveBeenCalled();
+    fetchFilteredWorks.mockRejectedValueOnce(new Error('offline'));
+    await type('teapot');
+    await pass(700);
+    expect(Toast.show.mock.calls).toMatchObject([
+      [{ type: 'error', text1: 'global_search_failed global_search_section_works', text2: 'offline' }],
+    ]);
+  });
+
+  test('every row leads to what it names', async () => {
+    const given = Object.fromEntries(
+      [
+        'currentTheme', 'settingsDAO', 'workDAO', 'setScreens', 'historyDAO', 'progressDAO', 'kudoHistoryDAO',
+        'chapterDAO',
+      ].map(name => [name, { name }]),
+    );
+    Object.assign(given, {
+      openTagSearch: jest.fn(),
+      libraryDAO: { search: async () => [{ work: { id: 7 } }], getSearchCount: async () => 1 },
+    });
+    const [setActiveScreen, setSelectedCollection] = [jest.fn(), jest.fn()];
+    autoComplete.fetchAutocompleteSuggestions.mockResolvedValue([{ id: 'id of the tag', name: 'Winter Tea' }]);
+    await show({ ...given, setActiveScreen, setSelectedCollection, searchTerm: 'winter' });
+    await pass(1700);
+    await press('Winter Tea');
+    expect(given.openTagSearch.mock.calls).toEqual([['id of the tag']]);
+    act(() => tree.root.findByType('SmallBookCard').props.onPress());
+    expect(mockPush.mock.lastCall).toEqual(['Work', { workId: 7, ...given }]);
+    const { currentTheme, ...rest } = given;
+    expect(tree.root.findAllByType('BookCard')[0].props).toMatchObject({ theme: currentTheme, ...rest });
+    await press('Winter');
+    expect(setSelectedCollection.mock.calls).toEqual([['Winter']]);
+    expect(setActiveScreen.mock.calls).toEqual([['library']]);
+  });
+
+  test('the page ends above the bar below, takes taps beside the keyboard, and names its parts', async () => {
+    await show();
+    await pass(1700);
+    expect(scroll().contentContainerStyle[0].paddingBottom).toBe(150);
+    expect(scroll()).toMatchObject({ keyboardShouldPersistTaps: 'handled', keyboardDismissMode: undefined });
+    const headings = tree.root.findAllByProps({ accessible: true, accessibilityRole: 'header' });
+    expect(headings.map(heading => heading.findAllByType('Text')[0].props.children)).toEqual(
+      ['all_tags', 'works', 'fandoms'].map(name => `global_search_section_${name}`),
+    );
+    const { accessibilityLabel } = tree.root
+      .findAllByType('TouchableOpacity')
+      .find(({ props }) => props.hitSlop).props;
+    expect(accessibilityLabel).toBe('global_search_see_all_works_total 1,234');
+  });
+
+  test('the tags on show are translated, and no others', async () => {
+    useTagTranslations.mockImplementation(names => new Map(names.map(name => [name, `~${name}`])));
+    const translated = () => useTagTranslations.mock.calls.findLast(([[name]]) => name === 'tag 1')[0].length;
+    await show();
+    await pass(1700);
+    expect(translated()).toBe(3);
+    expect(page()).toEqual(expect.arrayContaining(['~tag 3', '~fandom 5']));
+    await press('global_search_show_all 16');
+    expect(translated()).toBe(16);
+    expect(page()).toContain('~tag 16');
+    useTagTranslations.mockImplementation(() => new Map());
+  });
+
+  test('on a tablet the cards share their dialogs, and another text size draws the page anew where it was', async () => {
+    mockTablet = true;
+    const theme = {};
+    await show({ currentTheme: theme });
+    await pass(1700);
+    expect(tree.root.findByType('CardDialogsHost').props.theme).toBe(theme);
+    expect(scroll().keyboardDismissMode).toBe('on-drag');
+    await press('global_search_show_all 7');
+    act(() => scroll().onScroll({ nativeEvent: { contentOffset: { x: 0, y: 840 } } }));
+    const [before, list] = [page(), tree.root.findByType('ScrollView')];
+    // However old the page is.
+    await pass(15 * 60 * 1000);
+    fetchFilteredWorks.mockClear();
+    mockScroll.mockClear();
+    mockTextScale = 1.3;
+    await act(async () => mockWindow.forEach(changed => changed()));
+    expect(tree.root.findByType('ScrollView')).not.toBe(list);
+    expect(page()).toEqual(before);
+    expect(scroll().contentOffset).toEqual({ x: 0, y: 840 });
+    act(() => scroll().onContentSizeChange(400, 5000));
+    expect(mockScroll.mock.calls).toEqual([[{ y: 840, animated: false }]]);
+    await pass(1700);
+    expect(fetchFilteredWorks).not.toHaveBeenCalled();
+    [mockTablet, mockTextScale] = [false, 1];
+  });
+
   test('stand beside the tags where there is room, as wide as their half', async () => {
     mockColumns = 2;
     await show();
@@ -327,7 +486,7 @@ describe('the works', () => {
     await show({ openSearch });
     await pass(700);
     fetchFilteredWorks.mockReturnValue(new Promise(() => {}));
-    await act(async () => tree.update(<GlobalSearchScreen {...settled({ openSearch, searchTerm: 'coffee' })} />));
+    await type('coffee', { openSearch });
     await pass(5000);
     await press('global_search_see_all_works_total 1,234');
     expect(openSearch).toHaveBeenLastCalledWith(FORM, { typed: 'tea', firstPage: expect.anything() });
@@ -369,7 +528,7 @@ describe('the works', () => {
       ...fandoms,
     ]);
     mockScroll.mockClear();
-    await act(async () => tree.update(<GlobalSearchScreen {...settled({ searchTerm: 'coffee' })} />));
+    await type('coffee');
     await pass(1700);
     expect(page()).toContain('global_search_show_all 16');
     // From above again.
@@ -404,7 +563,6 @@ describe('the works', () => {
       autoComplete.fetchFreeformSuggestions,
     ];
     const asked = () => [fetchFilteredWorks, ...kinds].map(ask => ask.mock.calls.length);
-    const scroll = () => tree.root.findByType('ScrollView').props;
     beforeEach(() => {
       [fetchFilteredWorks, ...kinds].forEach(ask => ask.mockClear());
       mockScroll.mockClear();
@@ -438,6 +596,30 @@ describe('the works', () => {
       act(() => scroll().onContentSizeChange(400, 5100));
       expect(mockScroll).not.toHaveBeenCalled();
       found.mockRestore();
+    });
+
+    test('it goes back to its place for two seconds, and not once other words are searched for', async () => {
+      await show();
+      await pass(1700);
+      act(() => scroll().onScroll({ nativeEvent: { contentOffset: { x: 0, y: 840 } } }));
+      const scrolled = () => {
+        mockScroll.mockClear();
+        act(() => scroll().onContentSizeChange(400, 5000));
+        return mockScroll.mock.calls.length;
+      };
+      expect(scrolled()).toBe(0);
+      leave();
+      await show();
+      await pass(1900);
+      expect(scrolled()).toBe(1);
+      await pass(200);
+      expect(scrolled()).toBe(0);
+      leave();
+      await show();
+      await type('coffee');
+      await pass(700);
+      expect(mockScroll).toHaveBeenLastCalledWith({ y: 0, animated: false });
+      expect(scrolled()).toBe(0);
     });
 
     test('a request that fails now takes nothing away', async () => {
@@ -501,7 +683,7 @@ describe('the works', () => {
       await pass(1700);
       fetchFilteredWorks.mockReturnValue(new Promise(() => {}));
       autoComplete.fetchAutocompleteSuggestions.mockResolvedValue([]);
-      await act(async () => tree.update(<GlobalSearchScreen {...settled({ searchTerm: 'coffee' })} />));
+      await type('coffee');
       await act(async () => jest.advanceTimersByTime(700));
       leave();
       await show({ searchTerm: 'coffee' });
@@ -540,9 +722,9 @@ describe('the works', () => {
       await show();
       await pass(1700);
       const before = page();
-      await act(async () => tree.update(<GlobalSearchScreen {...settled({ searchTerm: '' })} />));
+      await type('');
       expect(page()).toContain('global_search_start_searching');
-      await act(async () => tree.update(<GlobalSearchScreen {...settled({ searchTerm: ' tea ' })} />));
+      await type(' tea ');
       await pass(0);
       expect(page()).toEqual(before);
       expect(asked()[0]).toBe(1);
@@ -604,12 +786,18 @@ describe('tag suggestions', () => {
     expect(texts(tree)).not.toContain('global_search_section_fandoms');
   });
 
-  test('AO3 not answering is said once, not once for each kind', async () => {
+  test('AO3 not answering is said once, not once for each kind, and those of the word before go away', async () => {
+    autoComplete.fetchAutocompleteSuggestions.mockResolvedValueOnce([tag('Winter')]);
+    autoComplete.fetchFandomSuggestions.mockResolvedValueOnce([tag('Winterfell')]);
+    await search('winter');
+    await pass(1700);
+    expect(texts(tree)).toContain('Winterfell');
     Toast.show.mockClear();
     autoComplete.fetchAutocompleteSuggestions.mockRejectedValueOnce(new Error('offline'));
-    await search('winter');
+    await search('spring');
     await pass(3000);
-    expect(asked()).toEqual([0, 0, 0, 0]);
+    expect(asked()).toEqual([1, 1, 1, 1]);
     expect(Toast.show).toHaveBeenCalledTimes(1);
+    expect(texts(tree)).not.toContain('Winterfell');
   });
 });

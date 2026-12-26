@@ -7,7 +7,7 @@ import {
   TouchableOpacity,
   View,
 } from 'react-native';
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import Icon from 'react-native-vector-icons/MaterialCommunityIcons';
 import autoComplete from '../web/browse/autoComplete';
 import { fetchFilteredWorks } from '../web/browse/fetchWorks';
@@ -309,7 +309,6 @@ function SearchPage({
   // Back from a list that this page opened, it is drawn at once as it was left.
   const kept = useRef(pageLeft(words));
   const [results, setResults] = useState({ ...NOTHING, ...kept.current?.found, words });
-  const [place] = useState({ x: 0, y: kept.current?.place ?? 0 });
   const show = found => {
     setResults(known => ({ ...known, ...found }));
     Object.assign(kept.current.found, found);
@@ -317,13 +316,21 @@ function SearchPage({
   // Until every source has answered, an empty page means "not yet", not "nothing".
   const searching = !!words && !(results.words === words && results.complete);
 
+  // Drawn at its place, also anew for another text size (a phone draws everything anew then).
+  const textScale = useTextScale();
   const page = useRef(null);
-  // It goes back to its place until the reader moves it.
-  const settling = useRef(place.y > 0);
-  useEffect(() => {
+  const drawn = useRef(null);
+  if (drawn.current?.textScale !== textScale) {
+    drawn.current = { textScale, place: { x: 0, y: (words && kept.current?.place) || 0 } };
+  }
+  const { place } = drawn.current;
+  // It goes back there until the reader moves it.
+  const settling = useRef(false);
+  useLayoutEffect(() => {
+    settling.current = place.y > 0;
     const timer = setTimeout(() => (settling.current = false), SETTLE_MS);
     return () => clearTimeout(timer);
-  }, []);
+  }, [place]);
 
   useEffect(() => {
     // An emptied field is no search: back to the start page without the wait.
@@ -495,6 +502,7 @@ function SearchPage({
 
   return (
     <ScrollView
+      key={textScale}
       ref={page}
       style={{ backgroundColor: currentTheme.backgroundColor }}
       contentContainerStyle={[styles.container, pageSides]}
@@ -669,12 +677,10 @@ function SearchPage({
 }
 
 export default function GlobalSearchScreen(props) {
-  const textScale = useTextScale();
   if (!IS_TABLET) return <SearchPage {...props} />;
-  // Drawn anew for another text size, on a phone from above.
   return (
     <CardDialogsHost theme={props.currentTheme}>
-      <SearchPage key={textScale} {...props} />
+      <SearchPage {...props} />
     </CardDialogsHost>
   );
 }
