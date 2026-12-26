@@ -100,10 +100,17 @@ async function deleteLeftoverBackups(dir, name = /^Tandem-backup-\d+\.(zip|zip\.
 // The picked backup is copied to <caches>/<uuid>/ under this name (StorageScreen).
 export const PICKED_COPY_NAME = 'restore.zip';
 
+// Files that were saved in the app are copied to <caches>/<this>/ to be taken out (StorageScreen).
+export const OLD_FILES_NAME = 'old-files';
+
+// These, and works that were to be saved as files, under all the names that exportWork.js gives them.
 async function deleteLeftoverCopies() {
-  for (const item of await RNFS.readDir(RNFS.CachesDirectoryPath).catch(() => [])) {
-    if (!item.isDirectory() || !/^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(item.name)) continue;
-    if (await RNFS.exists(`${item.path}/${PICKED_COPY_NAME}`)) await RNFS.unlink(item.path).catch(() => {});
+  for (const { name, path, isDirectory } of await RNFS.readDir(RNFS.CachesDirectoryPath).catch(() => [])) {
+    const isCopy = !isDirectory()
+      ? /\.(azw3|epub|html|mobi|pdf)(\.tandem-[\d-]+\.(partial|previous))?$/.test(name)
+      : name === OLD_FILES_NAME ||
+        (/^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(name) && (await RNFS.exists(`${path}/${PICKED_COPY_NAME}`)));
+    if (isCopy) await RNFS.unlink(path).catch(() => {});
   }
 }
 
