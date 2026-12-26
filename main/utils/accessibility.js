@@ -29,6 +29,16 @@ export const focusScreenReader = view => {
   if (view) AccessibilityInfo.sendAccessibilityEvent(view, 'focus');
 };
 
+/** Moves the screen reader to `view`, a ref, if that is `wanted`: once it stands where it stays. */
+export function useScreenReaderFocus(view, wanted = true) {
+  const on = useScreenReader();
+  useEffect(() => {
+    if (!on || !wanted) return undefined;
+    const wait = setTimeout(() => focusScreenReader(view.current), 300);
+    return () => clearTimeout(wait);
+  }, [on, wanted, view]);
+}
+
 /** Whether VoiceOver or TalkBack is on. */
 export function useScreenReader() {
   const [on, setOn] = useState(false);

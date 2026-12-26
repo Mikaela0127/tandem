@@ -12,10 +12,13 @@ global.IS_REACT_ACT_ENVIRONMENT = true;
 
 const mockSpoken = [];
 let mockTextScale = 1;
+let mockScreenReader = false;
 jest.mock('react-native', () => ({
   AccessibilityInfo: {
+    addEventListener: () => ({ remove: () => {} }),
     announceForAccessibility: words => mockSpoken.push(words),
-    sendAccessibilityEvent: (_view, event) => mockSpoken.push(event),
+    isScreenReaderEnabled: async () => mockScreenReader,
+    sendAccessibilityEvent: (view, event) => mockSpoken.push(`${event} ${view}`),
   },
   Dimensions: { get: () => ({ width: 360, height: 800 }), addEventListener: () => ({ remove: () => {} }) },
   NativeModules: { ReadingScreen: { look: async () => ({ light: 0.5 }) } },
@@ -52,7 +55,7 @@ jest.mock('../../main/components/common/Segmented', () => 'Segmented');
 const open = element => {
   let tree;
   act(() => {
-    tree = create(element);
+    tree = create(element, { createNodeMock: ({ props: { children } }) => children });
   });
   const all = props => tree.root.findAll(node => typeof node.type === 'string' && Object.keys(props).every(key => node.props[key] === props[key]));
   return {
@@ -75,6 +78,7 @@ const text = props => open(<TextSettings theme={themes.light} chinese={{ serif: 
 beforeEach(() => {
   mockSpoken.length = 0;
   mockTextScale = 1;
+  mockScreenReader = false;
   chooseFont.mockClear();
   act(() => {
     patchReaderSettings(DEFAULTS);
@@ -269,20 +273,31 @@ describe('font and layout', () => {
 });
 
 describe('the sheet', () => {
-  test('tells its height, closes, and takes the screen reader to its title', () => {
+  test('tells its height, closes, and takes the screen reader to its title', async () => {
     jest.useFakeTimers();
+    mockScreenReader = true;
     const onHeight = jest.fn();
     const onClose = jest.fn();
-    const { all, named } = sheet('text', { onHeight, onClose, screenReader: true });
+    const { all, named } = sheet('text', { onHeight, onClose });
     act(() => all({ onAccessibilityEscape: onClose })[0].props.onLayout({ nativeEvent: { layout: { height: 312 } } }));
     expect(onHeight).toHaveBeenCalledWith(312);
+    await act(async () => {});
     expect(mockSpoken).toEqual([]);
     act(() => jest.advanceTimersByTime(300));
-    // The tests' renderer has no views to go to.
-    expect(all({ accessibilityRole: 'header' })).toHaveLength(1);
+    expect(mockSpoken).toEqual(['focus reader_text_title']);
     named('general_close').props.onPress();
     expect(onClose).toHaveBeenCalledTimes(1);
     jest.useRealTimers();
+  });
+
+  test('its title is not cut, and has a line of its own where the text is very large', () => {
+    const heading = () => {
+      const [title] = sheet('text').all({ accessibilityRole: 'header' });
+      return [title.props.numberOfLines, title.parent.props.style.flat(9).some(style => style?.flexDirection === 'column')];
+    };
+    expect(heading()).toEqual([undefined, false]);
+    mockTextScale = 2;
+    expect(heading()).toEqual([undefined, true]);
   });
 });
 

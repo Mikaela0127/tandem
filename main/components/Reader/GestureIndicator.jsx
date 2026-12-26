@@ -56,7 +56,7 @@ const Pull = ({ distance, bottom, theme }) => {
         iconSize={28}
         theme={theme}
       />
-      <Text style={[styles.pullText, { color: theme.textColor }]}>
+      <Text style={[styles.pullText, { color: theme.textColor }]} maxFontSizeMultiplier={MAX_FONT_SCALE}>
         {progress < 1 ? t('reader_pull_up_next') : t('reader_release_next')}
       </Text>
     </View>
@@ -137,12 +137,13 @@ const styles = StyleSheet.create({
     position: 'absolute',
     left: 0,
     right: 0,
-    // Fits the page's own bottom padding, so it does not cover the last lines.
-    height: 92,
+    // Fits the page's own bottom padding, so it does not cover the last lines. Large text can need two.
+    minHeight: 92,
+    paddingHorizontal: 20,
     justifyContent: 'center',
     alignItems: 'center',
   },
-  pullText: { marginTop: 8, fontSize: 14, fontWeight: '500' },
+  pullText: { marginTop: 8, fontSize: 14, fontWeight: '500', textAlign: 'center' },
   // At the side from which the page has moved away.
   swipe: { position: 'absolute', top: '42%', width: 108, alignItems: 'center' },
   atRight: { right: 6 },

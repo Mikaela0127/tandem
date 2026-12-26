@@ -1,15 +1,19 @@
-import React from 'react';
+import React, { createContext, useContext, useRef } from 'react';
 import { Pressable, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
 import Icon from 'react-native-vector-icons/MaterialIcons';
 import { useIsFocused } from '@react-navigation/native';
 import { useTranslation } from 'react-i18next';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { useScreenReaderFocus } from '../../utils/accessibility';
 import { useEscape } from '../../utils/keyCommands';
 import { ShellInset } from '../../utils/shell';
 import { IS_TABLET } from '../../utils/tablet';
 import { useBack } from '../../utils/useBack';
 import { backdropColor, dialogShadow, hairline } from '../../utils/tokens';
 import { useTextScale, useWindowWidth } from '../../utils/windowSize';
+
+// Whether the panel lies over the text.
+const OverText = createContext(false);
 
 /**
  * One panel of the reader (utils/readerPanels.js). It keeps its content while
@@ -64,7 +68,9 @@ export default function ReaderPanel({ side, panel, besideOther = false, onClose,
         accessibilityViewIsModal={over}
         onAccessibilityEscape={onClose}
       >
-        <ShellInset.Provider value={window - panel.width}>{children}</ShellInset.Provider>
+        <OverText.Provider value={over}>
+          <ShellInset.Provider value={window - panel.width}>{children}</ShellInset.Provider>
+        </OverText.Provider>
       </View>
     </>
   );
@@ -72,9 +78,12 @@ export default function ReaderPanel({ side, panel, besideOther = false, onClose,
 
 export const PanelHeader = ({ title, onClose, theme }) => {
   const { t } = useTranslation();
+  const words = useRef(null);
+  // The text under the panel is out of a screen reader's reach then.
+  useScreenReaderFocus(words, useContext(OverText));
   return (
     <View key={useTextScale()} style={[styles.header, { borderColor: theme.borderColor }]}>
-      <Text style={[styles.title, { color: theme.textColor }]} accessibilityRole="header" numberOfLines={1}>
+      <Text ref={words} style={[styles.title, { color: theme.textColor }]} accessibilityRole="header" numberOfLines={1}>
         {title}
       </Text>
       <TouchableOpacity

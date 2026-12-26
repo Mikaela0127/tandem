@@ -1,6 +1,6 @@
 // Where the reader is in a chapter: what is saved of it, and what of it when the Mac app ends. And what
 // comes of taps, swipes and two fingers on the page.
-import React from 'react';
+import React, { cloneElement } from 'react';
 import { act, create } from 'react-test-renderer';
 import Toast from 'react-native-toast-message';
 import { DEFAULTS, getReaderSettings, patchReaderSettings } from '../../main/reader/readerSettings';
@@ -13,6 +13,7 @@ const mockShow = jest.fn();
 jest.mock('react-native', () => ({
   Animated: { Value: class {}, View: 'Animated.View', timing: () => ({ start: () => {} }) },
   Linking: {},
+  NativeModules: {},
   Platform: { OS: 'ios', isPad: true, isMacCatalyst: true, select: options => options.ios },
   ScrollView: 'ScrollView',
   StatusBar: 'StatusBar',
@@ -56,8 +57,9 @@ jest.mock('../../main/storage/jsonSettings', () => ({
   updateJsonSettings: jest.fn(async () => {}),
 }));
 let mockScreenReader = false;
+const mockFocus = jest.fn();
 jest.mock('../../main/utils/accessibility', () => ({
-  focusScreenReader: () => {},
+  focusScreenReader: view => mockFocus(view),
   hiddenFromScreenReader: () => ({}),
   useScreenReader: () => mockScreenReader,
 }));
@@ -102,8 +104,13 @@ const open = async (read, { chapterID = 1, isIncognitoMode = false, ...props } =
       {...props}
     />
   );
-  await act(async () => { tree = create(page(chapterID), { createNodeMock: () => ({ injectJavaScript: inject }) }); });
-  return { turnTo: id => act(async () => tree.update(page(id))) };
+  // Each view knows its name.
+  const createNodeMock = ({ props: { accessibilityLabel } }) => ({ injectJavaScript: inject, accessibilityLabel });
+  await act(async () => { tree = create(page(chapterID), { createNodeMock }); });
+  return {
+    turnTo: id => act(async () => tree.update(page(id))),
+    change: changes => act(async () => tree.update(cloneElement(page(chapterID), changes))),
+  };
 };
 const SETTINGS = {
   true: { getSettings: async () => ({ isIncognitoMode: true, fontSize: 1 }) },
@@ -220,6 +227,28 @@ describe('at the end of the Mac app', () => {
   });
 });
 
+describe('a panel over the text, with a screen reader', () => {
+  const over = { ...PANELS, right: { ...PANEL, what: 'comments', where: 'over' } };
+
+  test('gives the focus back to its button when it closes', async () => {
+    mockScreenReader = true;
+    const { change } = await open(NOTHING, { panels: over });
+    await change({ panels: { ...over, right: { ...over.right, where: 'closed' } } });
+    act(() => { jest.advanceTimersByTime(100); });
+    expect(mockFocus.mock.calls).toEqual([[expect.objectContaining({ accessibilityLabel: 'component_comments_title' })]]);
+  });
+
+  test('keeps it where another one takes its place, or without a screen reader', async () => {
+    mockScreenReader = true;
+    const { change } = await open(NOTHING, { panels: over });
+    await change({ panels: { ...over, right: { ...over.right, what: 'display' } } });
+    mockScreenReader = false;
+    await change({ panels: PANELS });
+    act(() => { jest.advanceTimersByTime(1000); });
+    expect(mockFocus).not.toHaveBeenCalled();
+  });
+});
+
 describe('fingers on the page', () => {
   beforeEach(() => patchReaderSettings(DEFAULTS));
 
@@ -287,6 +316,14 @@ describe('fingers on the page', () => {
     await tap('right');
     expect(Toast.show.mock.calls.map(([{ text1 }]) => text1)).toEqual(['reader_tap_hint']);
     expect(getReaderSettings().hintSeen).toBe(true);
+  });
+
+  test('and stands under the bar that the tap has brought', async () => {
+    await start();
+    const bar = tree.root.findAll(node => node.props.onLayout && [node.props.style].flat(9).some(style => style?.top === 0))[0];
+    await act(async () => bar.props.onLayout({ nativeEvent: { layout: { height: 56 } } }));
+    await tap('middle');
+    expect(Toast.show.mock.calls[0][0].topOffset).toBeGreaterThan(56);
   });
 
   test('a swipe that went far enough changes the chapter and saves the place', async () => {

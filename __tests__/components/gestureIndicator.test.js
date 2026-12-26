@@ -34,6 +34,7 @@ function open(props) {
     show: what => act(() => ref.current.show(what)),
     empty: () => tree.toJSON() === null,
     texts: () => tree.root.findAllByType('Text').map(({ props: { children } }) => children),
+    limits: () => tree.root.findAllByType('Text').map(({ props }) => props.maxFontSizeMultiplier),
     icon: () => tree.root.findByType('Icon').props.name,
     // How much of the ring is filled.
     ring: () => {
@@ -60,7 +61,7 @@ test('nothing until the fingers do something, and after they have', () => {
 });
 
 test('a pull stands over the bar, and says when it is enough', () => {
-  const { show, texts, icon, ring, place, touches } = open({ bottom: 130 });
+  const { show, texts, limits, icon, ring, place, touches } = open({ bottom: 130 });
   show({ pull: 75 });
   expect(texts()).toEqual(['reader_pull_up_next']);
   expect(icon()).toBe('arrow-upward');
@@ -70,6 +71,8 @@ test('a pull stands over the bar, and says when it is enough', () => {
   show({ pull: 400 });
   expect(texts()).toEqual(['reader_release_next']);
   expect(ring()).toBe(1);
+  // Very large text would leave the window.
+  expect(limits()).toEqual([1.4]);
 });
 
 test('a swipe names the chapter, at the side that it comes from', () => {

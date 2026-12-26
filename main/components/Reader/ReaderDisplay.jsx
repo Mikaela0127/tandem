@@ -1,6 +1,6 @@
-// What can be set while reading: brightness and the paper behind the text, and its font and layout. On a phone each
-// of the two stands in a low sheet in place of the bars, with the text above it changing at once; on
-// a tablet both stand in the panel at the right.
+// What can be set while reading: brightness and the paper behind the text, and its font and layout.
+// On a phone each of the two stands in a low sheet in place of the bars, with the text above it
+// changing at once; on a tablet both stand in the panel at the right.
 import React, { Fragment, useEffect, useRef } from 'react';
 import {
   AccessibilityInfo,
@@ -30,7 +30,7 @@ import {
   textSize,
   useReaderSettings,
 } from '../../reader/readerSettings';
-import { focusScreenReader, hiddenFromScreenReader } from '../../utils/accessibility';
+import { hiddenFromScreenReader, useScreenReaderFocus } from '../../utils/accessibility';
 import {
   HAS_BRIGHTNESS,
   lookAtBrightness,
@@ -332,18 +332,14 @@ const Reset = ({ theme }) => {
  * On a phone: one of the two, `tool` being 'light' or 'text', at the bottom of the reader. `onHeight`
  * gets the height it takes there.
  */
-export function ReaderSheet({ tool, theme, appTheme, chinese, screenReader, onClose, onHeight }) {
+export function ReaderSheet({ tool, theme, appTheme, chinese, onClose, onHeight }) {
   const { t } = useTranslation();
   const insets = useSafeAreaInsets();
   const { height } = useWindowDimensions();
   const textScale = useTextScale();
+  const stacked = textScale >= STACKED;
   const title = useRef(null);
-  useEffect(() => {
-    if (!screenReader) return undefined;
-    // Once it stands where it stays.
-    const wait = setTimeout(() => focusScreenReader(title.current), 300);
-    return () => clearTimeout(wait);
-  }, [screenReader]);
+  useScreenReaderFocus(title);
   return (
     <Animated.View
       entering={FadeInDown.duration(200)}
@@ -352,7 +348,7 @@ export function ReaderSheet({ tool, theme, appTheme, chinese, screenReader, onCl
         styles.sheet,
         {
           maxHeight: Math.round(height * 0.7),
-          paddingBottom: Math.max(16, insets.bottom),
+          paddingBottom: Math.max(16, insets.bottom + 4),
           backgroundColor: theme.cardBackground,
           borderColor: theme.borderColor,
         },
@@ -361,16 +357,17 @@ export function ReaderSheet({ tool, theme, appTheme, chinese, screenReader, onCl
       onAccessibilityEscape={onClose}
     >
       <Fragment key={textScale}>
-        <View style={[styles.header, styles.sheetPart]}>
-          <Text
-            ref={title}
-            style={[styles.title, { color: theme.textColor }]}
-            accessibilityRole="header"
-            numberOfLines={1}
-          >
-            {tool === 'light' ? lightTitle(t) : t('reader_text_title')}
-          </Text>
-          {tool === 'text' ? <Reset theme={theme} /> : null}
+        <View style={[styles.header, styles.sheetPart, stacked && styles.headerStacked]}>
+          <View style={[styles.heading, stacked && styles.headingStacked]}>
+            <Text
+              ref={title}
+              style={[styles.title, stacked && styles.titleStacked, { color: theme.textColor }]}
+              accessibilityRole="header"
+            >
+              {tool === 'light' ? lightTitle(t) : t('reader_text_title')}
+            </Text>
+            {tool === 'text' ? <Reset theme={theme} /> : null}
+          </View>
           <TouchableOpacity
             style={styles.close}
             onPress={onClose}
@@ -439,7 +436,11 @@ const styles = StyleSheet.create({
   },
   sheetPart: { paddingHorizontal: 16 },
   header: { flexDirection: 'row', alignItems: 'center', minHeight: 44 },
+  headerStacked: { alignItems: 'flex-start' },
+  heading: { flex: 1, flexDirection: 'row', alignItems: 'center' },
+  headingStacked: { flexDirection: 'column', alignItems: 'flex-start' },
   title: { flex: 1, fontSize: 16, fontWeight: '600' },
+  titleStacked: { flex: 0 },
   // Its icon ends where the text does.
   close: { width: 44, height: 44, marginRight: -11, alignItems: 'center', justifyContent: 'center' },
   reset: { minHeight: 44, justifyContent: 'center', paddingHorizontal: 3 },
@@ -455,7 +456,7 @@ const styles = StyleSheet.create({
   pillText: { fontSize: 13 },
   pillOn: { fontWeight: '600' },
   paperName: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', columnGap: 12, minHeight: 36 },
-  // The ring around the chosen one needs the padding.
+  // The ring around the chosen one needs the padding: what scrolls is cut at its edge.
   circles: {
     flexDirection: 'row',
     flexWrap: 'wrap',
@@ -463,7 +464,7 @@ const styles = StyleSheet.create({
     rowGap: 12,
     width: '100%',
     maxWidth: 440,
-    paddingVertical: 4,
+    paddingVertical: 6,
   },
   circle: {
     width: CIRCLE,

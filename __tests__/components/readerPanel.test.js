@@ -9,11 +9,18 @@ const mockInsets = { top: 24, right: 0, bottom: 16, left: 0 };
 let mockWidth = 800;
 let mockBack = [];
 let mockFocused = true;
+let mockScreenReader = false;
+const mockFocus = jest.fn();
 const load = platform => {
   let loaded;
   jest.isolateModules(() => {
     jest.doMock('react', () => React);
     jest.doMock('react-native', () => ({
+      AccessibilityInfo: {
+        addEventListener: () => ({ remove: () => {} }),
+        isScreenReaderEnabled: async () => mockScreenReader,
+        sendAccessibilityEvent: (view, event) => mockFocus(view, event),
+      },
       BackHandler: {
         addEventListener: (_name, listener) => {
           mockBack.push(listener);
@@ -32,11 +39,13 @@ const load = platform => {
     }));
     jest.doMock('react-native-safe-area-context', () => ({ useSafeAreaInsets: () => mockInsets }));
     jest.doMock('react-native-vector-icons/MaterialIcons', () => 'Icon');
+    jest.doMock('react-native-vector-icons/MaterialCommunityIcons', () => 'Icon');
     jest.doMock('react-i18next', () => ({ useTranslation: () => ({ t: key => key }) }));
     jest.doMock('@react-navigation/native', () => ({ useIsFocused: () => mockFocused }));
     jest.doMock('@react-native-async-storage/async-storage', () => ({ getItem: async () => null, setItem: async () => {} }));
     loaded = {
       ReaderPanel: require('../../main/components/Reader/ReaderPanel').default,
+      PanelHeader: require('../../main/components/Reader/ReaderPanel').PanelHeader,
       useReaderPanels: require('../../main/utils/readerPanels').useReaderPanels,
       useContentWidth: require('../../main/utils/shell').useContentWidth,
     };
@@ -48,11 +57,11 @@ const IPAD = { OS: 'ios', isPad: true, Version: '26.1' };
 
 /** Both panels, as the reader has them. */
 const reader = platform => {
-  const { ReaderPanel, useReaderPanels, useContentWidth } = load(platform);
+  const { ReaderPanel, PanelHeader, useReaderPanels, useContentWidth } = load(platform);
   const seen = {};
   const Content = () => {
     seen.width = useContentWidth();
-    return null;
+    return <PanelHeader title="Title" onClose={() => {}} theme={{}} />;
   };
   const Reader = () => {
     const panels = useReaderPanels();
@@ -71,7 +80,7 @@ const reader = platform => {
     ));
   };
   act(() => {
-    seen.tree = create(<Reader />);
+    seen.tree = create(<Reader />, { createNodeMock: ({ props: { children } }) => children });
   });
   seen.where = () => [seen.panels.left.where, seen.panels.right.where];
   seen.press = (side, what) => act(() => seen.panels.toggle(side, what));
@@ -94,7 +103,34 @@ beforeEach(() => {
   mockBack = [];
   mockWidth = 800;
   mockFocused = true;
+  mockScreenReader = false;
+  mockFocus.mockClear();
   Object.assign(mockInsets, { left: 0, right: 0 });
+});
+
+describe('a screen reader', () => {
+  beforeEach(() => jest.useFakeTimers());
+  afterEach(() => jest.useRealTimers());
+  // The system has said first whether one is on.
+  const wait = async () => {
+    await act(async () => {});
+    act(() => jest.advanceTimersByTime(300));
+  };
+
+  test('goes to the title of a panel that lies over the text', async () => {
+    mockScreenReader = true;
+    reader(ANDROID).press('left', 'chapters');
+    await wait();
+    expect(mockFocus.mock.calls).toEqual([['Title', 'focus']]);
+  });
+
+  test('stays where it is when the panel stands beside the text', async () => {
+    mockScreenReader = true;
+    mockWidth = 1280;
+    reader(ANDROID).press('left', 'chapters');
+    await wait();
+    expect(mockFocus).not.toHaveBeenCalled();
+  });
 });
 
 describe('Back', () => {

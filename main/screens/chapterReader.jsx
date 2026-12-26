@@ -454,8 +454,10 @@ const ChapterReader = ({
       text1: t('reader_tap_hint'),
       text2: t('reader_tap_hint_more'),
       visibilityTime: 6000,
+      // Not over the bar that the same tap may have brought.
+      topOffset: insets.top + topBarHeight + 8,
     });
-  }, [sideTaps, screenReader, t]);
+  }, [sideTaps, screenReader, t, insets.top, topBarHeight]);
 
   // The bars come back, and the screen reader to the button that opened the sheet.
   const toolButtons = useRef({});
@@ -463,6 +465,16 @@ const ChapterReader = ({
     setTool(null);
     if (screenReader) setTimeout(() => focusScreenReader(toolButtons.current[tool]), BARS_FADE + 50);
   }, [tool, screenReader]);
+  // The same after a panel that lay over the text.
+  const over = [panels.left, panels.right].find(panel => panel.where === 'over')?.what;
+  const wasOver = useRef();
+  useEffect(() => {
+    const before = wasOver.current;
+    wasOver.current = over;
+    if (!before || over || !screenReader) return undefined;
+    const wait = setTimeout(() => focusScreenReader(toolButtons.current[before]), 100);
+    return () => clearTimeout(wait);
+  }, [over, screenReader]);
 
   const handleForwardButton = useCallback(async () => {
     if (hasNextChapter) {
@@ -772,6 +784,9 @@ const ChapterReader = ({
     const open = panels[side].what === what && panels[side].where !== 'away';
     return (
       <TouchableOpacity
+        ref={view => {
+          toolButtons.current[what] = view;
+        }}
         style={styles.topBarButton}
         hitSlop={HIT_SLOP}
         onPress={() => panels.toggle(side, what)}
@@ -881,7 +896,7 @@ const ChapterReader = ({
 
   // On a phone; a tablet has them in its top bar and panels.
   const tools = [
-    ['contents', 'format-list-bulleted', t('reader_tool_contents'), () => panels.toggle('left', 'chapters')],
+    ['chapters', 'format-list-bulleted', t('reader_tool_contents'), () => panels.toggle('left', 'chapters')],
     ['light', 'brightness-6', t('reader_tool_light'), () => setTool('light')],
     ['text', 'text-format', t('reader_tool_text'), () => setTool('text')],
   ];
@@ -994,8 +1009,7 @@ const ChapterReader = ({
           { backgroundColor: currentTheme.backgroundColor },
         ]}
         // As iOS does by itself under a view that is modal.
-        {...(Platform.OS === 'android' &&
-          hiddenFromScreenReader([panels.left.where, panels.right.where].includes('over')))}
+        {...(Platform.OS === 'android' && hiddenFromScreenReader(!!over))}
       >
         <WebView
           ref={webViewRef}
@@ -1040,7 +1054,6 @@ const ChapterReader = ({
             theme={currentTheme}
             appTheme={appTheme}
             chinese={chineseFonts}
-            screenReader={screenReader}
             onClose={closeTool}
             onHeight={setSheetHeight}
           />
