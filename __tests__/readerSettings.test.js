@@ -91,6 +91,11 @@ test('a remembered size does not count while the switch for it is off', async ()
   expect(store.textSize({ ...settings, customSize: true })).toBe(2);
 });
 
+test('the size that two fingers ask for is one that the slider has too', async () => {
+  await start();
+  expect([1.234, 1.25, 0.2, 9].map(store.nearestSize)).toEqual([1.2, 1.3, 0.5, 3]);
+});
+
 test('a change shows at once, and is there after the next start', async () => {
   await start();
   const changed = jest.fn();

@@ -265,6 +265,9 @@ export const ReaderWrapper = ({ route }) => {
           hasPreviousChapter={chapterData.hasPreviousChapter}
           onNextChapter={handleNextChapter}
           onPreviousChapter={handlePreviousChapter}
+          nextTitle={chapterList[chapterData.chapterIndex + 1]?.title}
+          previousTitle={chapterList[chapterData.chapterIndex - 1]?.title}
+          chapterTitles={chapterTitles}
           settingsDAO={settingsDAO}
           progressDAO={progressDAO}
           historyDAO={historyDAO}

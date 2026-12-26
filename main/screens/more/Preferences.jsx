@@ -579,6 +579,26 @@ const PreferencesScreen = ({ route }) => {
             style={[
               styles.settingItem,
               { borderBottomColor: currentTheme.borderColor },
+            ]}
+          >
+            <View style={styles.switchContainer}>
+              <Text
+                style={[{ color: currentTheme.textColor }, styles.settingText]}
+              >
+                {t('screen_preferences_setting_side_taps')}
+              </Text>
+              <Switch
+                value={readerSettings.sideTaps}
+                onValueChange={sideTaps => patchReaderSettings({ sideTaps })}
+                {...switchColors(currentTheme)}
+                accessibilityLabel={t('screen_preferences_setting_side_taps')}
+              />
+            </View>
+          </View>
+          <View
+            style={[
+              styles.settingItem,
+              { borderBottomColor: currentTheme.borderColor },
               { borderBottomWidth: 0 },
             ]}
           >

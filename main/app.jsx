@@ -387,7 +387,13 @@ const AppWrapper = () => {
                         listeners={{ transitionEnd: onHomeShown }}
                       />
                       <Stack.Screen name={'Work'} component={themed.Work} />
-                      <Stack.Screen name={'Reader'} component={themed.Reader} />
+                      {/* From iOS 26 on a swipe to the right goes back from anywhere: here it opens the
+                          previous chapter, and only one from the edge goes back. */}
+                      <Stack.Screen
+                        name={'Reader'}
+                        component={themed.Reader}
+                        options={{ fullScreenGestureEnabled: false }}
+                      />
                       <Stack.Screen name={'User'} component={themed.User} />
                       <Stack.Screen
                         name={'UserWork'}

@@ -63,6 +63,9 @@ export const TEXT_DEFAULTS = Object.freeze({
 /** The size to show the text in, 1 being normal. */
 export const textSize = settings => (settings.customSize ? settings.size : 1);
 
+/** The size next to `value` that there is, in the steps of the slider. */
+export const nearestSize = value => VALUES.size.check(value);
+
 let state = DEFAULTS;
 let source = null; // the SettingsDAO whose values these are
 let loading = null;

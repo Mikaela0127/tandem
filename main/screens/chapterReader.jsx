@@ -16,9 +16,9 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { WebView } from 'react-native-webview';
 import Icon from 'react-native-vector-icons/MaterialIcons';
 import LettersIcon from 'react-native-vector-icons/MaterialCommunityIcons';
-import Svg, { Circle } from 'react-native-svg';
 import AccessibleSlider from '../components/common/AccessibleSlider';
 import { CommentsScreen } from '../components/Reader/commentsScreen';
+import GestureIndicator from '../components/Reader/GestureIndicator';
 import { ReaderDisplay, ReaderSheet } from '../components/Reader/ReaderDisplay';
 import ReaderPanel, { PanelHeader } from '../components/Reader/ReaderPanel';
 import { getJsonSettings } from '../storage/jsonSettings';
@@ -35,11 +35,23 @@ import { useBeforeQuit } from '../utils/beforeQuit';
 import { useKeyCommands } from '../utils/keyCommands';
 import InAppBrowser from '../utils/inAppBrowser';
 import { useChineseFonts } from '../reader/chineseFonts';
-import { gestureScript, PULL_THRESHOLD } from '../reader/gestureScript';
+import {
+  gestureOptionsJs,
+  gestureScript,
+  PULL_THRESHOLD,
+  SWIPE_THRESHOLD,
+  tapAction,
+} from '../reader/gestureScript';
 import { macClickScript } from '../reader/macClickScript';
 import { positionScript } from '../reader/positionScript';
 import { pageThemeJs } from '../reader/pageTheme';
-import { useReaderSettings } from '../reader/readerSettings';
+import {
+  getReaderSettings,
+  nearestSize,
+  patchReaderSettings,
+  textSize,
+  useReaderSettings,
+} from '../reader/readerSettings';
 import { PAGE_ROOM, typeCssJs } from '../reader/typeCss';
 import { usePageType } from '../reader/usePageType';
 import { normalizeAnchor } from '../storage/dao/ProgressDAO';
@@ -59,45 +71,11 @@ const BARS_FADE = 300;
 const HIT_SLOP = { top: 6, bottom: 6 };
 // The bars have a fixed width to share: with very large text, uncapped labels would be cut off.
 const BAR_MAX_FONT_SCALE = 1.4;
-
-const PullIndicator = ({ progress, theme }) => {
-  const size = 60;
-  const strokeWidth = 5;
-  const radius = (size - strokeWidth) / 2;
-  const circumference = radius * 2 * Math.PI;
-  const strokeDashoffset = circumference - circumference * progress;
-
-  return (
-    <View style={styles.pullIndicatorContainer}>
-      <Svg width={size} height={size} viewBox={`0 0 ${size} ${size}`}>
-        <Circle
-          cx={size / 2}
-          cy={size / 2}
-          r={size / 2}
-          fill={theme.cardBackground}
-        />
-        <Circle
-          stroke={theme.primaryColor}
-          fill="transparent"
-          cx={size / 2}
-          cy={size / 2}
-          r={radius}
-          strokeWidth={strokeWidth}
-          strokeDasharray={circumference}
-          strokeDashoffset={strokeDashoffset}
-          strokeLinecap="round"
-          transform={`rotate(-90 ${size / 2} ${size / 2})`}
-        />
-      </Svg>
-      <Icon
-        name="arrow-upward"
-        size={28}
-        color={theme.primaryColor}
-        style={styles.pullIndicatorIcon}
-      />
-    </View>
-  );
-};
+// One screen on or back, for a tap at the side and for the keys: a few lines stay in sight.
+const SCREEN_ON = { pages: 0.88 };
+const SCREEN_BACK = { pages: -0.88 };
+// The size that two fingers ask for.
+const pinchedSize = scale => nearestSize(textSize(getReaderSettings()) * scale);
 
 const ChapterReader = ({
                          currentTheme,
@@ -114,6 +92,10 @@ const ChapterReader = ({
                          hasPreviousChapter,
                          onNextChapter,
                          onPreviousChapter,
+                         // Those of the chapters beside this one, and how to translate them.
+                         nextTitle,
+                         previousTitle,
+                         chapterTitles,
                          onProgressUpdate,
                          progressDAO,
                          historyDAO,
@@ -142,7 +124,6 @@ const ChapterReader = ({
   const textScale = useTextScale();
   const window = useWindowDimensions();
   const [scrollProgress, setScrollProgress] = useState(0);
-  const [pullDistance, setPullDistance] = useState(0);
   const [webViewReady, setWebViewReady] = useState(false);
   // How many pages the web view has loaded: it can load the same chapter again.
   const [pageCount, setPageCount] = useState(0);
@@ -156,6 +137,7 @@ const ChapterReader = ({
 
   const fadeAnim = useRef(new Animated.Value(0)).current;
   const webViewRef = useRef(null);
+  const indicatorRef = useRef(null);
   const progressSaveTimeoutRef = useRef(null);
   const lastSavedProgressRef = useRef(0);
   // Latest paragraph anchor reported by the WebView (see injected positionScript).
@@ -354,6 +336,17 @@ const ChapterReader = ({
     if (pageCount > 0) webViewRef.current?.injectJavaScript(roomJs);
   }, [roomJs, pageCount]);
 
+  // A finger that moves to the side is a screen reader's own, and on a Mac there is none.
+  const swipes = !screenReader && !IS_MAC;
+  const gestureJs = `${gestureOptionsJs({
+    previous: swipes && !!hasPreviousChapter,
+    next: swipes && !!hasNextChapter,
+    pinch: !screenReader,
+  })} true;`;
+  useEffect(() => {
+    if (pageCount > 0) webViewRef.current?.injectJavaScript(gestureJs);
+  }, [gestureJs, pageCount]);
+
   // The page is as large as the system's text size when it opens; textZoom follows a later
   // change on Android, and the place in the text is kept.
   const pageScale = useRef(textScale);
@@ -366,7 +359,6 @@ const ChapterReader = ({
   // Reset state when chapter changes
   useEffect(() => {
     setScrollProgress(0);
-    setPullDistance(0);
     setWebViewReady(false);
     setInitialProgressLoaded(false); // Reset this so it reloads for the new chapter
     setInitialScrollAttempted(false); // Reset scroll attempt status
@@ -445,12 +437,49 @@ const ChapterReader = ({
     setTool(null);
   }, [tool]);
 
+  // Whether a tap at the side moves the text by a screen: what stands over the text goes first.
+  const { sideTaps } = readerSettings;
+  const sides = sideTaps && !screenReader && !barsShown && !tool;
+  // Said once, at the first tap.
+  const showTapHint = useCallback(() => {
+    if (!sideTaps || screenReader || getReaderSettings().hintSeen) return;
+    patchReaderSettings({ hintSeen: true });
+    Toast.show({
+      type: 'success',
+      text1: t('reader_tap_hint'),
+      text2: t('reader_tap_hint_more'),
+      visibilityTime: 6000,
+    });
+  }, [sideTaps, screenReader, t]);
+
   // The bars come back, and the screen reader to the button that opened the sheet.
   const toolButtons = useRef({});
   const closeTool = useCallback(() => {
     setTool(null);
     if (screenReader) setTimeout(() => focusScreenReader(toolButtons.current[tool]), BARS_FADE + 50);
   }, [tool, screenReader]);
+
+  const handleForwardButton = useCallback(async () => {
+    if (hasNextChapter) {
+      if (progressSaveTimeoutRef.current) clearTimeout(progressSaveTimeoutRef.current);
+      if (!isIncognitoMode && scrollProgress > 0 && positionRestoredRef.current) {
+        progressDAO.set(workId, chapterID, scrollProgress, anchorRef.current);
+        lastSavedProgressRef.current = scrollProgress;
+      }
+      onNextChapter?.();
+    }
+  }, [hasNextChapter, onNextChapter, isIncognitoMode, scrollProgress, workId, chapterID, progressDAO]);
+
+  const handleBackButton = useCallback(async () => {
+    if (hasPreviousChapter) {
+      if (progressSaveTimeoutRef.current) clearTimeout(progressSaveTimeoutRef.current);
+      if (!isIncognitoMode && scrollProgress > 0 && positionRestoredRef.current) {
+        progressDAO.set(workId, chapterID, scrollProgress, anchorRef.current);
+        lastSavedProgressRef.current = scrollProgress;
+      }
+      onPreviousChapter?.();
+    }
+  }, [hasPreviousChapter, onPreviousChapter, isIncognitoMode, scrollProgress, workId, chapterID, progressDAO]);
 
   // Handle messages coming from the WebView
   const handleMessage = useCallback(
@@ -464,6 +493,8 @@ const ChapterReader = ({
           case 'webview-ready': {
             setWebViewReady(true);
             setPageCount(count => count + 1);
+            // Of a page that went away under the finger.
+            indicatorRef.current?.show(null);
             if (data.key === chapterKey) translation.onPageReady();
             if (data.key !== chapterKey || !positionLoadedRef.current) break;
             // A new page for this chapter, including a reload of the same chapter
@@ -531,20 +562,46 @@ const ChapterReader = ({
             break;
           }
           case 'tap': {
-            toggleBars();
+            const action = tapAction(data, { sides, hasNext: hasNextChapter });
+            if (action === 'bars') toggleBars();
+            else if (action === 'next') handleForwardButton();
+            else if (action) sendWebViewCommand('scrollBy', action === 'on' ? SCREEN_ON : SCREEN_BACK);
+            showTapHint();
             break;
           }
           case 'pull': {
             if (hasNextChapter && Number.isFinite(data.distance)) {
-              setPullDistance(data.distance);
+              indicatorRef.current?.show({ pull: data.distance });
             }
             break;
           }
           case 'pullEnd': {
-            if (hasNextChapter && Number.isFinite(data.distance) && data.distance > PULL_THRESHOLD) {
-              onNextChapter?.();
+            indicatorRef.current?.show(null);
+            if (data.distance > PULL_THRESHOLD) handleForwardButton();
+            break;
+          }
+          case 'swipe': {
+            if (Number.isFinite(data.distance)) {
+              indicatorRef.current?.show({ swipe: data.distance, next: data.next === true });
             }
-            setPullDistance(0);
+            break;
+          }
+          case 'swipeEnd': {
+            indicatorRef.current?.show(null);
+            if (!(data.distance >= SWIPE_THRESHOLD)) break;
+            if (data.next === true) handleForwardButton();
+            else handleBackButton();
+            break;
+          }
+          case 'pinch': {
+            if (Number.isFinite(data.scale)) indicatorRef.current?.show({ size: pinchedSize(data.scale) });
+            break;
+          }
+          case 'pinchEnd': {
+            indicatorRef.current?.show(null);
+            if (!Number.isFinite(data.scale)) break;
+            const size = pinchedSize(data.scale);
+            if (size !== textSize(getReaderSettings())) patchReaderSettings({ size, customSize: true });
             break;
           }
           case 'fonts': {
@@ -566,8 +623,11 @@ const ChapterReader = ({
     [
       onProgressUpdate,
       toggleBars,
+      sides,
+      showTapHint,
       hasNextChapter,
-      onNextChapter,
+      handleForwardButton,
+      handleBackButton,
       isIncognitoMode,
       workId,
       chapterID,
@@ -579,28 +639,6 @@ const ChapterReader = ({
     ]
   );
 
-  const handleForwardButton = useCallback(async () => {
-    if (hasNextChapter) {
-      if (progressSaveTimeoutRef.current) clearTimeout(progressSaveTimeoutRef.current);
-      if (!isIncognitoMode && scrollProgress > 0 && positionRestoredRef.current) {
-        progressDAO.set(workId, chapterID, scrollProgress, anchorRef.current);
-        lastSavedProgressRef.current = scrollProgress;
-      }
-      onNextChapter?.();
-    }
-  }, [hasNextChapter, onNextChapter, isIncognitoMode, scrollProgress, workId, chapterID, progressDAO]);
-
-  const handleBackButton = useCallback(async () => {
-    if (hasPreviousChapter) {
-      if (progressSaveTimeoutRef.current) clearTimeout(progressSaveTimeoutRef.current);
-      if (!isIncognitoMode && scrollProgress > 0 && positionRestoredRef.current) {
-        progressDAO.set(workId, chapterID, scrollProgress, anchorRef.current);
-        lastSavedProgressRef.current = scrollProgress;
-      }
-      onPreviousChapter?.();
-    }
-  }, [hasPreviousChapter, onPreviousChapter, isIncognitoMode, scrollProgress, workId, chapterID, progressDAO]);
-
   const focused = useIsFocused();
   useBack(closeTool, focused && tool !== null);
   // Else Android spends the first arrow or space on finding a view for the focus.
@@ -611,16 +649,14 @@ const ChapterReader = ({
   // anew each time.
   const scroll = payload => held =>
     sendWebViewCommand('scrollBy', held ? { pages: payload.pages / 4, held } : payload);
-  const page = { pages: 0.88 };
-  const pageBack = { pages: -0.88 };
   useKeyCommands(
     [
-      { input: ' ', title: t('keys_page_down'), run: scroll(page) },
-      { input: ' ', shift: true, title: t('keys_page_up'), run: scroll(pageBack) },
-      { input: 'pageDown', run: scroll(page) },
-      { input: 'pageUp', run: scroll(pageBack) },
-      { input: 'right', run: scroll(page) },
-      { input: 'left', run: scroll(pageBack) },
+      { input: ' ', title: t('keys_page_down'), run: scroll(SCREEN_ON) },
+      { input: ' ', shift: true, title: t('keys_page_up'), run: scroll(SCREEN_BACK) },
+      { input: 'pageDown', run: scroll(SCREEN_ON) },
+      { input: 'pageUp', run: scroll(SCREEN_BACK) },
+      { input: 'right', run: scroll(SCREEN_ON) },
+      { input: 'left', run: scroll(SCREEN_BACK) },
       { input: 'down', run: scroll({ pages: 0.15 }) },
       { input: 'up', run: scroll({ pages: -0.15 }) },
       { input: 'home', run: scroll({ end: 'top' }) },
@@ -671,15 +707,9 @@ const ChapterReader = ({
           document.documentElement.scrollTop = message.payload.progress * tdmMaxScroll();
           webViewLog('WebView: Scrolled to progress ' + message.payload.progress);
           break;
-        case 'scrollBy': {
-          // By parts of the window, or to one end of the chapter.
-          tdmReaderScrolls();
-          const { pages, end, held } = message.payload;
-          const top = end === 'top' ? 0 : end === 'bottom' ? document.body.scrollHeight : window.scrollY + pages * window.innerHeight;
-          const calm = held || window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-          window.scrollTo({ top, behavior: calm ? 'auto' : 'smooth' });
+        case 'scrollBy':
+          tdmScrollBy(message.payload);
           break;
-        }
         // Add more cases for other commands as needed
         default:
           webViewLog('WebView: Unknown command from RN: ' + message.action);
@@ -720,6 +750,7 @@ const ChapterReader = ({
     window.addEventListener('scroll', handleScroll, { passive: true });
     tdmOnSettled = handleScroll;
 
+    ${gestureJs}
     ${gestureScript}
 
     // Indicate that initial JavaScript has been injected and WebView is ready for commands
@@ -929,27 +960,6 @@ const ChapterReader = ({
     </Animated.View>
   );
 
-  const renderPullIndicator = () => {
-    if (!hasNextChapter || pullDistance <= 0) return null;
-
-    const progress = Math.min(pullDistance / PULL_THRESHOLD, 1);
-    const opacity = Math.min(1, pullDistance / (PULL_THRESHOLD * 0.5));
-
-    return (
-      <View
-        style={[styles.pullContainer, { opacity, bottom: bottomHeight || insets.bottom }]}
-        pointerEvents="none"
-      >
-        <PullIndicator progress={progress} theme={currentTheme} />
-        <Text style={[styles.pullText, { color: currentTheme.textColor }]}>
-          {progress < 1
-            ? t('reader_pull_up_next')
-            : t('reader_release_next')}
-        </Text>
-      </View>
-    );
-  };
-
   const comments = (
     <CommentsScreen
       panel={IS_TABLET}
@@ -1005,7 +1015,14 @@ const ChapterReader = ({
             return false;
           }}
         />
-        {renderPullIndicator()}
+        <GestureIndicator
+          ref={indicatorRef}
+          bottom={bottomHeight || insets.bottom}
+          nextTitle={nextTitle}
+          previousTitle={previousTitle}
+          titles={chapterTitles}
+          theme={currentTheme}
+        />
         {renderTopBar()}
         {renderBottomBar()}
         {tool ? (
@@ -1205,29 +1222,6 @@ const styles = StyleSheet.create({
   },
   sliderTablet: {
     maxWidth: 560,
-  },
-  pullContainer: {
-    position: 'absolute',
-    left: 0,
-    right: 0,
-    // Fits the page's own bottom padding, so it does not cover the last lines.
-    height: 92,
-    justifyContent: 'center',
-    alignItems: 'center',
-  },
-  pullIndicatorContainer: {
-    width: 60,
-    height: 60,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  pullIndicatorIcon: {
-    position: 'absolute',
-  },
-  pullText: {
-    marginTop: 8,
-    fontSize: 14,
-    fontWeight: '500',
   },
 });
 
