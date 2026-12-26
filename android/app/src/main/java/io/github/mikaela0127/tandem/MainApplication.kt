@@ -14,6 +14,7 @@ import com.facebook.react.modules.network.OkHttpClientFactory
 import com.facebook.react.modules.network.OkHttpClientProvider
 import com.facebook.react.modules.network.ReactCookieJarContainer
 import com.swmansion.rnscreens.RNScreensPackage;
+import java.io.File
 
 class MainApplication : Application(), ReactApplication {
 
@@ -40,12 +41,15 @@ class MainApplication : Application(), ReactApplication {
   override fun onCreate() {
     super.onCreate()
     ProcessLifecycleOwner.get().lifecycle.addObserver(AppForegroundTracker)
-    // React Native's default client (10 MB cache, no timeouts) plus the redirect guard
-    // for translation provider requests. Built once, so every caller shares one cache
-    // directory and connection pool; each gets its own cookie jar container, as
-    // NetworkingModule expects.
+    // The folder of React Native's cache, which earlier versions had. It kept AO3's answers in
+    // plain text, and AO3 sends the session with every page. No file but the cookie store should
+    // hold that.
+    File(cacheDir, "http-cache").deleteRecursively()
+    // React Native's client without that cache (no timeouts), plus the redirect guard for
+    // translation provider requests. Built once, so every caller shares one connection
+    // pool; each gets its own cookie jar container, as NetworkingModule expects.
     val base by lazy {
-      OkHttpClientProvider.createClientBuilder(applicationContext)
+      OkHttpClientProvider.createClientBuilder()
           .addNetworkInterceptor(ProviderRedirectGuard())
           .build()
     }
