@@ -1,4 +1,5 @@
 import UIKit
+import WebKit
 import React
 import React_RCTAppDelegate
 import ReactAppDependencyProvider
@@ -14,6 +15,9 @@ class AppDelegate: UIResponder, UIApplicationDelegate {
     _ application: UIApplication,
     didFinishLaunchingWithOptions launchOptions: [UIApplication.LaunchOptionsKey: Any]? = nil
   ) -> Bool {
+    // Before React Native, whose network session takes the shared cache it finds.
+    NetworkCache.keepOffDisk()
+
     let delegate = ReactNativeDelegate()
     let factory = RCTReactNativeFactory(delegate: delegate)
     delegate.dependencyProvider = RCTAppDependencyProvider()
@@ -65,6 +69,8 @@ class SceneDelegate: UIResponder, UIWindowSceneDelegate {
       launchOptions: nil
     )
     TabletInput.watchSecondaryClicks(in: window)
+    // Last, so that the scripts already load on their own thread while WebKit starts.
+    NetworkCache.removeAO3Pages()
   }
 
   // React Native drops a light/dark change that arrives in the background, and never looks
@@ -76,6 +82,50 @@ class SceneDelegate: UIResponder, UIWindowSceneDelegate {
       object: window,
       userInfo: ["traitCollection": window.traitCollection]
     )
+  }
+
+  func sceneDidEnterBackground(_ scene: UIScene) {
+    NetworkCache.removeAO3Pages()
+  }
+}
+
+// iOS keeps requests and answers in the caches folder, headers included and in plain text. The
+// shared cache writes down what is sent, so the keys of translation services and the AO3 session.
+// WebKit writes down what comes back, and AO3 sends the session with every page. No file should
+// hold the keys in plain text, and none but the cookie store the session.
+enum NetworkCache {
+  private static let folder = FileManager.default
+    .urls(for: .cachesDirectory, in: .userDomainMask)[0]
+    .appendingPathComponent(Bundle.main.bundleIdentifier!, isDirectory: true)
+
+  // The files are those of earlier versions.
+  static func keepOffDisk() {
+    URLCache.shared = URLCache(memoryCapacity: 4 << 20, diskCapacity: 0)
+    for file in ["Cache.db", "Cache.db-shm", "Cache.db-wal", "fsCachedData"] {
+      try? FileManager.default.removeItem(at: folder.appendingPathComponent(file))
+    }
+  }
+
+  // Those of the hidden web view that passes AO3's bot check (main/web/WebviewFetcher.jsx).
+  // WebKit has no cache in memory alone that also keeps the cookies of the check and AO3's style
+  // sheets from one page to the next, so the pages go when the app is left, and at the next start
+  // if it ended in front. The pictures that chapters show from other sites stay.
+  static func removeAO3Pages() {
+    let pages = folder.appendingPathComponent("WebKit/NetworkCache")
+    guard FileManager.default.fileExists(atPath: pages.path) else { return }
+    let app = UIApplication.shared
+    var task = UIBackgroundTaskIdentifier.invalid
+    let end = {
+      app.endBackgroundTask(task)
+      task = .invalid
+    }
+    task = app.beginBackgroundTask(withName: "Remove AO3 pages", expirationHandler: end)
+    let store = WKWebsiteDataStore.default()
+    let types: Set = [WKWebsiteDataTypeDiskCache]
+    store.fetchDataRecords(ofTypes: types) { records in
+      let ao3 = records.filter { $0.displayName == "archiveofourown.org" }
+      store.removeData(ofTypes: types, for: ao3, completionHandler: end)
+    }
   }
 }
 
