@@ -600,6 +600,9 @@ const AdvancedSearchScreen = ({ currentTheme, onClose, onSearch, open }) => {
     await loadPresetsFromStorage();
   };
 
+  // The buttons of the title row.
+  const together = IS_TABLET || textScale > 1.2;
+
   return (
     // This panel opens under TopBar, which already clears the status bar, and
     // covers the bottom navigation, so the list's end needs the inset, and the sides do
@@ -804,12 +807,12 @@ const AdvancedSearchScreen = ({ currentTheme, onClose, onSearch, open }) => {
       </Modal>
 
       <View style={[styles.panelHeader, { borderBottomColor: currentTheme.borderColor }]}>
-        <View style={[styles.header, styles.panelHeaderRow, column, IS_TABLET && styles.tabletHeader]}>
+        <View style={[styles.header, styles.panelHeaderRow, column, together && styles.headerTogether]}>
           <Text
             style={[
               styles.headerTitle,
               { color: currentTheme.textColor },
-              IS_TABLET && styles.tabletHeaderTitle,
+              together && styles.headerTitleTogether,
             ]}
             accessibilityRole="header"
           >
@@ -1440,12 +1443,12 @@ const styles = StyleSheet.create({
   },
   // The line under it runs over the full width, also where the row is a centred column.
   panelHeader: { borderBottomWidth: hairline },
-  panelHeaderRow: { borderBottomWidth: 0 },
+  panelHeaderRow: { borderBottomWidth: 0, flexWrap: 'wrap', columnGap: 12, rowGap: 8 },
   headerTitle: { fontSize: 20, fontWeight: '600' },
-  // The buttons stay together at the end instead of spreading over a wide window, and go
-  // to a second line where a narrow one has no room for them.
-  tabletHeader: { flexWrap: 'wrap', justifyContent: 'flex-end', columnGap: 16, rowGap: 8 },
-  tabletHeaderTitle: { flexGrow: 1 },
+  // The buttons stay together at the end instead of spreading over a wide window, also on a
+  // second line where a narrow one has no room for them.
+  headerTogether: { justifyContent: 'flex-end', columnGap: 16 },
+  headerTitleTogether: { flexGrow: 1 },
   closeButton: { fontSize: 16, fontWeight: '600' },
   container: { flex: 1 },
   contentContainer: { padding: 16 },
