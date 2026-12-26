@@ -374,6 +374,7 @@
   "reader_release_next": "離して次の章へ",
   "reader_error_fallback": "これが表示された場合、重大なエラーが発生しています。",
   "reader_error_opening_link": "リンクを開けませんでした",
+  "reader_font_import_failed": "このファイルはフォントとして使えません",
   "global_search_search_in_library": "ライブラリ内を検索",
   "global_search_start_searching": "検索をはじめる",
   "global_search_search_across": "タグ、ファンダム、カップリング、キャラクターなどを横断検索",

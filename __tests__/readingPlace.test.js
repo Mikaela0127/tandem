@@ -240,6 +240,19 @@ test('another display of translations keeps the sentence at the top', () => {
   expect(page.report().anchor.seg).toBe(8);
 });
 
+test('at the top of a chapter, smaller text asks for the paragraphs that show now', () => {
+  const page = open();
+  page.init('bilingual');
+  jest.runAllTimers();
+  page.win.ReactNativeWebView = { postMessage: jest.fn() };
+  TEXT = 50;
+  page.win.tdmTextResized();
+  jest.runAllTimers();
+  expect(page.win.scrollY).toBe(0);
+  const sent = page.win.ReactNativeWebView.postMessage.mock.calls.map(([message]) => JSON.parse(message));
+  expect(sent).toEqual([expect.objectContaining({ type: 'tr:visible', first: 0, last: 6 })]);
+});
+
 test('larger text from the system keeps the sentence at the top', () => {
   const page = open();
   page.init('bilingual');

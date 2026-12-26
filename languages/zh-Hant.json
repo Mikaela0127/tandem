@@ -372,6 +372,7 @@
   "reader_release_next": "釋放進入下一章",
   "reader_error_fallback": "如果看到此訊息, 說明出現了嚴重問題",
   "reader_error_opening_link": "開啟連結時出錯",
+  "reader_font_import_failed": "這個檔案不能用作字型",
   "global_search_search_in_library": "在文庫中搜尋",
   "global_search_start_searching": "開始搜尋",
   "global_search_search_across": "搜尋標籤、同人圈、CP、角色等",

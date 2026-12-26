@@ -1,5 +1,16 @@
 import { Settings } from '../models/settings';
 
+const COLUMNS = [
+  'theme',
+  'isIncognitoMode',
+  'viewMode',
+  'fontSize',
+  'useCustomSize',
+  'font',
+  'fontFamily',
+  'useCustomFont',
+];
+
 export class SettingsDAO {
   constructor(db) {
     this.db = db;
@@ -31,38 +42,17 @@ export class SettingsDAO {
   }
 
   /**
-   * Saves or updates the application settings in the storage.
-   * @param {Settings} settings - The settings object to save.
+   * Writes the named settings and leaves the others as they are: more than one part of the app
+   * writes here. The row is there since the database was opened.
+   * @param {Partial<Settings>} changes
    */
-  async saveSettings(settings) {
-    const {
-      id,
-      theme,
-      isIncognitoMode,
-      viewMode,
-      fontSize,
-      useCustomSize,
-      font,
-      fontFamily,
-      useCustomFont,
-    } = settings;
+  async updateSettings(changes) {
+    const names = COLUMNS.filter(name => name in changes);
+    if (names.length === 0) return;
     try {
-      const incognitoModeInt = isIncognitoMode ? 1 : 0;
-      const useCustomSizeInt = useCustomSize ? 1 : 0;
-      const useCustomFontInt = useCustomFont ? 1 : 0;
       await this.db.executeSql(
-        `INSERT OR REPLACE INTO settings (id, theme, isIncognitoMode, viewMode, fontSize, useCustomSize, font, fontFamily, useCustomFont) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-        [
-          id,
-          theme,
-          incognitoModeInt,
-          viewMode,
-          fontSize,
-          useCustomSizeInt,
-          font,
-          fontFamily,
-          useCustomFontInt,
-        ],
+        `UPDATE settings SET ${names.map(name => `${name} = ?`).join(', ')} WHERE id = 1`,
+        names.map(name => (typeof changes[name] === 'boolean' ? Number(changes[name]) : changes[name])),
       );
     } catch (error) {
       console.error('Error saving settings:', error);

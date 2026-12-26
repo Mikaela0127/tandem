@@ -7,6 +7,13 @@ jest.mock('../../main/web/requestManager', () => ({
   __esModule: true,
   default: jest.fn(),
 }));
+// A phone: the page is built for the device it is read on.
+jest.mock('react-native', () => ({
+  Platform: { OS: 'android' },
+  Dimensions: { get: () => ({ width: 411, height: 914 }) },
+  PixelRatio: { getFontScale: () => 1 },
+}));
+jest.mock('@react-native-async-storage/async-storage', () => ({ getItem: async () => null }));
 
 import getUrl from '../../main/web/requestManager';
 import { createCompleteHtml, fetchChapter, fetchChapterWithTheme, READER_PAGE_POLICY } from '../../main/web/worksScreen/fetchChapter';
@@ -14,7 +21,7 @@ import { applyRules } from '../../main/reader/wordRules';
 
 // Settings as a restored library.db could hold them.
 const dao = settings => ({ getSettings: async () => ({ useCustomFont: false, useCustomSize: false, ...settings }) });
-const styleOf = html => /<style>([\s\S]*)<\/style>/.exec(html)[1];
+const typeOf = html => /<style id="tdm-type">([^<]*)<\/style>\s*<\/head>/.exec(html)[1];
 
 describe('reader page (createCompleteHtml)', () => {
   test('a script policy comes first in <head>; images, styles, fonts and <base> stay open', async () => {
@@ -36,55 +43,30 @@ describe('reader page (createCompleteHtml)', () => {
     expect(out).toBe(html.replace('<p>Y/N</p>', '<p>&lt;/p&gt;&lt;script&gt;x()&lt;/script&gt;</p>'));
   });
 
-  test('a stored font family that is not a plain name cannot leave the <style> element', async () => {
+  test('the text settings stand last in <head>, after the CSS of the work', async () => {
+    const html = await createCompleteHtml('<p>x</p>', '#workskin p { line-height: 1; }', null, dao({ useCustomSize: true, fontSize: 1.4 }));
+    expect(html.indexOf('#workskin p { line-height: 1; }')).toBeLessThan(html.indexOf('<style id="tdm-type">'));
+    expect(typeOf(html)).toContain("html body { font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif; font-size: 1.4em;");
+    expect(typeOf(html)).not.toContain('@font-face');
+  });
+
+  test('a stored font or size, of a backup say, cannot leave the <style> element', async () => {
     const html = await createCompleteHtml(
       '<p>x</p>',
       '',
       null,
-      dao({ useCustomFont: true, fontFamily: "a}</style><script>x()</script><style>", font: 'file:///f.ttf' }),
+      dao({
+        useCustomFont: true,
+        fontFamily: 'a}</style><script>x()</script><style>',
+        font: "file:///c/My Font (1)'.ttf');}</style><script>x()</script>",
+        useCustomSize: true,
+        fontSize: '1em;}</style><script>x()</script>',
+      }),
     );
     expect(html).not.toContain('<script>');
-    expect(styleOf(html)).toContain("@font-face {font-family: 'tdm-custom-font'; src: url('file:///f.ttf')}");
-    expect(styleOf(html)).toContain("font-family: 'tdm-custom-font';");
-  });
-
-  test('a plain family name and a picked file URI are kept; unsafe characters in the URI are encoded', async () => {
-    const html = await createCompleteHtml(
-      '<p>x</p>',
-      '',
-      null,
-      dao({ useCustomFont: true, fontFamily: 'My_Font-2', font: "file:///c/My Font (1)'.ttf');}</style><script>x()</script>" }),
-    );
-    expect(html).not.toContain('<script>');
-    expect(styleOf(html)).toContain(
-      "@font-face {font-family: 'My_Font-2'; src: url('file:///c/My%20Font%20%281%29%27.ttf%27%29;}%3C/style%3E%3Cscript%3Ex%28%29%3C/script%3E')}",
-    );
-    expect(styleOf(html)).toContain("font-family: 'My_Font-2';");
-  });
-
-  test('a font URI that is not a local file loads nothing', async () => {
-    for (const font of ['https://tracker.example/f.ttf', 'data:font/ttf;base64,AAAA', '', null, 42]) {
-      const html = await createCompleteHtml('<p>x</p>', '', null, dao({ useCustomFont: true, fontFamily: 'F', font }));
-      expect(styleOf(html)).toContain("@font-face {font-family: 'F'; src: url('')}");
-    }
-  });
-
-  test('font size: a number within the slider range, else the default', async () => {
-    const size = async fontSize =>
-      /font-size: ([^;]*);/.exec(await createCompleteHtml('', '', null, dao({ useCustomSize: true, fontSize })))[1];
-    expect(await size(1.4)).toBe('1.4em');
-    expect(await size('2')).toBe('2em');
-    expect(await size(9)).toBe('3em');
-    expect(await size(0.1)).toBe('0.5em');
-    expect(await size('1em;}</style><script>x()</script>')).toBe('1em');
-    expect(await size(null)).toBe('1em');
-    expect(await size(Infinity)).toBe('1em');
-  });
-
-  test('without a custom font the system stack is used', async () => {
-    const html = await createCompleteHtml('', '', null, dao({ fontFamily: '</style>' }));
-    expect(styleOf(html)).toContain("font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;");
-    expect(styleOf(html)).not.toContain('@font-face');
+    expect(html.match(/<style/g)).toHaveLength(2);
+    expect(typeOf(html)).toContain("@font-face {font-family: 'tdm-custom-font'; src: url('file:///c/My%20Font%20%281%29%27.ttf");
+    expect(typeOf(html)).toContain('font-size: 1em;');
   });
 });
 

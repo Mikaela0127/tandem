@@ -50,22 +50,21 @@ export async function getJsonSettings() {
   }
 }
 
-export async function saveJsonSettings(jsonSettings) {
-  try {
-    return await AsyncStorage.setItem('Settings', JSON.stringify(jsonSettings));
-  } catch (error) {
-    console.error('Error saving JSON settings:', error);
-  }
-}
-
-// Saves a few settings over the stored ones. AsyncStorage merges them itself, so a
-// change made elsewhere meanwhile is kept, and a failed read cannot reset the rest.
+// Saves a few settings over the stored ones, and is the only way to write them: nothing may write
+// the whole object, which is older than what another part of the app has written since. AsyncStorage
+// merges them itself, so a failed read cannot reset the rest either.
 export async function updateJsonSettings(patch) {
   try {
     await AsyncStorage.mergeItem('Settings', JSON.stringify(patch));
   } catch (error) {
     console.error('Error updating JSON settings:', error);
   }
+}
+
+/** The onboarding is over, the first one or a later one. Resolves to all settings as they are now. */
+export async function finishOnboarding() {
+  await updateJsonSettings({ finishedOnboarding: true });
+  return { ...(await getJsonSettings()), finishedOnboarding: true };
 }
 
 /** A category was renamed or deleted: new bookmarks go where its works went. */

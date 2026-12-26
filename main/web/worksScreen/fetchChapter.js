@@ -1,4 +1,7 @@
+import { PixelRatio } from 'react-native';
 import { pageVariables } from '../../reader/pageTheme';
+import { loadReaderSettings } from '../../reader/readerSettings';
+import { pageTypeCss, TYPE_STYLE_ID } from '../../reader/typeCss';
 import { getDownloaded, isDownloaded } from '../../downloads/Downloader';
 import getUrl from '../requestManager';
 import { escapeStyleText, sanitizeStoredHtml, serializeElement } from './serializeHtml';
@@ -136,45 +139,10 @@ function getElementText(element) {
 export const READER_PAGE_POLICY =
   '<meta http-equiv="Content-Security-Policy" content="script-src \'none\'; object-src \'none\'">';
 
-const DEFAULT_FONT_STACK = "-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif";
-// What Preferences makes of a font file's name; anything else gets a fixed name, which
-// only links the @font-face rule to the body.
-const FONT_FAMILY_NAME = /^[A-Za-z0-9_-]+$/;
-const CUSTOM_FONT_ALIAS = 'tdm-custom-font';
-
-// Settings come from the database, which an imported backup replaces wholesale, so
-// nothing from it reaches the <style> element unchecked.
-function fontStyles(settings) {
-  const s = settings || {};
-  const size = Number(s.fontSize);
-  // The same range as the Preferences slider.
-  const fontSize =
-    s.useCustomSize && Number.isFinite(size) && size > 0 ? `${Math.min(Math.max(size, 0.5), 3)}em` : '1em';
-  if (!s.useCustomFont) return { fontFace: '', fontFamily: DEFAULT_FONT_STACK, fontSize };
-  const name = FONT_FAMILY_NAME.test(String(s.fontFamily ?? '')) ? String(s.fontFamily) : CUSTOM_FONT_ALIAS;
-  return {
-    fontFace: `@font-face {font-family: '${name}'; src: url('${fontUrl(s.font)}')}`,
-    fontFamily: `'${name}'`,
-    fontSize,
-  };
-}
-
-// The picker's local copy: a file: URI (content: also accepted). Characters that could
-// end the CSS string or the <style> element are percent-encoded, which names the same
-// file. Anything else loads nothing.
-function fontUrl(value) {
-  const url = String(value ?? '');
-  if (!/^(file|content):/i.test(url)) return '';
-  return url.replace(/['"\\<>()\s\u0000-\u001f\u007f]/g, c =>
-    c.charCodeAt(0) < 0x80 ? `%${c.charCodeAt(0).toString(16).toUpperCase().padStart(2, '0')}` : encodeURIComponent(c),
-  );
-}
-
 export async function createCompleteHtml(chapterHtml, cssStyles, currentTheme, settingsDAO) {
   const themeCSS = currentTheme ? generateThemeCSS(currentTheme) : '';
 
-  const settings = await settingsDAO.getSettings();
-  const font = fontStyles(settings);
+  const settings = await loadReaderSettings(settingsDAO);
 
   return `<!DOCTYPE html>
 <html lang="en">
@@ -187,7 +155,6 @@ export async function createCompleteHtml(chapterHtml, cssStyles, currentTheme, s
   <style>
     /* Theme variables */
     ${themeCSS}
-    ${font.fontFace}
     
     .landmark {
         visibility: hidden;
@@ -204,15 +171,10 @@ export async function createCompleteHtml(chapterHtml, cssStyles, currentTheme, s
 
     /* Base styles for better readability with theme integration */
     body {
-      font-family: ${font.fontFamily};
-      line-height: 1.6;
-      max-width: 800px;
       margin: 0 auto;
-      padding: 20px;
       background-color: var(--bg-color, #fff);
       color: var(--text-color, #333);
       transition: background-color 0.3s ease, color 0.3s ease;
-      font-size: ${font.fontSize};
       overflow-wrap: break-word;
     }
     
@@ -281,6 +243,7 @@ export async function createCompleteHtml(chapterHtml, cssStyles, currentTheme, s
     /* AO3 extracted styles (will override theme styles where specifically defined) */
     ${escapeStyleText(cssStyles || '')}
   </style>
+  <style id="${TYPE_STYLE_ID}">${escapeStyleText(pageTypeCss(settings, PixelRatio.getFontScale()))}</style>
 </head>
 <body>
   <div id="workskin">

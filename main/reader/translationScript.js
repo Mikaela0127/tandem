@@ -301,6 +301,7 @@ export const TRANSLATION_SCRIPT_BODY = `
       tdmTrSetMode('original', null);
     }
 
+    // Line height and font of a translation follow the reader's settings (typeCss.js).
     function tdmTrInstallStyle() {
       if (tdmTr.styleEl) return;
       const style = document.createElement('style');
@@ -308,9 +309,9 @@ export const TRANSLATION_SCRIPT_BODY = `
       tdmTr.styleEl = style;
       style.textContent = [
         'body { overflow-anchor: none; }',
-        '#workskin .tdm-tr { display: block; margin-top: 0.35em; line-height: 1.75; }',
-        '#workskin .tdm-tr:lang(zh-Hant) { font-family: "PingFang TC", "Noto Sans CJK TC", "Source Han Sans TC", sans-serif; }',
-        '#workskin .tdm-tr:lang(zh-Hans) { font-family: "PingFang SC", "Noto Sans CJK SC", "Source Han Sans SC", sans-serif; }',
+        '#workskin .tdm-tr { display: block; margin-top: 0.35em; line-height: var(--tdm-tr-line, 1.75); }',
+        '#workskin .tdm-tr:lang(zh-Hant) { font-family: var(--tdm-tr-hant, "PingFang TC", "Noto Sans CJK TC", "Source Han Sans TC", sans-serif); }',
+        '#workskin .tdm-tr:lang(zh-Hans) { font-family: var(--tdm-tr-hans, "PingFang SC", "Noto Sans CJK SC", "Source Han Sans SC", sans-serif); }',
         'body.tdm-style-muted #workskin .tdm-tr { color: var(--secondary-text-color, #6b7280); font-size: 95%; }',
         'body.tdm-style-bar #workskin .tdm-tr { border-left: 2px solid var(--primary-color, #3b82f6); padding-left: 0.6em; }',
         'body.tdm-mode-original #workskin .tdm-tr, body.tdm-mode-original #workskin .tdm-st, body.tdm-mode-original .tdm-attr { display: none; }',
@@ -339,6 +340,7 @@ export const TRANSLATION_SCRIPT_BODY = `
       }, 200);
     }
     window.addEventListener('scroll', tdmTrReportVisible, { passive: true });
+    tdmOnTextResized = tdmTrReportVisible;
 
     // Long press on a paragraph opens React Native's sheet; the click that ends it must
     // not toggle the reader bars. Chips handle their own taps. Both run in the capture

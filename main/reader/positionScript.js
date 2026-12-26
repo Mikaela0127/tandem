@@ -35,6 +35,9 @@ export const POSITION_SCRIPT_BODY = `
     // null. Set by translationScript.
     let tdmTranslationOf = function () { return null; };
     let tdmStateLineOf = function () { return null; };
+    // Called when the text has another size or spacing: other paragraphs show then, at the top of
+    // the page without a scroll. Set by translationScript.
+    let tdmOnTextResized = function () {};
 
     function tdmHasOwnText(el) {
       for (let n = el.firstChild; n; n = n.nextSibling) {
@@ -298,8 +301,12 @@ export const POSITION_SCRIPT_BODY = `
       tdmPutBack();
     }
     window.addEventListener('resize', tdmWidthChanged);
-    // Called by the app: Android makes the text of an open page larger without a resize.
-    window.tdmTextResized = tdmHold;
+    // Called by the app: the reader's text settings, and Android's own text size, change an open
+    // page without a resize.
+    window.tdmTextResized = function () {
+      tdmHold();
+      tdmOnTextResized();
+    };
     // A tap, such as the one that shows the bars, leaves the page where it was.
     window.addEventListener('touchend', function (e) {
       tdmTouching = !!(e && e.touches && e.touches.length > 0);

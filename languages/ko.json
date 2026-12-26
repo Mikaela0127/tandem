@@ -374,6 +374,7 @@
   "reader_release_next": "놓으면 다음 챕터로 이동",
   "reader_error_fallback": "이 메시지가 표시된다면 심각한 오류가 발생한 것입니다",
   "reader_error_opening_link": "링크를 여는 중 오류가 발생했습니다",
+  "reader_font_import_failed": "이 파일은 글꼴로 사용할 수 없습니다",
   "global_search_search_in_library": "라이브러리에서 검색",
   "global_search_start_searching": "검색 시작",
   "global_search_search_across": "태그, 팬덤, 커플링, 캐릭터 등을 통합 검색합니다",

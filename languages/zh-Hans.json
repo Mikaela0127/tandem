@@ -410,6 +410,7 @@
   "reader_release_next": "释放进入下一章",
   "reader_error_fallback": "如果看到此消息, 说明出现了严重问题",
   "reader_error_opening_link": "打开链接时出错",
+  "reader_font_import_failed": "这个文件不能用作字体",
 
   "global_search_search_in_library": "在文库中搜索",
   "global_search_start_searching": "开始搜索",

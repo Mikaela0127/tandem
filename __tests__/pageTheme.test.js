@@ -1,6 +1,12 @@
 /* eslint-disable no-new-func -- the page's code is a source string; the test loads it as the WebView would */
 jest.mock('../main/downloads/Downloader', () => ({ __esModule: true, getDownloaded: jest.fn(), isDownloaded: jest.fn() }));
 jest.mock('../main/web/requestManager', () => ({ __esModule: true, default: jest.fn() }));
+jest.mock('react-native', () => ({
+  Platform: { OS: 'android' },
+  Dimensions: { get: () => ({ width: 411, height: 914 }) },
+  PixelRatio: { getFontScale: () => 1 },
+}));
+jest.mock('@react-native-async-storage/async-storage', () => ({ getItem: async () => null }));
 
 import { pageThemeJs } from '../main/reader/pageTheme';
 import { createCompleteHtml } from '../main/web/worksScreen/fetchChapter';

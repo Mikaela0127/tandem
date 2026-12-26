@@ -24,7 +24,7 @@ import Toast from 'react-native-toast-message';
 import { hairline, mono } from '../utils/tokens';
 import { hiddenFromScreenReader, useScreenReader } from '../utils/accessibility';
 import { useTextScale } from '../utils/windowSize';
-import { IS_ANDROID_TABLET, IS_MAC, IS_TABLET, readerLine, WEB_CONTENT_MODE } from '../utils/tablet';
+import { IS_ANDROID_TABLET, IS_MAC, IS_TABLET, WEB_CONTENT_MODE } from '../utils/tablet';
 import { EDGE_TO_EDGE } from '../utils/edgeToEdge';
 import { useTranslation } from 'react-i18next';
 import { useIsFocused, useNavigation } from '@react-navigation/native';
@@ -35,6 +35,9 @@ import { gestureScript, PULL_THRESHOLD } from '../reader/gestureScript';
 import { macClickScript } from '../reader/macClickScript';
 import { positionScript } from '../reader/positionScript';
 import { pageThemeJs } from '../reader/pageTheme';
+import { useReaderSettings } from '../reader/readerSettings';
+import { typeCssJs } from '../reader/typeCss';
+import { usePageType } from '../reader/usePageType';
 import { normalizeAnchor } from '../storage/dao/ProgressDAO';
 // Tandem: bilingual translation (translation design 8).
 import { applyWordReplaceRules } from '../reader/wordRules';
@@ -46,9 +49,6 @@ const BOTTOM_BAR_HEIGHT = 50;
 const HIT_SLOP = { top: 6, bottom: 6 };
 // The bars have a fixed width to share: with very large text, uncapped labels would be cut off.
 const BAR_MAX_FONT_SCALE = 1.4;
-
-// The longest line of the text, on a tablet.
-const lineJs = textScale => (IS_TABLET ? `document.body.style.maxWidth = '${readerLine(textScale)}';` : '');
 
 const PullIndicator = ({ progress, theme }) => {
   const size = 60;
@@ -127,11 +127,12 @@ const ChapterReader = ({
   const [scrollProgress, setScrollProgress] = useState(0);
   const [pullDistance, setPullDistance] = useState(0);
   const [webViewReady, setWebViewReady] = useState(false);
+  // How many pages the web view has loaded: it can load the same chapter again.
+  const [pageCount, setPageCount] = useState(0);
   const [isIncognitoMode, setIsIncognitoMode] = useState(false);
   const [commentsVisible, setCommentsVisible] = useState(false);
   const [initialProgressLoaded, setInitialProgressLoaded] = useState(false);
   const [initialScrollAttempted, setInitialScrollAttempted] = useState(false);
-  const [size, setSize] = useState(1);
   const [jsonSettings, setJsonSettings] = useState();
 
   const [modifiedHtmlContent, setModifiedHtmlContent] = useState(htmlContent);
@@ -195,7 +196,6 @@ const ChapterReader = ({
       try {
         const settings = await settingsDAO.getSettings();
         setIsIncognitoMode(settings.isIncognitoMode);
-        setSize(settings.fontSize);
         setJsonSettings(await getJsonSettings());
       } catch (error) {
         console.error('Error loading settings:', error);
@@ -324,13 +324,17 @@ const ChapterReader = ({
     if (webViewReady) webViewRef.current?.injectJavaScript(pageThemeJs(currentTheme));
   }, [currentTheme, webViewReady]);
 
+  // So do size, font and spacing of the text.
+  const readerSettings = useReaderSettings();
+  const typeCss = usePageType(webViewRef, pageCount, readerSettings, textScale);
+
   // The page is as large as the system's text size when it opens; textZoom follows a later
   // change on Android, and the place in the text is kept.
   const pageScale = useRef(textScale);
   useEffect(() => {
     if (Platform.OS !== 'android' || pageScale.current === textScale) return;
     pageScale.current = textScale;
-    webViewRef.current?.injectJavaScript(`${lineJs(textScale)} window.tdmTextResized && window.tdmTextResized(); true;`);
+    webViewRef.current?.injectJavaScript('window.tdmTextResized && window.tdmTextResized(); true;');
   }, [textScale]);
 
   // Reset state when chapter changes
@@ -424,6 +428,7 @@ const ChapterReader = ({
         switch (data.type) {
           case 'webview-ready': {
             setWebViewReady(true);
+            setPageCount(count => count + 1);
             if (data.key === chapterKey) translation.onPageReady();
             if (data.key !== chapterKey || !positionLoadedRef.current) break;
             // A new page for this chapter, including a reload of the same chapter
@@ -650,9 +655,7 @@ const ChapterReader = ({
 
     // Apply theme styles
     ${pageThemeJs(currentTheme)}
-    document.body.style.padding = '20px';
-    document.body.style.paddingBottom = '120px';
-    ${lineJs(textScale)}
+    ${typeCssJs(typeCss)}
     ${ jsonSettings && !jsonSettings.allowSelectingText &&
     "document.body.style.webkitUserSelect = 'none'; document.body.style.userSelect = 'none'"
     }

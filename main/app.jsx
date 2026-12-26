@@ -70,7 +70,7 @@ import {
 } from 'react-native-safe-area-context';
 import SystemNavigationBar from 'react-native-system-navigation-bar';
 import { setup, setupNotificationListeners } from './web/updater';
-import { getJsonSettings, saveJsonSettings } from './storage/jsonSettings';
+import { finishOnboarding, getJsonSettings } from './storage/jsonSettings';
 import { getTempPreset, setTempPreset } from './storage/jsonSearches';
 import { checkTagCanonical } from './web/other/tagUtils';
 import { UpdateDAO } from './storage/dao/UpdateDAO';
@@ -113,6 +113,7 @@ import TranslationUsageScreen from './screens/translation/TranslationUsageScreen
 import GlossaryListScreen from './screens/translation/GlossaryListScreen';
 import GlossaryEditScreen from './screens/translation/GlossaryEditScreen';
 import { initTranslationKeys } from './translation/configStore';
+import { loadReaderSettings } from './reader/readerSettings';
 import {JSErrorScreen} from "./screens/JSErrorScreen";
 import { deleteOldTemporaryBackups, finishInterruptedRestore } from './storage/Backups';
 
@@ -1017,6 +1018,7 @@ const App = () => {
       setupdateDAO(newUpdateDAO);
       setChapterDAO(newChapterDAO);
 
+      loadReaderSettings(newSettingsDAO);
       const loadedSettings = await newSettingsDAO.getSettings();
       setTheme(loadedSettings.theme);
       setIsIncognitoMode(loadedSettings.isIncognitoMode);
@@ -1148,12 +1150,7 @@ const App = () => {
             theme={theme}
             setTheme={settings.setTheme}
             currentTheme={currentTheme}
-            onFinish={() => {
-              jsonSettings.finishedOnboarding = true;
-              saveJsonSettings(jsonSettings).then(
-                getJsonSettings().then(setJsonSettings),
-              );
-            }}
+            onFinish={() => finishOnboarding().then(setJsonSettings)}
           />
         </View>
       </>

@@ -412,6 +412,7 @@
   "reader_release_next": "Release for next chapter",
   "reader_error_fallback": "Something went horribly wrong if you see this",
   "reader_error_opening_link": "Error opening link",
+  "reader_font_import_failed": "This file cannot be used as a font",
 
   "global_search_search_in_library": "Search in library",
   "global_search_start_searching": "Start searching",

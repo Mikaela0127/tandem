@@ -1,0 +1,124 @@
+// The reader's text settings as CSS. They stand in one style element after the work's own CSS, so
+// that they can change on an open page. A setting at its default adds no rule: the text then looks
+// as the work and the base style (web/worksScreen/fetchChapter.js) have it.
+import i18n from 'i18next';
+import { Platform } from 'react-native';
+import { IS_TABLET, readerLine } from '../utils/tablet';
+import { textSize } from './readerSettings';
+
+export const TYPE_STYLE_ID = 'tdm-type';
+
+const SYSTEM = "-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif";
+// The page's own name for the chosen file, whose name could be anything.
+export const FILE_FONT = 'tdm-custom-font';
+
+// Fonts for the text of a work, and for a translation into Chinese. In the text the Latin letters
+// come first; in a translation the Chinese font does, or its quotation marks and dashes would come
+// from a Latin one. Which Chinese fonts are there differs: Android has a serif as `serif`, a Mac has
+// Songti and Kaiti, an iPhone may have none of them.
+const faces = hant => {
+  const songti = hant ? "'Songti TC', 'Songti SC'" : "'Songti SC', 'Songti TC'";
+  const kaiti = hant ? "'Kaiti TC', 'Kaiti SC'" : "'Kaiti SC', 'Kaiti TC'";
+  return {
+    system: { stack: SYSTEM },
+    serif: {
+      stack: `ui-serif, ${songti}, serif`,
+      hant: '"Songti TC", "Noto Serif CJK TC", "Source Han Serif TC", "PingFang TC", serif',
+      hans: '"Songti SC", "Noto Serif CJK SC", "Source Han Serif SC", "PingFang SC", serif',
+    },
+    kai: {
+      stack: `ui-serif, ${kaiti}, serif`,
+      hant: '"Kaiti TC", "PingFang TC", sans-serif',
+      hans: '"Kaiti SC", "PingFang SC", sans-serif',
+    },
+    file: {
+      stack: `'${FILE_FONT}', ${SYSTEM}`,
+      hant: `"${FILE_FONT}", "PingFang TC", "Noto Sans CJK TC", "Source Han Sans TC", sans-serif`,
+      hans: `"${FILE_FONT}", "PingFang SC", "Noto Sans CJK SC", "Source Han Sans SC", sans-serif`,
+    },
+  };
+};
+
+// Between the text and the edge of a phone, and the longest line there, which only a phone held
+// sideways reaches.
+const PHONE_MARGINS = {
+  narrow: { side: 12, width: 900 },
+  normal: { side: 20, width: 800 },
+  wide: { side: 32, width: 680 },
+};
+
+// The picker's local copy: a file: URI (content: also accepted). Characters that could end the CSS
+// string or the <style> element are percent-encoded, which names the same file. Anything else loads
+// nothing.
+function fontUrl(value) {
+  const url = String(value ?? '');
+  if (!/^(file|content):/i.test(url)) return '';
+  return url.replace(/['"\\<>()\s\u0000-\u001f\u007f]/g, c =>
+    c.charCodeAt(0) < 0x80 ? `%${c.charCodeAt(0).toString(16).toUpperCase().padStart(2, '0')}` : encodeURIComponent(c),
+  );
+}
+
+// Everything in the work inherits font and line height from its root. The paragraphs of the story
+// itself are named too, to win over a work's rule for every <p>. A paragraph or box with a class of
+// its own (a chat message, a letter) keeps what the author gave it.
+const STORY_P = 'html #workskin .userstuff > p:not([class]), html #workskin > p:not([class])';
+// Those whose class nobody has styled, such as the ones a word processor leaves behind. In a rule of
+// its own: web views from before 2021 do not know the selector, and would drop the rule.
+const PLAIN_P = 'html #workskin p:where(:not(.userstuff [class] p))';
+
+/**
+ * The CSS of `settings` (readerSettings.js). `longest` is the longest line on a tablet, null on a
+ * phone; `hant` whether the app speaks Traditional Chinese; `opensFile` whether the page can open
+ * the font file itself (else fontFile.js hands it over).
+ */
+export function typeCss(settings, { longest = null, hant = false, opensFile = true } = {}) {
+  const { face, font, line, para, margin } = settings;
+  const { stack, hant: trHant, hans: trHans } = faces(hant)[face];
+  const phone = PHONE_MARGINS[margin];
+  const story = [];
+  const variables = [];
+  if (face !== 'system') {
+    story.push(`font-family: ${stack};`);
+    variables.push(`--tdm-tr-hant: ${trHant};`, `--tdm-tr-hans: ${trHans};`);
+  }
+  if (line !== 1.6) {
+    story.push(`line-height: ${line};`);
+    // Chinese needs a little more than the text it stands under.
+    variables.push(`--tdm-tr-line: ${+(line + 0.15).toFixed(2)};`);
+  }
+  const rules = [
+    face === 'file' && opensFile ? `@font-face {font-family: '${FILE_FONT}'; src: url('${fontUrl(font)}')}` : '',
+    `html body { font-family: ${stack}; font-size: ${textSize(settings)}em; line-height: ${line}; ` +
+      `max-width: ${longest ?? `${phone.width}px`}; padding: 20px ${longest ? 20 : phone.side}px 120px; }`,
+    variables.length > 0 ? `:root { ${variables.join(' ')} }` : '',
+    story.length > 0 ? `html #workskin, ${STORY_P} { ${story.join(' ')} }` : '',
+    // The gap is the larger one of the two margins that meet, so both are set.
+    ...(para !== 1
+      ? [STORY_P, PLAIN_P].map(which => `${which} { margin-top: ${para}em; margin-bottom: ${para}em; }`)
+      : []),
+  ];
+  return rules.filter(Boolean).join('\n');
+}
+
+/** The same for this device, at a text size of the system. */
+export const pageTypeCss = (settings, textScale) =>
+  typeCss(settings, {
+    longest: IS_TABLET ? readerLine(textScale, settings.margin) : null,
+    hant: String(i18n.language).startsWith('zh-Hant'),
+    opensFile: Platform.OS === 'android',
+  });
+
+/** Puts such CSS on an open page. The place in the text is kept, also while a font still loads. */
+export const typeCssJs = css => `
+    (function (css) {
+      var style = document.getElementById('${TYPE_STYLE_ID}');
+      if (!style || style.textContent === css) return;
+      style.textContent = css;
+      var hold = function () {
+        if (window.tdmTextResized) window.tdmTextResized();
+      };
+      hold();
+      if (document.fonts) document.fonts.load("1em '${FILE_FONT}'").then(hold, function () {});
+    })(${JSON.stringify(css)});
+    true;
+`;

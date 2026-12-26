@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   Alert,
   ScrollView,
@@ -14,7 +14,7 @@ import AccessibleSlider from '../../components/common/AccessibleSlider';
 import {
   DOWNLOAD_WHILE_READING,
   getJsonSettings,
-  saveJsonSettings,
+  updateJsonSettings,
   UPDATE_INTERVALS,
   UPDATE_RESTRICTIONS,
 } from '../../storage/jsonSettings';
@@ -26,12 +26,16 @@ import {
   themeOption,
   themeOptions,
 } from '../../utils/themeChoice';
-import { column, IS_MAC, IS_TABLET } from '../../utils/tablet';
+import { column, IS_TABLET } from '../../utils/tablet';
 import { hairline, radius, switchColors } from '../../utils/tokens';
+import { useTextScale } from '../../utils/windowSize';
+import { chooseFont } from '../../reader/fontFile';
+import { patchReaderSettings, useReaderSettings } from '../../reader/readerSettings';
+import { TYPE_STYLE_ID } from '../../reader/typeCss';
+import { usePageType } from '../../reader/usePageType';
 import CustomDropdown from '../../components/common/CustomDropdown';
 import Segmented from '../../components/common/Segmented';
 import { getFlagImage } from '../../utils/FlagUtils';
-import { keepLocalCopy, pick } from '@react-native-documents/picker';
 import { useTranslation } from 'react-i18next';
 import {
   availableLanguages,
@@ -41,10 +45,6 @@ import { useNavigation } from '@react-navigation/native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { DEFAULT_CATEGORY, loadCategories } from '../../storage/categories';
 import BackButton from '../../components/common/BackButton';
-
-// The Mac's panel goes by Apple's own names for kinds of files: with none it knows, every file
-// could be chosen.
-const FONT_FILES = IS_MAC ? ['public.truetype-ttf-font', 'public.opentype-font'] : ['font/ttf', 'font/otf'];
 
 const PreferencesScreen = ({ route }) => {
   const {
@@ -58,12 +58,12 @@ const PreferencesScreen = ({ route }) => {
   } = route.params;
   const navigation = useNavigation();
 
+  // Size and font belong to the reader, whose own tools change them too.
+  const readerSettings = useReaderSettings();
+  const { size: fontSize, customSize: useCustomSize, fontFamily } = readerSettings;
+  const useCustomFont = readerSettings.face === 'file';
+
   // DB Settings State
-  const [fontSize, setFontSize] = useState(1.0);
-  const [useCustomSize, setUseCustomSize] = useState(false);
-  const [font, setFont] = useState('');
-  const [fontFamily, setFontFamily] = useState('');
-  const [useCustomFont, setUseCustomFont] = useState(false);
   const [theme, setLocalTheme] = useState(route.params.theme ?? currentTheme.name);
   const [localViewMode, setLocalViewMode] = useState('full');
 
@@ -103,11 +103,6 @@ const PreferencesScreen = ({ route }) => {
       // Load Database Settings (Appearance)
       const dbSettings = await settingsDAO.getSettings();
       if (dbSettings) {
-        setFontSize(dbSettings.fontSize || 1.0);
-        setUseCustomSize(dbSettings.useCustomSize || false);
-        setFont(dbSettings.font || '');
-        setFontFamily(dbSettings.fontFamily || 'Helvetica');
-        setUseCustomFont(dbSettings.useCustomFont || false);
         setLocalTheme(dbSettings.theme || 'light');
         setLocalViewMode(dbSettings.viewMode || 'full');
       }
@@ -143,65 +138,19 @@ const PreferencesScreen = ({ route }) => {
 
   const saveDbSettings = async newSettings => {
     try {
-      const settings = await settingsDAO.getSettings();
-      const updatedSettings = { ...settings, ...newSettings };
-      await settingsDAO.saveSettings(updatedSettings);
+      await settingsDAO.updateSettings(newSettings);
     } catch (error) {
       console.error('Error saving DB settings:', error);
     }
   };
 
-  const saveJsonSettingsData = async newSettings => {
-    try {
-      // Fetch fresh settings to prevent overwriting other fields
-      const currentSettings = await getJsonSettings();
-      const updatedSettings = { ...currentSettings, ...newSettings };
-      await saveJsonSettings(updatedSettings);
-    } catch (error) {
-      console.error('Error saving JSON settings:', error);
-    }
-  };
-
   // --- Handlers ---
 
-  const handleFontSizeChange = value => {
-    const clampedValue = Math.min(Math.max(value, 0.5), 3);
-    setFontSize(clampedValue);
-    saveDbSettings({ fontSize: clampedValue });
-  };
+  const handleFontSizeChange = value => patchReaderSettings({ size: value });
 
-  const toggleCustomSize = () => {
-    const newValue = !useCustomSize;
-    setUseCustomSize(newValue);
-    saveDbSettings({ useCustomSize: newValue });
-  };
+  const toggleCustomSize = () => patchReaderSettings({ customSize: !useCustomSize });
 
-  const handleFontChange = async () => {
-    const [picked] = await pick({ type: FONT_FILES });
-    if (!picked || !picked.name) return;
-
-    keepLocalCopy({
-      destination: 'cachesDirectory',
-      files: [{ uri: picked.uri, fileName: picked.name }],
-    }).then(([dest]) => {
-      const tempFontFamily = picked.name
-        .replace(/\.(?=.*\.)/g, '')
-        .split('.')[0]
-        // Letters of every script stay, for the name shown here; the reader page gives
-        // a name that is not plain ASCII one of its own.
-        .replace(/[\s!-,./:-@[-^`{-~]/g, '');
-
-      setFont(dest.localUri);
-      setFontFamily(tempFontFamily);
-      saveDbSettings({ fontFamily: tempFontFamily, font: dest.localUri });
-    });
-  };
-
-  const toggleCustomFont = () => {
-    const newValue = !useCustomFont;
-    setUseCustomFont(newValue);
-    saveDbSettings({ useCustomFont: newValue });
-  };
+  const toggleCustomFont = () => patchReaderSettings({ face: useCustomFont ? 'system' : 'file' });
 
   const handleThemeChange = newTheme => {
     setLocalTheme(newTheme);
@@ -218,69 +167,69 @@ const PreferencesScreen = ({ route }) => {
   const handleShowChapterDate = () => {
     const newValue = !showChapterDate;
     setShowChapterDate(newValue);
-    saveJsonSettingsData({ showChapterDate: newValue });
+    updateJsonSettings({ showChapterDate: newValue });
   };
 
   const handleCompactNotifications = () => {
     const newValue = !compactNotifications;
     setCompactNotifications(newValue);
-    saveJsonSettingsData({ compactNotifications: newValue });
+    updateJsonSettings({ compactNotifications: newValue });
   };
 
   const handlePreferDesc = () => {
     const newValue = !preferDesc;
     setPreferDesc(newValue);
-    saveJsonSettingsData({ showFullDescription: newValue });
+    updateJsonSettings({ showFullDescription: newValue });
   };
 
   const handleAllowSelect = () => {
     const newValue = !allowSelect;
     setAllowSelect(newValue);
-    saveJsonSettingsData({ allowSelectingText: newValue });
+    updateJsonSettings({ allowSelectingText: newValue });
   };
 
   const handlePreferHtml = () => {
     const newValue = !preferHtml;
     setPreferHtml(newValue);
-    saveJsonSettingsData({ preferHtml: newValue });
+    updateJsonSettings({ preferHtml: newValue });
   };
 
   const handleShowStatusBadge = () => {
     const newValue = !showStatusBadge;
     setShowStatusBadge(newValue);
-    saveJsonSettingsData({ showStatusBadge: newValue });
+    updateJsonSettings({ showStatusBadge: newValue });
   };
 
   const handleSyncBookmarksToLibrary = () => {
     const newValue = !syncBookmarksToLibrary;
     setSyncBookmarksToLibrary(newValue);
-    saveJsonSettingsData({ addBookmarksToCategory: newValue });
+    updateJsonSettings({ addBookmarksToCategory: newValue });
   };
 
   const handleUpdateBookmarkCategoryChange = value => {
     setSyncBookmarksToLibraryCategory(value);
-    saveJsonSettingsData({ bookmarksCategory: value });
+    updateJsonSettings({ bookmarksCategory: value });
   };
 
   const handleUpdateTimeChange = value => {
     setUpdateTime(value);
-    saveJsonSettingsData({ time: value });
+    updateJsonSettings({ time: value });
   };
 
   const handleUpdateRestrictionChange = value => {
     setUpdateRestriction(value);
-    saveJsonSettingsData({ updateRestriction: [value] });
+    updateJsonSettings({ updateRestriction: [value] });
   };
 
   const handleDownloadWhileReadinChange = value => {
     setDownloadWhileReading(value);
-    saveJsonSettingsData({ downloadWhileReading: value });
+    updateJsonSettings({ downloadWhileReading: value });
   };
 
   const handleDownloadOnUpdateChange = () => {
     const newValue = !downloadOnUpdate;
     setDownloadOnUpdate(newValue);
-    saveJsonSettingsData({ downloadOnUpdate: newValue });
+    updateJsonSettings({ downloadOnUpdate: newValue });
   };
 
   const handleLanguageChange = async lng => {
@@ -297,7 +246,7 @@ const PreferencesScreen = ({ route }) => {
           text: t('general_restart'),
           style: 'destructive',
           onPress: async () => {
-            await saveJsonSettingsData({ finishedOnboarding: false });
+            await updateJsonSettings({ finishedOnboarding: false });
             if (onRestartOnboarding) {
               onRestartOnboarding();
             } else {
@@ -311,6 +260,11 @@ const PreferencesScreen = ({ route }) => {
 
   // --- HTML Preview ---
 
+  // The page of the preview follows the text settings as an open chapter does.
+  const preview = useRef(null);
+  const [previewsLoaded, setPreviewsLoaded] = useState(0);
+  const typeCss = usePageType(preview, previewsLoaded, readerSettings, useTextScale());
+  const firstTypeCss = useRef(typeCss);
   const sampleHtml = useMemo(() => {
     return `
     <!DOCTYPE html>
@@ -318,23 +272,9 @@ const PreferencesScreen = ({ route }) => {
     <head>
       <meta name="viewport" content="width=device-width, initial-scale=1.0">
       <style>
-        ${
-          useCustomFont
-            ? `@font-face {font-family: '${fontFamily}'; src: url('${font}')}`
-            : ''
-        }
-
         body {
-          font-family: ${
-            useCustomFont
-              ? `'${fontFamily}'`
-              : "-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif"
-          };
-          line-height: 1.6;
-          padding: 20px;
           background-color: ${currentTheme.backgroundColor};
           color: ${currentTheme.textColor};
-          font-size: ${useCustomSize ? fontSize + 'em' : '1em'};
         }
         h1 { 
           color: ${currentTheme.textColor};
@@ -356,18 +296,27 @@ const PreferencesScreen = ({ route }) => {
           border-radius: 4px;
         }
       </style>
+      <style id="${TYPE_STYLE_ID}">${firstTypeCss.current}</style>
+      <style>
+        html body {
+          max-width: none;
+          padding: 20px;
+        }
+      </style>
     </head>
     <body>
-      <h1>${t('screen_preferences_sample_title')}</h1>
-      <p>${t('screen_preferences_sample_text')}</p>
-      <blockquote>
-        <p>${t('screen_preferences_sample_blockquotes')}</p>
-      </blockquote>
-      <p>${t('screen_preferences_sample_end')}</p>
+      <div id="workskin">
+        <h1>${t('screen_preferences_sample_title')}</h1>
+        <p>${t('screen_preferences_sample_text')}</p>
+        <blockquote>
+          <p>${t('screen_preferences_sample_blockquotes')}</p>
+        </blockquote>
+        <p>${t('screen_preferences_sample_end')}</p>
+      </div>
     </body>
     </html>
   `;
-  }, [currentTheme, useCustomSize, fontSize, useCustomFont, fontFamily, font]);
+  }, [currentTheme]);
 
   function onBack() {
     navigation.goBack();
@@ -472,8 +421,10 @@ const PreferencesScreen = ({ route }) => {
             ]}
           >
             <WebView
+              ref={preview}
               originWhitelist={['*']}
               source={{ html: sampleHtml }}
+              onLoadEnd={() => setPreviewsLoaded(count => count + 1)}
               allowFileAccess={true}
               style={{ height: 180, backgroundColor: 'transparent' }}
               scalesPageToFit={true}
@@ -581,7 +532,7 @@ const PreferencesScreen = ({ route }) => {
                   },
                 ]}
                 activeOpacity={0.3}
-                onPress={handleFontChange}
+                onPress={() => chooseFont(t)}
                 accessibilityRole="button"
                 accessibilityLabel={`${t('screen_preferences_label_font')}, ${fontFamily}`}
               >
