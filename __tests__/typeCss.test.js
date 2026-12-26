@@ -25,9 +25,9 @@ const rules = text => text.split('\n');
 test('with every setting at its default, the page has the look it had without them', () => {
   expect(css()).toBe(
     "html body { font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif; " +
-      'font-size: 1em; line-height: 1.6; max-width: 800px; padding: 20px 20px 120px; }',
+      'font-size: 1em; line-height: 1.6; max-width: 800px; padding: 20px 20px var(--tdm-room, 120px); }',
   );
-  expect(css({}, { longest: '40em' })).toContain('max-width: 40em; padding: 20px 20px 120px;');
+  expect(css({}, { longest: '40em' })).toContain('max-width: 40em; padding: 20px 20px var(--tdm-room, 120px);');
   // Remembered, not used.
   expect(css({ size: 2, font: 'file:///f.ttf' })).toBe(css());
 });
@@ -81,9 +81,9 @@ test('the distance of paragraphs; web views without :where() keep the first of t
 });
 
 test('the margins of a phone; on a tablet they change the line, not the edge', () => {
-  expect(css({ margin: 'narrow' })).toContain('max-width: 900px; padding: 20px 12px 120px;');
-  expect(css({ margin: 'wide' })).toContain('max-width: 680px; padding: 20px 32px 120px;');
-  expect(css({ margin: 'wide' }, { longest: '34em' })).toContain('max-width: 34em; padding: 20px 20px 120px;');
+  expect(css({ margin: 'narrow' })).toContain('max-width: 900px; padding: 20px 12px var(--tdm-room, 120px);');
+  expect(css({ margin: 'wide' })).toContain('max-width: 680px; padding: 20px 32px var(--tdm-room, 120px);');
+  expect(css({ margin: 'wide' }, { longest: '34em' })).toContain('max-width: 34em; padding: 20px 20px var(--tdm-room, 120px);');
 });
 
 test("a translation follows the settings, and has today's look without them", () => {

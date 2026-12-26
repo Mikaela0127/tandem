@@ -24,6 +24,11 @@ export function silenceIcons() {
 /** iOS has no tab role in React Native: it would say nothing at all. */
 export const TAB_ROLE = Platform.OS === 'ios' ? 'button' : 'tab';
 
+/** Moves the screen reader to a view, such as the title of what has just come up. */
+export const focusScreenReader = view => {
+  if (view) AccessibilityInfo.sendAccessibilityEvent(view, 'focus');
+};
+
 /** Whether VoiceOver or TalkBack is on. */
 export function useScreenReader() {
   const [on, setOn] = useState(false);

@@ -12,7 +12,8 @@
 //   the fraction of the original and 1 to 2 (1 + fraction) that of the translation, so the
 //   place does not depend on whether the translation is there.
 // - `progress` keeps CO3's meaning, the scroll fraction (scrollY / maxScroll), which the
-//   slider also uses and which reaches 1 at the end of the chapter.
+//   slider also uses and which reaches 1 at the end of the chapter. The end is where the text
+//   has its usual room under it: what a sheet of the reader adds to that does not count.
 // - When the page changes width (the device is turned, a tablet window is resized) every
 //   line breaks anew. The place read before the change is held and put back, and it stays
 //   the reported one until the reader moves, so repeated changes do not add up.
@@ -35,6 +36,17 @@ export const POSITION_SCRIPT_BODY = `
     // null. Set by translationScript.
     let tdmTranslationOf = function () { return null; };
     let tdmStateLineOf = function () { return null; };
+    let tdmSheetRoom = 0; // under the text while a sheet stands over the page
+    // The scroll offset at the end of the chapter.
+    function tdmMaxScroll() {
+      return Math.max(0, document.body.scrollHeight - tdmSheetRoom - window.innerHeight);
+    }
+    // Called by the app: the room under the text, in pixels, and what a sheet adds to it.
+    window.tdmSetRoom = function (room, sheet) {
+      tdmSheetRoom = sheet;
+      document.documentElement.style.setProperty('--tdm-room', room + sheet + 'px');
+    };
+
     // Called when the text has another size or spacing: other paragraphs show then, at the top of
     // the page without a scroll. Set by translationScript.
     let tdmOnTextResized = function () {};
@@ -143,7 +155,7 @@ export const POSITION_SCRIPT_BODY = `
 
     function tdmCurrentPosition() {
       const scrollY = window.scrollY;
-      const maxScroll = Math.max(0, document.body.scrollHeight - window.innerHeight);
+      const maxScroll = tdmMaxScroll();
       const progress = maxScroll > 0 ? Math.min(scrollY / maxScroll, 1) : 0;
       const visible = tdmVisibleBlocks();
       return { progress: progress, anchor: visible.length ? tdmAnchorAt(visible, scrollY + 1, scrollY) : null };
@@ -156,8 +168,7 @@ export const POSITION_SCRIPT_BODY = `
       if (el && el.getClientRects().length > 0) {
         window.scrollTo(0, Math.max(0, tdmPlaceTop(el, anchor) + window.scrollY - 1));
       } else {
-        const maxScroll = Math.max(0, document.body.scrollHeight - window.innerHeight);
-        window.scrollTo(0, (position.progress || 0) * maxScroll);
+        window.scrollTo(0, (position.progress || 0) * tdmMaxScroll());
       }
     }
 
@@ -250,7 +261,7 @@ export const POSITION_SCRIPT_BODY = `
     function tdmPutBack() {
       if (tdmAwaited) tdmScrollToPosition(tdmAwaited);
       else if (tdmHeld.progress <= 0) window.scrollTo(0, 0);
-      else if (tdmHeld.progress >= 1) window.scrollTo(0, Math.max(0, document.body.scrollHeight - window.innerHeight));
+      else if (tdmHeld.progress >= 1) window.scrollTo(0, tdmMaxScroll());
       else tdmScrollToPosition(tdmHeld);
       tdmHeldAt = window.scrollY;
       tdmAwaitedAt = window.scrollY;

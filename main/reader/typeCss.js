@@ -7,6 +7,8 @@ import { IS_TABLET, readerLine } from '../utils/tablet';
 import { textSize } from './readerSettings';
 
 export const TYPE_STYLE_ID = 'tdm-type';
+// What the page has under the text without anything that needs more.
+export const PAGE_ROOM = 120;
 
 const SYSTEM = "-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif";
 // The page's own name for the chosen file, whose name could be anything.
@@ -37,6 +39,13 @@ const faces = hant => {
       hans: `"${FILE_FONT}", "PingFang SC", "Noto Sans CJK SC", "Source Han Sans SC", sans-serif`,
     },
   };
+};
+
+/** For chineseFonts.js: the font families to look for Chinese characters in, and the system's. */
+export const probedFonts = {
+  plain: SYSTEM,
+  serif: faces(false).serif.stack,
+  kai: `'Kaiti SC', 'Kaiti TC', ${SYSTEM}`,
 };
 
 // Between the text and the edge of a phone, and the longest line there, which only a phone held
@@ -89,7 +98,9 @@ export function typeCss(settings, { longest = null, hant = false, opensFile = tr
   const rules = [
     face === 'file' && opensFile ? `@font-face {font-family: '${FILE_FONT}'; src: url('${fontUrl(font)}')}` : '',
     `html body { font-family: ${stack}; font-size: ${textSize(settings)}em; line-height: ${line}; ` +
-      `max-width: ${longest ?? `${phone.width}px`}; padding: 20px ${longest ? 20 : phone.side}px 120px; }`,
+      `max-width: ${longest ?? `${phone.width}px`}; ` +
+      // The reader's bars and sheets need more (tdmSetRoom of positionScript.js).
+      `padding: 20px ${longest ? 20 : phone.side}px var(--tdm-room, ${PAGE_ROOM}px); }`,
     variables.length > 0 ? `:root { ${variables.join(' ')} }` : '',
     story.length > 0 ? `html #workskin, ${STORY_P} { ${story.join(' ')} }` : '',
     // The gap is the larger one of the two margins that meet, so both are set.

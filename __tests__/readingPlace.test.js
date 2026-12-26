@@ -73,9 +73,11 @@ function open({ count = COUNT } = {}) {
     };
     return p;
   });
-  const height = () => paragraphs.reduce((sum, p) => sum + p.height, 0);
+  let room = 0; // under the text
+  const height = () => paragraphs.reduce((sum, p) => sum + p.height, 0) + room;
   const doc = {
     readyState: 'complete', addEventListener() {}, getElementById: () => root, head: { appendChild() {} },
+    documentElement: { style: { setProperty(_name, value) { room = parseFloat(value); } } },
     body: {
       get scrollHeight() { return height(); },
       classList: { toggle: (name, on) => (on ? modes.add(name) : modes.delete(name)) },
@@ -266,4 +268,31 @@ test('larger text from the system keeps the sentence at the top', () => {
   jest.runAllTimers();
   expect(page.win.scrollY).toBeCloseTo(8 * 240 + 75.5, 1);
   expect(page.report().anchor.seg).toBe(8);
+});
+
+describe('a sheet over the page', () => {
+  // 20 paragraphs of 100 in a window of 300, and 120 under them: the end is at 1820.
+  const opened = () => {
+    const page = open();
+    page.win.tdmSetRoom(120, 0);
+    return page;
+  };
+
+  test('makes room to scroll the last lines clear of it, which counts as the end', () => {
+    const page = opened();
+    expect(page.scroll(5000)).toMatchObject({ progress: 1 });
+    expect(page.win.scrollY).toBe(1820);
+    page.win.tdmSetRoom(120, 200);
+    expect(page.report().progress).toBe(1);
+    expect(page.scroll(5000).progress).toBe(1);
+    expect(page.win.scrollY).toBe(2020);
+    expect(page.scroll(910).progress).toBe(0.5);
+  });
+
+  test('leaves the saved place at the same spot', () => {
+    const page = opened();
+    page.win.tdmSetRoom(120, 200);
+    page.restore({ key: '1:2', progress: 0.5, anchor: null });
+    expect(page.win.scrollY).toBe(910);
+  });
 });

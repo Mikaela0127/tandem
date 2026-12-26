@@ -7,6 +7,7 @@ import {
   StyleSheet,
   Text,
   TouchableOpacity,
+  useWindowDimensions,
   View,
 } from 'react-native';
 import Modal from '../components/common/AppModal';
@@ -14,14 +15,17 @@ import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { WebView } from 'react-native-webview';
 import Icon from 'react-native-vector-icons/MaterialIcons';
+import LettersIcon from 'react-native-vector-icons/MaterialCommunityIcons';
 import Svg, { Circle } from 'react-native-svg';
 import AccessibleSlider from '../components/common/AccessibleSlider';
 import { CommentsScreen } from '../components/Reader/commentsScreen';
+import { ReaderDisplay, ReaderSheet } from '../components/Reader/ReaderDisplay';
 import ReaderPanel, { PanelHeader } from '../components/Reader/ReaderPanel';
 import { getJsonSettings } from '../storage/jsonSettings';
 import Toast from 'react-native-toast-message';
 import { hairline, mono } from '../utils/tokens';
-import { hiddenFromScreenReader, useScreenReader } from '../utils/accessibility';
+import { focusScreenReader, hiddenFromScreenReader, useScreenReader } from '../utils/accessibility';
+import { useBack } from '../utils/useBack';
 import { useTextScale } from '../utils/windowSize';
 import { IS_ANDROID_TABLET, IS_MAC, IS_TABLET, WEB_CONTENT_MODE } from '../utils/tablet';
 import { EDGE_TO_EDGE } from '../utils/edgeToEdge';
@@ -30,12 +34,13 @@ import { useIsFocused, useNavigation } from '@react-navigation/native';
 import { useBeforeQuit } from '../utils/beforeQuit';
 import { useKeyCommands } from '../utils/keyCommands';
 import InAppBrowser from '../utils/inAppBrowser';
+import { useChineseFonts } from '../reader/chineseFonts';
 import { gestureScript, PULL_THRESHOLD } from '../reader/gestureScript';
 import { macClickScript } from '../reader/macClickScript';
 import { positionScript } from '../reader/positionScript';
 import { pageThemeJs } from '../reader/pageTheme';
 import { useReaderSettings } from '../reader/readerSettings';
-import { typeCssJs } from '../reader/typeCss';
+import { PAGE_ROOM, typeCssJs } from '../reader/typeCss';
 import { usePageType } from '../reader/usePageType';
 import { normalizeAnchor } from '../storage/dao/ProgressDAO';
 // Tandem: bilingual translation (translation design 8).
@@ -43,8 +48,14 @@ import { applyWordReplaceRules } from '../reader/wordRules';
 import { useChapterTranslation } from './translation/useChapterTranslation';
 
 const PROGRESS_SAVE_DEBOUNCE = 1000;
-// Height of the bottom bar without the padding that lifts it over the home indicator.
+// Height of the bottom bar's first row, and of the second one that phones have.
 const BOTTOM_BAR_HEIGHT = 50;
+const TOOLS_HEIGHT = 56;
+// A phone held sideways has the tools in the first row: its window is lower, and wide enough.
+const LOW_WINDOW = 480;
+const WIDE_WINDOW = 560;
+// How long the bars take to come and go.
+const BARS_FADE = 300;
 const HIT_SLOP = { top: 6, bottom: 6 };
 // The bars have a fixed width to share: with very large text, uncapped labels would be cut off.
 const BAR_MAX_FONT_SCALE = 1.4;
@@ -90,6 +101,8 @@ const PullIndicator = ({ progress, theme }) => {
 
 const ChapterReader = ({
                          currentTheme,
+                         // The app's own, which decides which of the two papers is set.
+                         appTheme,
                          workId,
                          workTitle,
                          chapterTitle,
@@ -110,7 +123,7 @@ const ChapterReader = ({
                          kudoHistoryDAO,
                          chapterDAO,
                          workDAO,
-                         // Of a tablet (utils/readerPanels.js); the chapters stand in ReaderWrapper.
+                         // See utils/readerPanels.js; the chapters stand in ReaderWrapper.
                          panels,
                        }) => {
   const { t } = useTranslation();
@@ -120,9 +133,14 @@ const ChapterReader = ({
   // A screen reader cannot find the bars while they are hidden. The page starts under the
   // top bar then, which would cover its first lines for good.
   const screenReader = useScreenReader();
-  const barsVisible = barsShown || screenReader;
+  // The sheet that stands in place of the bars, on a phone: 'light', 'text' or none.
+  const [tool, setTool] = useState(null);
+  const barsVisible = (barsShown || screenReader) && !tool;
   const [topBarHeight, setTopBarHeight] = useState(0);
+  const [bottomBarHeight, setBottomBarHeight] = useState(0);
+  const [sheetHeight, setSheetHeight] = useState(0);
   const textScale = useTextScale();
+  const window = useWindowDimensions();
   const [scrollProgress, setScrollProgress] = useState(0);
   const [pullDistance, setPullDistance] = useState(0);
   const [webViewReady, setWebViewReady] = useState(false);
@@ -156,8 +174,8 @@ const ChapterReader = ({
   chapterKeyRef.current = chapterKey;
   // The reader runs under the home indicator; its controls sit above it.
   const insets = useSafeAreaInsets();
-  const bottomBarPadding = Math.max(8, insets.bottom);
-  const bottomBarHeight = BOTTOM_BAR_HEIGHT + bottomBarPadding;
+  // What stands at the bottom, over the page.
+  const bottomHeight = tool ? sheetHeight || bottomBarHeight : barsVisible ? bottomBarHeight : 0;
   // Tandem: translation button, progress line, menus and the bridge's messages.
   const translation = useChapterTranslation({
     webViewRef,
@@ -168,8 +186,8 @@ const ChapterReader = ({
     workDAO,
     theme: currentTheme,
     t,
-    // The progress line: near the bottom edge while reading, over the bar while it shows.
-    lineBottom: barsVisible ? bottomBarHeight + 8 : insets.bottom + 16,
+    // The progress line: near the bottom edge while reading, over the bar or sheet while one shows.
+    lineBottom: bottomHeight > 0 ? bottomHeight + 8 : insets.bottom + 16,
     onOpenMenu: IS_TABLET ? () => panels.toggle('right', 'translation') : undefined,
     onMenuAction: () => {
       if (panels.right.where === 'over') panels.close('right');
@@ -326,6 +344,15 @@ const ChapterReader = ({
   // So do size, font and spacing of the text.
   const readerSettings = useReaderSettings();
   const typeCss = usePageType(webViewRef, pageCount, readerSettings, textScale);
+  const [chineseFonts, takeChineseFonts] = useChineseFonts(webViewRef, pageCount);
+
+  // The last lines can be scrolled clear of the bar, whether it shows or not, and of a sheet.
+  const room = Math.max(PAGE_ROOM, Math.round(bottomBarHeight) + 36);
+  const sheetRoom = tool ? Math.max(0, Math.round(sheetHeight) + 36 - room) : 0;
+  const roomJs = `window.tdmSetRoom && window.tdmSetRoom(${room}, ${sheetRoom}); true;`;
+  useEffect(() => {
+    if (pageCount > 0) webViewRef.current?.injectJavaScript(roomJs);
+  }, [roomJs, pageCount]);
 
   // The page is as large as the system's text size when it opens; textZoom follows a later
   // change on Android, and the place in the text is kept.
@@ -353,7 +380,7 @@ const ChapterReader = ({
   useEffect(() => {
     Animated.timing(fadeAnim, {
       toValue: barsVisible ? 1 : 0,
-      duration: 300,
+      duration: BARS_FADE,
       useNativeDriver: true,
     }).start();
   }, [barsVisible, fadeAnim]);
@@ -412,9 +439,18 @@ const ChapterReader = ({
     [currentTheme.backgroundColor, currentTheme.primaryColor, t],
   );
 
+  // A tap on the text shows the bars, or puts away whatever stands over it.
   const toggleBars = useCallback(() => {
-    setBarsShown(shown => !shown);
-  }, []);
+    setBarsShown(shown => !shown && !tool);
+    setTool(null);
+  }, [tool]);
+
+  // The bars come back, and the screen reader to the button that opened the sheet.
+  const toolButtons = useRef({});
+  const closeTool = useCallback(() => {
+    setTool(null);
+    if (screenReader) setTimeout(() => focusScreenReader(toolButtons.current[tool]), BARS_FADE + 50);
+  }, [tool, screenReader]);
 
   // Handle messages coming from the WebView
   const handleMessage = useCallback(
@@ -511,6 +547,10 @@ const ChapterReader = ({
             setPullDistance(0);
             break;
           }
+          case 'fonts': {
+            takeChineseFonts(data.found);
+            break;
+          }
           case 'log': {
             // Page logs stay out of release builds' system log.
             if (__DEV__) console.log('WebView Log:', data.message);
@@ -535,6 +575,7 @@ const ChapterReader = ({
       progressDAO,
       sendWebViewCommand,
       translation,
+      takeChineseFonts,
     ]
   );
 
@@ -561,6 +602,7 @@ const ChapterReader = ({
   }, [hasPreviousChapter, onPreviousChapter, isIncognitoMode, scrollProgress, workId, chapterID, progressDAO]);
 
   const focused = useIsFocused();
+  useBack(closeTool, focused && tool !== null);
   // Else Android spends the first arrow or space on finding a view for the focus.
   useEffect(() => {
     if (IS_ANDROID_TABLET && webViewReady && focused) webViewRef.current?.requestFocus();
@@ -602,6 +644,7 @@ const ChapterReader = ({
 
   const injectedJavaScript = `
     ${positionScript(chapterKey)}
+    ${roomJs}
     ${translation.script}
 
     // Function to send logs from WebView to React Native
@@ -625,10 +668,7 @@ const ChapterReader = ({
         case 'scrollToProgress':
           tdmReaderScrolls();
           // Scroll based on a progress value (0 to 1)
-          const contentHeight = document.body.scrollHeight;
-          const scrollViewHeight = window.innerHeight;
-          const maxScroll = Math.max(0, contentHeight - scrollViewHeight);
-          document.documentElement.scrollTop = message.payload.progress * maxScroll;
+          document.documentElement.scrollTop = message.payload.progress * tdmMaxScroll();
           webViewLog('WebView: Scrolled to progress ' + message.payload.progress);
           break;
         case 'scrollBy': {
@@ -689,7 +729,7 @@ const ChapterReader = ({
     true;
   `;
 
-  const renderPanelButton = (side, what, icon, label) => {
+  const renderPanelButton = (side, what, icon, label, Glyphs = Icon) => {
     const open = panels[side].what === what && panels[side].where !== 'away';
     return (
       <TouchableOpacity
@@ -700,10 +740,14 @@ const ChapterReader = ({
         accessibilityLabel={label}
         accessibilityState={{ expanded: open }}
       >
-        <Icon name={icon} size={22} color={open ? currentTheme.primaryColor : currentTheme.iconColor} />
+        <Glyphs name={icon} size={22} color={open ? currentTheme.primaryColor : currentTheme.iconColor} />
       </TouchableOpacity>
     );
   };
+  const topBarSide = [
+    styles.topBarSide,
+    IS_TABLET && (window.width < WIDE_WINDOW ? styles.topBarSideNarrow : styles.topBarSideTablet),
+  ];
 
   const renderTopBar = () => (
     <Animated.View
@@ -719,7 +763,7 @@ const ChapterReader = ({
       onLayout={({ nativeEvent }) => setTopBarHeight(nativeEvent.layout.height)}
     >
       <Fragment key={textScale}>
-      <View style={[styles.topBarSide, IS_TABLET && styles.topBarSideTablet]}>
+      <View style={topBarSide}>
         <TouchableOpacity
           style={styles.topBarButton}
           hitSlop={HIT_SLOP}
@@ -761,7 +805,8 @@ const ChapterReader = ({
           </Text>
         )}
       </View>
-      <View style={[styles.topBarSide, IS_TABLET && styles.topBarSideTablet, styles.topBarActions]}>
+      <View style={[topBarSide, IS_TABLET && styles.topBarSideTablet, styles.topBarActions]}>
+        {IS_TABLET && renderPanelButton('right', 'display', 'format-letter-case', t('reader_display'), LettersIcon)}
         {IS_TABLET ? (
           renderPanelButton('right', 'comments', 'chat-bubble-outline', t('component_comments_title'))
         ) : (
@@ -795,21 +840,53 @@ const ChapterReader = ({
     </TouchableOpacity>
   );
 
+  // On a phone; a tablet has them in its top bar and panels.
+  const tools = [
+    ['contents', 'format-list-bulleted', t('reader_tool_contents'), () => panels.toggle('left', 'chapters')],
+    ['light', 'brightness-6', t('reader_tool_light'), () => setTool('light')],
+    ['text', 'text-format', t('reader_tool_text'), () => setTool('text')],
+  ];
+  const toolsInFirstRow = window.height < LOW_WINDOW && window.width >= WIDE_WINDOW;
+  const renderTool = ([name, icon, label, open]) => (
+    <TouchableOpacity
+      key={name}
+      ref={view => {
+        toolButtons.current[name] = view;
+      }}
+      style={toolsInFirstRow ? styles.step : styles.tool}
+      onPress={open}
+      accessibilityRole="button"
+      accessibilityLabel={label}
+    >
+      <Icon name={icon} size={26} color={currentTheme.iconColor} />
+      {toolsInFirstRow ? null : (
+        <Text
+          style={[styles.toolName, { color: currentTheme.secondaryTextColor }]}
+          numberOfLines={1}
+          maxFontSizeMultiplier={BAR_MAX_FONT_SCALE}
+        >
+          {label}
+        </Text>
+      )}
+    </TouchableOpacity>
+  );
+
   const renderBottomBar = () => (
     <Animated.View
       style={[
         styles.bottomBar,
         {
           opacity: fadeAnim,
-          paddingBottom: bottomBarPadding,
+          paddingBottom: Math.max(8, insets.bottom),
           backgroundColor: currentTheme.backgroundColor,
           borderTopColor: currentTheme.borderColor,
         },
-        IS_TABLET && styles.bottomBarTablet,
       ]}
       pointerEvents={barsVisible ? 'auto' : 'none'}
+      onLayout={({ nativeEvent }) => setBottomBarHeight(nativeEvent.layout.height)}
     >
       <Fragment key={textScale}>
+      <View style={[styles.bottomRow, IS_TABLET && styles.bottomRowTablet]}>
       {renderStep('chevron-left', t('reader_previous_chapter'), hasPreviousChapter, handleBackButton)}
       <Text
         style={[styles.progressText, { color: currentTheme.textColor }]}
@@ -845,6 +922,9 @@ const ChapterReader = ({
         {currentChapterIndex + 1}/{totalChapters}
       </Text>
       {renderStep('chevron-right', t('screen_work_next_chapter'), hasNextChapter, handleForwardButton)}
+      {!IS_TABLET && toolsInFirstRow ? tools.map(renderTool) : null}
+      </View>
+      {IS_TABLET || toolsInFirstRow ? null : <View style={styles.tools}>{tools.map(renderTool)}</View>}
       </Fragment>
     </Animated.View>
   );
@@ -857,7 +937,7 @@ const ChapterReader = ({
 
     return (
       <View
-        style={[styles.pullContainer, { opacity, bottom: barsVisible ? bottomBarHeight : insets.bottom }]}
+        style={[styles.pullContainer, { opacity, bottom: bottomHeight || insets.bottom }]}
         pointerEvents="none"
       >
         <PullIndicator progress={progress} theme={currentTheme} />
@@ -896,7 +976,8 @@ const ChapterReader = ({
           { backgroundColor: currentTheme.backgroundColor },
         ]}
         // As iOS does by itself under a view that is modal.
-        {...(IS_ANDROID_TABLET && hiddenFromScreenReader([panels.left.where, panels.right.where].includes('over')))}
+        {...(Platform.OS === 'android' &&
+          hiddenFromScreenReader([panels.left.where, panels.right.where].includes('over')))}
       >
         <WebView
           ref={webViewRef}
@@ -906,7 +987,7 @@ const ChapterReader = ({
           allowFileAccess={true}
           source={{ html: modifiedHtmlContent || `<p>${t('reader_error_fallback')}</p>` }}
           style={styles.webView}
-          containerStyle={screenReader ? { marginTop: topBarHeight, marginBottom: bottomBarHeight } : undefined}
+          containerStyle={screenReader ? { marginTop: topBarHeight, marginBottom: bottomHeight } : undefined}
           injectedJavaScript={IS_MAC ? macClickScript + injectedJavaScript : injectedJavaScript}
           onMessage={handleMessage}
           showsVerticalScrollIndicator={false}
@@ -927,6 +1008,18 @@ const ChapterReader = ({
         {renderPullIndicator()}
         {renderTopBar()}
         {renderBottomBar()}
+        {tool ? (
+          <ReaderSheet
+            key={tool}
+            tool={tool}
+            theme={currentTheme}
+            appTheme={appTheme}
+            chinese={chineseFonts}
+            screenReader={screenReader}
+            onClose={closeTool}
+            onHeight={setSheetHeight}
+          />
+        ) : null}
         {translation.overlay}
 
         {IS_TABLET ? null : (
@@ -964,6 +1057,13 @@ const ChapterReader = ({
         >
           {panels.right.what === 'comments' ? (
             comments
+          ) : panels.right.what === 'display' ? (
+            <ReaderDisplay
+              theme={currentTheme}
+              appTheme={appTheme}
+              chinese={chineseFonts}
+              onClose={() => panels.close('right')}
+            />
           ) : (
             <>
               <PanelHeader
@@ -1013,9 +1113,12 @@ const styles = StyleSheet.create({
     width: 80,
     flexDirection: 'row',
   },
-  // Three buttons.
+  // Four buttons. Where the title would have too little room left, the side with fewer is smaller.
   topBarSideTablet: {
-    width: 120,
+    width: 160,
+  },
+  topBarSideNarrow: {
+    width: 80,
   },
   withPanels: { flexDirection: 'row' },
   panelMenu: { paddingVertical: 8 },
@@ -1050,14 +1153,31 @@ const styles = StyleSheet.create({
     bottom: 0,
     left: 0,
     right: 0,
-    flexDirection: 'row',
-    alignItems: 'center',
     paddingTop: 6,
-    paddingHorizontal: 8,
     borderTopWidth: hairline,
   },
-  bottomBarTablet: {
+  bottomRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    paddingHorizontal: 8,
+  },
+  bottomRowTablet: {
     justifyContent: 'center',
+  },
+  tools: {
+    flexDirection: 'row',
+    gap: 4,
+    minHeight: TOOLS_HEIGHT,
+    paddingHorizontal: 8,
+    paddingBottom: 4,
+  },
+  tool: {
+    flex: 1,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  toolName: {
+    fontSize: 12,
   },
   step: {
     width: 44,
