@@ -47,7 +47,7 @@ const onShowAllTags = jest.fn();
 const Page = ({ work, compact }) => (
   <WorkDetails
     work={work}
-    translations={useDetailTranslations(work, compact)}
+    translations={useDetailTranslations(work, compact, 'on')}
     compact={compact}
     theme={{}}
     openTagSearch={openTagSearch}
@@ -153,20 +153,26 @@ test('each of several categories has its own translation', () => {
 test('only what is on show is translated', () => {
   show({ category: 'F/M, M/M' });
   const vocabulary = ['Explicit', 'F/M', 'M/M', ...WORK.warnings];
-  expect(useTagTranslations).toHaveBeenLastCalledWith(WORK.tags.slice(0, 6), { workId: '900002', vocabulary });
+  const given = { enabled: true, revision: 'on', workId: '900002' };
+  expect(useTagTranslations).toHaveBeenLastCalledWith(WORK.tags.slice(0, 6), { ...given, vocabulary });
   show({ category: 'None' }, false);
   expect(useTagTranslations).toHaveBeenLastCalledWith(WORK.tags.slice(0, 12), {
-    workId: '900002',
+    ...given,
     vocabulary: ['Explicit', ...WORK.warnings],
   });
 });
 
-test('a page still without its work asks for nothing', () => {
-  const Waiting = () => (useDetailTranslations(null, true), null);
+test('a page still without its work or the settings asks for nothing', () => {
+  const Waiting = () => (useDetailTranslations(null, true, null), null);
   act(() => {
     tree = create(<Waiting />);
   });
-  expect(useTagTranslations).toHaveBeenCalledWith([], { workId: undefined, vocabulary: [] });
+  expect(useTagTranslations).toHaveBeenCalledWith([], {
+    enabled: false,
+    revision: null,
+    workId: undefined,
+    vocabulary: [],
+  });
 });
 
 describe('with large text', () => {

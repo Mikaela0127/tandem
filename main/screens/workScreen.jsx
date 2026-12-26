@@ -485,7 +485,7 @@ const ChapterInfoScreen = ({ route }) => {
   );
   // Translating this page (translation design 11.2). 'auto' follows "Translate search
   // results"; the menu turns it on for this page alone, or off to read the original.
-  const [results, setResults] = useState({ on: false, summaries: true, revision: '' });
+  const [results, setResults] = useState({ on: false, summaries: true, revision: '', tags: null });
   const [screenMode, setScreenMode] = useState('auto');
   // Counts the times the reader asked, so that asking again after a failure does.
   const [attempt, setAttempt] = useState(0);
@@ -500,6 +500,8 @@ const ChapterInfoScreen = ({ route }) => {
             summaries: prefs.resultsScope === 'titles_summaries',
             // What a translation shown here depends on, beyond the switch.
             revision: resultsRevision(prefs, settings),
+            // The same for its tags.
+            tags: `${prefs.translateTags}|${settings.target}|${settings.activeId}`,
           };
           setResults(p => (JSON.stringify(p) === JSON.stringify(next) ? p : next));
         })
@@ -547,7 +549,7 @@ const ChapterInfoScreen = ({ route }) => {
   // On a wide tablet page the work stands at the left, its chapters beside it.
   const { workDetails: detailsWidth } = useWideLayout();
   const beside = detailsWidth > 0;
-  const detailTranslations = useDetailTranslations(work, !beside);
+  const detailTranslations = useDetailTranslations(work, !beside, results.tags);
   // Of the list of chapters.
   const width = Math.min(pageWidth - detailsWidth, column?.maxWidth ?? pageWidth);
   const fontScale = PixelRatio.getFontScale();
@@ -1947,6 +1949,8 @@ const ChapterInfoScreen = ({ route }) => {
             // From 17 on Android would leave out events, the last of a fast fling among them.
             scrollEventThrottle={16}
             data={beside ? orderedChapters : headedChapters}
+            // Taken out of sight, Android would no longer count them for ChapterScroll.
+            removeClippedSubviews={false}
             renderItem={({ item }) =>
               item === CHAPTERS_HEADING ? (
                 <View style={styles.chaptersHeading} onLayout={event => measured('heading', event)}>

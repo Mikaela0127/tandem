@@ -13,9 +13,9 @@ jest.mock('react-native', () => {
     ActivityIndicator: 'ActivityIndicator',
     DeviceEventEmitter: { addListener: () => ({ remove: () => {} }) },
     // Draws all of its rows in the scroll view it is given.
-    FlatList: ({ ref, data, renderItem, keyExtractor, ListHeaderComponent, renderScrollComponent, onScroll, scrollEventThrottle }) => {
+    FlatList: ({ ref, data, renderItem, keyExtractor, ListHeaderComponent, renderScrollComponent, ...props }) => {
       React.useImperativeHandle(ref, () => ({ scrollToOffset: mockScrollToOffset }));
-      return React.cloneElement(renderScrollComponent({ onScroll, scrollEventThrottle, testID: 'chapters' }), {}, [
+      return React.cloneElement(renderScrollComponent({ ...props, testID: 'chapters' }), {}, [
         <React.Fragment key="$header">{ListHeaderComponent}</React.Fragment>,
         ...data.map(item => <React.Fragment key={keyExtractor(item)}>{renderItem({ item })}</React.Fragment>),
       ]);
@@ -39,9 +39,14 @@ jest.mock('react-i18next', () => {
   return { useTranslation: () => ({ t }) };
 });
 jest.mock('react-native-safe-area-context', () => ({ SafeAreaView: 'SafeAreaView', useSafeAreaInsets: () => ({ bottom: 0 }) }));
+// One more each time the page comes back into view.
+let mockVisit = 0;
 jest.mock('@react-navigation/native', () => {
   const navigation = { isFocused: () => true };
-  return { useFocusEffect: effect => require('react').useEffect(effect, [effect]), useNavigation: () => navigation };
+  return {
+    useFocusEffect: effect => require('react').useEffect(effect, [effect, mockVisit]),
+    useNavigation: () => navigation,
+  };
 });
 jest.mock('@react-native-async-storage/async-storage', () => ({ getItem: async () => null }));
 jest.mock('../../main/components/common/AppModal', () => 'Modal');
@@ -74,8 +79,14 @@ jest.mock('../../main/storage/dao/ProgressDAO', () => ({ onProgressSaved: () => 
 jest.mock('../../main/storage/dao/WorkDAO', () => ({}));
 jest.mock('../../main/storage/jsonSettings', () => ({ getJsonSettings: async () => ({}), updateJsonSettings: () => {} }));
 jest.mock('../../main/translation/chapterName', () => ({}));
-jest.mock('../../main/translation/configStore', () => ({ loadTranslationSettings: async () => ({}) }));
-jest.mock('../../main/translation/readerPrefs', () => ({ loadReaderPrefs: async () => ({}) }));
+let mockTarget;
+let mockTranslateTags;
+jest.mock('../../main/translation/configStore', () => ({
+  loadTranslationSettings: async () => ({ target: mockTarget, activeId: 'mine' }),
+}));
+jest.mock('../../main/translation/readerPrefs', () => ({
+  loadReaderPrefs: async () => ({ translateTags: mockTranslateTags }),
+}));
 jest.mock('../../main/utils/dialogInsets', () => ({ useDialogInsets: () => ({ top: 0, right: 0, bottom: 0, left: 0 }) }));
 jest.mock('../../main/utils/inAppBrowser', () => ({}));
 jest.mock('../../main/utils/saveAs', () => ({}));
@@ -150,6 +161,8 @@ beforeEach(async () => {
   jest.clearAllMocks();
   mockDetails = 0;
   mockWork = WORK;
+  mockTarget = 'zh-Hans';
+  mockTranslateTags = true;
   await act(async () => {
     tree = create(<ChapterInfoScreen route={{ params }} />);
   });
@@ -224,6 +237,25 @@ test('its tags are translated once, wherever they stand', async () => {
   expect(tree.root.findAllByProps({ translations: useTagTranslations.mock.results.at(-1).value })).not.toHaveLength(0);
 });
 
+test('they are translated again once the reader comes back with other settings', async () => {
+  const asked = () => useTagTranslations.mock.lastCall[1];
+  const comeBack = async () => {
+    mockVisit += 1;
+    await draw();
+    return asked().revision;
+  };
+  // Not before the settings are known.
+  expect(useTagTranslations.mock.calls[0][1].enabled).toBe(false);
+  expect(asked().enabled).toBe(true);
+  const first = asked().revision;
+  expect(await comeBack()).toBe(first);
+  mockTarget = 'zh-Hant';
+  const second = await comeBack();
+  mockTranslateTags = false;
+  const third = await comeBack();
+  expect(new Set([first, second, third]).size).toBe(3);
+});
+
 describe('the place in the chapters', () => {
   const views = () => list().findAll(({ type, props }) => type === 'View' && props.onLayout);
   const measure = (info, heading) => {
@@ -247,8 +279,9 @@ describe('the place in the chapters', () => {
     expect(held()).toBe(1);
     expect(texts(list()).slice(-3)).toEqual(['1. Part 1', '2. Part 2', '3. Part 3']);
     expect(offsets()).toEqual([]);
-    // From 17 on Android may keep the last step of a fling to itself.
-    expect(list().props.scrollEventThrottle).toBeLessThan(17);
+    // From 17 on Android may keep the last step of a fling to itself, and it counts only the rows
+    // it has not taken out: with the work gone, the first chapter would be held.
+    expect(list().props).toMatchObject({ scrollEventThrottle: 16, removeClippedSubviews: false });
   });
 
   test('stays when the window is made wider and narrower', async () => {

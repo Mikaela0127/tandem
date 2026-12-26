@@ -26,10 +26,13 @@ const categoriesOf = work =>
 
 /**
  * The translations of the tags that WorkDetails shows. For the page, which keeps them while the
- * details move from above the chapters to their side.
+ * details move from above the chapters to their side. `revision`: of the settings they depend on,
+ * null until these are read.
  */
-export const useDetailTranslations = (work, compact) =>
+export const useDetailTranslations = (work, compact, revision) =>
   useTagTranslations(tagsShown(work, compact), {
+    enabled: revision !== null,
+    revision,
     workId: work?.id,
     vocabulary: [work?.rating, ...categoriesOf(work), ...warningsOf(work)].filter(
       text => typeof text === 'string' && text,
