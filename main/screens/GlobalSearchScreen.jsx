@@ -682,7 +682,7 @@ export default function GlobalSearchScreen(props) {
 const styles = StyleSheet.create({
   container: {
     padding: 16,
-    paddingBottom: 40,
+    paddingBottom: 150,
   },
 
   libraryRow: {
