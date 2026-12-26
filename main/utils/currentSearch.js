@@ -2,6 +2,7 @@
 // line of its conditions, the search box and the round button are drawn, and a draft of it in
 // the filter form.
 import { useSyncExternalStore } from 'react';
+import { Keyboard } from 'react-native';
 import { getTempPreset, setTempPreset } from '../storage/jsonSearches';
 import { checkTagCanonical } from '../web/other/tagUtils';
 import { EMPTY_FORM, normalizeForm, searchesFor, tagForm, typedAfter, withTypedTags } from './searchForm';
@@ -30,15 +31,23 @@ const change = (nextSearch, nextDraft = draft) => {
 export const useSearch = () => useSyncExternalStore(subscribe, () => search);
 export const useDraft = () => useSyncExternalStore(subscribe, () => draft);
 
+/**
+ * Before a field of the filter form goes: gone with the focus, Android would give that to the
+ * search box above, which opens the search page.
+ */
+export const leaveField = () => Keyboard.dismiss();
+
 let newest = 0;
 let removal;
 let handedOver;
 
 /**
  * Each start of a search takes a number at the tap. Only the newest may run, and a removal that
- * still waits does not run any more.
+ * still waits does not run any more. Whatever was being typed ends: the keyboard would cover the
+ * works, and see leaveField.
  */
 export const takeNumber = () => {
+  leaveField();
   clearTimeout(removal);
   newest += 1;
   return newest;

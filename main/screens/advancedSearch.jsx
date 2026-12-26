@@ -1,7 +1,6 @@
 import React, { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import {
   ActivityIndicator,
-  Keyboard,
   KeyboardAvoidingView,
   PixelRatio,
   Platform,
@@ -33,6 +32,7 @@ import { searchOptions } from '../utils/searchOptions';
 import {
   clearSearch,
   editDraft,
+  leaveField,
   loadDraft,
   searchDraft,
   typeTag,
@@ -486,19 +486,23 @@ const AdvancedSearchScreen = ({ currentTheme, onClose, onSearch, open }) => {
 
   const options = searchOptions(t);
   const { form: draft, typing } = useDraft();
-  const { number } = useSearch();
+  const { form: applied, number } = useSearch();
   const set = field => value => editDraft({ [field]: value });
   // What would be searched for now.
   const filledIn = withTypedTags(draft, typing);
   const conditions = conditionsOf(filledIn, t);
-  // The sheet of a work's tags excludes some without a canonical tag, too.
-  const hasExcludes = conditions.some(condition => condition.excluded);
+  // The sheet of a work's tags excludes some without a canonical tag, too. These can be
+  // replaced here: their section stays when the last one is taken out.
+  const hasExcludes = [...conditions, ...conditionsOf(applied, t)].some(condition => condition.excluded);
 
   const [openSections, setOpenSections] = useState(OPEN_SECTIONS);
   const section = name => ({
     summary: summaryOf(name, conditions, filledIn, t),
     isOpen: !!openSections[name],
-    onToggle: () => setOpenSections(now => ({ ...now, [name]: !now[name] })),
+    onToggle: () => {
+      leaveField();
+      setOpenSections(now => ({ ...now, [name]: !now[name] }));
+    },
     theme: currentTheme,
   });
   const form = useRef(null);
@@ -564,7 +568,7 @@ const AdvancedSearchScreen = ({ currentTheme, onClose, onSearch, open }) => {
   };
 
   const handleClear = () => {
-    Keyboard.dismiss();
+    leaveField();
     clearSearch();
   };
 
@@ -586,6 +590,7 @@ const AdvancedSearchScreen = ({ currentTheme, onClose, onSearch, open }) => {
   }
 
   function loadPreset({ name, preset }) {
+    leaveField();
     loadDraft(preset);
     setPresetName(name || '');
   }
@@ -877,7 +882,10 @@ const AdvancedSearchScreen = ({ currentTheme, onClose, onSearch, open }) => {
               })}
             </Text>
             <TouchableOpacity
-              onPress={() => editDraft({ canonicalTagName: null })}
+              onPress={() => {
+                leaveField();
+                editDraft({ canonicalTagName: null });
+              }}
               style={styles.canonicalTagDismiss}
               accessibilityRole="button"
               accessibilityLabel={t('screen_advancedSearch_remove_canonical_tag', {
@@ -1469,7 +1477,9 @@ const styles = StyleSheet.create({
   },
   sectionNames: { flex: 1, flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', columnGap: 12, rowGap: 4, marginRight: 10 },
   sectionTitle: { fontSize: 18, fontWeight: '600' },
-  sectionSummary: { flex: 1, minWidth: 120, fontSize: 14 },
+  // As wide as its text, so that it goes to a line of its own before anything of it is cut. With
+  // flexShrink as well, Yoga would count it as 0 wide and never break the line.
+  sectionSummary: { flexGrow: 1, maxWidth: '100%', fontSize: 14 },
   sectionSummaryBeside: { textAlign: 'right' },
   sectionToggle: { fontSize: 24, fontWeight: 'bold' },
   sectionContent: { padding: 12 },

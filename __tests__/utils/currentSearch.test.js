@@ -4,6 +4,8 @@ import { EMPTY_FORM, normalizeForm } from '../../main/utils/searchForm';
 import { conditionsOf } from '../../main/utils/searchConditions';
 
 const t = key => key;
+const mockDismiss = jest.fn();
+jest.mock('react-native', () => ({ Keyboard: { dismiss: () => mockDismiss() } }));
 let mockStored;
 let mockCheckTag;
 
@@ -166,6 +168,18 @@ describe('a start of the app', () => {
     await reading;
     expect(search.applied()).toEqual(form({ creator: 'B' }));
   });
+});
+
+test('a search ends the typing before the list and the form change', () => {
+  const search = load();
+  search.runSearch({ title: 'A', creator: 'B' });
+  const onShow = [];
+  mockDismiss.mockImplementation(() => onShow.push(search.applied().title));
+  search.remove('title');
+  search.runSearch({ title: 'C' });
+  search.clearSearch();
+  mockDismiss.mockReset();
+  expect(onShow).toEqual(['A', '', 'C']);
 });
 
 describe('newest wins', () => {
