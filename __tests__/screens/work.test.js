@@ -50,11 +50,20 @@ let mockVisit = 0;
 // also when the page that sends it is gone.
 const mockPage = { name: 'Work' };
 let mockPages;
+// What the page wants to hear of, such as a swipe that takes it away.
+const mockListeners = {};
 jest.mock('@react-navigation/native', () => {
   const navigation = {
+    addListener: (event, run) => {
+      mockListeners[event] = run;
+      return () => delete mockListeners[event];
+    },
     dispatch: action => action(mockPages),
     isFocused: () => mockPages.at(-1) === mockPage,
-    push: (...given) => mockPush(...given),
+    push: (name, params) => {
+      mockPush(name, params);
+      mockPages.push({ name, params });
+    },
   };
   return {
     StackActions: {
@@ -229,6 +238,7 @@ test('a chapter opens with its own place, the button to read with that of the ne
   const opened = async label => {
     await act(async () => button(label).props.onPress());
     const [page, { initialChapterData }] = mockPush.mock.lastCall;
+    mockPages.pop();
     return [page, initialChapterData.chapterId, initialChapterData.chapterIndex];
   };
   expect(await opened('2. Part 2')).toEqual(['Reader', 2, 1]);
@@ -275,53 +285,124 @@ test('its tags are translated once, wherever they stand', async () => {
   expect(tree.root.findAllByProps({ translations: useTagTranslations.mock.results.at(-1).value })).not.toHaveLength(0);
 });
 
-describe('opened at a chapter, as from the history', () => {
+describe('what takes long to load', () => {
   const pages = () => mockPages.map(({ name }) => name);
-  const open = () =>
+  const chapter = () => mockPages.at(-1).params.initialChapterData.chapterIndex;
+  const openAt = loadChapter =>
     act(async () => {
       tree.unmount();
-      tree = create(<ChapterInfoScreen route={{ params: { ...params, loadChapter: 1 } }} />);
+      tree = create(<ChapterInfoScreen route={{ params: { ...params, loadChapter } }} />);
     });
-  const goBack = () =>
+  // Not to be waited for: that would take until the chapter is there.
+  const press = label =>
+    act(async () => {
+      button(label).props.onPress();
+    });
+  const leave = () =>
     act(() => {
       mockPages.pop();
       tree.unmount();
     });
-  // What is asked for next comes only when it is told to.
-  let arrive;
-  const slow = answer => new Promise(resolve => (arrive = () => act(async () => resolve(answer))));
+  // The next chapter asked for comes only when the function returned is called.
+  const slow = () => {
+    let arrive;
+    mockFetchChapter.mockReturnValueOnce(new Promise(resolve => (arrive = resolve)));
+    return () => act(async () => arrive('<p>Dear M.</p>'));
+  };
+  // iOS tells of a swipe as it begins. The page is on top until the swipe has taken it away.
+  const swipe = () => act(() => mockListeners.transitionStart?.({ data: { closing: true } }));
 
-  test('it shows the chapter, with the page of the work under it', async () => {
-    await open();
-    expect(pages()).toEqual(['Main', 'Work', 'Reader']);
-    expect(mockPages.at(-1).params.initialChapterData).toMatchObject({ chapterId: 2, chapterIndex: 1 });
+  describe.each([
+    ['a work opened at a chapter, as from the history', () => openAt(1)],
+    ['a chapter tapped', () => press('2. Part 2')],
+  ])('%s', (_, start) => {
+    test('shows the chapter over the page of the work', async () => {
+      const arrive = slow();
+      await start();
+      expect(pages()).toEqual(['Main', 'Work']);
+      await arrive();
+      expect(pages()).toEqual(['Main', 'Work', 'Reader']);
+      expect(chapter()).toBe(1);
+    });
+
+    test('opens nothing for whoever has gone back', async () => {
+      const arrive = slow();
+      await start();
+      leave();
+      await arrive();
+      expect(pages()).toEqual(['Main']);
+    });
+
+    test('leaves a page alone that was opened meanwhile, with the work under it', async () => {
+      const arrive = slow();
+      await start();
+      mockPages.push({ name: 'User' });
+      await arrive();
+      expect(pages()).toEqual(['Main', 'Work', 'User']);
+      expect(mockPages[1]).toBe(mockPage);
+      expect(button('Start reading')).toBeDefined();
+    });
+
+    test('opens nothing while the page is swiped away, nor once it is gone', async () => {
+      const arrive = slow();
+      await start();
+      swipe();
+      await arrive();
+      expect(pages()).toEqual(['Main', 'Work']);
+      leave();
+      expect(pages()).toEqual(['Main']);
+    });
+
+    test('opens the chapter after all when the swipe is given up', async () => {
+      const arrive = slow();
+      await start();
+      swipe();
+      await arrive();
+      await act(async () => mockListeners.gestureCancel?.());
+      expect(pages()).toEqual(['Main', 'Work', 'Reader']);
+    });
   });
 
-  test('who goes back while the work loads stays there, and the chapter is not asked for', async () => {
-    mockWork = slow(WORK);
-    await open();
-    goBack();
-    await arrive();
+  test('a work that was left asks for no chapter', async () => {
+    let arrive;
+    mockWork = new Promise(resolve => (arrive = resolve));
+    await openAt(1);
+    leave();
+    await act(async () => arrive(WORK));
     expect(pages()).toEqual(['Main']);
     expect(mockFetchChapter).not.toHaveBeenCalled();
   });
 
-  test('who goes back while the chapter loads stays there', async () => {
-    mockFetchChapter.mockReturnValueOnce(slow('<p>Dear M.</p>'));
-    await open();
-    goBack();
-    await arrive();
-    expect(pages()).toEqual(['Main']);
+  test('of two chapters tapped the last one opens, whichever comes first', async () => {
+    const second = slow();
+    await press('2. Part 2');
+    const third = slow();
+    await press('3. Part 3');
+    await second();
+    expect(pages()).toEqual(['Main', 'Work']);
+    await third();
+    expect(pages()).toEqual(['Main', 'Work', 'Reader']);
+    expect(chapter()).toBe(2);
   });
 
-  test('a page opened over it meanwhile stays, and the work is there on the way back', async () => {
-    mockFetchChapter.mockReturnValueOnce(slow('<p>Dear M.</p>'));
-    await open();
-    mockPages.push({ name: 'User' });
-    await arrive();
-    expect(pages()).toEqual(['Main', 'Work', 'User']);
-    expect(mockPages[1]).toBe(mockPage);
-    expect(button('Start reading')).toBeDefined();
+  test('a chapter tapped twice opens once, as soon as it is there', async () => {
+    const [first, again] = [slow(), slow()];
+    await press('2. Part 2');
+    await press('2. Part 2');
+    await first();
+    expect(pages()).toEqual(['Main', 'Work', 'Reader']);
+    await again();
+    expect(pages()).toEqual(['Main', 'Work', 'Reader']);
+  });
+
+  test('chapters open again after the way back from the reader', async () => {
+    await press('2. Part 2');
+    // Covered by the reader, and then on top again.
+    act(() => mockListeners.transitionStart?.({ data: { closing: true } }));
+    mockPages.pop();
+    act(() => mockListeners.transitionStart?.({ data: { closing: false } }));
+    await press('3. Part 3');
+    expect(chapter()).toBe(2);
   });
 });
 

@@ -32,7 +32,7 @@ jest.mock('react-i18next', () => {
 });
 jest.mock('react-native-safe-area-context', () => ({ SafeAreaView: 'SafeAreaView', useSafeAreaInsets: () => ({ bottom: 0 }) }));
 jest.mock('@react-navigation/native', () => {
-  const navigation = { isFocused: () => true };
+  const navigation = { addListener: () => () => {}, isFocused: () => true };
   return { useFocusEffect: effect => require('react').useEffect(effect, [effect]), useNavigation: () => navigation };
 });
 jest.mock('@react-native-async-storage/async-storage', () => ({}));

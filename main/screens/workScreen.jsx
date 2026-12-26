@@ -63,6 +63,7 @@ import { saveAs } from '../utils/saveAs';
 import { PAGE_PADDING, useWideLayout } from '../utils/wideLayout';
 import { useContentWidth } from '../utils/shell';
 import { useDialogInsets } from '../utils/dialogInsets';
+import { useStillHere } from '../utils/useStillHere';
 import { StackActions, useFocusEffect, useNavigation } from '@react-navigation/native';
 import { WholeWorkDialog, WholeWorkStrip, useWholeWork } from './translation/WholeWorkPanel';
 import {
@@ -468,6 +469,7 @@ const ChapterInfoScreen = ({ route }) => {
   } = route.params;
 
   const navigation = useNavigation();
+  const stillHere = useStillHere();
 
   const { t } = useTranslation();
   const [work, setWork] = useState(null);
@@ -817,9 +819,7 @@ const ChapterInfoScreen = ({ route }) => {
         }
 
         if (chapterToLoad && actualIndex !== -1 && actualIndex !== 0) {
-          // Whoever has gone back or opened another page by now stays there: the chapter
-          // would take the place of the page on top, and that can be the home page.
-          if (!navigation.isFocused()) return;
+          if (!(await stillHere())) return;
 
           const chapterContent = await fetchChapterWithTheme(
             workId,
@@ -828,7 +828,8 @@ const ChapterInfoScreen = ({ route }) => {
             settingsDAO,
           );
 
-          if (!navigation.isFocused()) return;
+          // Else the work would take the place of the page on top, which can be the home page.
+          if (!(await stillHere())) return;
 
           if (chapterContent) {
             const initialChapterData = {
@@ -996,8 +997,11 @@ const ChapterInfoScreen = ({ route }) => {
       });
   };
 
+  // Of several chapters tapped while they load, the last one opens.
+  const tappedRef = useRef(null);
   const handleChapterPress = useCallback(
     async (chapter, originalIndex) => {
+      tappedRef.current = chapter.id;
       try {
         const existingWork = await workDAO.get(workId);
         if (!existingWork) {
@@ -1016,6 +1020,7 @@ const ChapterInfoScreen = ({ route }) => {
           showToast(t('screen_work_toast_failed_to_load_chapter'), 'error');
           return;
         }
+        if (tappedRef.current !== chapter.id || !(await stillHere())) return;
 
         const initialChapterData = {
           workId: workId,
@@ -1070,6 +1075,7 @@ const ChapterInfoScreen = ({ route }) => {
       progressDAO,
       workDAO,
       chapterTranslate,
+      stillHere,
       t,
     ],
   );
