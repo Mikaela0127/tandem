@@ -15,10 +15,13 @@ jest.mock('react-native', () => ({
 }));
 jest.mock('@react-native-async-storage/async-storage', () => ({ getItem: async () => null }));
 
+import { Platform } from 'react-native';
+import { getDownloaded, isDownloaded } from '../../main/downloads/Downloader';
 import getUrl from '../../main/web/requestManager';
 import { createCompleteHtml, fetchChapter, fetchChapterWithTheme, READER_PAGE_POLICY } from '../../main/web/worksScreen/fetchChapter';
 import { loadReaderSettings, patchReaderSettings } from '../../main/reader/readerSettings';
 import { applyRules } from '../../main/reader/wordRules';
+import { themes } from '../../main/utils/themes';
 
 // The page of a chapter, with settings as a restored library.db could hold them.
 function page(chapterHtml, cssStyles = '', settings = {}) {
@@ -73,6 +76,21 @@ describe('reader page (createCompleteHtml)', () => {
     expect(html.match(/<style/g)).toHaveLength(3);
     expect(typeOf(html)).toContain("@font-face {font-family: 'tdm-custom-font'; src: url('file:///c/My%20Font%20%281%29%27.ttf");
     expect(typeOf(html)).toContain('font-size: 1em;');
+  });
+
+  test('on iOS it shows no text before an imported font, which the app brings, has come', async () => {
+    const font = 'file:///c/My.ttf';
+    const waits = async settings => (await page('<p>x</p>', '', settings)).includes('<style id="tdm-font-wait">');
+    // Android's page opens the file by itself.
+    expect(await waits({ useCustomFont: true, font })).toBe(false);
+    Platform.OS = 'ios';
+    try {
+      expect(await waits({ useCustomFont: true, font })).toBe(true);
+      expect(await waits({ useCustomFont: true, font: '' })).toBe(false);
+      expect(await waits({ font })).toBe(false);
+    } finally {
+      Platform.OS = 'android';
+    }
   });
 });
 
@@ -146,6 +164,19 @@ describe('the page a chapter is fetched from', () => {
     getUrl.mockResolvedValue(page);
     await fetchChapter('55570687', 141038650);
     expect(getUrl.mock.calls[0][0]).toBe('https://archiveofourown.org/works/55570687/chapters/141038650?view_adult=true');
+  });
+
+  test('comes on the chosen paper, and what an older download holds is cleaned', async () => {
+    loadReaderSettings({ getSettings: async () => ({}), updateSettings: async () => {} });
+    await patchReaderSettings({ paperLight: 'parchment' });
+    getUrl.mockResolvedValue(page);
+    expect(await fetchChapterWithTheme('7', 2, themes.light)).toContain('--bg-color: #f1e3c6;');
+    isDownloaded.mockResolvedValueOnce(true);
+    getDownloaded.mockResolvedValueOnce(['<div class="userstuff"><p onclick="x()">Kept</p><script>y()</script></div>', '']);
+    const kept = await fetchChapterWithTheme('7', 2, themes.light);
+    expect(kept).toContain('--bg-color: #f1e3c6;');
+    expect(kept).toContain('<p>Kept</p>');
+    expect(kept).not.toContain('y()');
   });
 
   test('a page without a chapter is an error that says so', async () => {

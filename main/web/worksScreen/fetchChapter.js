@@ -2,7 +2,7 @@ import { PixelRatio } from 'react-native';
 import { pageVariables } from '../../reader/pageTheme';
 import { readerTheme } from '../../reader/papers';
 import { loadedReaderSettings } from '../../reader/readerSettings';
-import { OWN_LOOK, pageTypeCss, typeStyles } from '../../reader/typeCss';
+import { fontWait, OWN_LOOK, pageTypeCss, typeStyles } from '../../reader/typeCss';
 import { getDownloaded, isDownloaded } from '../../downloads/Downloader';
 import getUrl from '../requestManager';
 import { escapeStyleText, sanitizeStoredHtml, serializeElement } from './serializeHtml';
@@ -255,6 +255,7 @@ export async function createCompleteHtml(chapterHtml, cssStyles, appTheme) {
     ${escapeStyleText(cssStyles || '')}
   </style>
   ${typeStyles(pageTypeCss(settings, PixelRatio.getFontScale()))}
+  ${fontWait(settings)}
 </head>
 <body>
   <div id="workskin">

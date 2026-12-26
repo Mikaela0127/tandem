@@ -11,12 +11,15 @@ import RNFS from 'react-native-fs';
 import Toast from 'react-native-toast-message';
 import { errorCodes, isErrorWithCode, keepLocalCopy, pick } from '@react-native-documents/picker';
 import { CHUNK_BYTES, partReader } from '../storage/fileChunks';
-import { patchReaderSettings } from './readerSettings';
-import { FILE_FONT } from './typeCss';
+import { getReaderSettings, patchReaderSettings } from './readerSettings';
+import { FILE_FONT, FONT_WAIT, handsOverFont } from './typeCss';
 
 // Apple's systems go by names of their own for kinds of files. With none they know, an iPhone lets no
 // file be chosen and a Mac every one.
-const KINDS = { ios: ['public.truetype-ttf-font', 'public.opentype-font'], android: ['font/ttf', 'font/otf'] };
+const KINDS = {
+  ios: ['public.truetype-ttf-font', 'public.opentype-font', 'public.truetype-collection-font'],
+  android: ['font/ttf', 'font/otf', 'font/collection'],
+};
 // The first four letters of a file: OpenType, then TrueType, with its older mark, and collections.
 const OPENTYPE = 'OTTO';
 const MARKS = [OPENTYPE, '\0\x01\0\0', 'true', 'ttcf'];
@@ -115,13 +118,32 @@ function pathOf(font) {
   const own = path.split(FOLDER)[1];
   if (own) return folder() + own;
   // Up to 0.1.7 it was put into the folder for caches.
+  if (Platform.OS === 'android') return path;
   const cached = path.split('/Library/Caches/')[1];
   return cached ? `${RNFS.CachesDirectoryPath}/${cached}` : null;
 }
 
-async function handOver(font, inject, wanted) {
+const isThere = async font => {
   const path = pathOf(font);
-  if (!path || !(await RNFS.exists(path))) return;
+  return path !== null && (await RNFS.exists(path));
+};
+
+/**
+ * Uses the imported font for the text. Asks for a file where there is none, or none any more: a
+ * backup holds the choice, not the file.
+ */
+export async function takeFont(t) {
+  const { font } = getReaderSettings();
+  if (font && (await isThere(font).catch(() => true))) return patchReaderSettings({ face: 'file' });
+  return chooseFont(t);
+}
+
+// Ends the wait of a new page for its font (typeCss.js).
+const SHOW = `(function (wait) { if (wait) wait.remove(); })(document.querySelector('head > #${FONT_WAIT}')); true;`;
+
+async function handOver(font, inject, wanted) {
+  if (!(await isThere(font))) return inject(SHOW);
+  const path = pathOf(font);
   const size = Number((await RNFS.stat(path)).size);
   const read = await partReader(path);
   if (!wanted()) return;
@@ -138,9 +160,10 @@ async function handOver(font, inject, wanted) {
         if (window.tdmFont instanceof FontFace) document.fonts.delete(window.tdmFont);
         window.tdmFont = font;
         document.fonts.add(font);
+        ${SHOW}
       };
       if (window.tdmChangeTextAtRest) window.tdmChangeTextAtRest(change); else change();
-    }, function () {});
+    }, function () { ${SHOW} });
     delete window.tdmFontParts;
     true;
   `);
@@ -150,16 +173,17 @@ async function handOver(font, inject, wanted) {
  * Hands the chosen font to the page in `webViewRef`, on iOS. `page` is another number for every
  * page that has loaded there, 0 before the first.
  */
-export function useFontInPage(webViewRef, page, { face, font }) {
-  const used = Platform.OS === 'ios' && page > 0 && face === 'file' && font !== '';
+export function useFontInPage(webViewRef, page, settings) {
+  const { font } = settings;
+  const used = page > 0 && handsOverFont(settings);
   useEffect(() => {
     if (!used) return undefined;
     let wanted = true;
-    handOver(
-      font,
-      js => webViewRef.current?.injectJavaScript(js),
-      () => wanted,
-    ).catch(error => console.error('Error loading the font file:', error));
+    const inject = js => webViewRef.current?.injectJavaScript(js);
+    handOver(font, inject, () => wanted).catch(error => {
+      console.error('Error loading the font file:', error);
+      inject(SHOW);
+    });
     return () => {
       wanted = false;
     };

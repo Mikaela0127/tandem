@@ -7,7 +7,7 @@ import { Platform } from 'react-native';
 import RNFS from 'react-native-fs';
 import Toast from 'react-native-toast-message';
 import { keepLocalCopy, pick } from '@react-native-documents/picker';
-import { chooseFont } from '../main/reader/fontFile';
+import { chooseFont, takeFont } from '../main/reader/fontFile';
 import { DEFAULTS, getReaderSettings, loadReaderSettings, patchReaderSettings } from '../main/reader/readerSettings';
 import { usePageType } from '../main/reader/usePageType';
 import { CHUNK_BYTES } from '../main/storage/fileChunks';
@@ -29,17 +29,25 @@ jest.mock('@react-native-documents/picker', () => ({
   pick: jest.fn(),
 }));
 
-// Paths and their bytes in base64.
+// Paths and their bytes in base64, and the folders that have been made for them.
 const mockFiles = new Map();
+const mockFolders = new Set();
+const mockIn = path => {
+  if (!mockFolders.has(path.slice(0, path.lastIndexOf('/') + 1))) throw new Error(`no such folder: ${path}`);
+};
 jest.mock('react-native-fs', () => ({
   DocumentDirectoryPath: '/app/Documents',
   CachesDirectoryPath: '/app/Library/Caches',
   exists: async path => mockFiles.has(path),
-  mkdir: async () => {},
-  readDir: async dir => [...mockFiles.keys()].filter(path => path.startsWith(dir)).map(path => ({ path })),
+  mkdir: async dir => void mockFolders.add(dir),
+  readDir: async dir => {
+    mockIn(dir);
+    return [...mockFiles.keys()].filter(path => path.startsWith(dir)).map(path => ({ path }));
+  },
   readFile: async path => mockFiles.get(path),
   stat: async path => ({ size: String(Buffer.from(mockFiles.get(path), 'base64').length) }),
   moveFile: async (from, to) => {
+    mockIn(to);
     mockFiles.set(to, mockFiles.get(from));
     mockFiles.delete(from);
   },
@@ -50,14 +58,16 @@ jest.mock('react-native-fs', () => ({
   }),
 }));
 
-// A font file with two tables of 8 bytes, `cut` bytes short. `before` is what a collection has first.
+// A font file with as many tables as most have, of 8 bytes each, `cut` bytes short. `before` is what
+// a collection has first.
+const TABLES = 20;
 function fontFile(mark, { before = '', cut = 0 } = {}) {
   const at = Buffer.byteLength(before, 'latin1');
-  const list = Buffer.alloc(12 + 2 * 16 + 2 * 8);
+  const list = Buffer.alloc(12 + TABLES * 16 + TABLES * 8);
   list.write(mark, 'latin1');
-  list.writeUInt16BE(2, 4);
-  for (const i of [0, 1]) {
-    list.writeUInt32BE(at + 44 + 8 * i, 12 + 16 * i + 8);
+  list.writeUInt16BE(TABLES, 4);
+  for (let i = 0; i < TABLES; i++) {
+    list.writeUInt32BE(at + 12 + 16 * TABLES + 8 * i, 12 + 16 * i + 8);
     list.writeUInt32BE(8, 12 + 16 * i + 12);
   }
   const all = Buffer.concat([Buffer.from(before, 'latin1'), list]);
@@ -74,6 +84,7 @@ beforeEach(async () => {
   jest.clearAllMocks();
   jest.spyOn(console, 'error').mockImplementation(() => {});
   mockFiles.clear();
+  mockFolders.clear();
   await loadReaderSettings(dao);
   await patchReaderSettings(DEFAULTS);
 });
@@ -123,8 +134,8 @@ describe('choosing one', () => {
       Platform.OS = 'ios';
     }
     expect(pick.mock.calls.map(([{ type }]) => type)).toEqual([
-      ['public.truetype-ttf-font', 'public.opentype-font'],
-      ['font/ttf', 'font/otf'],
+      ['public.truetype-ttf-font', 'public.opentype-font', 'public.truetype-collection-font'],
+      ['font/ttf', 'font/otf', 'font/collection'],
     ]);
   });
 
@@ -160,7 +171,7 @@ describe('choosing one', () => {
   test('one that a page would not take is refused while the former is still there: cut off, or too large', async () => {
     await choose('One.ttf', TTF);
     const before = getReaderSettings();
-    for (const cut of [1, 17, 40]) expect(await choose('Two.ttf', fontFile('\0\x01\0\0', { cut }))).toBe(false);
+    for (const cut of [1, 170, 400]) expect(await choose('Two.ttf', fontFile('\0\x01\0\0', { cut }))).toBe(false);
     jest.spyOn(RNFS, 'stat').mockResolvedValueOnce({ size: String(48 * 1024 * 1024) });
     expect(await choose('Two.ttf', TTF)).toBe(false);
     expect(Toast.show).toHaveBeenCalledTimes(4);
@@ -170,13 +181,51 @@ describe('choosing one', () => {
 
   test('a file that is no font is refused, with a word about it, and leaves nothing behind', async () => {
     expect(await choose('font.ttf', Buffer.from('<html>not a font').toString('base64'))).toBe(false);
+    // For the web only: no page takes it as a file of the kinds above.
+    expect(await choose('font.ttf', fontFile('wOFF'))).toBe(false);
     keepLocalCopy.mockResolvedValueOnce([{ status: 'error', copyError: 'no space' }]);
     expect(await choose('font.ttf')).toBe(false);
     pick.mockRejectedValueOnce(new Error('no app to choose a file with'));
     expect(await chooseFont(key => key)).toBe(false);
-    expect(Toast.show.mock.calls).toEqual(Array(3).fill([{ type: 'error', text1: 'reader_font_import_failed' }]));
+    expect(Toast.show.mock.calls).toEqual(Array(4).fill([{ type: 'error', text1: 'reader_font_import_failed' }]));
     expect(getReaderSettings()).toEqual(DEFAULTS);
     expect([...mockFiles.keys()]).toEqual([]);
+  });
+});
+
+describe('taking the imported one', () => {
+  const HERE = '/app/Documents/CO3/fonts/7.ttf';
+  const take = async (font, files = [HERE]) => {
+    files.forEach(path => mockFiles.set(path, TTF));
+    await patchReaderSettings({ font });
+    pick.mockRejectedValue(Object.assign(new Error('x'), { code: 'cancelled' }));
+    await takeFont(key => key);
+    return [getReaderSettings().face, pick.mock.calls.length];
+  };
+
+  test('needs no file while it is there, wherever the app’s folders have moved', async () => {
+    expect(await take('file:///old-app-folder/Documents/CO3/fonts/7.ttf')).toEqual(['file', 0]);
+  });
+
+  test('asks for one where there is none, or none any more: a backup does not hold it', async () => {
+    expect(await take('')).toEqual(['system', 1]);
+    expect(await take('file:///old-app-folder/Documents/CO3/fonts/6.ttf')).toEqual(['system', 2]);
+    expect(await take('file:///elsewhere.ttf')).toEqual(['system', 3]);
+  });
+
+  test('takes the word of the settings where it cannot look', async () => {
+    jest.spyOn(RNFS, 'exists').mockRejectedValueOnce(new Error('busy'));
+    expect(await take(`file://${HERE}`)).toEqual(['file', 0]);
+  });
+
+  test('finds what Android has in its folder for caches', async () => {
+    Platform.OS = 'android';
+    try {
+      const old = '/data/user/0/app/cache/uuid/My Font.ttf';
+      expect(await take('file:///data/user/0/app/cache/uuid/My%20Font.ttf', [old])).toEqual(['file', 0]);
+    } finally {
+      Platform.OS = 'ios';
+    }
   });
 });
 
@@ -186,9 +235,12 @@ describe('on an open page', () => {
   // A page that runs what is injected, as far as fonts go.
   function open() {
     const loaded = [];
+    // The page of a chapter shows no text before its font has come.
+    const wait = { remove: jest.fn() };
     const styles = { 'tdm-type-font': { textContent: '' }, 'tdm-type': { textContent: '' } };
     const document = {
       getElementById: id => styles[id],
+      querySelector: which => (which === 'head > #tdm-font-wait' ? wait : null),
       fonts: {
         load: async () => [],
         add: font => loaded.push(font),
@@ -197,10 +249,14 @@ describe('on an open page', () => {
     };
     const win = { tdmChangeText: change => change(), tdmTextResized() {}, tdmChangeTextAtRest: jest.fn(change => change()) };
     const FontFace = function (family, source) {
-      Object.assign(this, { family, source, load: async () => this });
+      const load = async () => {
+        if (source.includes('ZGFtYWdlZA==')) throw new Error('no font');
+        return this;
+      };
+      Object.assign(this, { family, source, load });
     };
     const injectJavaScript = jest.fn(js => new Function('window', 'document', 'FontFace', js)(win, document, FontFace));
-    return { win, loaded, css: id => styles[id].textContent, ref: { current: { injectJavaScript } } };
+    return { win, loaded, shown: () => wait.remove.mock.calls.length > 0, css: id => styles[id].textContent, ref: { current: { injectJavaScript } } };
   }
   const Reader = ({ webView, page, settings }) => usePageType(webView, page, settings, 1) && null;
   const show = async (renderer, web, page, settings) => {
@@ -257,9 +313,24 @@ describe('on an open page', () => {
     // The page has an element of the work's with this id.
     web.win.tdmFont = { tagName: 'P' };
     await show(null, web, 1, FILE);
-    expect(web.loaded).toEqual([]);
+    expect([web.loaded, web.shown()]).toEqual([[], false]);
     change();
     expect(web.loaded).toHaveLength(1);
+    expect(web.shown()).toBe(true);
+  });
+
+  test('iOS: the text does not wait for a font that is missing, damaged or cannot be read', async () => {
+    const missing = open();
+    await show(null, missing, 1, FILE);
+    expect(missing.shown()).toBe(true);
+    mockFiles.set('/app/Documents/CO3/fonts/7.ttf', 'ZGFtYWdlZA==');
+    const damaged = open();
+    await show(null, damaged, 1, FILE);
+    expect([damaged.loaded, damaged.shown()]).toEqual([[], true]);
+    jest.spyOn(RNFS, 'stat').mockRejectedValueOnce(new Error('busy'));
+    const busy = open();
+    await show(null, busy, 1, FILE);
+    expect([busy.loaded, busy.shown()]).toEqual([[], true]);
   });
 
   test('iOS: a page without a place to keep, as in Preferences', async () => {

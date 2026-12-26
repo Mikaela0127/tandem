@@ -2,7 +2,7 @@
 // tablet.
 import React from 'react';
 import { act, create } from 'react-test-renderer';
-import { chooseFont } from '../../main/reader/fontFile';
+import { takeFont } from '../../main/reader/fontFile';
 import { DEFAULTS, getReaderSettings, patchReaderSettings } from '../../main/reader/readerSettings';
 import { ReaderDisplay, ReaderSheet, TextSettings } from '../../main/components/Reader/ReaderDisplay';
 import { setBrightness } from '../../main/utils/readingScreen';
@@ -49,7 +49,7 @@ jest.mock('../../main/storage/jsonSettings', () => ({
   getJsonSettings: async () => ({}),
   updateJsonSettings: async () => {},
 }));
-jest.mock('../../main/reader/fontFile', () => ({ chooseFont: jest.fn() }));
+jest.mock('../../main/reader/fontFile', () => ({ takeFont: jest.fn() }));
 jest.mock('../../main/components/common/Segmented', () => 'Segmented');
 
 const open = element => {
@@ -79,7 +79,7 @@ beforeEach(() => {
   mockSpoken.length = 0;
   mockTextScale = 1;
   mockScreenReader = false;
-  chooseFont.mockClear();
+  takeFont.mockClear();
   act(() => {
     patchReaderSettings(DEFAULTS);
   });
@@ -232,21 +232,16 @@ describe('font and layout', () => {
     expect(text({ chinese: null }).words()).not.toContain('reader_font_latin_only');
   });
 
-  test('"Imported" asks for a file only while there is none', () => {
+  test('"Imported" looks for the file first, the others count at once', () => {
     const { segments } = text();
-    const choose = () =>
+    const choose = value => {
       act(() => {
-        segments()[0].onChange('file');
+        segments()[0].onChange(value);
       });
-    choose();
-    expect(chooseFont).toHaveBeenCalledTimes(1);
-    expect(getReaderSettings().face).toBe('system');
-    act(() => {
-      patchReaderSettings({ font: 'file:///x/1.ttf' });
-    });
-    choose();
-    expect(chooseFont).toHaveBeenCalledTimes(1);
-    expect(getReaderSettings().face).toBe('file');
+      return [getReaderSettings().face, takeFont.mock.calls.length];
+    };
+    expect(choose('serif')).toEqual(['serif', 0]);
+    expect(choose('file')).toEqual(['serif', 1]);
   });
 
   test('"Reset" puts back font and layout, and nothing else', () => {

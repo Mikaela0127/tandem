@@ -17,7 +17,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import Svg, { Circle, Path } from 'react-native-svg';
 import Icon from 'react-native-vector-icons/MaterialIcons';
 import { useTranslation } from 'react-i18next';
-import { chooseFont } from '../../reader/fontFile';
+import { takeFont } from '../../reader/fontFile';
 import { papers, paperSetting } from '../../reader/papers';
 import {
   FACES,
@@ -238,7 +238,7 @@ export function TextSettings({ theme, chinese }) {
   // A Kai that is not there is drawn as a serif.
   const face = settings.face === 'kai' && !chinese?.kai ? 'serif' : settings.face;
   const setFace = value => {
-    if (value === 'file' && !settings.font) chooseFont(t);
+    if (value === 'file') takeFont(t);
     else patchReaderSettings({ face: value });
   };
   return (

@@ -116,6 +116,17 @@ export function typeCss(settings, { longest = null, hant = false, opensFile = tr
   return rules.filter(Boolean).join('\n');
 }
 
+/** Whether the app hands the font file to the page (fontFile.js): iOS lets a page open no file of the app. */
+export const handsOverFont = ({ face, font }) => Platform.OS === 'ios' && face === 'file' && font !== '';
+
+// Until it has, a new page shows no text, or every chapter would come in another font first and then
+// be set anew. For three seconds at most, as long as browsers wait for a font that a page opens.
+export const FONT_WAIT = 'tdm-font-wait';
+export const fontWait = settings =>
+  handsOverFont(settings)
+    ? `<style id="${FONT_WAIT}">@keyframes ${FONT_WAIT} { from { opacity: 0; } } body { animation: ${FONT_WAIT} 3s step-end; }</style>`
+    : '';
+
 /** The same for this device, at a text size of the system. */
 export const pageTypeCss = (settings, textScale) =>
   typeCss(settings, {
