@@ -8,7 +8,8 @@
 //   after about as many pixels, and a move that is let through then belongs to the web view.
 // - The page's own scrolling comes first: a touch that has begun to scroll stays one.
 //
-// It uses tdmUserTookOver, tdmReaderScrolls and tdmMaxScroll of positionScript.js.
+// It uses tdmUserTookOver, tdmReaderScrolls and tdmMaxScroll of positionScript.js, and tdmTr of
+// translationScript.js.
 
 // How far, in pixels, the finger has to pull for the next chapter, and to swipe for another one.
 export const PULL_THRESHOLD = 150;
@@ -77,13 +78,24 @@ export const gestureScript = `
       if (!tdmPressed()) tdmTouch = { at: Date.now(), lasted: 0, selected: tdmTextSelected() };
     }, true);
 
+    function tdmNamed(name) {
+      return document.getElementById(name) || document.getElementsByName(name)[0];
+    }
     // To a note, or from it back into the text. The address of such a link is one of AO3's own.
     function tdmGoWithin(link) {
-      const name = decodeURIComponent(link.getAttribute('href').slice(1));
-      const place = document.getElementById(name) || document.getElementsByName(name)[0];
+      const name = link.getAttribute('href').slice(1);
+      let place = tdmNamed(name);
+      try {
+        place = place || tdmNamed(decodeURIComponent(name));
+      } catch (_) {
+        // A percent sign that stands for itself.
+      }
       if (!place) return;
       tdmReaderScrolls();
-      place.scrollIntoView({ block: 'center' });
+      // In the middle; what is too high for that begins just under the bar at the top.
+      const high = place.getBoundingClientRect().height > window.innerHeight - 200;
+      if (high) place.style.scrollMarginTop = '100px';
+      place.scrollIntoView({ block: high ? 'start' : 'center' });
     }
 
     document.addEventListener('click', function (e) {
@@ -120,14 +132,19 @@ export const gestureScript = `
     let tdmForward = false; // the swipe is one to the next chapter
     let tdmScale = 1;
 
-    // Where the finger moves the thing under it to the side.
-    function tdmMovesSideways(target) {
-      if (target.closest('input, audio, video')) return true;
-      if (document.documentElement.scrollWidth > window.innerWidth + 1) return true;
-      for (let el = target; el && el !== document.body; el = el.parentElement) {
-        if (el.scrollWidth > el.clientWidth + 1 && /auto|scroll/.test(window.getComputedStyle(el).overflowX)) return true;
+    // Whether the finger is on something in the page that it scrolls: to the side, or on to its end.
+    function tdmInBox(sideways) {
+      for (let el = tdmTouch.target; el && el !== document.body; el = el.parentElement) {
+        const more = sideways ? el.scrollWidth - el.clientWidth : el.scrollHeight - el.clientHeight - el.scrollTop;
+        if (more > 1 && /auto|scroll/.test(window.getComputedStyle(el)[sideways ? 'overflowX' : 'overflowY'])) return true;
       }
       return false;
+    }
+
+    // Where the finger moves the thing under it to the side.
+    function tdmMovesSideways() {
+      return !!tdmTouch.target.closest('input, audio, video') ||
+        document.documentElement.scrollWidth > window.innerWidth + 1 || tdmInBox(true);
     }
 
     // The outer edges belong to the system's way back, and to the hand that holds the device.
@@ -136,11 +153,13 @@ export const gestureScript = `
     }
 
     function tdmDecide(e, dx, dy) {
+      // It has been held, and the menu of its paragraph is open.
+      if (tdmTr.suppressClick) return 'page';
       const atBottom = window.scrollY + window.innerHeight >= document.body.scrollHeight - 5;
-      if (atBottom && dy < 0 && -dy > Math.abs(dx)) return 'pull';
+      if (atBottom && dy < 0 && -dy > Math.abs(dx)) return tdmInBox(false) ? 'page' : 'pull';
       const wanted = dx < 0 ? window.tdmGestures.next : window.tdmGestures.previous;
       if (!wanted || Math.abs(dx) < 2 * Math.abs(dy) || e.cancelable === false) return 'page';
-      if (tdmTouch.atEdge || tdmTouch.selected || tdmMovesSideways(tdmTouch.target)) return 'page';
+      if (tdmTouch.atEdge || tdmTouch.selected || tdmMovesSideways()) return 'page';
       // A finger that has rested is choosing a paragraph or a word.
       return Date.now() - tdmTouch.at < 500 ? 'swipe' : 'page';
     }
@@ -166,10 +185,11 @@ export const gestureScript = `
 
     document.addEventListener('touchstart', function (e) {
       tdmUserTookOver();
-      tdmFingerDown = true;
       const now = Date.now();
-      // The first finger, or several in the same moment.
-      if (e.touches.length === e.changedTouches.length) {
+      // The first finger, or several in the same moment. Of those, iOS tells in one event for each
+      // piece of the page that has a finger on it.
+      if (!tdmFingerDown || e.touches.length === e.changedTouches.length) {
+        tdmFinish(false); // the end of the last touch may have been missed
         const finger = e.touches[0];
         tdmGesture = null;
         tdmTouch = {
@@ -185,7 +205,8 @@ export const gestureScript = `
         };
         document.body.style.transition = 'none';
       }
-      if (e.touches.length === 1) return;
+      tdmFingerDown = true;
+      if (e.touches.length === 1 || (e.touches.length === 2 && tdmGesture === 'spread')) return;
       // A thumb that rests on the edge while another finger scrolls is no part of a pinch.
       const pinch = window.tdmGestures.pinch && tdmGesture === null && e.touches.length === 2 &&
         now - tdmTouch.at < 500 && !tdmAtEdge(e.touches[0]) && !tdmAtEdge(e.touches[1]);
@@ -215,7 +236,7 @@ export const gestureScript = `
       const dx = e.touches[0].clientX - tdmTouch.x;
       const dy = e.touches[0].clientY - tdmTouch.y;
       if (tdmGesture === null) {
-        if (Math.max(Math.abs(dx), Math.abs(dy)) < 8) return;
+        if (Math.hypot(dx, dy) < 8) return;
         tdmGesture = tdmDecide(e, dx, dy);
         tdmForward = dx < 0;
         if (tdmGesture === 'page') {
