@@ -7,20 +7,28 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import BrowseScreen from '../../main/screens/Browse';
 import { fetchFilteredWorks } from '../../main/web/browse/fetchWorks';
 import { fetchTagWorks } from '../../main/web/browse/fetchTagsWorks';
-import { loadDraft, runSearch } from '../../main/utils/currentSearch';
+import { forgetSearch, loadDraft, runSearch } from '../../main/utils/currentSearch';
 import { OLD_FORMS, SEARCH_FORMS } from '../helpers/searchForms';
 
 global.IS_REACT_ACT_ENVIRONMENT = true;
 
 jest.mock('react-native', () => {
-  const still = { start: done => done?.({ finished: true }) };
   const nothing = () => ({ remove: () => {} });
   return {
     ActivityIndicator: 'ActivityIndicator',
     Alert: { alert: jest.fn() },
     Animated: {
-      timing: () => still,
-      Value: class { setValue() {} stopAnimation() {} },
+      timing: (value, { toValue }) => ({
+        start: done => {
+          value.setValue(toValue);
+          done?.({ finished: true });
+        },
+      }),
+      Value: class {
+        constructor(at) { this.at = at; }
+        setValue(at) { this.at = at; }
+        stopAnimation() {}
+      },
       View: 'AnimatedView',
     },
     BackHandler: { addEventListener: nothing },
@@ -62,6 +70,11 @@ jest.mock('../../main/components/common/CustomDropdown', () => {
 });
 jest.mock('../../main/components/Library/BookCard', () => 'BookCard');
 jest.mock('../../main/components/Library/WorkList', () => 'WorkList');
+let mockTablet = false;
+jest.mock('../../main/utils/tablet', () => ({
+  ...jest.requireActual('../../main/utils/tablet'),
+  get IS_TABLET() { return mockTablet; },
+}));
 let mockBeside = 0;
 jest.mock('../../main/utils/wideLayout', () => ({ usePageSides: () => null, useWideLayout: () => ({ filterPanel: mockBeside }) }));
 jest.mock('../../main/web/other/tagUtils', () => ({ checkTagCanonical: jest.fn() }));
@@ -127,10 +140,11 @@ beforeEach(() => {
   jest.spyOn(console, 'log').mockImplementation(() => {});
   jest.spyOn(console, 'error').mockImplementation(() => {});
   mockBeside = 0;
+  mockTablet = false;
   fetchFilteredWorks.mockReset().mockResolvedValue({ works: [] });
   fetchTagWorks.mockReset().mockResolvedValue({ works: [] });
   AsyncStorage.clear();
-  runSearch({});
+  forgetSearch();
 });
 afterEach(() => {
   act(() => tree.unmount());
@@ -246,6 +260,8 @@ describe('the conditions under the search box', () => {
     await act(async () => answer.resolve({ works: [] }));
     expect(works()).toEqual([]);
     expect(pills()).toEqual(all);
+    // They stand beside each of these, which has a key as well.
+    expect(console.error.mock.calls.join()).not.toContain('same key');
   });
 
   test('taken away one after the other: one request, and no further page of the old list before it', async () => {
@@ -476,7 +492,33 @@ describe('the filter form', () => {
     ]);
   });
 
+  test('the name of a picked preset goes with what the preset brought', async () => {
+    await AsyncStorage.setItem('SearchPresets', JSON.stringify({ presets: [{ name: 'Mine', preset: { title: 'A' } }] }));
+    await open();
+    const nameToSave = async () => {
+      await press('Save');
+      const { value } = field('Preset name').props;
+      await press('Close');
+      return value;
+    };
+    for (const then of ['Clear', 'Search']) {
+      await press('Presets');
+      await press('Mine');
+      expect(await nameToSave()).toBe('Mine');
+      await press(then);
+      expect(await nameToSave()).toBe('');
+    }
+  });
+
   test('stands beside the works where there is room, and stays open', async () => {
+    const panel = () => {
+      const { style, accessibilityElementsHidden } = tree.root.findByType('AnimatedView').props;
+      const { transform, width } = Object.assign({}, ...style.filter(Boolean).flat());
+      return { hidden: accessibilityElementsHidden, below: transform[0].translateY.at, width };
+    };
+    await open();
+    expect(panel()).toEqual({ hidden: true, below: 844, width: undefined });
+    act(() => tree.unmount());
     mockBeside = 360;
     await open();
     expect(button('Close')).toBeUndefined();
@@ -484,5 +526,21 @@ describe('the filter form', () => {
     // It is there already, with the conditions that do not fit.
     expect(button('5 more conditions').props.disabled).toBe(true);
     expect(SECTIONS.every(name => heads().some(head => head.startsWith(name)))).toBe(true);
+    await press('Search');
+    expect(panel()).toEqual({ hidden: false, below: 0, width: 360 });
+    expect(list().besideWidth).toBe(360);
   });
+});
+
+test('a tablet starts with its last search', async () => {
+  mockTablet = true;
+  forgetSearch();
+  await AsyncStorage.setItem('tempPreset', JSON.stringify({ timestamp: 1, preset: { title: 'A' } }));
+  await open();
+  expect(last().filters).toContainEqual(['work_search[title]', 'A']);
+  act(() => tree.unmount());
+  forgetSearch();
+  AsyncStorage.clear();
+  await open();
+  expect(last().filters).toEqual([]);
 });

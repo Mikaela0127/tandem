@@ -564,6 +564,7 @@ const AdvancedSearchScreen = ({ currentTheme, onClose, onSearch, open }) => {
   const handleClear = () => {
     leaveField();
     clearSearch();
+    setPresetName('');
   };
 
   function addPreset() {

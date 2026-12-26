@@ -440,7 +440,7 @@ const BrowseScreen = ({
       >
         {conditions.length > 0 && (
           <SearchConditions
-            key={textScale}
+            key={`conditions ${textScale}`}
             conditions={conditions}
             onRemove={removeCondition}
             onMore={beside ? undefined : openSearch}

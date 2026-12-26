@@ -13,7 +13,8 @@ const REMOVAL_WAIT_MS = 800;
 
 // `number` tells one search from the next. `waiting`: a condition was taken away, and the list
 // still shows the works from before. `ready`: a tablet starts with its last search, once read.
-let search = { form: normalizeForm(), number: 0, waiting: false, ready: !IS_TABLET };
+const nothing = () => ({ form: normalizeForm(), number: 0, waiting: false, ready: !IS_TABLET });
+let search = nothing();
 // `typing`: what stands in the tag fields of the filter form and is no tag yet, by field.
 let draft = { form: search.form, typing: {} };
 
@@ -101,6 +102,17 @@ export function removeCondition({ remove }) {
 export function clearSearch() {
   if (searchesFor(search.form)) runSearch(EMPTY_FORM);
   else loadDraft(EMPTY_FORM);
+}
+
+/**
+ * At the start of the app, which can find this module as the run before left it: after a backup
+ * was restored, Android starts only the app's screen anew.
+ */
+export function forgetSearch() {
+  takeNumber();
+  takeFirstPage();
+  const empty = nothing();
+  change(empty, { form: empty.form, typing: {} });
 }
 
 /** A tablet starts with its last search, which the form beside the results shows too. */

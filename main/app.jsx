@@ -45,7 +45,7 @@ import { withLiveTheme } from './utils/withLiveTheme';
 import { onAppLayout, useTextScale } from './utils/windowSize';
 import { useKeyCommands } from './utils/keyCommands';
 import { useMacMenu } from './utils/macMenu';
-import { runSearch, runTagSearch, useSearch } from './utils/currentSearch';
+import { forgetSearch, runSearch, runTagSearch, useSearch } from './utils/currentSearch';
 import { searchFieldEvents } from './utils/searchField';
 import { loadSidebar, ShellReady, showSidebar, useOwnTitle, useShell } from './utils/shell';
 import { useDisplaySettings } from './utils/useDisplaySettings';
@@ -236,6 +236,7 @@ const AppWrapper = () => {
     }
   };
 
+  useEffect(forgetSearch, []);
   // The words that lead to a list opened now: those of the search page, if it is on show.
   const onShow = useRef();
   onShow.current = { activeScreen, searchTerm };

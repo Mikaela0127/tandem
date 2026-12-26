@@ -107,8 +107,15 @@ describe('who changes what', () => {
     search.remove('title');
     expect(search.applied()).toEqual(form({ wordCount: '>1' }));
     expect(search.draft()).toEqual({ form: form({ wordCount: '>1', creator: 'B' }), typing: { fandoms: 'half' } });
+    // Also the edits made before the list follows.
+    search.editDraft({ kudos: '>5' });
+    search.typeTag('characters', 'also');
     jest.runAllTimers();
-    expect(search.draft().form.creator).toBe('B');
+    expect(search.number()).toBeGreaterThan(1);
+    expect(search.draft()).toEqual({
+      form: form({ wordCount: '>1', creator: 'B', kudos: '>5' }),
+      typing: { fandoms: 'half', characters: 'also' },
+    });
   });
 
   test('clearing empties both', () => {
@@ -154,10 +161,34 @@ describe('a start of the app', () => {
   });
 
   test('nothing stored, or nothing of use', async () => {
+    for (const stored of [null, {}, { preset: 'broken' }]) {
+      const search = load(true);
+      mockStored = stored;
+      await search.restoreSearch();
+      expect(search.useSearch()).toMatchObject({ form: EMPTY_FORM, ready: true });
+    }
+  });
+
+  test('which finds this module as it was left begins anew', async () => {
     const search = load(true);
-    mockStored = { preset: 'broken' };
+    search.runSearch({ title: 'before', wordCount: '>1' }, { firstPage: {} });
+    let answer;
+    mockCheckTag = () => new Promise(resolve => { answer = resolve; });
+    const slow = search.runTagSearch('before');
+    search.remove('title');
+    search.typeTag('fandoms', 'half');
+    // A backup was restored.
+    mockStored = last;
+    search.forgetSearch();
+    expect(search.useSearch()).toMatchObject({ form: EMPTY_FORM, waiting: false, ready: false });
+    expect(search.draft()).toEqual({ form: EMPTY_FORM, typing: {} });
+    expect(search.takeFirstPage()).toBeUndefined();
+    jest.runAllTimers();
+    answer({ isCanonical: true });
+    await slow;
+    expect(mockStored).toBe(last);
     await search.restoreSearch();
-    expect(search.useSearch()).toMatchObject({ form: EMPTY_FORM, ready: true });
+    expect(search.applied()).toEqual(form(last.preset));
   });
 
   test('a search that started meanwhile wins over the last one', async () => {
