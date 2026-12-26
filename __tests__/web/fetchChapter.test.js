@@ -41,6 +41,13 @@ describe('reader page (createCompleteHtml)', () => {
     expect(html).toContain('<base href="https://archiveofourown.org" />');
   });
 
+  test('the window keeps the size of the screen, however wide a table of the work is', async () => {
+    const html = await page('<table></table>');
+    expect(html.match(/<meta name="viewport"[^>]*>/g)).toEqual([
+      '<meta name="viewport" content="width=device-width, initial-scale=1.0, minimum-scale=1.0">',
+    ]);
+  });
+
   test('word rules cannot add anything ahead of the policy or outside the chapter text', async () => {
     const html = await page('<p>Y/N</p>', '#workskin p { color: red; }');
     const out = applyRules(html, [

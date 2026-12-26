@@ -150,6 +150,10 @@ function markOwnLooks(html, css) {
   );
 }
 
+// Without a smallest scale, Android gives the page's window the size of the whole page zoomed out, as
+// soon as a table or a line in it is too wide: a screen, a side and the end are not where they show then.
+const VIEWPORT = 'width=device-width, initial-scale=1.0, minimum-scale=1.0';
+
 /** The page of a chapter. `appTheme` is the app's: which paper goes with it, the settings say. */
 export async function createCompleteHtml(chapterHtml, cssStyles, appTheme) {
   const settings = await loadedReaderSettings();
@@ -160,7 +164,7 @@ export async function createCompleteHtml(chapterHtml, cssStyles, appTheme) {
 <head>
   ${READER_PAGE_POLICY}
   <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="viewport" content="${VIEWPORT}">
   <title>Chapter</title>
   <base href="https://archiveofourown.org" />
   <style>
