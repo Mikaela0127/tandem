@@ -425,6 +425,49 @@ describe('what the reader has deleted does not come back with the next start', (
     expect(await nextStart()).toEqual([]);
   });
 
+  // The next start has put them on the queue again, and one before them takes long.
+  test.each([
+    ['one', () => deleteDownloaded('7', 71), ['8 81', '7 72']],
+    ['all', () => deleteAllDownloads(), ['8 81']],
+  ])('%s that has failed and waits on the queue again', async (_, remove, asked) => {
+    await AsyncStorage.setItem('failedDownloads', JSON.stringify([71, 72].map(id => ({ ...item('7', id), waits: true }))));
+    await downloadChapter('7', 71);
+    await addToDownloadQueue([item('8', 81)]);
+    fetchChapter.mockReset();
+    fetchChapter.mockImplementation(async (workId, chapterId) => {
+      if (chapterId === 81) await remove();
+      return [`<p>${workId} ${chapterId}</p>`, ''];
+    });
+    await processQueue();
+    expect(fetchChapter.mock.calls.map(([workId, chapterId]) => `${workId} ${chapterId}`)).toEqual(asked);
+    expect(await isDownloaded('7', 71)).toBe(false);
+    expect([await getDownloadQueue(), await failed()]).toEqual([[], []]);
+  });
+
+  test('the last one while it fails, which is no news then', async () => {
+    await addToDownloadQueue([item('7', 71)]);
+    fetchChapter.mockImplementation(async () => {
+      await deleteAllDownloads();
+      throw OFFLINE;
+    });
+    await processQueue();
+    expect(notifee.displayNotification.mock.calls.filter(([{ id }]) => id === 'download_summary')).toEqual([]);
+    expect(await nextStart()).toEqual([]);
+  });
+
+  // In the middle of it the folder would be gone, and the chapter would count as one that has failed.
+  test('all, while a text is being saved', async () => {
+    for (let wait = 0; wait < 20; wait++) {
+      await downloadChapter('7', 71);
+      const saved = downloadChapter('7', 72);
+      for (let i = 0; i < wait; i++) await null;
+      const deleted = deleteAllDownloads();
+      await saved;
+      expect(await deleted).toBeUndefined();
+      await deleteAllDownloads();
+    }
+  });
+
   test('a list that cannot be written does not make a deleted chapter one that is still there', async () => {
     await downloadChapter('7', 71);
     await AsyncStorage.setItem('failedDownloads', JSON.stringify([{ ...item('7', 71), waits: true }]));

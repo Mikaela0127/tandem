@@ -42,6 +42,7 @@ import { normalizeChapterOrder, orderChapters } from '../utils/chapterOrder';
 import { processQueue } from '../downloads/DownloadManager';
 import {
   addToDownloadQueue,
+  forgetDownloads,
   forgetFailedDownloads,
   getDownloadQueue,
 } from '../downloads/DownloadQueue';
@@ -1827,7 +1828,7 @@ const ChapterInfoScreen = ({ route }) => {
         await deleteDownloaded(workId, chapter.id);
       } else {
         // One that failed would come with the next start.
-        await forgetFailedDownloads(chapter.id);
+        await forgetDownloads(chapter.id);
       }
     }
   }

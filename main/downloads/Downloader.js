@@ -2,7 +2,7 @@ import { fetchChapter } from '../web/worksScreen/fetchChapter';
 import RNFS from 'react-native-fs';
 import { DeviceEventEmitter } from 'react-native';
 import { idNow } from '../storage/chapterIds';
-import { forgetFailedDownloads, isChapter } from './DownloadQueue';
+import { forgetDownloads, isChapter } from './DownloadQueue';
 
 // A restored library can have any ids: these are not to lead out of the folder.
 const pathUnder = (workId, id) => {
@@ -92,7 +92,7 @@ export const deleteDownloaded = async (workId, chapterId) => {
       }
     });
     // It can have failed once and have come in another way since.
-    await forgetFailedDownloads(chapterId);
+    await forgetDownloads(chapterId);
     DeviceEventEmitter.emit('chapter_deleted', {
       chapterId: String(chapterId),
       success: true,
@@ -127,10 +127,12 @@ export async function deleteAllDownloads() {
   const dlPath = `${RNFS.DocumentDirectoryPath}/CO3/downloads/`
   try {
     // Nothing was ever downloaded: that is not an error.
-    if (await RNFS.exists(dlPath)) await RNFS.unlink(dlPath);
+    await inTurn(async () => {
+      if (await RNFS.exists(dlPath)) await RNFS.unlink(dlPath);
+    });
   } catch (error) {
     return error;
   }
-  await forgetFailedDownloads();
+  await forgetDownloads();
   return undefined;
 }
