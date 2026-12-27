@@ -37,15 +37,9 @@ class MainActivity : ReactActivity() {
 
   // From Android 15 a text view breaks its lines by the outline of the letters. React Native
   // measures them without it, so a text that just fits is drawn with a line more than it has
-  // room for, and its end is cut off: mostly in the narrow panels of a tablet.
-  private val isTablet: Boolean
-    get() {
-      val screen = windowManager.maximumWindowMetrics.bounds
-      return minOf(screen.width(), screen.height()) / resources.displayMetrics.density >= 599.5f
-    }
-
+  // room for, and its end is cut off: mostly in the narrow panels of a tablet, and in comments.
   private fun styleText() {
-    if (Build.VERSION.SDK_INT >= 35 && isTablet) theme.applyStyle(R.style.TabletText, true)
+    if (Build.VERSION.SDK_INT >= 35) theme.applyStyle(R.style.TextAsMeasured, true)
   }
 
   // Tandem's own light or dark theme can differ from the system's. AppCompat then lays the theme
