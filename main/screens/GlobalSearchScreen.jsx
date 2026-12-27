@@ -16,7 +16,7 @@ import { CardDialogsHost } from '../components/Library/CardDialogs';
 import SmallBookCard from '../components/common/SmallBookCard';
 import Toast from 'react-native-toast-message';
 import { RateLimitedError } from '../web/ao3Pace';
-import { noticeUnlessShown } from '../web/pauseNotice';
+import { noticeUnlessShown, pauseText } from '../web/pauseNotice';
 import { searchJsonPreset } from '../storage/jsonSearches';
 import { getJsonSettings } from '../storage/jsonSettings';
 import { loadCategories } from '../storage/categories';
@@ -59,6 +59,8 @@ const NOTHING = {
   freeform: [],
   // The sections that show all they have.
   open: {},
+  // Why there are no works or no tags, as `{ title, body }`.
+  failed: {},
   complete: false,
 };
 const NO_KINDS = { fandoms: [], relationships: [], characters: [], freeform: [] };
@@ -273,11 +275,11 @@ function Searching({ currentTheme, t }) {
 }
 
 // One of the two parts, empty beside the other.
-function NothingHere({ searching, currentTheme, t }) {
+function NothingHere({ searching, failed, currentTheme, t }) {
   if (searching) return null;
   return (
     <Text style={[styles.nothingHere, { color: currentTheme.secondaryTextColor }]}>
-      {t('global_search_no_results')}
+      {failed?.title ?? t('global_search_no_results')}
     </Text>
   );
 }
@@ -354,23 +356,20 @@ function SearchPage({
       if (!live) return;
       failures = true;
       if (!left) show({ [section]: NOTHING[section] }); // not the results of the words before
+      const paused = e instanceof RateLimitedError;
+      const why = paused ? pauseText(e.retryAt) : { title: t('global_search_failed', { section: t(title) }), body: e.message };
+      setResults(known => ({ ...known, failed: { ...known.failed, [section === 'works' ? 'works' : 'tags']: why } }));
       // During a pause AO3 asked for, the requests fail at once; the pause notice
       // says so (shown already when one of them started the pause).
-      if (e instanceof RateLimitedError) noticeUnlessShown(e);
-      else Toast.show({
-        type: "error",
-        text1: t('global_search_failed', { section: t(title) }),
-        text2: e.message,
-        position: "bottom",
-        bottomOffset: 100,
-      });
+      if (paused) noticeUnlessShown(e);
+      else Toast.show({ type: 'error', text1: why.title, text2: why.body, position: 'bottom', bottomOffset: 100 });
     };
     const search = () => {
       if (left) {
         setResults({ ...NOTHING, ...left.found, words });
       } else {
         // The results of the words before stay until those of the new ones come.
-        setResults(known => ({ ...known, words, open: {}, complete: false }));
+        setResults(known => ({ ...known, words, open: {}, failed: {}, complete: false }));
         settling.current = false;
         page.current?.scrollTo({ y: 0, animated: false });
       }
@@ -459,7 +458,8 @@ function SearchPage({
   // share that comes back after a single column.
   const half = inTwo && { width: (width - 2 * PAGE_PADDING - CARD_GAP) / 2 };
   const pageSides = usePageSides();
-  const { categories, presets, library, works, tags, fandoms, relationships, characters, freeform } = results;
+  const { categories, presets, library, works, tags, fandoms, relationships, characters, freeform, failed } = results;
+  const failure = failed.works ?? failed.tags;
   const hasWorks =
     categories.length > 0 || presets.length > 0 || library.works.length > 0 || (works?.works.length ?? 0) > 0;
   const hasTags = [tags, fandoms, relationships, characters, freeform].some(found => found.length > 0);
@@ -550,10 +550,10 @@ function SearchPage({
         <View style={styles.emptyState}>
           <Icon name="magnify-close" size={48} color={currentTheme.iconColor} style={{ opacity: 0.4 }} />
           <Text style={[styles.emptyTitle, { color: currentTheme.textColor }]}>
-            {t('global_search_no_results')}
+            {failure?.title ?? t('global_search_no_results')}
           </Text>
           <Text style={[styles.emptySubtitle, { color: currentTheme.secondaryTextColor }]}>
-            {t('global_search_nothing_found', { term: results.words })}
+            {failure?.body ?? t('global_search_nothing_found', { term: results.words })}
           </Text>
         </View>
       ) : (
@@ -634,7 +634,9 @@ function SearchPage({
                   />
                 )}
               />
-              {inTwo && !hasWorks && <NothingHere searching={searching} currentTheme={currentTheme} t={t} />}
+              {inTwo && !hasWorks && (
+                <NothingHere searching={searching} failed={failed.works} currentTheme={currentTheme} t={t} />
+              )}
             </View>
             <View style={half}>
               {inTwo && allTags}
@@ -662,7 +664,9 @@ function SearchPage({
                 values={freeform}
                 openTagSearch={openTagSearch}
               />
-              {inTwo && !hasTags && <NothingHere searching={searching} currentTheme={currentTheme} t={t} />}
+              {inTwo && !hasTags && (
+                <NothingHere searching={searching} failed={failed.tags} currentTheme={currentTheme} t={t} />
+              )}
             </View>
           </View>
 

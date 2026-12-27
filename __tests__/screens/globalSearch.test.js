@@ -76,7 +76,10 @@ jest.mock('../../main/screens/translation/tagTranslation', () => ({
 }));
 jest.mock('../../main/storage/jsonSearches', () => ({ searchJsonPreset: jest.fn(async () => []) }));
 jest.mock('../../main/web/ao3Pace', () => ({ RateLimitedError: class extends Error {} }));
-jest.mock('../../main/web/pauseNotice', () => ({ noticeUnlessShown: jest.fn() }));
+jest.mock('../../main/web/pauseNotice', () => ({
+  noticeUnlessShown: jest.fn(),
+  pauseText: retryAt => ({ title: 'pause', body: `until ${retryAt}` }),
+}));
 jest.mock('../../main/web/browse/fetchWorks', () => ({ fetchFilteredWorks: jest.fn() }));
 jest.mock('../../main/web/browse/autoComplete', () => {
   const none = () => jest.fn(async () => []);
@@ -114,6 +117,7 @@ afterEach(() => {
   act(() => tree.unmount());
   jest.useRealTimers();
 });
+  mockColumns = 1;
 
 test('waits for every source before it says that nothing was found', async () => {
   let answer;
@@ -137,7 +141,60 @@ test('also ends the wait when a source fails', async () => {
   fetchFilteredWorks.mockRejectedValue(new Error('offline'));
   await search('zzz');
   await pass(700);
-  expect(texts(tree)).toContain('global_search_no_results');
+  expect(waiting(tree)).toBe(false);
+});
+
+describe('what AO3 did not answer is no "nothing found"', () => {
+  const WORKS_FAILED = 'global_search_failed global_search_section_works';
+  const pause = Object.assign(new RateLimitedError('pause'), { retryAt: 7 });
+
+  test.each([
+    ['works that did not come', () => fetchFilteredWorks.mockRejectedValueOnce(new Error('offline')), [WORKS_FAILED, 'offline']],
+    ['a pause that AO3 asked for', () => fetchFilteredWorks.mockRejectedValueOnce(pause), ['pause', 'until 7']],
+    [
+      'tags that did not come',
+      () => autoComplete.fetchAutocompleteSuggestions.mockRejectedValueOnce(new Error('offline')),
+      ['global_search_failed global_search_section_all_tags', 'offline'],
+    ],
+  ])('%s', async (_name, fail, said) => {
+    fetchFilteredWorks.mockResolvedValue({ works: [] });
+    fail();
+    await search('zzz');
+    await pass(700);
+    expect(texts(tree)).toEqual(expect.arrayContaining(said));
+    expect(texts(tree)).not.toContain('global_search_no_results');
+    // An answer to the next words that has nothing in it.
+    await search('yyy');
+    await pass(700);
+    expect(texts(tree)).toContain('global_search_nothing_found yyy');
+    expect(texts(tree)).not.toContain(said[0]);
+  });
+
+  test.each([
+    [
+      'the works',
+      () => {
+        fetchFilteredWorks.mockRejectedValueOnce(new Error('offline'));
+        autoComplete.fetchAutocompleteSuggestions.mockResolvedValueOnce([{ id: '1', name: 'Snow' }]);
+      },
+      WORKS_FAILED,
+    ],
+    [
+      'the tags',
+      () => {
+        fetchFilteredWorks.mockResolvedValueOnce({ works: [{ id: '1', title: 'Harry' }] });
+        autoComplete.fetchAutocompleteSuggestions.mockRejectedValueOnce(new Error('offline'));
+      },
+      'global_search_failed global_search_section_all_tags',
+    ],
+  ])('also beside what was found, on a wide iPad: %s', async (_name, answer, said) => {
+    mockColumns = 2;
+    answer();
+    await search('zzz');
+    await pass(1700);
+    expect(texts(tree)).toEqual(expect.arrayContaining(['global_search_end', said]));
+    expect(texts(tree)).not.toContain('global_search_no_results');
+  });
 });
 
 test('shows a category when nothing else matches', async () => {
