@@ -127,7 +127,8 @@ const open = async (ids = [71, 72, 73]) => {
     progressDAO: new ProgressDAO(db),
     settingsDAO: new SettingsDAO(db),
   };
-  const page = () => <ReaderWrapper route={{ params }} />;
+  const navigation = { isFocused: () => mockFocused };
+  const page = () => <ReaderWrapper route={{ params }} navigation={navigation} />;
   await act(async () => { tree = create(page(), { createNodeMock }); });
   return { again: () => act(async () => { tree.update(page()); }) };
 };
@@ -180,6 +181,34 @@ test('reading in incognito mode leaves everything as it was', async () => {
   expect(await read(true)).toEqual([]);
   expect(addToDownloadQueue).not.toHaveBeenCalled();
   expect(mockTranslation).toHaveBeenLastCalledWith(expect.objectContaining({ isIncognitoMode: true }));
+});
+
+// A link in the text to another chapter of the work.
+const follow = async (from, to) => {
+  await say('link', from, { url: `https://archiveofourown.org/works/7/chapters/${to}` });
+  expect(tree.root.findByType(ChapterReader).props.chapterID).toBe(to);
+};
+
+test('the chapter that a link leads away from keeps its place, though the reader had just come there', async () => {
+  incognito(false);
+  await open();
+  await say('webview-ready', 71);
+  await say('scroll', 71, { progress: 0.5, anchor: { seg: 3, offset: 0 } });
+  await follow(71, 73);
+  await act(async () => { jest.advanceTimersByTime(5000); });
+  expect(everyTable().progress_entries).toMatchObject([{ chapterID: 71, progress: 0.5 }]);
+  await act(async () => tree.unmount());
+});
+
+test('in incognito mode a link to another chapter leaves nothing behind either', async () => {
+  incognito(true);
+  const before = everyTable();
+  await open();
+  await moveIn(71);
+  await follow(71, 73);
+  await moveIn(73);
+  await act(async () => tree.unmount());
+  expect(everyTable()).toEqual(before);
 });
 
 // The sidebar has the switch, beside a page that lies over the reader: Preferences, by its keys.

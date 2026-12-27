@@ -21,6 +21,7 @@ import { addToDownloadQueue } from '../downloads/DownloadQueue';
 import { readerTheme } from '../reader/papers';
 import { useReaderSettings } from '../reader/readerSettings';
 import { getJsonSettings } from '../storage/jsonSettings';
+import { ao3Link } from '../utils/ao3Links';
 import {
   navigateToChapter,
   navigateToNextChapter,
@@ -41,7 +42,7 @@ const paintNavigationBar = theme =>
   );
 
 // The route "Reader": one chapter at a time, and what stays while the chapters change.
-export const ReaderWrapper = ({ route }) => {
+export const ReaderWrapper = ({ route, navigation }) => {
   const {
     initialChapterData,
     // Also what a chapter is asked for with: its page finds the paper by itself.
@@ -193,11 +194,14 @@ export const ReaderWrapper = ({ route }) => {
     settingsDAO,
   ]);
 
+  // Known at once, `loading` only from the next drawing on: the page can have told of one more tap by then.
+  const opening = useRef(false);
   const openChapter = async index => {
     if (loading) return;
     if (panels.left.where === 'over') panels.close('left');
     if (index === chapterData.chapterIndex) return;
     try {
+      opening.current = true;
       setLoading(true);
       await navigateToChapter({
         workId: chapterData.workId,
@@ -211,7 +215,42 @@ export const ReaderWrapper = ({ route }) => {
     } catch (error) {
       console.log(error);
       setError(error);
+    } finally {
+      opening.current = false;
     }
+  };
+
+  // A link that was tapped in the chapter. False if the app has no page for it. The reader stays as it is under
+  // the page of a work or a person, so Back leads to the same place in the text.
+  const openInApp = url => {
+    // The second of two quick taps. What the first one has asked for is on its way.
+    if (opening.current || !navigation.isFocused()) return true;
+    const link = ao3Link(url);
+    if (!link) return false;
+    const { work, chapter, user } = link;
+    const params = {
+      currentTheme: appTheme,
+      setScreens,
+      settingsDAO,
+      historyDAO,
+      progressDAO,
+      libraryDAO,
+      chapterDAO,
+      kudoHistoryDAO,
+      workDAO,
+    };
+    if (user) {
+      navigation.push('User', { ...params, username: user, onBack: () => navigation.goBack() });
+      return true;
+    }
+    const isThisWork = !work || work === String(chapterData.workId);
+    const index = chapter && isThisWork ? chapterList.findIndex(({ id }) => String(id) === chapter) : -1;
+    if (index >= 0) openChapter(index);
+    // The work's page looks for a chapter that is asked for by its address, also for one newer than this list.
+    else if (work) navigation.push('Work', { ...params, workId: work, url: chapter && url });
+    // A chapter of another work, and only AO3 knows of which.
+    else return false;
+    return true;
   };
 
   const statusBar = focused ? (
@@ -306,6 +345,7 @@ export const ReaderWrapper = ({ route }) => {
           previousTitle={chapterList[chapterData.chapterIndex - 1]?.title}
           chapterTitles={chapterTitles}
           onProgressUpdate={handleProgress}
+          openInApp={openInApp}
           leftAt={leftAt}
           settingsDAO={settingsDAO}
           progressDAO={progressDAO}
