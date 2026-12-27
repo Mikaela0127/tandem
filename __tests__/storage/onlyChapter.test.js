@@ -239,6 +239,18 @@ test('what an app that was ended in the middle left behind comes with the next o
   expect(JSON.parse(await AsyncStorage.getItem('downloadQueue'))).toEqual([{ workId: '7', chapterId: 71 }]);
 });
 
+test('what it left behind is not taken for that of another chapter when the author has taken the first one away since', async () => {
+  await read([71]);
+  await daos.chapter.syncChaptersForWork('7', [71, 72].map((id, i) => ({ id, workId: '7', number: i + 1, name: '', date: 1 })));
+  translate(-7, 'h1', 'Tea');
+  FILES.forEach(type => mockFiles.set(`/doc/CO3/downloads/7/-7.${type}`, type));
+  await AsyncStorage.setItem('downloadQueue', JSON.stringify([{ workId: '7', chapterId: -7 }]));
+  await read([72, 73]);
+  expect(files(72)).toEqual([undefined, undefined]);
+  expect(await translated(72)).toEqual([]);
+  expect(JSON.parse(await AsyncStorage.getItem('downloadQueue'))).toEqual([{ workId: '7', chapterId: 71 }]);
+});
+
 test('a text that the chapter has under its new id too is gone when the reader deletes it', async () => {
   FILES.forEach(type => mockFiles.set(`/doc/CO3/downloads/7/-7.${type}`, 'old'));
   FILES.forEach(type => mockFiles.set(`/doc/CO3/downloads/7/71.${type}`, type));
