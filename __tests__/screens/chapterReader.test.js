@@ -200,6 +200,8 @@ describe('the place in a chapter', () => {
   // Here it has 40 paragraphs of 100, and its end is at 3360; the reader has scrolled to `at`.
   describe('in a page that was scrolled before it could tell so', () => {
     let tellAll;
+    let grow;
+    let underWay = false; // the line that says so stands under a paragraph
     const load = async (place, at, touch, { height = 4000, ...props } = {}) => {
       await open(place, props);
       const element = () => ({ style: { setProperty() {} }, setAttribute() {}, appendChild() {}, classList: { toggle() {} } });
@@ -236,8 +238,10 @@ describe('the place in a chapter', () => {
         createElement: element,
         getElementById: id => (id === 'workskin' ? { querySelectorAll: () => paragraphs } : null),
         getElementsByTagName: () => [element()],
+        querySelector: name => (name === '.tdm-st-waiting' && underWay ? element() : null),
         querySelectorAll: () => [],
       });
+      grow = to => { body.scrollHeight = to; };
       inject.mockImplementation(js => { if (js.includes('onMessageFromReactNative')) run(js); });
       run(tree.root.findByType('WebView').props.injectedJavaScript);
       if (touch !== undefined) {
@@ -298,13 +302,34 @@ describe('the place in a chapter', () => {
 
     test.each([
       ['in incognito mode', { isIncognitoMode: true }],
-      ['of a chapter that goes on below the window', { height: 641 }],
+      // 120 of the page are the room for the bars, with nothing in them.
+      ['of a chapter that goes on below the window', { height: 761 }],
     ])('nothing is kept %s', async (_name, props) => {
       await fits({ hasNextChapter: false, ...props });
       await longer();
       await tellAll();
       await say('swipeEnd', { next: true, distance: 200 });
       expect(dao.set).not.toHaveBeenCalled();
+    });
+
+    test('one whose text is all in the window counts, though there is room below it to scroll', async () => {
+      await fits({ hasNextChapter: false, height: 760 });
+      await longer();
+      await tellAll();
+      expect(dao.set.mock.calls).toEqual([['7', 1, 1, { seg: 0, offset: 0 }]]);
+    });
+
+    test.each([['is longer', 1400, 0], ['fits as well', 640, 1]])('its translation is waited for, and %s', async (_name, height, saves) => {
+      underWay = true;
+      await fits({ hasNextChapter: false });
+      await longer();
+      await tellAll();
+      expect(dao.set).not.toHaveBeenCalled();
+      underWay = false;
+      grow(height);
+      await longer();
+      await tellAll();
+      expect(dao.set).toHaveBeenCalledTimes(saves);
     });
 
     test('text that has become longer than the window is read by scrolling again', async () => {

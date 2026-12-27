@@ -850,9 +850,11 @@ const ChapterReader = ({
     }
     window.addEventListener('scroll', handleScroll, { passive: true });
     tdmOnSettled = handleScroll;
-    // A chapter that fits in the window is never scrolled: told once it has stood there for a while.
+    // A chapter whose text fits in the window need not be scrolled: told once it has stood there for a
+    // while, with its translation if one is on its way.
     const tdmFits = setInterval(function () {
-      if (document.hidden || document.readyState !== 'complete' || tdmMaxScroll() > 0) return;
+      if (document.hidden || document.readyState !== 'complete' || tdmMaxScroll() > tdmRoom) return;
+      if (document.querySelector('.tdm-st-waiting')) return;
       clearInterval(tdmFits);
       if (window.ReactNativeWebView) {
         window.ReactNativeWebView.postMessage(JSON.stringify({ type: 'fits', key: TDM_CHAPTER_KEY }));

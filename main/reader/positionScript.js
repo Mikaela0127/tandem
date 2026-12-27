@@ -45,13 +45,15 @@ export const POSITION_SCRIPT_BODY = `
     // Whether the app scrolls the page at the moment. Set by gestureScript.
     let tdmAppScrolls = function () { return false; };
     let tdmTarget = null; // where that goes, until it is there or the page is put elsewhere
-    let tdmSheetRoom = 0; // under the text while a sheet stands over the page
+    let tdmRoom = 0; // under the text, for the reader's bars
+    let tdmSheetRoom = 0; // and what is added while a sheet stands over the page
     // The scroll offset at the end of the chapter.
     function tdmMaxScroll() {
       return Math.max(0, document.body.scrollHeight - tdmSheetRoom - window.innerHeight);
     }
     // Called by the app: the room under the text, in pixels, and what a sheet adds to it.
     window.tdmSetRoom = function (room, sheet) {
+      tdmRoom = room;
       tdmSheetRoom = sheet;
       document.documentElement.style.setProperty('--tdm-room', room + sheet + 'px');
     };
