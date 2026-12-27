@@ -110,8 +110,11 @@ export async function processQueue() {
         successCount++;
       } catch (error) {
         console.error(`Download failed:`, error);
-        const waits = !isAboutWork(error, failureKind(error, e => e instanceof RateLimitedError));
-        failuresInARow = waits ? failuresInARow + 1 : 0;
+        const kind = failureKind(error, e => e instanceof RateLimitedError);
+        // Only errors of the phone have a code: the chapter came, and could not be saved.
+        const waits = !!error.code || !isAboutWork(error, kind);
+        if (kind === 'pause') failuresInARow = MAX_FAILURES_IN_A_ROW;
+        else failuresInARow = waits ? failuresInARow + 1 : 0;
         // A backup restored meanwhile brought its own queue and failures.
         if (await isQueued(item)) {
           const failed = failuresInARow < MAX_FAILURES_IN_A_ROW ? done : await getDownloadQueue();

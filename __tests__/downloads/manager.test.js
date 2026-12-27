@@ -17,6 +17,7 @@ import notifee from 'react-native-notify-kit';
 import { processQueue } from '../../main/downloads/DownloadManager';
 import { getDownloaded, isDownloaded } from '../../main/downloads/Downloader';
 import { addToDownloadQueue, getDownloadQueue } from '../../main/downloads/DownloadQueue';
+import { RateLimitedError } from '../../main/web/ao3Pace';
 import { fetchChapter } from '../../main/web/worksScreen/fetchChapter';
 
 const item = (workId, chapterId) => ({ workId, chapterId });
@@ -70,6 +71,14 @@ test('the other chapters are downloaded when AO3 fails only once, after a longer
   await processQueue();
   expect(await failed()).toEqual([]);
   expect(await getDownloaded('7', 71)).toEqual(['<p>7 71</p>', '']);
+});
+
+test('nothing more is asked for once AO3 wants a pause', async () => {
+  await addToDownloadQueue([item('7', 71), item('7', 72), item('7', 73)]);
+  fetchChapter.mockRejectedValue(new RateLimitedError(Date.now() + 60_000, 'https://archiveofourown.org/works/7'));
+  await processQueue();
+  expect(fetchChapter).toHaveBeenCalledTimes(1);
+  expect((await failed()).map(({ chapterId, waits }) => [chapterId, waits])).toEqual([[71, true], [72, true], [73, true]]);
 });
 
 test('a chapter that AO3 fails again at each start is told once', async () => {
@@ -130,10 +139,16 @@ test('a chapter that is gone fails alone', async () => {
 test('a chapter that cannot be saved has not been downloaded', async () => {
   await addToDownloadQueue([item('7', 71)]);
   RNFS.fails = call => {
-    if (call === 'writeFile') throw new Error('ENOSPC: no space left on device');
+    // React Native gives each error of a native module a code.
+    if (call === 'writeFile') throw Object.assign(new Error('write failed: ENOSPC (No space left on device)'), { code: 'EUNSPECIFIED' });
   };
   await processQueue();
   expect(await failed()).toEqual([expect.objectContaining({ ...item('7', 71), reason: expect.stringContaining('ENOSPC') })]);
+  // The phone is full, there is nothing wrong with the chapter.
+  RNFS.fails = () => {};
+  await processQueue();
+  expect(await failed()).toEqual([]);
+  expect(await isDownloaded('7', 71)).toBe(true);
 });
 
 // 0.1.7 wrote a download of the work "7?view_adult=true" to this file, for Android ends the path there.
