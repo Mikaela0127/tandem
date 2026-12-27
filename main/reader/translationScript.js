@@ -24,7 +24,7 @@ export const TRANSLATION_SCRIPT_BODY = `
     const TDM_TR_INLINE = { EM: 1, I: 1, STRONG: 1, B: 1, U: 1, S: 1, DEL: 1, SUP: 1, SUB: 1, SMALL: 1 };
     const TDM_TR_DROP = { IMG: 1, AUDIO: 1, VIDEO: 1, IFRAME: 1, SCRIPT: 1, STYLE: 1, PICTURE: 1, SVG: 1,
       OBJECT: 1, EMBED: 1, CANVAS: 1, NOSCRIPT: 1, TEMPLATE: 1, BUTTON: 1, INPUT: 1, SELECT: 1, TEXTAREA: 1 };
-    const TDM_TR_EXCLUDE = 'pre, code, script, style, .landmark, .byline';
+    const TDM_TR_EXCLUDE = 'pre, code, script, style, .landmark';
     const TDM_TR_LETTER = /\\p{L}/u;
     const TDM_TR_LETTERS = /\\p{L}/gu;
     const TDM_TR_HAN = /\\p{Script=Han}/gu;
@@ -99,6 +99,13 @@ export const TRANSLATION_SCRIPT_BODY = `
       return 'body';
     }
 
+    // AO3's headings of work and chapter, which the page hides (fetchChapter.js). What the author
+    // wrote is in .userstuff, whatever its class.
+    function tdmTrHeading(el) {
+      const heading = el.closest('.title, .byline');
+      return !!heading && !heading.closest('.userstuff');
+    }
+
     // Segments of the chapter: blocks with letters that are not already mostly Chinese,
     // outside code and hidden page furniture.
     function tdmTrCollect() {
@@ -106,7 +113,7 @@ export const TRANSLATION_SCRIPT_BODY = `
       const out = [];
       for (let i = 0; i < blocks.length; i++) {
         const el = blocks[i];
-        if (el.closest(TDM_TR_EXCLUDE)) continue;
+        if (el.closest(TDM_TR_EXCLUDE) || tdmTrHeading(el)) continue;
         const src = tdmTrSourceText(el);
         if (!TDM_TR_LETTER.test(src.text) || tdmTrHanShare(src.text) > 0.5) continue;
         tdmTr.segs[i] = { el: el, markers: src.markers, tr: null, st: null, orig: null };

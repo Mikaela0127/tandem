@@ -281,6 +281,42 @@ describe('credit line follows each apply (apply.credit)', () => {
   });
 });
 
+// The page hides them, and AO3 has them outside of .userstuff, which holds what the author wrote.
+test("AO3's own headings of the work and the chapter are not sent, text that the author gave such a class is", () => {
+  const as = (className, node) => Object.assign(node, { className });
+  const userstuff = as('userstuff module', el('div',
+    as('landmark heading', el('h3', 'Chapter Text')),
+    as('title', el('h2', 'A letter')),
+    as('byline', el('div', el('p', 'Signed'))),
+    el('p', 'Text'),
+    el('pre', 'Code'),
+  ));
+  const skin = el('div',
+    as('preface group', el('div', as('title heading', el('h2', 'The Work')), as('byline heading', el('h3', 'someone')))),
+    as('preface group', el('div', as('title', el('h3', 'Chapter 1')), as('notes module', el('div', as('userstuff', el('blockquote', el('p', 'A note'))))))),
+    userstuff,
+  );
+  const blocks = [];
+  const walk = (node, parents) => {
+    const matches = list => list.split(', ').some(one => (one[0] === '.' ? node.classList.contains(one.slice(1)) : one.toUpperCase() === node.tagName));
+    node.closest = list => (matches(list) ? node : parents[0]?.closest(list) ?? null);
+    if (/^(P|PRE|H\d)$/.test(node.tagName)) blocks.push(node);
+    node.childNodes.filter(child => child.nodeType === 1).forEach(child => walk(child, [node, ...parents]));
+  };
+  walk(skin, []);
+  const collect = new Function(
+    'window',
+    'document',
+    `const TDM_CHAPTER_KEY = "1:2";\n${POSITION_SCRIPT_BODY}\n${TRANSLATION_SCRIPT_BODY}\nreturn tdmTrCollect;`,
+  )({ addEventListener() {} }, { addEventListener() {}, getElementById: () => ({ querySelectorAll: () => blocks }) });
+  expect(collect()).toEqual([
+    { seg: 3, text: 'A note', kind: 'notes' },
+    { seg: 5, text: 'A letter', kind: 'title' },
+    { seg: 6, text: 'Signed', kind: 'body' },
+    { seg: 7, text: 'Text', kind: 'body' },
+  ]);
+});
+
 describe('command delivery', () => {
   test('is a JSON literal call, with line separators escaped', () => {
     const js = translationCommandJs({ key: '1:2', cmd: 'apply', items: [{ seg: 0, text: 'a b</script>' }] });

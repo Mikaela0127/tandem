@@ -49,6 +49,13 @@ describe('reader page (createCompleteHtml)', () => {
     ]);
   });
 
+  test("it hides AO3's headings of work and chapter, not text that the author gave such a class", async () => {
+    const css = (await page('<p>x</p>')).replace(/\s+/g, ' ');
+    const hides = css.indexOf('.title, .byline { display: none; }');
+    expect(hides).toBeGreaterThan(0);
+    expect(css.indexOf('.userstuff .title, .userstuff .byline { display: revert; }')).toBeGreaterThan(hides);
+  });
+
   test('word rules cannot add anything ahead of the policy or outside the chapter text', async () => {
     const html = await page('<p>Y/N</p>', '#workskin p { color: red; }');
     const out = applyRules(html, [

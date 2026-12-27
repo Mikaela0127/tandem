@@ -181,12 +181,13 @@ export async function createCompleteHtml(chapterHtml, cssStyles, appTheme) {
         display: none;
     }
     
-    .title {
+    /* AO3's headings of work and chapter. What the author wrote is in .userstuff. */
+    .title, .byline {
       display: none;
     }
-    
-    .byline {
-       display: none;
+
+    .userstuff .title, .userstuff .byline {
+      display: revert;
     }
 
     /* Base styles for better readability with theme integration */
