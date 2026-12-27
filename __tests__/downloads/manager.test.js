@@ -387,6 +387,38 @@ test('nor do the ids of a restored library, whatever is done with their chapters
   expect(await isDownloaded('7_3', -7)).toBe(false);
 });
 
+// The wait takes seconds, and far longer after a failure.
+describe('while a chapter waits for its request', () => {
+  const meanwhile = change => setTimeout.mockImplementationOnce(fn => { change().then(fn); });
+
+  test.each([
+    ['one', () => deleteDownloaded('7', 71), [72]],
+    ['all', () => deleteAllDownloads(), []],
+  ])('it is not downloaded any more when the reader deletes %s', async (_, remove, asked) => {
+    await addToDownloadQueue([item('7', 71), item('7', 72)]);
+    meanwhile(remove);
+    DeviceEventEmitter.emit.mockClear();
+    await processQueue();
+    expect(fetchChapter.mock.calls.map(([, id]) => id)).toEqual(asked);
+    expect(await isDownloaded('7', 71)).toBe(false);
+    expect(await getDownloadQueue()).toEqual([]);
+    expect(DeviceEventEmitter.emit).not.toHaveBeenCalledWith('download_completed', expect.objectContaining({ chapterId: '71' }));
+  });
+
+  test('it is downloaded under another id that it gets', async () => {
+    await addToDownloadQueue([item('7', -7), item('7', 72)]);
+    meanwhile(async () => {
+      nameOnly('7', 71);
+      await renameDownload('7', -7, 71);
+    });
+    await processQueue();
+    expect(fetchChapter.mock.calls.map(([, id]) => id)).toEqual([71, 72]);
+    expect(await isDownloaded('7', 71)).toBe(true);
+    expect([await getDownloadQueue(), await failed()]).toEqual([[], []]);
+    forgetNames();
+  });
+});
+
 describe('what the reader has deleted does not come back with the next start', () => {
   const nextStart = async () => {
     fetchChapter.mockReset();

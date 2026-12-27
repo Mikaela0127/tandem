@@ -33,6 +33,8 @@ async function downloadTask(item, failures) {
     console.log(`Waiting ${randomDelay}ms before downloading: ${item.chapterId}`);
 
     await sleep(randomDelay);
+    // Deleted by the reader meanwhile, or on the queue under another id now: then its turn comes with that.
+    if (!(await isQueued(item))) return;
 
     console.log(`Starting download for: ${item.chapterId}`);
 
