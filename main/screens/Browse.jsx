@@ -237,11 +237,7 @@ const BrowseScreen = ({
         console.error('Error loading worksScreen:', err);
         if (mine !== latestLoad.current) return;
         if (reset) {
-          setError({
-            message: err.message || t('screen_browse_error'),
-            status: err.response?.status || 'Unknown',
-            statusText: err.response?.statusText || 'Network Error',
-          });
+          setError(err);
         } else {
           setMoreError(err);
         }
@@ -330,7 +326,7 @@ const BrowseScreen = ({
       return (
         <View style={[styles.footerLoader, styles.footerError]}>
           <Text style={[styles.errorMessage, { color: currentTheme.secondaryTextColor }]}>
-            {`${t('screen_browse_error')}\n${moreError.message || ''}`.trim()}
+            {`${t('screen_browse_error')}\n${ownWords(moreError)}`.trim()}
           </Text>
           <TouchableOpacity
             style={[styles.retryButton, { backgroundColor: currentTheme.accentFill }]}
@@ -405,6 +401,9 @@ const BrowseScreen = ({
     );
   };
 
+  // The network's own errors are in English, with the whole address of the search.
+  const ownWords = failure => (failure.message === t('ao3_page_unknown') ? failure.message : '');
+
   const rennderError = () => {
     return (
       <View
@@ -426,15 +425,17 @@ const BrowseScreen = ({
           <Text style={[styles.errorTitle, { color: currentTheme.textColor }]}>
             {t('screen_browse_error')}
           </Text>
-          <Text
-            style={[
-              styles.errorMessage,
-              { color: currentTheme.secondaryTextColor },
-              IS_TABLET && styles.errorMessageTablet,
-            ]}
-          >
-            {error.message}
-          </Text>
+          {ownWords(error) ? (
+            <Text
+              style={[
+                styles.errorMessage,
+                { color: currentTheme.secondaryTextColor },
+                IS_TABLET && styles.errorMessageTablet,
+              ]}
+            >
+              {ownWords(error)}
+            </Text>
+          ) : null}
           <TouchableOpacity
             style={[
               styles.retryButton,

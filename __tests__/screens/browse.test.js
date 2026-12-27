@@ -9,6 +9,7 @@ import { fetchFilteredWorks } from '../../main/web/browse/fetchWorks';
 import { fetchTagWorks } from '../../main/web/browse/fetchTagsWorks';
 import { getJsonSettings } from '../../main/storage/jsonSettings';
 import { forgetSearch, loadDraft, runSearch } from '../../main/utils/currentSearch';
+import { t } from '../helpers/english';
 import { OLD_FORMS, SEARCH_FORMS } from '../helpers/searchForms';
 
 global.IS_REACT_ACT_ENVIRONMENT = true;
@@ -266,7 +267,9 @@ describe('the list', () => {
     };
     const says = () => JSON.stringify(footer().toJSON());
     expect(works()).toHaveLength(20);
-    expect(says()).toContain('Failed to Load Works\\nNo answer');
+    expect(says()).toContain('"Failed to Load Works"');
+    // The words of the network's error are English, whatever the reader reads.
+    expect(says()).not.toContain('No answer');
     expect(says()).not.toContain('No more works');
     // Not by itself.
     await act(async () => list().onEndReached());
@@ -307,6 +310,21 @@ describe('the list', () => {
   });
 });
 
+test.each([
+  ['the first page', () => fetchFilteredWorks.mockRejectedValueOnce(new Error(t('ao3_page_unknown')))],
+  ['the next one', () => fetchFilteredWorks.mockResolvedValueOnce(page('first')).mockRejectedValueOnce(new Error(t('ao3_page_unknown')))],
+])('what the app itself has to say about %s that fails is shown', async (which, answers) => {
+  answers();
+  runSearch({ title: 'A' });
+  await open();
+  if (which === 'the next one') await act(async () => list().onEndReached());
+  let footer;
+  act(() => {
+    footer = which === 'the next one' ? create(list().ListFooterComponent()) : tree;
+  });
+  expect(JSON.stringify(footer.toJSON())).toContain('This page did not come from AO3.');
+});
+
 describe('the conditions under the search box', () => {
   const FORM = { canonicalTagName: 'A | B', completionStatus: 'T', excludedAdditionalTags: ['Angst'] };
 
@@ -319,8 +337,9 @@ describe('the conditions under the search box', () => {
     const all = ['A | B', 'Complete works only', 'Exclude: Angst'];
     expect(shows('Loading works...')).toBe(true);
     expect(pills()).toEqual(all);
-    await act(async () => answer.reject(new Error('offline')));
-    expect(shows('offline')).toBe(true);
+    await act(async () => answer.reject(new Error('Network request failed')));
+    expect(shows('Failed to Load Works')).toBe(true);
+    expect(shows('Network request failed')).toBe(false);
     expect(pills()).toEqual(all);
     await press('Retry');
     await act(async () => answer.resolve({ works: [] }));
