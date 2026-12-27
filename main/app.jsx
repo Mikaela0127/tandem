@@ -342,7 +342,8 @@ const AppWrapper = () => {
                     }
                   >
                     <Stack.Navigator
-                      screenOptions={{ headerShown: false }}
+                      // Beside the sidebar a page shows what it stands on: a light grey, if nothing is said.
+                      screenOptions={{ headerShown: false, contentStyle: { backgroundColor: currentTheme.backgroundColor } }}
                       screenLayout={shellScreenLayout}
                       initialRouteName={'Home'}
                     >

@@ -73,9 +73,13 @@ jest.doMock('@react-navigation/native', () => ({
   StackActions: { popToTop: () => ({ type: 'POP_TO_TOP' }) },
   useNavigation: () => ({ push: (name, params) => over.push({ name, ...params }) }),
 }));
+// What a page stands on. It shows beside the sidebar while that one slides.
+let pageStyle;
 jest.doMock('@react-navigation/native-stack', () => ({
   // Shows the first page, the one with the places.
-  createNativeStackNavigator: () => ({ Navigator: ({ children }) => <>{React.createElement(children[0].props.component)}</> }),
+  createNativeStackNavigator: () => ({
+    Navigator: ({ children, screenOptions }) => (pageStyle = screenOptions.contentStyle, <>{React.createElement(children[0].props.component)}</>),
+  }),
 }));
 jest.doMock('../../main/screens/Browse', () => 'Browse');
 jest.doMock('../../main/screens/GlobalSearchScreen', () => 'Search');
@@ -107,7 +111,7 @@ jest.doMock('../../main/utils/shell', () => ({
   useOwnTitle: () => false,
   useShell: () => ({ kind: 'bar' }),
 }));
-jest.doMock('../../main/utils/themeChoice', () => ({ schemeFor: () => 'light', themeFor: () => ({}) }));
+jest.doMock('../../main/utils/themeChoice', () => ({ schemeFor: () => 'light', themeFor: () => ({ backgroundColor: 'the colour of the theme' }) }));
 jest.doMock('../../main/utils/useDisplaySettings', () => ({ useDisplaySettings: () => ({}) }));
 jest.doMock('../../main/utils/wideLayout', () => ({ useWideLayout: () => ({ columns: 1 }) }));
 // What AO3 is asked first about a tag.
@@ -147,6 +151,10 @@ const goBack = () => {
   return handled;
 };
 const arrow = () => tree.root.findAllByProps({ accessibilityLabel: 'general_back' })[0];
+
+test('a page stands on the colour of the theme, not on the light grey of the navigation', () => {
+  expect(pageStyle).toEqual({ backgroundColor: 'the colour of the theme' });
+});
 
 test('a list opens with the words that led to it, and Back leads to the search page', async () => {
   expect(shown()).toEqual(['Library', '']);
