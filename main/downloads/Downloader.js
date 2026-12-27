@@ -79,9 +79,14 @@ export const moveDownloaded = (workId, from, to) =>
 
 export const deleteDownloaded = async (workId, chapterId) => {
   try {
-    const path = buildPath(workId, chapterId);
-    await RNFS.unlink(path + '.html');
-    await RNFS.unlink(path + '.css');
+    await inTurn(async () => {
+      // Its files may still wait to be moved to the id that it has now.
+      for (const path of new Set([pathUnder(workId, chapterId), buildPath(workId, chapterId)])) {
+        for (const type of ['html', 'css']) {
+          if (await RNFS.exists(`${path}.${type}`)) await RNFS.unlink(`${path}.${type}`);
+        }
+      }
+    });
     // It can have failed once and have come in another way since.
     await forgetFailedDownloads(chapterId);
     DeviceEventEmitter.emit('chapter_deleted', {

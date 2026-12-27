@@ -42,6 +42,7 @@ const { ChapterDAO } = require('../../main/storage/dao/ChapterDAO');
 const { ProgressDAO, onChapterOpened, onProgressSaved } = require('../../main/storage/dao/ProgressDAO');
 const { WorkDAO } = require('../../main/storage/dao/WorkDAO');
 const { keepOnlyChapters } = require('../../main/storage/onlyChapter');
+const { forgetNames, nameOnly } = require('../../main/storage/chapterIds');
 const { chapterKey, lookupChapter, writeTranslations } = require('../../main/translation/cache');
 const { translationCache } = require('../../main/translation/cacheDb');
 const { default: getUrl } = require('../../main/web/requestManager');
@@ -381,6 +382,19 @@ test('a work that is opened twice at once does not take its text away from itsel
     moves.push(moveDownloaded('7', -7, 71));
     await Promise.allSettled(moves);
     expect(files(71)).toEqual(FILES);
+  }
+});
+
+test('a download that is deleted in the moment its chapter gets another id stays deleted', async () => {
+  await read([71]);
+  for (let later = 0; later < 40; later++) {
+    forgetNames();
+    FILES.forEach(type => mockFiles.set(`/doc/CO3/downloads/7/-7.${type}`, type));
+    nameOnly('7', 71);
+    const deleted = deleteDownloaded('7', -7);
+    for (let i = 0; i < later; i++) await null;
+    await Promise.all([deleted, moveDownloaded('7', -7, 71)]);
+    expect([...mockFiles.keys()]).toEqual([]);
   }
 });
 
