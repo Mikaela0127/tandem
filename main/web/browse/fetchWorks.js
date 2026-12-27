@@ -172,6 +172,9 @@ export function listOnPage(html, kind = 'work blurb') {
   return { works: parseWorkElements(entries), hasMore: entries.length > 0 && hasNext, doc };
 }
 
+// Where the title of a bookmark leads that is no work of AO3: to a series, or to AO3's page about a work elsewhere.
+const NO_WORK = /^(?:https:\/\/archiveofourown\.org)?(\/(?:series|external_works)\/\d+)(?:[?#]|$)/;
+
 function parseWorkElement(workElement) {
     let workId = workElement.getAttribute("id")?.replace("work_", "") || null;
 
@@ -186,6 +189,8 @@ function parseWorkElement(workElement) {
     if (!titleElement) return null;
     const authorElement = Array.from(heading?.getElementsByTagName("a") || [])
       .find(a => a.getAttribute("rel") === "author");
+
+    const otherPage = workId ? null : titleElement.getAttribute("href")?.match(NO_WORK)?.[1];
 
     const requiredTags = extractRequiredTags(workElement);
     const categorizedTags = categorizeTagsByClass(workElement);
@@ -237,6 +242,7 @@ function parseWorkElement(workElement) {
 
     return new Work({
       id: workId,
+      address: otherPage ? `https://archiveofourown.org${otherPage}` : null,
       title: getElementText(titleElement) || "Work not found",
       // Without a link the author of a work is anonymous, as on its own page (fetchWork.js). Of a series or a
       // work outside AO3, among bookmarks, that is not known.

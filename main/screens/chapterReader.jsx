@@ -57,6 +57,7 @@ import {
   useReaderSettings,
 } from '../reader/readerSettings';
 import { PAGE_ROOM, typeCssJs } from '../reader/typeCss';
+import { useChapterEnd } from '../reader/useChapterEnd';
 import { usePageType } from '../reader/usePageType';
 import { normalizeAnchor } from '../storage/dao/ProgressDAO';
 // Tandem: bilingual translation (translation design 8).
@@ -390,6 +391,19 @@ const ChapterReader = ({
     if (pageCount > 0) webViewRef.current?.injectJavaScript(roomJs);
   }, [roomJs, pageCount]);
 
+  // Kudos and sharing, in that room.
+  const chapterEnd = useChapterEnd({
+    webViewRef,
+    page: pageCount,
+    workId,
+    workTitle,
+    workDAO,
+    kudoHistoryDAO,
+    textScale,
+    toastTop: insets.top + topBarHeight + 8,
+    below: screenReader ? bottomHeight : 0,
+  });
+
   // A finger that moves to the side is a screen reader's own, and on a Mac there is none.
   const swipes = !screenReader && !IS_MAC;
   const gestureJs = `${gestureOptionsJs({
@@ -709,6 +723,10 @@ const ChapterReader = ({
             if (size !== textSize(getReaderSettings())) patchReaderSettings({ size, customSize: true });
             break;
           }
+          case 'end': {
+            if (data.key === chapterKey) chapterEnd.onTap(data);
+            break;
+          }
           case 'fonts': {
             takeChineseFonts(data.found);
             break;
@@ -743,6 +761,7 @@ const ChapterReader = ({
       saveNow,
       sendWebViewCommand,
       translation,
+      chapterEnd,
       takeChineseFonts,
     ]
   );
@@ -875,6 +894,8 @@ const ChapterReader = ({
     }
     // The reader has scrolled before anything could tell the app.
     if (window.scrollY > 0) handleScroll();
+    // Last, so that a web view that cannot draw the buttons loses nothing else.
+    ${chapterEnd.script}
     true;
   `;
 
@@ -1147,6 +1168,7 @@ const ChapterReader = ({
           titles={chapterTitles}
           theme={currentTheme}
         />
+        {chapterEnd.anchor}
         {renderTopBar()}
         {renderBottomBar()}
         {tool ? (

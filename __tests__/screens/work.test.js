@@ -9,6 +9,9 @@ import { useWholeWork } from '../../main/screens/translation/WholeWorkPanel';
 import { ProgressDAO } from '../../main/storage/dao/ProgressDAO';
 import { database } from '../../main/storage/DatabaseManager';
 import { RateLimitedError } from '../../main/web/ao3Pace';
+import { Ao3Refusal } from '../../main/web/other/ao3Answer';
+import sendKudo from '../../main/web/other/kudoRequest';
+import { KudoHistoryDAO } from '../../main/storage/dao/KudosHistoryDAO';
 import { noticeUnlessShown } from '../../main/web/pauseNotice';
 import { phoneDb } from '../helpers/phoneDb';
 
@@ -471,6 +474,46 @@ test('"Delete all" asks first, and also takes back the ones that failed and woul
   expect(mockForgetAll.mock.calls).toEqual([[1], [2], [3]]);
 });
 
+describe('the heart', () => {
+  const heart = () => tree.root.findAllByType('TouchableOpacity').find(({ props }) => /^(Like|Liked|Sending\.\.\.)$/.test(props.accessibilityLabel));
+  const look = () => {
+    const { accessibilityLabel, accessibilityState } = heart().props;
+    return [accessibilityLabel, accessibilityState.selected, accessibilityState.busy, heart().props.disabled, heart().findAllByType('Icon').map(({ props }) => props.name)];
+  };
+  const kudos = new KudoHistoryDAO({ executeSql: (...given) => mockDb.executeSql(...given) });
+
+  test('sends kudos, says so at the foot of the page and keeps them in the history', async () => {
+    params.kudoHistoryDAO = kudos;
+    await draw();
+    delete params.kudoHistoryDAO;
+    let arrive;
+    sendKudo.mockReturnValueOnce(new Promise(resolve => { arrive = resolve; }));
+    expect(look()).toEqual(['Like', false, false, false, ['favorite-border']]);
+    act(() => { heart().props.onPress(); });
+    expect(look()).toEqual(['Sending...', false, true, true, []]);
+    await act(async () => arrive('sent'));
+    expect(look()).toEqual(['Liked', true, false, false, ['favorite']]);
+    expect(sendKudo.mock.calls).toEqual([['900002']]);
+    expect(Toast.show.mock.calls).toEqual([
+      [{ type: 'success', text1: 'Success', text2: 'Kudo sent successfully!', position: 'bottom', bottomOffset: 80 }],
+    ]);
+    expect((await kudos.getAll()).map(({ workId }) => workId)).toEqual(['900002']);
+  });
+
+  test('stays empty where that fails', async () => {
+    jest.spyOn(console, 'error').mockImplementation(() => {});
+    for (const answer of [async () => false, async () => { throw new Error('offline'); }]) {
+      Toast.show.mockClear();
+      sendKudo.mockImplementationOnce(answer);
+      await act(async () => heart().props.onPress());
+      expect(look()).toEqual(['Like', false, false, false, ['favorite-border']]);
+      expect(Toast.show.mock.calls).toEqual([
+        [{ type: 'error', text1: 'Error', text2: 'Failed to send kudo. Please try again.', position: 'bottom', bottomOffset: 80 }],
+      ]);
+    }
+  });
+});
+
 describe.each([
   ['Bookmark', 'Failed to Bookmark'],
   ['Mark for later', 'Failed to Mark for Later'],
@@ -481,6 +524,14 @@ describe.each([
     mockAnswer = async () => { throw new Error('Authenticity token tag not found'); };
     await choose();
     expect(Toast.show.mock.calls.map(([{ type, text1, text2 }]) => [type, text1, text2])).toEqual([['error', 'Error', failed]]);
+  });
+
+  test('says why AO3 refuses, where it does', async () => {
+    mockAnswer = async () => { throw new Ao3Refusal('Your account has been suspended.'); };
+    await choose();
+    expect(Toast.show.mock.calls.map(([{ type, text1, text2 }]) => [type, text1, text2])).toEqual([
+      ['error', 'Error', 'Your account has been suspended.'],
+    ]);
   });
 
   test('leaves the notice of a pause of AO3 alone, which says when to try again', async () => {

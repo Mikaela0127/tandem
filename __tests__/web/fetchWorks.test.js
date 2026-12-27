@@ -75,6 +75,21 @@ test.each([
   expect(parseWorkElements([doc.getElementById('bookmark_5')])[0].id).toBe(id);
 });
 
+// Such a bookmark has a page on AO3 all the same, which its title leads to.
+test.each([
+  ['series-12 user-3', '/series/12', 'https://archiveofourown.org/series/12'],
+  ['external-work-12 user-3', '/external_works/12', 'https://archiveofourown.org/external_works/12'],
+  ['series-12', 'https://archiveofourown.org/series/12?page=2', 'https://archiveofourown.org/series/12'],
+  ['work-7', '/works/7', null],
+  ['series-12', 'https://example.org/series/12', null],
+  ['series-12', '//example.org/series/12', null],
+  ['series-12', '/series/12/../../users/logout', null],
+])('the page of a bookmark that is no work: %s with a link to %s', async (what, href, address) => {
+  const entry = page('').replace('id="work_7" class="work blurb group"', `id="bookmark_5" class="bookmark blurb group ${what}"`);
+  getUrl.mockResolvedValueOnce(entry.replace('href="/works/7"', `href="${href}"`));
+  expect((await fetchBookmarks(1)).works.map(work => work.address)).toEqual([address]);
+});
+
 describe('the author of a work', () => {
   const inList = async byline => {
     getUrl.mockResolvedValueOnce(page('').replace('</h4>', ` by ${byline}</h4>`));

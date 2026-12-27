@@ -25,6 +25,9 @@ test('a work of a list as its card takes it', () => {
   const work = { ...same, kudos: 0, hits: 95, updated };
   expect(listedBook(work, t)).toEqual({ ...same, likes: 0, views: 95, updated, lastUpdated: formatAO3Date(updated) });
   expect(listedBook({ ...work, updated: null }, t).lastUpdated).toBe('general_unknown');
+  // Where a bookmark that is no work leads.
+  const address = 'https://archiveofourown.org/series/12';
+  expect(listedBook({ ...work, id: null, address }, t)).toMatchObject({ id: null, address });
 });
 
 test('numbers from the database and from a listing', () => {

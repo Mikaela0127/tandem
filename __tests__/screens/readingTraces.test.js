@@ -95,6 +95,7 @@ jest.mock('../../main/utils/useBack', () => ({ useBack: () => {} }));
 jest.mock('../../main/utils/windowSize', () => ({ useTextScale: () => 1 }));
 const mockFetch = jest.fn(async () => '<p>Two</p>');
 jest.mock('../../main/web/worksScreen/fetchChapter', () => ({ fetchChapterWithTheme: () => mockFetch() }));
+jest.mock('../../main/web/other/kudoRequest', () => jest.fn());
 
 let tree;
 const told = []; // what the page of the chapter was told
