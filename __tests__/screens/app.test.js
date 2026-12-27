@@ -28,13 +28,14 @@ let back;
 const told = {};
 // What index.js hands over.
 let AppWrapper;
+let mockLeaveField = () => {};
 jest.doMock('react-native', () => {
   const nothing = { remove: () => {} };
   const own = {
     AppRegistry: { registerComponent: (_, app) => (AppWrapper = app()) },
     Appearance: { setColorScheme: () => {} },
     BackHandler: { addEventListener: (_, listener) => ((back = listener), nothing) },
-    Keyboard: { dismiss: () => {} },
+    Keyboard: { dismiss: () => mockLeaveField() },
     Linking: { getInitialURL: async () => null, addEventListener: (_, listener) => ((told.link = listener), nothing) },
     Platform: { OS: 'ios', select: options => options.ios },
     StyleSheet: { create: styles => styles, hairlineWidth: 1 },
@@ -206,6 +207,16 @@ test('so does who goes to another place of the app', async () => {
   goBack();
   await act(async () => answer());
   expect(shown()).toEqual(['Library', '']);
+});
+
+test('a name that iOS would correct as the field is left stays as it is, and the works come', async () => {
+  await type('aizawa');
+  // iOS puts its word in the place of the typed one, and says so like typing.
+  mockLeaveField = () => { if (box().autoCorrect !== false) box().onChangeText('aircraft'); };
+  act(() => void place().props.openTagSearch('Fluff'));
+  mockLeaveField = () => {};
+  await act(async () => answer());
+  expect(shown()).toEqual(['Browse', 'aizawa']);
 });
 
 test('and who goes on typing', async () => {

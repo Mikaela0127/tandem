@@ -516,6 +516,7 @@ const TopBar = ({
             accessibilityLabel={t('general_global_search_placeholder')}
             placeholderTextColor={currentTheme.placeholderColor}
             value={searchTerm}
+            autoCorrect={false}
             // Android gives the focus to the first field when the page of a check goes
             // away: that must not open the search.
             editable={!challengeShown}
