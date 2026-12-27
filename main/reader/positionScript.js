@@ -428,9 +428,11 @@ export const POSITION_SCRIPT_BODY = `
 
     // Applies a saved position once per page, never after the reader has moved the page, and
     // acknowledges only when the layout has settled (images loaded). A mere tap moves nothing.
+    // A page that is not at its top was moved by the reader, also where no touch was heard: on
+    // Android this script comes only after the last picture.
     function tdmRestorePosition(position) {
       if (!position || position.key !== TDM_CHAPTER_KEY) return;
-      if (tdmRestoredKey === TDM_CHAPTER_KEY || (tdmUserMoved && window.scrollY > 0)) {
+      if (tdmRestoredKey === TDM_CHAPTER_KEY || window.scrollY > 0) {
         // Already applied (an acknowledgement may still be waiting for images) or the
         // reader has taken over: do not move them.
         if (!tdmAckPending) tdmAcknowledge();

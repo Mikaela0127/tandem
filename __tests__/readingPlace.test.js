@@ -162,6 +162,15 @@ describe('a chapter opened again gets its translations after the place was put b
     expect(after.win.scrollY).toBeCloseTo(930, 1);
   });
 
+  test('also when they are there before the saved place is known', () => {
+    const page = open();
+    page.init('bilingual');
+    page.translate();
+    page.restore({ key: '1:2', progress: 0.4, anchor: { seg: 5, offset: 1.5 } });
+    expect(page.win.scrollY).toBeCloseTo(929, 1);
+    expect(page.report()).toMatchObject({ anchor: { seg: 5 }, moved: false });
+  });
+
   test('until then the same part of the original shows, and the saved place is not lost', () => {
     const { after, anchor } = leaveAndReturn('bilingual', 930);
     expect(anchor).toEqual({ seg: 5, offset: expect.closeTo(1.5, 1) });
@@ -174,6 +183,17 @@ describe('a chapter opened again gets its translations after the place was put b
     after.scroll(720);
     after.translate();
     expect(after.win.scrollY).toBeCloseTo(7 * 160 + 20, 1);
+  });
+
+  test('nor if the reader has gone on before the saved place came, whatever else has come by then', () => {
+    const page = open();
+    page.win.scrollTo(0, 1210);
+    page.init('bilingual');
+    page.translate(0, 5);
+    page.restore({ key: '1:2', progress: 0.4, anchor: { seg: 5, offset: 1.5 } });
+    page.translate(5);
+    expect(page.win.scrollY).toBeCloseTo(12 * 160 + 10, 1);
+    expect(page.report()).toMatchObject({ anchor: { seg: 12 }, moved: true });
   });
 });
 

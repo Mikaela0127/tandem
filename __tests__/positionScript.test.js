@@ -139,6 +139,20 @@ describe('position script', () => {
     expect(moved.posted).toEqual([{ type: 'restored', key: 'w1:7' }]);
   });
 
+  // On Android the script comes only when every picture is there, and the text shows long before.
+  test.each([
+    ['the place comes at once', () => {}],
+    ['the place comes after a report', api => api.tdmReportedPosition()],
+  ])('a page that was read on before the script came is not taken back: %s', (_name, between) => {
+    const { win, api, posted } = load(paragraphs(100), { scrollY: 6000 });
+    between(api);
+    api.tdmRestorePosition({ key: 'w1:7', progress: 0.2, anchor: { seg: 19, offset: 0.4 } });
+    expect(win.scrollY).toBe(6000);
+    expect(posted).toEqual([{ type: 'restored', key: 'w1:7' }]);
+    win.scrollTo(0, 6100);
+    expect(api.tdmReportedPosition()).toMatchObject({ anchor: { seg: 61 }, moved: true });
+  });
+
   test('a tap before the page has come to rest keeps nothing from its place', () => {
     const position = { key: 'w1:7', progress: 0, anchor: { seg: 3, offset: 0 } };
     const early = load(paragraphs(20));
