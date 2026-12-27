@@ -809,6 +809,20 @@ describe('a paragraph that another session has sent', () => {
     expect(second.last()).toMatchObject({ total: 18, done: 18, running: false });
   });
 
+  // The engine in use here may not be able to read the work at all, and what comes costs nothing.
+  test('is shown also while the reader is asked, until nothing is left to ask', async () => {
+    const come: (() => void)[] = [];
+    const job = await leftAt(0, 6, req => new Promise(r => come.push(() => r(translateAll(req)))), scheduler(1));
+    const reader = await again(job, undefined, { providerId: 'p2', scheduler: scheduler(), approve: () => false });
+    await reader.session.onSegments(segsOf(6));
+    for (const now of [{ done: 3, approval: expect.anything() }, { done: 6, approval: null }]) {
+      come.shift()!();
+      await settle();
+      expect(reader.last()).toMatchObject({ ...now, running: false });
+    }
+    expect(reader.requests).toHaveLength(0);
+  });
+
   // Who chooses another one while the first is slow wants to see what that makes of the page.
   test.each([[{ providerId: 'p2' }], [{ adapter: 'm2' }]])('is sent at once when the reader has chosen another provider or model', async other => {
     const g = gated();

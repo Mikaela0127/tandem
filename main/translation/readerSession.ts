@@ -549,6 +549,7 @@ export function createReaderSession(input: SessionInput, deps: SessionDeps): Rea
       queue = queue.filter(p => segs.get(p.seg)!.state === 'pending');
       const finished = [...texts].filter(([p]) => queue.includes(p) && !force.has(p.seg) && fill(p, texts.get(p)!));
       queue = queue.filter(p => !texts.has(p) || force.has(p.seg));
+      if (!queue.some(goes)) awaiting = null;
       await finish(finished.map(([p]) => segs.get(p.seg)!), glossary, deps.adapter.model);
       report();
     }
@@ -567,11 +568,12 @@ export function createReaderSession(input: SessionInput, deps: SessionDeps): Rea
   }
 
   function pump() {
-    if (disposed || halt || awaiting || looking || (stopped && !askedLeft())) return;
+    if (disposed || halt || looking || (stopped && !askedLeft())) return;
     if (queue.some(p => goes(p) && arrived.has(nameOf(p)))) {
       takeArrived();
       return;
     }
+    if (awaiting) return;
     const given = new Set(queue.filter(p => goes(p) && p.tries >= MAX_TRIES).map(p => p.seg));
     if (given.size) {
       queue = queue.filter(p => !given.has(p.seg));
