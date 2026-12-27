@@ -1,5 +1,5 @@
 import { nodeDb } from './helpers/nodeDb';
-import { chapterKey, lookupChapter, migrateCache } from '../../main/translation/cache';
+import { chapterKey, lookupChapter, migrateCache, segmentHash, writeTranslations } from '../../main/translation/cache';
 import type { Scheduler, SchedulerJob } from '../../main/translation/scheduler';
 import { TranslationError, type BatchRequest, type BatchResult } from '../../main/translation/providers/types';
 import { getJob, startJob } from '../../main/translation/wholeWork/jobStore';
@@ -124,6 +124,23 @@ describe('whole-work runner', () => {
     const again = await startJob(t.db, { workId: 9, target: 'zh-Hans', providerId: 'p1', model: 'm1', chapters: ['11', '12'] }, 2);
     expect(await runJob(again, t.prepared, t.deps, t.control)).toMatchObject({ state: 'done' });
     expect(t.requests.length).toBe(before);
+  });
+
+  // The reader has chosen another one while the job goes on with its own, and has opened the chapter.
+  it('leaves alone what another engine has translated while its request was out', async () => {
+    const chapter = chapterKey(9, 11, 'zh-Hans');
+    const row = { segIndex: 0, hash: segmentHash('Chapter 11 first.'), translation: 'by the new one' };
+    const t = await setup(async req => {
+      if (t.requests.length === 1) {
+        await writeTranslations(t.db, chapter, [row], { providerId: 'p2', model: 'm2', promptVersion: 1, now: Date.now() });
+      }
+      return translateAll(req);
+    });
+    expect(await runJob(t.job, t.prepared, t.deps, t.control)).toMatchObject({ state: 'done', nextIndex: 2 });
+    expect([...(await lookupChapter(t.db, chapter)).values()].map(s => [s.translation, s.providerId])).toEqual([
+      ['by the new one', 'p2'],
+      ['譯Chapter 11 second.', 'p1'],
+    ]);
   });
 
   it('pauses on a halting error without advancing', async () => {

@@ -94,6 +94,7 @@ export function translateChapter(
           approve: () => true, // the whole work was approved at start
           priorityBase: JOB_PRIORITY,
           tagPrefix: 'job:',
+          keepExisting: true,
           onProgress: p => {
             if (p.error) finish({ kind: 'halt', error: p.error.kind });
             else if (!p.running && !p.approval && p.done + p.failed + p.declined >= p.total) {

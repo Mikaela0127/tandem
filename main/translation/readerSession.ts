@@ -94,6 +94,9 @@ export interface SessionDeps {
   // Keeps a job's scheduler entries apart from the reader's for the same chapter, so
   // one never cancels the other's requests.
   tagPrefix?: string;
+  // What is stored for a paragraph while its request is out stays. For a job: it fills in what has no
+  // translation, and the reader can have chosen another engine since.
+  keepExisting?: boolean;
   // Whether translations made by this provider (a cache row's provider id, or
   // providerId above) must be shown with a credit line (main/translation/attribution.ts).
   // With it, apply commands carry `credit`; the credit then follows the translations on
@@ -729,6 +732,7 @@ export function createReaderSession(input: SessionInput, deps: SessionDeps): Rea
             model,
             promptVersion: PROMPT_VERSION,
             now: now(),
+            keepExisting: deps.keepExisting,
           },
         );
       } catch {
