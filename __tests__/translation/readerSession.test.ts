@@ -1302,6 +1302,66 @@ describe('a paragraph that another session has sent', () => {
     expect(reader.requests).toHaveLength(2);
   });
 
+  // Its translation is made with "Harry" left as it is, and the glossary has a name for him by now.
+  const NAMES: GlossaryEntry[] = [{ id: 1, glossaryId: 1, source: 'Harry', target: '哈利', kind: 'name', caseSensitive: true, note: null }];
+  const named = (rev: number) => ({ glossary: { entries: NAMES, rev } });
+  async function outdated(reply?: Reply) {
+    const db = nodeDb();
+    await migrateCache(db);
+    await writeTranslations(db, KEY, [
+      { segIndex: 0, hash: segmentHash('Harry laughed.'), translation: '舊', glossaryRev: null },
+    ], { providerId: 'p1', model: 'm1', promptVersion: PROMPT_VERSION, now: 1 });
+    const s = scheduler();
+    const open = async (answer?: Reply, rev = 1) => {
+      const t = await setup(answer, LIMITS, { db, scheduler: s }, named(rev));
+      await t.session.onSegments([{ seg: 0, text: 'Harry laughed.', kind: 'body' }]);
+      await settle();
+      expect(t.last()).toMatchObject({ done: 1, stale: 1 });
+      return t;
+    };
+    const first = await open(reply);
+    first.session.retranslate(0);
+    await settle();
+    expect(first.requests).toHaveLength(1);
+    first.session.dispose();
+    return { open };
+  }
+
+  test('is waited for when the outdated ones are to be translated again, or shown if it has come', async () => {
+    for (const early of [true, false]) {
+      const g = gated();
+      const { open } = await outdated(g.reply);
+      const second = await open();
+      if (early) g.release();
+      await settle();
+      second.session.retranslateStale();
+      await settle();
+      if (!early) expect(second.last()).toMatchObject({ running: true });
+      g.release();
+      await settle();
+      expect(second.requests).toHaveLength(0);
+      expect(second.applied().get(0)).toBe('譯Harry laughed.');
+      expect(second.last()).toMatchObject({ done: 1, stale: 0, running: false });
+    }
+  });
+
+  test('is not waited for there, nor taken, when it was sent with another glossary', async () => {
+    for (const early of [true, false]) {
+      const g = gated();
+      const { open } = await outdated(g.reply);
+      const second = await open();
+      if (early) g.release();
+      await settle();
+      second.session.setGlossary({ entries: [{ ...NAMES[0], target: '哈里' }], rev: 2 });
+      second.session.retranslateStale();
+      await settle();
+      expect(second.requests).toHaveLength(1);
+      g.release();
+      await settle();
+      expect(second.last()).toMatchObject({ done: 1, stale: 0, running: false });
+    }
+  });
+
   test('is not taken from an older request when a new translation of the chapter was asked for', async () => {
     const g = gated();
     const first = await leftAt(9, 12, g.reply, scheduler(1));

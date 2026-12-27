@@ -231,6 +231,8 @@ interface SegInfo {
   translation: string | null;
   state: SegState | 'pending' | 'skipped';
   byHand: boolean; // the reader has asked for this one: it goes without the question about the cost
+  // Sent again only as its translation is out of date: one made since as it would be made here will do.
+  outdated: boolean;
   // The glossary key its translation was made with, and its prompt version.
   gkey: string | null;
   promptVersion: number;
@@ -348,6 +350,8 @@ export function createReaderSession(input: SessionInput, deps: SessionDeps): Rea
 
   const goes = (p: Part) => !stopped || asked.has(p.seg);
   const alone = (seg: number) => asked.has(seg) && segs.get(seg)?.byHand === true;
+  // To be translated anew, whatever there is.
+  const anew = (seg: number) => force.has(seg) && !segs.get(seg)!.outdated;
   const askedLeft = () => [...asked].some(seg => segs.get(seg)?.state === 'pending');
 
   function progress(): SessionProgress {
@@ -387,7 +391,7 @@ export function createReaderSession(input: SessionInput, deps: SessionDeps): Rea
     return paragraphGlossaryKey(source, glossary.entries, deps.adapter.kind);
   }
 
-  function staleness(s: SegInfo): 'prompt' | 'glossary' | null {
+  function staleness(s: Pick<SegInfo, 'source' | 'gkey' | 'promptVersion'>): 'prompt' | 'glossary' | null {
     if (s.promptVersion !== PROMPT_VERSION) return 'prompt';
     const current = currentKey(s.source);
     return current !== undefined && current !== s.gkey ? 'glossary' : null;
@@ -493,6 +497,7 @@ export function createReaderSession(input: SessionInput, deps: SessionDeps): Rea
 
   function enqueue(s: SegInfo) {
     s.byHand = false;
+    s.outdated = false;
     s.translation = force.has(s.seg) ? s.translation : null;
     s.partTexts = s.parts.map(() => null);
     s.state = 'pending';
@@ -530,9 +535,15 @@ export function createReaderSession(input: SessionInput, deps: SessionDeps): Rea
   // reader asks for by hand is sent all the same, and so is what another engine has: that can be the slow
   // one that the reader has just replaced.
   function sentElsewhere(p: Part): boolean {
-    if (force.has(p.seg) || segs.get(p.seg)!.byHand) return false;
+    if (anew(p.seg) || segs.get(p.seg)!.byHand) return false;
     if (arrived.has(nameOf(p))) return true;
-    return [...sentNow.values()].some(sent => isOthers(sent) && sent.engine === engine && sent.parts.has(nameOf(p)));
+    return [...sentNow.values()].some(
+      sent =>
+        isOthers(sent) &&
+        sent.engine === engine &&
+        sent.parts.has(nameOf(p)) &&
+        (!force.has(p.seg) || sent.told === told()),
+    );
   }
 
   function onEnded(sent: Sent, result?: BatchResult) {
@@ -553,17 +564,25 @@ export function createReaderSession(input: SessionInput, deps: SessionDeps): Rea
       arrived.delete(nameOf(p));
     }
     const list = listGen;
+    const used = glossary;
     const cached = await lookupChapter(deps.db, key).catch(() => new Map<string, CachedSegment>());
     looking = false;
     if (disposed) return;
     if (list === listGen) {
       const queued = new Set(queue.map(p => p.seg));
-      showCached([...queued].filter(seg => !force.has(seg)).map(seg => segs.get(seg)!), cached);
+      const fits = (s: SegInfo) => {
+        const hit = cached.get(s.hash);
+        return !!hit && !staleness({ source: s.source, gkey: hit.glossaryRev ?? null, promptVersion: hit.promptVersion });
+      };
+      showCached(
+        [...queued].filter(seg => !anew(seg)).map(seg => segs.get(seg)!).filter(s => !s.outdated || fits(s)),
+        cached,
+      );
       queue = queue.filter(p => segs.get(p.seg)!.state === 'pending');
-      const finished = [...texts].filter(([p]) => queue.includes(p) && !force.has(p.seg) && fill(p, texts.get(p)!));
-      queue = queue.filter(p => !texts.has(p) || force.has(p.seg));
+      const finished = [...texts].filter(([p]) => queue.includes(p) && !anew(p.seg) && fill(p, texts.get(p)!));
+      queue = queue.filter(p => !texts.has(p) || anew(p.seg));
       if (!queue.some(p => goes(p) && !alone(p.seg))) awaiting = null;
-      await finish(finished.map(([p]) => segs.get(p.seg)!), glossary, deps.adapter.model);
+      await finish(finished.map(([p]) => segs.get(p.seg)!), used, deps.adapter.model);
       report();
     }
     pump();
@@ -928,6 +947,7 @@ export function createReaderSession(input: SessionInput, deps: SessionDeps): Rea
       s.gkey = hit.glossaryRev ?? null;
       s.promptVersion = hit.promptVersion;
       s.by = hit.providerId;
+      force.delete(s.seg);
     }
     if (hits.length) {
       send(applyCommand(hits.map(s => ({ seg: s.seg, text: s.translation! }))));
@@ -967,6 +987,7 @@ export function createReaderSession(input: SessionInput, deps: SessionDeps): Rea
         translation: null,
         state: kinds.has(kind) ? 'pending' : 'skipped',
         byHand: false,
+        outdated: false,
         gkey: null,
         promptVersion: PROMPT_VERSION,
         by: null,
@@ -1075,6 +1096,8 @@ export function createReaderSession(input: SessionInput, deps: SessionDeps): Rea
       sessions.delete(onEnded);
     },
     setGlossary(next) {
+      // What came was made with the old one; the cache says of each paragraph whether that matters.
+      if (next?.rev !== glossary?.rev) for (const name of arrived.keys()) arrived.set(name, undefined);
       glossary = next;
       sendStale([...segs.values()], true);
       report();
@@ -1087,6 +1110,7 @@ export function createReaderSession(input: SessionInput, deps: SessionDeps): Rea
         force.add(seg);
         asked.add(seg);
         enqueue(s);
+        s.outdated = true;
         any = true;
       }
       if (!any) return;
