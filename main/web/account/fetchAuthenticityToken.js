@@ -32,7 +32,7 @@ export async function fetchLoginAuthenticityToken() {
 
 export async function fetchKudoAuthenticityToken(workId) {
   try {
-    let html = await getUrl("https://archiveofourown.org/works/" + workId);
+    let html = await getUrl(`https://archiveofourown.org/works/${workId}?view_adult=true`);
     html = html.replace("<br \\>", '');
 
     const doc = new DomParser().parseFromString(html, "text/html");
