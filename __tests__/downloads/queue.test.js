@@ -56,3 +56,24 @@ test('changes that are made at the same time are all kept', async () => {
   const failed = JSON.parse(await AsyncStorage.getItem('failedDownloads'));
   expect(failed.map(({ chapterId }) => chapterId).sort()).toEqual([2, 3]);
 });
+
+test('a list that cannot be read once is not taken for an empty one', async () => {
+  for (const how of ['warn', 'error']) jest.spyOn(console, how).mockImplementation(() => {});
+  const list = JSON.stringify([item('1', 11), item('1', 12)]);
+  const refuse = () => AsyncStorage.getItem.mockRejectedValueOnce(new Error('Could not allocate CursorWindow'));
+  await AsyncStorage.setItem('downloadQueue', list);
+  await AsyncStorage.setItem('failedDownloads', list);
+
+  refuse();
+  await addToDownloadQueue(item('2', 21));
+  refuse();
+  await forgetFailedDownloads(11);
+  expect(await AsyncStorage.getItem('downloadQueue')).toBe(list);
+  expect(await AsyncStorage.getItem('failedDownloads')).toBe(list);
+  // Nor is a chapter taken for one that a restored backup has taken off the queue.
+  refuse();
+  await expect(isQueued(item('1', 11))).rejects.toThrow('CursorWindow');
+  // A page that only wants to show the queue goes on without it.
+  refuse();
+  expect(await getDownloadQueue()).toEqual([]);
+});

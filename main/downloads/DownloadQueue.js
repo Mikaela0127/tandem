@@ -11,9 +11,10 @@ const ofWork = item => ({ ...item, workId: String(item.workId).replace(/^(\d+).*
 /** Anybody can have made a backup, and these two become a folder and a file. */
 export const isChapter = ({ workId, chapterId }) => /^\d+$/.test(workId) && /^-?\d+$/.test(chapterId);
 
+// Rejects when the phone cannot read the list: taken for an empty one it would be written back like that.
 async function read(key) {
+  const list = await AsyncStorage.getItem(key);
   try {
-    const list = await AsyncStorage.getItem(key);
     return list ? JSON.parse(list).map(ofWork).filter(isChapter) : [];
   } catch (error) {
     console.error(`Error getting ${key}:`, error);
@@ -21,7 +22,11 @@ async function read(key) {
   }
 }
 
-export const getDownloadQueue = () => read(QUEUE_KEY);
+export const getDownloadQueue = () =>
+  read(QUEUE_KEY).catch(error => {
+    console.error('Error getting downloadQueue:', error);
+    return [];
+  });
 
 // A change reads a whole list and writes it back, so each waits for the one before: of two at the same
 // time the first would be lost.
@@ -62,7 +67,7 @@ export async function addToDownloadQueue(items) {
 }
 
 export async function isQueued(item) {
-  return indexIn(await getDownloadQueue(), item) >= 0;
+  return indexIn(await read(QUEUE_KEY), item) >= 0;
 }
 
 // Takes these off the queue, and tells whether they are off it. By name: a restored backup can bring
@@ -90,14 +95,18 @@ export async function addFailedDownloads(items, reason, waits) {
   }
 }
 
-// Puts the failed ones that wait back on the queue.
+// Puts the failed ones that wait back on the queue. If that fails, the others are downloaded without them.
 export async function queueWaiting() {
-  const waiting = (await read(FAILED_LIST_KEY)).filter(({ waits }) => waits);
-  if (!waiting.length) return;
-  const queued = await addToDownloadQueue(
-    waiting.map(({ workId, chapterId, waits }) => ({ workId, chapterId, waits })),
-  );
-  if (queued) await changeFailures(list => list.filter(({ waits }) => !waits));
+  try {
+    const waiting = (await read(FAILED_LIST_KEY)).filter(({ waits }) => waits);
+    if (!waiting.length) return;
+    const queued = await addToDownloadQueue(
+      waiting.map(({ workId, chapterId, waits }) => ({ workId, chapterId, waits })),
+    );
+    if (queued) await changeFailures(list => list.filter(({ waits }) => !waits));
+  } catch (error) {
+    console.error('Error queueing failed downloads:', error);
+  }
 }
 
 // For the only chapter of a work when it gets another id. It can wait under that one already.

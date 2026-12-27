@@ -249,6 +249,19 @@ describe('what the reader has deleted does not come back with the next start', (
   });
 });
 
+test.each(['setItem', 'getItem'])('a list that fails once at the start does not keep a chapter from being downloaded (%s)', async call => {
+  await AsyncStorage.setItem('failedDownloads', JSON.stringify([{ ...item('7', 71), waits: true }]));
+  await addToDownloadQueue([item('8', 81)]);
+  const works = AsyncStorage[call].getMockImplementation();
+  AsyncStorage[call].mockImplementation((key, value) => {
+    if (key !== 'failedDownloads') return works(key, value);
+    AsyncStorage[call].mockImplementation(works);
+    return Promise.reject(new Error('disk'));
+  });
+  await processQueue();
+  expect(await isDownloaded('8', 81)).toBe(true);
+});
+
 describe('when the lists cannot be written, as on a full phone', () => {
   const full = () => Promise.reject(Object.assign(new Error('database or disk is full (code 13 SQLITE_FULL)'), { code: 'EUNSPECIFIED' }));
   const { exists } = RNFS;
