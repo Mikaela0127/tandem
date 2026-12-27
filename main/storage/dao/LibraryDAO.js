@@ -17,6 +17,9 @@ export function onLibraryChanged(listener) {
 
 const changed = () => changeListeners.forEach(listener => listener());
 
+// A title or a keyboard may have ' or ’ for an apostrophe: `_`, any one character, finds both.
+const patternFor = searchTerm => `%${searchTerm.replace(/['‘’]/g, '_')}%`;
+
 export class LibraryDAO {
   constructor(db) {
     this.db = db;
@@ -235,7 +238,7 @@ export class LibraryDAO {
     let whereClause = '';
     let whereParams = [];
 
-    const searchPattern = `%${searchTerm}%`;
+    const searchPattern = patternFor(searchTerm);
     whereClause += ` AND (
       w.title LIKE ? OR 
       w.author LIKE ? OR 
@@ -319,7 +322,7 @@ export class LibraryDAO {
     let whereClause = '';
     let whereParams = [];
 
-    const searchPattern = `%${searchTerm}%`;
+    const searchPattern = patternFor(searchTerm);
     whereClause += ` AND (
       w.title LIKE ? OR 
       w.author LIKE ? OR 

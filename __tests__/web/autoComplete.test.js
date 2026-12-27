@@ -29,6 +29,13 @@ test('another kind or word is a question of its own', async () => {
   expect(fetch).toHaveBeenCalledTimes(3);
 });
 
+test('asks with straight signs for the curly ones of a keyboard, and once for both', async () => {
+  await fetchFandomSuggestions('‘til howl’s “castle”');
+  expect(new URL(fetch.mock.calls[0][0]).searchParams.get('term')).toBe('\'til howl\'s "castle"');
+  await fetchFandomSuggestions('\'til howl\'s "castle"');
+  expect(fetch).toHaveBeenCalledTimes(1);
+});
+
 test('a failure is not kept', async () => {
   fetch.mockResolvedValueOnce({ ok: false, status: 500 });
   await expect(fetchFandomSuggestions('spring')).rejects.toThrow('500');

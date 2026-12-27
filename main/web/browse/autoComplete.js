@@ -39,7 +39,9 @@ export const fetchAutocompleteSuggestions = async (type, term) => {
     }
 
     try {
-        const url = `${AO3_BASE_URL}/${type}?term=${encodeURIComponent(term)}`;
+        // Keyboards put in curly signs by themselves, and most of AO3's tags have straight ones.
+        const words = term.replace(/[‘’]/g, "'").replace(/[“”]/g, '"');
+        const url = `${AO3_BASE_URL}/${type}?term=${encodeURIComponent(words)}`;
         const kept = keptAnswer(url);
         if (kept) return kept;
         // Interactive, through ao3Pace: during a pause AO3 asked for it fails at once
