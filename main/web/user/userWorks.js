@@ -1,5 +1,5 @@
 import { getUsername } from '../../storage/Credentials';
-import { parseWorkElements } from '../browse/fetchWorks';
+import { worksOnPage } from '../browse/fetchWorks';
 import getUrl from '../requestManager';
 
 let DomParser = require('react-native-html-parser').DOMParser;
@@ -39,7 +39,7 @@ export async function fetchUserWorks(page, username, pseud) {
         .filter(li => li.getAttribute("class")?.includes("work blurb"));
     }
 
-    return parseWorkElements(workElements);
+    return worksOnPage(workElements);
 
   } catch (error) {
     console.error(error);

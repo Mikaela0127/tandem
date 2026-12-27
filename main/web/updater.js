@@ -194,11 +194,11 @@ const runOnce = async () => {
 
 // The works among the newest bookmarks that are not in the library yet.
 async function addNewBookmarks(workDAO, libraryDAO) {
-  const bookmarks = (await fetchBookmarks(1, undefined, undefined, true)) ?? [];
+  const page = await fetchBookmarks(1, undefined, undefined, true);
 
-  for (const bookmark of bookmarks) {
-    // Not a series or a deleted work, which have no id here, nor a work that AO3 does not show yet:
-    // that one is added when its chapters can be counted.
+  for (const bookmark of page?.works ?? []) {
+    // Not a series, which has no id here, nor a work that AO3 does not show yet: that one is added
+    // when its chapters can be counted.
     if (!bookmark.id || typeof bookmark.currentChapter !== 'number') continue;
     if (await libraryDAO.isInLibrary(bookmark.id)) continue;
 

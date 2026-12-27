@@ -218,8 +218,6 @@ const BrowseScreen = ({
 
         console.log(result);
 
-        const isLastPage = newWorks.length < 20;
-
         setJsonSettings(settings);
 
         if (reset) {
@@ -234,7 +232,7 @@ const BrowseScreen = ({
 
         setCurrentPage(pageToLoad);
 
-        if (isLastPage) setHasMore(false);
+        if (!result.hasMore) setHasMore(false);
       } catch (err) {
         console.error('Error loading worksScreen:', err);
         if (mine !== latestLoad.current) return;

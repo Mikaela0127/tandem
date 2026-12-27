@@ -50,8 +50,6 @@ export default function BookmarksScreen({ route }) {
 
   const { t } = useTranslation();
 
-  const PAGE_SIZE = 20;
-
   useEffect(() => {
     loadInitialBookmarks();
   }, [loadInitialBookmarks]);
@@ -105,8 +103,8 @@ export default function BookmarksScreen({ route }) {
         : username
         ? await fetchBookmarks(1, username)
         : await fetchBookmarks(1);
-      setBookmarks(res || []);
-      setHasMore((res?.length || 0) === PAGE_SIZE);
+      setBookmarks(res?.works ?? []);
+      setHasMore(!!res?.hasMore);
     } catch (error) {
       console.error('Error loading bookmarks:', error);
       setBookmarks([]);
@@ -127,15 +125,10 @@ export default function BookmarksScreen({ route }) {
         : username
         ? await fetchBookmarks(nextPage, username)
         : await fetchBookmarks(nextPage);
-      const moreData = res || [];
 
-      if (moreData.length > 0) {
-        setBookmarks(prev => [...prev, ...moreData]);
-        setCurrentPage(nextPage);
-        setHasMore(moreData.length === PAGE_SIZE);
-      } else {
-        setHasMore(false);
-      }
+      setBookmarks(prev => [...prev, ...(res?.works ?? [])]);
+      setCurrentPage(nextPage);
+      setHasMore(!!res?.hasMore);
     } catch (error) {
       console.error('Error loading more bookmarks:', error);
       setError(error);

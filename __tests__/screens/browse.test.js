@@ -87,7 +87,10 @@ jest.mock('../../main/web/browse/fetchWorks', () => ({ fetchFilteredWorks: jest.
 jest.mock('../../main/web/browse/fetchTagsWorks', () => ({ fetchTagWorks: jest.fn() }));
 
 const ROOM = 360;
-const page = (name, count = 20) => ({ works: Array.from({ length: count }, (_, i) => ({ id: `${name} ${i}` })) });
+const page = (name, count = 20) => ({
+  works: Array.from({ length: count }, (_, i) => ({ id: `${name} ${i}` })),
+  hasMore: count === 20,
+});
 
 let tree;
 const settle = () => act(async () => { for (let i = 0; i < 20; i += 1) await null; });

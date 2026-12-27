@@ -32,8 +32,6 @@ export default function UserWorkScreen({ route }) {
 
   const { t } = useTranslation();
 
-  const PAGE_SIZE = 20;
-
   const {
     setScreens,
     currentTheme,
@@ -91,8 +89,8 @@ export default function UserWorkScreen({ route }) {
         : username
         ? await fetchUserWorks(1, username)
         : await fetchUserWorks(1);
-      setBookmarks(res || []);
-      setHasMore((res?.length || 0) === PAGE_SIZE);
+      setBookmarks(res?.works ?? []);
+      setHasMore(!!res?.hasMore);
     } catch (error) {
       console.error('Error loading bookmarks:', error);
       setBookmarks([]);
@@ -112,15 +110,10 @@ export default function UserWorkScreen({ route }) {
         : username
         ? await fetchUserWorks(nextPage, username)
         : await fetchUserWorks(nextPage);
-      const moreData = res || [];
 
-      if (moreData.length > 0) {
-        setBookmarks(prev => [...prev, ...moreData]);
-        setCurrentPage(nextPage);
-        setHasMore(moreData.length === PAGE_SIZE);
-      } else {
-        setHasMore(false);
-      }
+      setBookmarks(prev => [...prev, ...(res?.works ?? [])]);
+      setCurrentPage(nextPage);
+      setHasMore(!!res?.hasMore);
     } catch (error) {
       console.error('Error loading more bookmarks:', error);
     } finally {

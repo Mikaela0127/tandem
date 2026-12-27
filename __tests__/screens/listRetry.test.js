@@ -1,10 +1,13 @@
-// Bookmarks and Read later: a list that loads on the second try takes the error away.
+// Bookmarks, Read later and an author's works: a list that loads on the second try takes the error away,
+// and one goes on as long as AO3 has more.
 import React from 'react';
 import { act, create } from 'react-test-renderer';
 import BookmarksScreen from '../../main/screens/more/BookmarksScreen';
 import ReadLaterScreen from '../../main/screens/more/ReadLaterScreen';
+import UserWorkScreen from '../../main/screens/more/UserWorkScreen';
 import { fetchBookmarks } from '../../main/web/other/bookmarks';
 import { fetchMarkedLater } from '../../main/web/other/markedLater';
+import { fetchUserWorks } from '../../main/web/user/userWorks';
 
 jest.mock('react-native', () => ({
   ActivityIndicator: 'ActivityIndicator',
@@ -25,6 +28,7 @@ jest.mock('@react-navigation/native', () => ({ useNavigation: () => ({ goBack: j
 jest.mock('../../main/storage/Credentials', () => ({ getUsername: jest.fn(async () => 'someone') }));
 jest.mock('../../main/web/other/bookmarks', () => ({ fetchBookmarks: jest.fn() }));
 jest.mock('../../main/web/other/markedLater', () => ({ fetchMarkedLater: jest.fn() }));
+jest.mock('../../main/web/user/userWorks', () => ({ fetchUserWorks: jest.fn() }));
 jest.mock('../../main/components/Library/BookCard', () => 'BookCard');
 jest.mock('../../main/components/Library/WorkList', () => 'WorkList');
 jest.mock('../../main/components/History/Spinner', () => 'LoadingSpinner');
@@ -35,7 +39,7 @@ test.each([
   ['Read later', ReadLaterScreen, fetchMarkedLater],
 ])('%s: Retry shows the list once it loads', async (_name, Screen, fetchList) => {
   const quiet = jest.spyOn(console, 'error').mockImplementation(() => {});
-  fetchList.mockRejectedValueOnce(new Error('offline')).mockResolvedValueOnce([{ id: '7' }]);
+  fetchList.mockRejectedValueOnce(new Error('offline')).mockResolvedValueOnce({ works: [{ id: '7' }], hasMore: false });
   let tree;
   await act(async () => { tree = create(<Screen route={{ params: { currentTheme: {} } }} />); });
   expect(tree.root.findAllByProps({ children: 'offline' }).length).toBeGreaterThan(0);
@@ -47,4 +51,21 @@ test.each([
   expect(tree.root.findByType('WorkList').props.data).toEqual([{ id: '7' }]);
   act(() => tree.unmount());
   quiet.mockRestore();
+});
+
+test.each([
+  ['Bookmarks', BookmarksScreen, fetchBookmarks],
+  ['Read later', ReadLaterScreen, fetchMarkedLater],
+  ["An author's works", UserWorkScreen, fetchUserWorks],
+])('%s: go on while there are more, and stop then', async (_name, Screen, fetchList) => {
+  fetchList.mockReset();
+  // Entries that are no works fill a page as well: how many came does not say.
+  for (const [id, hasMore] of [['1', true], ['2', true], ['3', false]]) fetchList.mockResolvedValueOnce({ works: [{ id }], hasMore });
+  let tree;
+  await act(async () => { tree = create(<Screen route={{ params: { currentTheme: {} } }} />); });
+  const list = () => tree.root.findByType('WorkList').props;
+  for (let i = 0; i < 4; i += 1) await act(async () => list().onEndReached());
+  expect(list().data.map(({ id }) => id)).toEqual(['1', '2', '3']);
+  expect(fetchList.mock.calls.map(([page]) => page)).toEqual([1, 2, 3]);
+  act(() => tree.unmount());
 });

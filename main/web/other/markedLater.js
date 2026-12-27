@@ -1,5 +1,5 @@
 import { getUsername } from '../../storage/Credentials';
-import { parseWorkElements } from '../browse/fetchWorks';
+import { worksOnPage } from '../browse/fetchWorks';
 import getUrl from '../requestManager';
 import { AO3_USER_AGENT } from '../userAgent';
 import { pacedFetch } from '../pacedFetch';
@@ -15,7 +15,7 @@ export async function fetchMarkedLater(page){
   const workElements = Array.from(doc.getElementsByTagName("li"))
     .filter(li => li.getAttribute("class")?.includes("work blurb"));
 
-  return parseWorkElements(workElements);
+  return worksOnPage(workElements);
 }
 
 export async function markForLater(work) {

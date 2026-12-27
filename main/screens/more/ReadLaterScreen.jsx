@@ -52,8 +52,6 @@ export default function ReadLaterScreen({ route }) {
 
   const { t } = useTranslation();
 
-  const PAGE_SIZE = 20;
-
   useEffect(() => {
     loadInitialEntries();
   }, []);
@@ -102,8 +100,8 @@ export default function ReadLaterScreen({ route }) {
       setError(null);
       setCurrentPage(1);
       const res = await fetchMarkedLater(1);
-      setentries(res || []);
-      setHasMore((res?.length || 0) === PAGE_SIZE);
+      setentries(res?.works ?? []);
+      setHasMore(!!res?.hasMore);
     } catch (error) {
       console.error('Error loading marked for later entries:', error);
       setentries([]);
@@ -120,15 +118,10 @@ export default function ReadLaterScreen({ route }) {
       setLoadingMore(true);
       const nextPage = currentPage + 1;
       const res = await fetchMarkedLater(nextPage);
-      const moreData = res || [];
 
-      if (moreData.length > 0) {
-        setentries(prev => [...prev, ...moreData]);
-        setCurrentPage(nextPage);
-        setHasMore(moreData.length === PAGE_SIZE);
-      } else {
-        setHasMore(false);
-      }
+      setentries(prev => [...prev, ...(res?.works ?? [])]);
+      setCurrentPage(nextPage);
+      setHasMore(!!res?.hasMore);
     } catch (error) {
       console.error('Error loading more bookmarks:', error);
       setError(error);

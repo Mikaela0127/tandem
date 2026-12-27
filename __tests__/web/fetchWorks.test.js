@@ -1,8 +1,15 @@
 // What a page of AO3's works says: how many a search found, and the numbers of each work.
+import { fetchTagWorks } from '../../main/web/browse/fetchTagsWorks';
 import { fetchFilteredWorks, parseWorkElements } from '../../main/web/browse/fetchWorks';
+import { fetchBookmarks } from '../../main/web/other/bookmarks';
+import { fetchMarkedLater } from '../../main/web/other/markedLater';
+import { fetchUserWorks } from '../../main/web/user/userWorks';
 import getUrl from '../../main/web/requestManager';
 
 jest.mock('../../main/web/requestManager', () => ({ __esModule: true, default: jest.fn() }));
+jest.mock('../../main/web/pacedFetch', () => ({}));
+jest.mock('../../main/web/userAgent', () => ({}));
+jest.mock('../../main/storage/Credentials', () => ({ getUsername: async () => 'reader' }));
 
 const blurb = stats =>
   '<li id="work_7" class="work blurb group" role="article"><h4 class="heading"><a href="/works/7">Tea</a></h4>' +
@@ -60,4 +67,63 @@ test.each([
   const html = blurb('').replace('id="work_7" class="work blurb group"', `id="bookmark_5" class="bookmark blurb group ${what}"`);
   const doc = new DOMParser().parseFromString(`<ol>${html}</ol>`, 'text/html');
   expect(parseWorkElements([doc.getElementById('bookmark_5')])[0].id).toBe(id);
+});
+
+// How AO3 writes the entries that are no work any more, or not yet, is not known here: these have
+// what the app looks for left out.
+describe('an entry that is no work', () => {
+  const entry = (kind, id, inside) =>
+    `<li id="${kind}_${id}" class="${kind} blurb group${kind === 'bookmark' ? ` work-${id}` : ''}">${inside}</li>`;
+  const WORK =
+    '<h4 class="heading"><a href="/works/1">Tea</a> by <a rel="author" href="/users/someone">someone</a></h4>' +
+    '<h5 class="fandoms heading"><a href="/tags/Winter/works">Winter</a></h5>' +
+    '<ul class="tags commas"><li class="freeforms"><a href="/tags/Snow">Snow</a></li></ul>' +
+    '<dl class="stats"><dd class="chapters">1/1</dd></dl>';
+  const DELETED = '<p class="message">Gone</p><h5 class="byline heading">Bookmarked by <a href="/users/reader">reader</a></h5>';
+  const HIDDEN = '<h4 class="heading">Mystery Work</h4><h5 class="fandoms heading"><a href="/tags/Winter/works">Winter</a></h5>';
+  const LISTS = [
+    ['a search', 'work', () => fetchFilteredWorks({ 'work_search[query]': 'tea' })],
+    ["a tag's works", 'work', () => fetchTagWorks('Winter')],
+    ['the bookmarks', 'bookmark', () => fetchBookmarks(1)],
+    ['marked for later', 'work', () => fetchMarkedLater(1)],
+    ["a reader's works", 'work', () => fetchUserWorks(1)],
+  ];
+  const answer = (kind, ...insides) =>
+    getUrl.mockResolvedValueOnce(
+      `<html><body><div id="main"><ol class="index group">${insides.map((inside, i) => entry(kind, i + 1, inside)).join('')}</ol></div></body></html>`,
+    );
+
+  test.each(LISTS)('does not take the others with it: %s', async (_name, kind, load) => {
+    answer(kind, WORK, DELETED, HIDDEN, WORK);
+    const { works, hasMore } = await load();
+    expect(works.map(({ id, title, tags }) => [id, title, tags])).toEqual([
+      ['1', 'Tea', ['Winter', 'Snow']],
+      ['4', 'Tea', ['Winter', 'Snow']],
+    ]);
+    expect(hasMore).toBe(false);
+  });
+
+  // AO3 puts 20 on a page.
+  test.each(LISTS)('fills the page all the same: %s', async (_name, kind, load) => {
+    answer(kind, DELETED, ...Array(19).fill(WORK));
+    const { works, hasMore } = await load();
+    expect(works).toHaveLength(19);
+    expect(hasMore).toBe(true);
+  });
+
+  test('a work without a list of tags keeps its fandoms', async () => {
+    answer('work', WORK.replace(/<ul.*<\/ul>/, ''));
+    expect((await fetchFilteredWorks()).works).toMatchObject([{ id: '1', title: 'Tea', tags: ['Winter'], warnings: [] }]);
+  });
+
+  test('a page of which nothing can be read is an error', async () => {
+    jest.spyOn(console, 'error').mockImplementation(() => {});
+    const { DOMParser } = require('react-native-html-parser');
+    const [li] = Array.from(new DOMParser().parseFromString(entry('work', 1, WORK), 'text/html').getElementsByTagName('li'));
+    const broken = { getAttribute: () => { throw new Error('unreadable'); } };
+    expect(() => parseWorkElements([broken, broken])).toThrow('unreadable');
+    expect(parseWorkElements([broken, li]).map(({ id }) => id)).toEqual(['1']);
+    expect(parseWorkElements([])).toEqual([]);
+    console.error.mockRestore();
+  });
 });

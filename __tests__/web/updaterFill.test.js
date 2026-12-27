@@ -37,6 +37,10 @@ jest.mock('../../main/storage/jsonSettings', () => ({
 }));
 jest.mock('../../main/storage/Credentials', () => ({ getUsername: async () => (mockSettings.addBookmarksToCategory ? 'reader' : null) }));
 jest.mock('../../main/web/other/bookmarks', () => ({ fetchBookmarks: jest.fn() }));
+// For the one test that reads the bookmarks from a page.
+jest.mock('../../main/web/requestManager', () => ({ __esModule: true, default: jest.fn() }));
+jest.mock('../../main/web/pacedFetch', () => ({}));
+jest.mock('../../main/web/userAgent', () => ({}));
 jest.mock('../../main/web/worksScreen/fetchWork', () => ({ fetchWorkFromWorkID: jest.fn() }));
 jest.mock('../../main/storage/onlyChapter', () => ({ keepOnlyChapters: jest.fn(async () => {}) }));
 let mockDb;
@@ -54,6 +58,7 @@ const { addToDownloadQueue } = require('../../main/downloads/DownloadQueue');
 const { fetchWorkFromWorkID } = require('../../main/web/worksScreen/fetchWork');
 const { keepOnlyChapters } = require('../../main/storage/onlyChapter');
 const { fetchBookmarks } = require('../../main/web/other/bookmarks');
+const getUrl = require('../../main/web/requestManager').default;
 const { run } = require('../../main/web/updater');
 
 function phoneDb() {
@@ -226,9 +231,21 @@ describe('the bookmarks that are put into the library', () => {
     expect(fetchWorkFromWorkID.mock.calls.map(([id]) => id)).toEqual(['7']);
   });
 
-  it('are works: a series or a deleted one is left out, and one that AO3 does not show yet', async () => {
+  it('are found also on a page with one of a deleted work', async () => {
+    fetchBookmarks.mockImplementation(jest.requireActual('../../main/web/other/bookmarks').fetchBookmarks);
+    getUrl.mockResolvedValue(
+      '<html><body><div id="main"><ol class="bookmark index group">' +
+        '<li id="bookmark_1" class="bookmark blurb group"><p class="message">Gone</p></li>' +
+        '<li id="bookmark_2" class="bookmark blurb group work-8"><h4 class="heading"><a href="/works/8">Tea</a></h4>' +
+        '<dl class="stats"><dd class="chapters">1/1</dd></dl></li></ol></div></body></html>',
+    );
+    await run();
+    expect(inLibrary()).toEqual(['7', '8']);
+  });
+
+  it('are works: a series is left out, and one that AO3 does not show yet', async () => {
     const other = { ...work(1), id: null, currentChapter: '?', chapterCount: '?' };
-    fetchBookmarks.mockResolvedValue([other, { ...other, id: '9' }, { ...work(1), id: '8' }]);
+    fetchBookmarks.mockResolvedValue({ works: [other, { ...other, id: '9' }, { ...work(1), id: '8' }] });
     await run();
     expect(inLibrary()).toEqual(['7', '8']);
     expect(fetchWorkFromWorkID.mock.calls.map(([id]) => id).sort()).toEqual(['7', '8']);
@@ -241,7 +258,7 @@ describe('the bookmarks that are put into the library', () => {
   ])('are not announced nor downloaded with their old chapters: %s', async (_, posted, total, stored) => {
     await new LibraryDAO(db).remove('7');
     const bookmark = { ...work(posted, total), id: '8' };
-    fetchBookmarks.mockResolvedValue([bookmark]);
+    fetchBookmarks.mockResolvedValue({ works: [bookmark] });
     if (stored != null) {
       await new WorkDAO(db).add({ ...bookmark, currentChapter: stored });
       await new LibraryDAO(db).add('8', 'Default');
@@ -280,7 +297,7 @@ describe('new bookmarks go to the category the reader chose', () => {
     setTo('Winter', ['Default', 'Winter']);
     fetchBookmarks.mockImplementation(async () => {
       setTo('Snow', ['Default', 'Snow']);
-      return [bookmark];
+      return { works: [bookmark] };
     });
     await run();
     expect(put()).toEqual(['Snow']);
@@ -288,7 +305,7 @@ describe('new bookmarks go to the category the reader chose', () => {
 
   it('or to the default one when it is gone', async () => {
     setTo('Winter', ['Default', 'Autumn']);
-    fetchBookmarks.mockResolvedValue([bookmark]);
+    fetchBookmarks.mockResolvedValue({ works: [bookmark] });
     await run();
     expect(put()).toEqual(['Default']);
   });

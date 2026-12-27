@@ -1,5 +1,5 @@
 import { getUsername } from '../../storage/Credentials';
-import { parseWorkElements } from '../browse/fetchWorks';
+import { worksOnPage } from '../browse/fetchWorks';
 import getUrl from '../requestManager';
 import { AO3_USER_AGENT } from '../userAgent';
 import { pacedFetch } from '../pacedFetch';
@@ -32,7 +32,7 @@ export async function fetchBookmarks(page, username, pseud, noWebview = false) {
     const workElements = Array.from(mainDiv.getElementsByTagName("li"))
       .filter(li => li.getAttribute("class")?.includes("bookmark blurb"));
 
-    return parseWorkElements(workElements);
+    return worksOnPage(workElements);
 
   } catch (error) {
     throw error;

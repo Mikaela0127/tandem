@@ -61,11 +61,6 @@ function extractRequiredTags(workElement) {
 function categorizeTagsByClass(workElement) {
   const tagsContainer = workElement.getElementsByClassName('tags commas')[0];
   const fandomContainer = workElement.getElementsByClassName('fandoms heading')[0];
-  if (!tagsContainer)
-    {
-      return { warnings: [], relationships: [], characters: [], freeforms: [] };
-    }
-
 
   const categorized = {
     fandoms: [],
@@ -74,9 +69,9 @@ function categorizeTagsByClass(workElement) {
     characters: [],
     freeforms: [],
   };
-  const tagItems = Array.from(tagsContainer.getElementsByTagName('li'));
+  const tagItems = Array.from(tagsContainer?.getElementsByTagName('li') ?? []);
 
-  let fandomAelements = Array.from(fandomContainer.getElementsByTagName('a'));
+  let fandomAelements = Array.from(fandomContainer?.getElementsByTagName('a') ?? []);
   for (let i = 0; i < fandomAelements.length ; i++) {
     categorized.fandoms.push(getElementText(fandomAelements[i]));
     console.log(fandomAelements[i]);
@@ -135,8 +130,33 @@ function totalFound(doc) {
     return null;
 }
 
+/**
+ * The works among the entries of a list. One that is no work, such as the bookmark of a deleted one,
+ * is left out, and so is one that cannot be read; if none can, it throws.
+ */
 export function parseWorkElements(workElements) {
-  return workElements.map(workElement => {
+  const works = [];
+  let failure = null;
+  for (const workElement of workElements) {
+    try {
+      const work = parseWorkElement(workElement);
+      if (work) works.push(work);
+    } catch (error) {
+      console.error('An entry of the list could not be read:', error);
+      failure ??= error;
+    }
+  }
+  if (failure && !works.length) throw failure;
+  return works;
+}
+
+// AO3 puts this many entries on a page.
+const PAGE_SIZE = 20;
+
+/** The works on a page of a list, and whether a page may follow. An entry that is no work fills it, too. */
+export const worksOnPage = entries => ({ works: parseWorkElements(entries), hasMore: entries.length >= PAGE_SIZE });
+
+function parseWorkElement(workElement) {
     let workId = workElement.getAttribute("id")?.replace("work_", "") || null;
 
     if (!workId || workId.includes("bookmark")) {
@@ -146,6 +166,8 @@ export function parseWorkElements(workElements) {
 
     const heading = workElement.getElementsByTagName("h4")[0];
     const titleElement = heading?.getElementsByTagName("a")[0];
+    // Deleted, or not revealed yet: nothing to open.
+    if (!titleElement) return null;
     const authorElement = Array.from(heading?.getElementsByTagName("a") || [])
       .find(a => a.getAttribute("rel") === "author");
 
@@ -219,7 +241,6 @@ export function parseWorkElements(workElements) {
       warningStatus: requiredTags.warningStatus || 'NoWarningsApply',
       isCompleted: requiredTags.isCompleted
     });
-  });
 }
 
 
@@ -271,7 +292,7 @@ export async function fetchFilteredWorks(filters = {}, page = 1) {
         const workElements = Array.from(doc.getElementsByTagName("li"))
             .filter(li => li.getAttribute("class")?.includes("work blurb"));
 
-        const works = parseWorkElements(workElements);
+        const { works, hasMore } = worksOnPage(workElements);
         const paginationInfo = extractPaginationInfo(doc);
 
         console.log(`Found ${works.length} works on page ${paginationInfo.currentPage} of ${paginationInfo.maxPages}`);
@@ -280,7 +301,7 @@ export async function fetchFilteredWorks(filters = {}, page = 1) {
             works,
             currentPage: paginationInfo.currentPage,
             maxPages: paginationInfo.maxPages,
-            hasMore: paginationInfo.currentPage < paginationInfo.maxPages,
+            hasMore,
             total: totalFound(doc)
         };
     } catch (error) {
