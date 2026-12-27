@@ -800,21 +800,23 @@ const ChapterInfoScreen = ({ route }) => {
   }, [workId, chapters, chapterDAO, loadPlaces]);
 
   const loadWorkData = async () => {
+    let shown = false;
     try {
       setLoading(true);
       setError(null);
 
-      const workData = await fetchWorkFromWorkID(workId, workDAO, chapterDAO);
+      const chapterUrlMatch = url ? url.match(/\/chapters\/(\d+)/) : null;
+      const stored = chapterUrlMatch && (await workDAO.get(workId));
+      let workData = await fetchWorkFromWorkID(workId, workDAO, chapterDAO);
 
       if (!workData) throw new Error(`No data for work ${workId}`);
       await loadPlaces();
 
       setWork(workData);
       setChapters(workData.chapters);
-
+      shown = true;
 
       const hasLoadChapterIndex = typeof loadChapter === 'number';
-      const chapterUrlMatch = url ? url.match(/\/chapters\/(\d+)/) : null;
       const hasUrlTrigger = !!chapterUrlMatch;
 
       if (
@@ -823,29 +825,29 @@ const ChapterInfoScreen = ({ route }) => {
           workData.chapters[loadChapter]) ||
         hasUrlTrigger
       ) {
-        let chapterToLoad;
         let actualIndex = -1;
 
         if (hasLoadChapterIndex) {
-          chapterToLoad = workData.chapters[loadChapter];
           actualIndex = loadChapter;
         } else if (hasUrlTrigger) {
-          const chapterId = chapterUrlMatch[1];
-          chapterToLoad = workData.chapters.find(
-            ch => String(ch.id) === String(chapterId),
-          );
-          actualIndex = workData.chapters.findIndex(
-            ch => String(ch.id) === String(chapterId),
-          );
-
-          console.log('URL Load Debug:', {
-            url,
-            extractedId: chapterId,
-            found: !!chapterToLoad,
-          });
+          const isAsked = ch => String(ch.id) === chapterUrlMatch[1];
+          actualIndex = workData.chapters.findIndex(isAsked);
+          if (actualIndex < 0 && stored) {
+            // It can have been posted since the work was stored.
+            const newer = await fetchWorkFromWorkID(workId, workDAO, chapterDAO, true);
+            if (!newer) throw new Error(`No data for work ${workId}`);
+            await loadPlaces();
+            workData = newer;
+            setWork(workData);
+            setChapters(workData.chapters);
+            actualIndex = workData.chapters.findIndex(isAsked);
+          }
+          // An only chapter has an id of its own.
+          if (actualIndex < 0 && workData.chapters.length > 1) throw new Error('No such chapter');
         }
 
-        if (chapterToLoad && actualIndex !== -1 && actualIndex !== 0) {
+        const chapterToLoad = workData.chapters[actualIndex];
+        if (chapterToLoad && actualIndex !== 0) {
           if (!(await stillHere())) return;
 
           const chapterContent = await fetchChapterWithTheme(
@@ -910,16 +912,15 @@ const ChapterInfoScreen = ({ route }) => {
 
             return;
           }
-        } else {
-          console.log(
-            'Could not find chapter from URL. Staying on Info Screen.',
-          );
+          throw new Error('No chapter');
         }
       }
     } catch (err) {
       console.error('Error loading work data:', err);
       if (err instanceof RateLimitedError) noticeUnlessShown(err);
-      setError(t('screen_work_toast_error_loading_work'));
+      // The work is there, without the chapter that was asked for.
+      else if (shown) showToast(t('screen_work_toast_failed_to_load_chapter'));
+      if (!shown) setError(t('screen_work_toast_error_loading_work'));
     } finally {
       setLoading(false);
     }

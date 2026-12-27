@@ -157,7 +157,11 @@ jest.mock('../../main/web/pauseNotice', () => ({ noticeUnlessShown: jest.fn() })
 const mockFetchChapter = jest.fn(async () => '<p>Dear M.</p>');
 jest.mock('../../main/web/worksScreen/fetchChapter', () => ({ fetchChapterWithTheme: (...given) => mockFetchChapter(...given) }));
 let mockWork;
-jest.mock('../../main/web/worksScreen/fetchWork', () => ({ fetchWorkFromWorkID: async () => mockWork }));
+// What AO3 has by now, in place of what is stored.
+const mockAsk = jest.fn();
+jest.mock('../../main/web/worksScreen/fetchWork', () => ({
+  fetchWorkFromWorkID: async (id, _works, _chapters, force) => (force ? mockAsk(id) : mockWork),
+}));
 
 const WORK = {
   id: '900002',
@@ -224,6 +228,7 @@ beforeEach(async () => {
   mockDetails = 0;
   mockFailed = [];
   mockWork = WORK;
+  mockAsk.mockReset().mockImplementation(async () => mockWork);
   mockSummary = undefined;
   mockDrawn = undefined;
   mockPages = [{ name: 'Main' }, mockPage];
@@ -508,11 +513,12 @@ test('its tags are translated once, wherever they stand', async () => {
 describe('what takes long to load', () => {
   const pages = () => mockPages.map(({ name }) => name);
   const chapter = () => mockPages.at(-1).params.initialChapterData.chapterIndex;
-  const openAt = loadChapter =>
+  const openWith = given =>
     act(async () => {
       tree.unmount();
-      tree = create(<ChapterInfoScreen route={{ params: { ...params, loadChapter } }} />);
+      tree = create(<ChapterInfoScreen route={{ params: { ...params, ...given } }} />);
     });
+  const openAt = loadChapter => openWith({ loadChapter });
   // Not to be waited for: that would take until the chapter is there.
   const press = label =>
     act(async () => {
@@ -592,12 +598,57 @@ describe('what takes long to load', () => {
     });
   });
 
-  test('says in the words of the app that the chapter did not come, not in those of the library', async () => {
+  const said = () => Toast.show.mock.calls.map(([{ text2 }]) => text2);
+
+  test('says in the words of the app that the chapter did not come, not in those of the library, over the stored work', async () => {
     mockFetchChapter.mockRejectedValueOnce(new Error('Request failed with status code 503: GET https://archiveofourown.org/works/7'));
     await openAt(1);
-    const said = tree.root.findAllByType('Text').map(({ props }) => props.children);
-    expect(said).toContain('Something went wrong while loading the work.');
-    expect(said.join()).not.toContain('503');
+    expect(said()).toEqual(['Failed to load chapter']);
+    expect(texts(tree.root)).toContain('Letters from the Fog');
+    expect(button('Start reading')).toBeDefined();
+    mockFetchChapter.mockResolvedValueOnce(null);
+    await openAt(1);
+    expect(said()).toHaveLength(2);
+  });
+
+  describe('a link to a chapter', () => {
+    const chapters = [...WORK.chapters, { id: 4, number: 4, name: '4. Part 4' }];
+    const openLink = id => openWith({ url: `https://archiveofourown.org/works/900002/chapters/${id}` });
+
+    test('that is stored asks AO3 for nothing else', async () => {
+      await openLink(3);
+      expect(chapter()).toBe(2);
+      expect(mockAsk).not.toHaveBeenCalled();
+    });
+
+    test('of a work that has only just come asks no second time', async () => {
+      jest.spyOn(params.workDAO, 'get').mockResolvedValue(null);
+      await openLink(9);
+      expect(mockAsk).not.toHaveBeenCalled();
+      expect(said()).toEqual(['Failed to load chapter']);
+    });
+
+    test('posted since the work was stored opens that chapter', async () => {
+      mockAsk.mockResolvedValueOnce({ ...WORK, chapters });
+      await openLink(4);
+      expect(pages()).toEqual(['Main', 'Work', 'Reader']);
+      expect(chapter()).toBe(3);
+      expect(mockPages.at(-1).params.chapterList).toHaveLength(4);
+    });
+
+    test.each([
+      ['which AO3 does not list', () => WORK, 'Failed to load chapter'],
+      ['while there is no network', () => { throw new Error('Network Error'); }, 'Failed to load chapter'],
+      // It has an id of its own, and stands on the page of the work.
+      ['the only one', () => ({ ...WORK, chapters: [{ id: 'w900002', number: 1, name: 'Only' }] }), undefined],
+    ])('%s, leads to the page of the work', async (_name, answer, words) => {
+      mockAsk.mockImplementationOnce(async () => answer());
+      await openLink(9);
+      expect(pages()).toEqual(['Main', 'Work']);
+      expect(said()).toEqual(words ? [words] : []);
+      expect(texts(tree.root)).toContain('Letters from the Fog');
+      expect(mockAsk).toHaveBeenCalledTimes(1);
+    });
   });
 
   test('a work that was left asks for no chapter', async () => {
