@@ -1,9 +1,10 @@
 import ky from 'ky';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { fetchViaWebView } from './WebviewFetcher';
-import { ao3Pacer } from './ao3Pace';
+import { ao3Pacer, followUp } from './ao3Pace';
 import { isCFChallenge, refusalKind } from './cloudflare';
 import { hideFromLog } from './hideFromLog';
+import { isForMembers, noteReadersOf } from './memberWorks';
 import { showPauseNotice } from './pauseNotice';
 import { AO3_USER_AGENT } from './userAgent';
 import { Platform } from 'react-native';
@@ -131,25 +132,79 @@ const noteSessionSeen = createSessionSeen({ getLastLogin, setLastLogin });
 // paced by ao3Pace. Requests that cannot show a WebView are background ones.
 // `signal`: a bulk request still waiting for its turn when it fires is dropped
 // (RequestCancelledError) and never reaches AO3.
-export default async function getUrl(url, noWebview = false, { bulk = noWebview, signal } = {}) {
+// `guest`: for a bulk request for a page of a work, which then goes out without the
+// reader's session where it can (guestFirst): `{ url, isEnough }`, the address for a
+// guest and whether the page (its HTML) will do.
+export default async function getUrl(url, noWebview = false, { bulk = noWebview, signal, guest } = {}) {
   const { hostname } = new URL(url);
   const stampBefore = loginStamp();
 
-  const { html, from } = await ao3Pacer.run(() => fetchPage(url, hostname, noWebview, bulk), {
-    bulk,
-    url,
-    onBlocked: showPauseNotice,
-    signal,
-  });
+  const askAsReader = () => fetchPage(url, hostname, noWebview, bulk);
+  const task = bulk && guest ? () => guestFirst(url, guest, askAsReader) : askAsReader;
+  const { html, from } = await ao3Pacer.run(task, { bulk, url, onBlocked: showPauseNotice, signal });
   // What the page shows about the session: a signed-in page renews the stored
-  // time; a signed-out one may end the session here.
-  if (hostname === AO3_HOST) {
+  // time; a signed-out one may end the session here. A page for a guest always looks
+  // signed out and says nothing about it.
+  if (hostname === AO3_HOST && from !== 'guest') {
     noteSessionSeen(html);
     // Not for a request sent before or during a login: it carried the old cookie.
     const sameLogin = stampBefore !== null && stampBefore === loginStamp();
     if (from === 'session' && sameLogin) checkStaleLogin(html).catch(error => console.error(error));
   }
   return html;
+}
+
+// Cloudflare can stop a guest and let the reader through, who has the cookie of a check
+// that was passed. For a while no page is then asked for as a guest.
+let guestsStoppedUntil = 0;
+
+// Whether there is a session to leave out: the time of the last login is stored for as
+// long as a login lasts. While one is under way, or when the keychain cannot be read, the
+// answer is no, and a request goes out with the cookies that there are.
+const isLoggedIn = async () => loginStamp() !== null && Boolean(await getLastLogin());
+
+// AO3 counts every page of a work that it gives to a logged-in reader as a visit in the
+// reader's history, with its time (otwarchive, Reading.update_or_create). What the app
+// asks for by itself is no visit, so it goes out without the session. Only where a guest
+// does not get the page, or not all of it, a second request goes out with it.
+async function guestFirst(url, guest, askAsReader) {
+  if (!(await isLoggedIn())) return askAsReader();
+  const workId = /\/works\/(\d+)/.exec(url)?.[1];
+  const withSession = async () => {
+    const page = await askAsReader();
+    await noteReadersOf(workId, page.html);
+    return page;
+  };
+  const isStopped = Date.now() < guestsStoppedUntil || (await isCFMode(AO3_HOST).catch(() => true));
+  if (isStopped || (await isForMembers(workId))) return withSession();
+
+  const html = await fetchAsGuest(guest.url);
+  if (html !== null) {
+    await noteReadersOf(workId, html);
+    return guest.isEnough(html) ? { html, from: 'guest' } : followUp(withSession);
+  }
+  return followUp(async () => {
+    const page = await withSession();
+    guestsStoppedUntil = Date.now() + CF_MODE_UNCLEAR;
+    return page;
+  });
+}
+
+// The page that AO3 gives a guest, or null when Cloudflare stopped the request. Without
+// credentials no cookie is sent and none is stored, on both systems: a guest's would
+// take the place of the reader's session. On iOS that holds up to a redirect: from there
+// on React Native sends the stored cookies all the same (RCTHTTPRequestHandler.mm).
+async function fetchAsGuest(url) {
+  try {
+    const html = await ky
+      .get(url, { retry: NO_RETRY, credentials: 'omit', headers: { 'User-Agent': AO3_USER_AGENT } })
+      .text();
+    return isCFChallenge(html) ? null : html;
+  } catch (err) {
+    hideFromLog(err);
+    if (await refusalKind(err?.response)) return null;
+    throw err;
+  }
 }
 
 // The page and where it is from: the 'session', or the 'webview' with cookies of its own.

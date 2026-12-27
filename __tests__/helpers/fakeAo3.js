@@ -1,0 +1,163 @@
+/* global Response */
+// AO3 as far as the app's own requests for a work see it, after its public source (otwarchive: works#show and
+// #navigate, chapters#show, check_visibility and access_denied, views/works, views/chapters, views/users/sessions):
+// who gets which page, where an address leads on to, and what counts as a visit in the reader's history. With it goes
+// what React Native does with the cookies of a request (RCTHTTPRequestHandler.mm, NetworkingModule.kt).
+
+const LOCK = '<img alt="(Restricted)" title="Restricted" src="/images/lockblue.png" width="15" height="15" />';
+
+/** What ky throws for a page that is refused. */
+export const refused = (status, html = '', headers = {}) =>
+  Object.assign(new Error(`Request failed with status code ${status}`), {
+    name: 'HTTPError',
+    response: new Response(html, { status, headers }),
+  });
+
+/**
+ * `work`: { id, title, chapters: [{ id, title, text, draft }], planned, adult, membersOnly, unrevealed, warnings,
+ * tags, updated }. `account`: null while nobody is logged in, else what the reader has set there: { wholeWork,
+ * hidesWarnings, hidesTags, isAuthor, updated }.
+ */
+export function fakeAo3({ work, account = null, platform = 'android' }) {
+  const ao3 = {
+    work,
+    account,
+    // address => an older state of the work, if AO3 still has that page of it for guests.
+    olderForGuests: () => null,
+    // (who, address) => what is answered in place of the page: an error, or HTML.
+    instead: () => undefined,
+    // The requests that went out, "guest" without cookies and "session" with them, and the visits they left.
+    asked: [],
+    visits: 0,
+    get: (url, { credentials }) => {
+      const who = credentials === 'omit' ? 'guest' : 'session';
+      const address = url.replace('https://archiveofourown.org', '');
+      ao3.asked.push(`${who} ${address}`);
+      const other = ao3.instead(who, address);
+      return { text: async () => (other === undefined ? follow(address, who) : textOf(other)) };
+    },
+    /** What was asked, and the visits, since the last time. */
+    sinceThen: () => {
+      const seen = { asked: [...ao3.asked], visits: ao3.visits };
+      ao3.asked.length = 0;
+      ao3.visits = 0;
+      return seen;
+    },
+  };
+  // The cookies of the reader; those of a guest are gone after each hop.
+  const cookies = {};
+
+  function textOf(answer) {
+    if (answer instanceof Error) throw answer;
+    return answer;
+  }
+
+  function follow(address, who) {
+    let hasCookies = who === 'session';
+    for (let to = address; ; ) {
+      const answer = page(to, hasCookies ? ao3.account : null, hasCookies ? cookies : {});
+      if (!answer.to) return textOf(answer);
+      to = answer.to;
+      // iOS: on every redirect React Native puts the stored cookies on, whatever the request said.
+      hasCookies ||= platform === 'ios';
+    }
+  }
+
+  function page(address, reader, jar) {
+    const { pathname, searchParams } = new URL(address, 'https://archiveofourown.org');
+    if (pathname === '/users/login') return reader ? { to: searchParams.get('return_to') } : loginPage();
+    const [, id, action, chapterId] = /^\/works\/(\d+)(?:\/(navigate|chapters\/(\d+)))?$/.exec(pathname);
+    const it = (!reader && ao3.olderForGuests(address)) || ao3.work;
+    if (id !== it.id || it.isGone) return refused(404);
+    if (it.membersOnly && !reader) return { to: `/users/login?restricted=true&return_to=${encodeURIComponent(address)}` };
+
+    const shown = it.chapters.filter(({ draft }) => !draft || reader?.isAuthor);
+    if (action === 'navigate') return indexPage(it, shown, reader);
+
+    if (chapterId) {
+      const chapter = it.chapters.find(ch => String(ch.id) === chapterId);
+      if (!chapter) return { to: `/works/${id}` };
+      if (!shown.includes(chapter)) return { to: `/users/login?return_to=${encodeURIComponent(address)}` };
+      if (isStoppedForAdults(it, searchParams, jar)) return noticePage(reader);
+      noteVisit(reader);
+      return workPage(it, shown, chapter, reader);
+    }
+
+    if (isStoppedForAdults(it, searchParams, jar)) return noticePage(reader);
+    const isWhole = searchParams.has('view_full_work') || reader?.wholeWork;
+    // "view_adult" is not in this address: only the cookie knows of it.
+    if (it.planned !== 1 && !isWhole) return { to: `/works/${id}/chapters/${shown[0].id}` };
+    noteVisit(reader);
+    return workPage(it, shown, null, reader);
+  }
+
+  function noteVisit(reader) {
+    if (reader && !reader.isAuthor) ao3.visits++;
+  }
+
+  return ao3;
+}
+
+function isStoppedForAdults({ adult }, searchParams, jar) {
+  if (searchParams.has('view_adult')) jar.viewAdult = true;
+  return adult && !jar.viewAdult;
+}
+
+const layout = (reader, main) => `<html><body>
+${reader
+  ? '<ul class="user navigation actions"><li><a rel="nofollow" data-method="delete" href="/users/logout">Log Out</a></li></ul>'
+  : '<div id="login"><a id="login-dropdown" href="/users/login">Log In</a><div id="small_login"><form action="/users/login" method="post"></form></div></div>'}
+<div id="main">${main}</div></body></html>`;
+
+const loginPage = () => layout(null, '<h2 class="heading">Log in</h2><div id="loginform"><form id="new_user" action="/users/login"></form></div>');
+
+const noticePage = reader => layout(reader, '<p class="caution notice">This work could have adult content.</p><ol class="work index group"><li class="work blurb group"></li></ol>');
+
+// Chapter#display_title, and #abbreviated_display_title in the menu.
+const nameOf = ({ title }, i) => `${i + 1}. ${title ?? `Chapter ${i + 1}`}`;
+const cut = name => (name.length > 50 ? `${name.slice(0, 51)}...` : name);
+
+const indexPage = (it, shown, reader) => layout(reader, `<h2 class="heading">Chapter Index for <a href="/works/${it.id}">${it.title}</a></h2>
+<ol class="chapter index group" role="navigation">${shown
+  .map((ch, i) => `<li><a href="/works/${it.id}/chapters/${ch.id}">${nameOf(ch, i)}</a> <span class="datetime">(${ch.date ?? '2026-01-02'})</span></li>`)
+  .join('')}</ol>`);
+
+const tagRow = (type, tags) =>
+  `<dt class="${type} tags">Tags:</dt><dd class="${type} tags"><ul class="commas">${tags.map(tag => `<li><a class="tag" href="/tags/x/works">${tag}</a></li>`).join('')}</ul></dd>`;
+const hiddenRow = (type, words) =>
+  `<dt class="${type} tags">Tags:</dt><dd class="${type} tags"><ul class="commas"><li><strong><a data-remote="true" href="/tags/show_hidden">${words}</a></strong></li></ul></dd>`;
+const stat = (name, text) => `<dt class="${name}">${name}:</dt><dd class="${name}">${text}</dd>`;
+
+// `chapter`: the one on show, or null for the whole work.
+function workPage(it, shown, chapter, reader) {
+  if (it.unrevealed) return layout(reader, '<p class="notice">This work is part of an ongoing challenge and will be revealed soon!</p>');
+  const menu = shown.length > 1 && chapter
+    ? `<li class="chapter"><ul id="chapter_index"><li><form action="/works/${it.id}/chapters"><select name="selected_id" id="selected_id">${shown
+      .map((ch, i) => `<option${ch === chapter ? ' selected="selected"' : ''} value="${ch.id}">${cut(nameOf(ch, i))}</option>`)
+      .join('')}</select></form></li></ul></li>`
+    : '';
+  const posted = shown.filter(({ draft }) => !draft).length;
+  // Without a plan for more, the text stands alone; else each chapter has its own part.
+  const text = it.planned === 1 && !chapter
+    ? `<div class="userstuff"><p>${shown[0].text}</p></div>`
+    : (chapter ? [chapter] : shown)
+      .map(ch => `<div class="chapter" id="chapter-${it.chapters.indexOf(ch) + 1}">${ch.summary ? `<div id="summary" class="summary module"><blockquote class="userstuff"><p>${ch.summary}</p></blockquote></div>` : ''}
+<div class="userstuff module" role="article"><p>${ch.text}</p></div></div>`)
+      .join('');
+  return layout(reader, `<div class="work"><ul class="work navigation actions">${menu}</ul>
+<dl class="work meta group">
+${tagRow('rating', [it.adult ? 'Explicit' : 'General Audiences'])}
+${reader?.hidesWarnings ? hiddenRow('warning', 'Show warnings') : tagRow('warning', it.warnings ?? ['No Archive Warnings Apply'])}
+${tagRow('fandom', ['Some Fandom'])}
+${reader?.hidesTags ? hiddenRow('freeform', 'Show additional tags') : tagRow('freeform', it.tags ?? ['Fluff'])}
+<dt class="language">Language:</dt><dd class="language">English</dd>
+<dt class="stats">Stats:</dt><dd class="stats"><dl class="stats">${stat('published', '2026-01-02')}${
+  it.planned === 1 ? '' : stat('status', reader?.updated ?? it.updated ?? '2026-05-06')}${
+  stat('words', it.words ?? '1,234')}${stat('chapters', `${posted}/${it.planned ?? '?'}`)}</dl></dd></dl>
+<div id="workskin"><div class="preface group"><h2 class="title heading">
+${it.membersOnly ? LOCK : ''}
+${it.title}
+</h2><h3 class="byline heading"><a rel="author" href="/users/someone">someone</a></h3>${
+  !chapter || chapter === it.chapters[0] ? `<div class="summary module"><blockquote class="userstuff"><p>${it.summary ?? 'What it is about.'}</p></blockquote></div>` : ''}</div>
+<div id="chapters">${text}</div></div></div>`);
+}

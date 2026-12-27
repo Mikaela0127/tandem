@@ -225,7 +225,7 @@ describe('the page a chapter is fetched from', () => {
       getUrl.mockImplementation(answer(ids));
       expect((await fetchChapter('7', -7, true, signal))[0]).toContain(text);
       expect(getUrl).toHaveBeenCalledTimes(asked);
-      expect(getUrl.mock.lastCall.slice(1)).toEqual([true, { bulk: true, signal }]);
+      expect(getUrl.mock.lastCall.slice(1)).toEqual([true, expect.objectContaining({ bulk: true, signal })]);
     }
     // Any other chapter is asked for as it is.
     getUrl.mockClear();
