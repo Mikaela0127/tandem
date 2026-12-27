@@ -128,8 +128,11 @@ describe('the provider of a job', () => {
   };
   const engines = () => mockEngine.sent.map(s => s.split(' ')[0]);
 
-  it('stays the one that the reader has accepted when the app comes back', async () => {
-    const away = await awayAtFirst(() => use('dear', CHEAP, DEAR));
+  it.each([
+    ['another is in use', 'dear'],
+    ['none is in use', null],
+  ])('stays the one that the reader has accepted when the app comes back and %s', async (_, inUse) => {
+    const away = await awayAtFirst(() => use(inUse, CHEAP, DEAR));
     await start(CHEAP, ['1', '2', '3']);
     await away();
     await reaches('done');
