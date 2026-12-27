@@ -492,12 +492,14 @@ describe('importBackup', () => {
     expect(there).toEqual([`${DOWNLOADS}/8/2.html`, `${DOWNLOADS}/9/1.html`]);
   });
 
-  // Up to 0.1.7 a link stored its work under such an id, and an iPhone keeps the folder's name as it is.
+  // Up to 0.1.7 a link stored its work under such an id. An iPhone keeps the first two names as they are,
+  // Android the others, which come from links in the middle of a text.
   test('a backup with chapters of a work that a link stored is restored without them', async () => {
     await putZip(z => {
       goodBackup(z);
       z.file('downloads/7?view_adult=true/71.html', 'the first chapter');
       z.file('downloads/7#comments/-7.html', 'the first chapter');
+      for (const id of ['7)', '7,', '7;', '7&view_adult=true']) z.file(`downloads/${id}/71.html`, 'chapter');
     });
     await importBackup(PICKED);
     expect((await storageState()).Settings).toBe('new');

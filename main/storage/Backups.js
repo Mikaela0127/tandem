@@ -73,8 +73,9 @@ const SAFE_NAME_PART = /^[A-Za-z0-9._-]+$/;
 
 // Up to 0.1.7 a link stored its work under an id like "7?view_adult=true", and an iPhone its chapters in
 // a folder of that name. Each of them is the first page of the work, for that is where the address of any
-// chapter led with such an id. They are left out.
-const OF_LINK = /^downloads\/\d+[?#]/;
+// chapter led with such an id. They are left out, and so are those of "7)" and the like, from a link in
+// the middle of a text: nothing looks for them under these names any more.
+const OF_LINK = /^downloads\/\d+[^\d/][^/]*\//;
 
 async function addDirToZip(zip, dirPath, entryPrefix) {
   const exists = await RNFS.exists(dirPath);
