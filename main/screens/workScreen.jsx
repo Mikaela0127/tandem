@@ -916,6 +916,7 @@ const ChapterInfoScreen = ({ route }) => {
                 workDAO,
                 // For the setting, which the reader reads itself (useCurrentTitles).
                 chapterTitles: workLanguage(workData) === 'zh' ? null : {
+                  title: workData.title,
                   language: workData.language,
                   asked: 0,
                   revision: '',

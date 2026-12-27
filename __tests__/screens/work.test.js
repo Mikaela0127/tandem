@@ -701,7 +701,7 @@ describe('what takes long to load', () => {
     const titles = () => mockPages.at(-1).params.chapterTitles;
     await openAt(1);
     expect(currentTitles(titles(), { on: true, revision: 'zh|a' })).toEqual({
-      language: 'English', asked: 0, revision: 'zh|a', numbered: false,
+      title: 'Letters from the Fog', language: 'English', asked: 0, revision: 'zh|a', numbered: false,
     });
     // Not without the setting.
     expect(currentTitles(titles(), { on: false, revision: 'zh|a' })).toBeNull();
