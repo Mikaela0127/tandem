@@ -21,7 +21,7 @@ import { activeRuntime } from '../../translation/runtime';
 import { translationCache } from '../../translation/cacheDb';
 import { chapterKey as cacheChapterKey, recentOutputRatios } from '../../translation/cache';
 import { createReaderSession } from '../../translation/readerSession';
-import { isStopped, loadStopped, onStop, setStopped, stopName } from '../../translation/stoppedChapters';
+import { isStopped, loadStopped, onStop, setStopped, stopChapter, stopName } from '../../translation/stoppedChapters';
 import { DEFAULT_COST_THRESHOLD, loadReaderPrefs, updateReaderPrefs } from '../../translation/readerPrefs';
 import { pricingFor } from '../../translation/pricing';
 import { batchOverheadTokens, calibratedOutputRatio, estimateChapter, needsApproval } from '../../translation/estimate';
@@ -135,19 +135,8 @@ export function useChapterTranslation({ webViewRef, workId, chapterID, chapterKe
   // What the list of stopped chapters says of it, in the language of the running session.
   const markedRef = useRef(false);
   const nameRef = useRef(null);
-  useEffect(
-    () => onStop(() => {
-      const session = sessionRef.current;
-      // One that is stopped already goes on with the paragraphs that the reader has asked for since.
-      if (session && !session.progress().stopped && isStopped([], nameRef.current)) session.stop();
-    }),
-    [],
-  );
-  const stop = () => {
-    sessionRef.current?.stop();
-    // Another reader of the chapter can have gone on since this one was stopped the last time.
-    if (!isStopped([], nameRef.current)) setStopped(nameRef.current, true, incognitoRef.current === false);
-  };
+  useEffect(() => onStop(() => nameRef.current, () => sessionRef.current?.stop()), []);
+  const stop = () => stopChapter(nameRef.current, incognitoRef.current === false);
   // Translation was switched on in this chapter, and no session has been made since.
   const switchedOnRef = useRef(false);
   // Null while it is not known.

@@ -65,27 +65,36 @@ export function isStopped(list: string[], name: string): boolean {
   return told.length ? told.some(([, stopped]) => stopped) : list.some(isIt);
 }
 
-// The open readers. A link can open the work again over the reader, and there the same chapter.
-const readers = new Set<() => void>();
-
-/** `look` is called when a chapter is stopped: it is, in every reader that has it open. */
-export function onStop(look: () => void): () => void {
-  readers.add(look);
-  return () => {
-    readers.delete(look);
-  };
-}
-
 /** Counts at once. `keep`: also after the next start of the app. */
 export function setStopped(name: string, stopped: boolean, keep: boolean): Promise<void> {
   [...said.keys()].filter(meaning(name)).forEach(one => said.delete(one));
   said.set(name, stopped);
-  if (stopped) readers.forEach(look => look());
   if (!keep) return Promise.resolve();
   return change(list => {
     const isIt = meaning(name);
     return [...list.filter(one => !isIt(one)), ...(stopped ? [nameNow(name)] : [])];
   });
+}
+
+// The open readers. A link can open the work again over the reader, and there the same chapter.
+const readers = new Set<{ open: () => string | null; stop: () => void }>();
+
+/** `stop` is called when the reader stops the chapter that `open` names, in whichever page. */
+export function onStop(open: () => string | null, stop: () => void): () => void {
+  const page = { open, stop };
+  readers.add(page);
+  return () => {
+    readers.delete(page);
+  };
+}
+
+/** What the reader says with Stop and "Not now": nothing more goes out, in every page that has the chapter open. */
+export function stopChapter(name: string, keep: boolean): Promise<void> {
+  readers.forEach(({ open, stop }) => {
+    const mine = open();
+    if (mine && meaning(mine)(name)) stop();
+  });
+  return setStopped(name, true, keep);
 }
 
 /** For the only chapter of a work, whose old id nobody knows after the next start (onlyChapter.js). */

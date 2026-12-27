@@ -160,7 +160,7 @@ async function startApp() {
         await act(async () => hook.onPageReady());
         await flush();
       },
-      incognito: () => render({ isIncognitoMode: true }),
+      incognito: (on = true) => render({ isIncognitoMode: on }),
       // The page is loaded again.
       async reload() {
         await act(async () => hook.onPageReady());
@@ -546,6 +546,20 @@ describe('a chapter that is open twice', () => {
     expect(list()).toEqual(['7:11:zh-Hans']);
   });
 
+  it('is stopped in both, also where paragraphs of a stopped one are translated again', async () => {
+    await stopAtTwo(11);
+    await app.say({ type: 'tr:stale', seg: 0 });
+    await app.say({ type: 'tr:stale', seg: 1 });
+    const over = app.reader();
+    await over.open(11);
+    await over.tap('translation_reader_resume');
+    await over.tap('translation_reader_stop');
+    expect(sent).toEqual(['11/0.']);
+    await finish();
+    expect(sent).toEqual(['11/0.']);
+    expect([over.line(), app.line()]).toEqual([STOPPED, STOPPED]);
+  });
+
   it('is not stopped with another one', async () => {
     await app.open(11);
     const over = app.reader();
@@ -555,6 +569,17 @@ describe('a chapter that is open twice', () => {
     await finish();
     expect(sent).toHaveLength(PARAGRAPHS - 1);
     expect(app.line()).toBeUndefined();
+  });
+
+  it('is stopped also over a page that translates nothing', async () => {
+    mockStore.set('TranslationReaderPrefs', '{}');
+    await app.open(12);
+    const over = app.reader();
+    await over.open(11);
+    await over.toggle();
+    await over.tap('translation_reader_stop');
+    expect(over.line()).toBe(STOPPED);
+    expect(list()).toEqual(['7:11:zh-Hans']);
   });
 
   it('goes on with a paragraph that was asked for while another stopped one is opened over it', async () => {
@@ -594,6 +619,15 @@ describe('a chapter that is open twice', () => {
     expect(sent.sort()).toEqual(['11/2.', '11/3.', '11/4.', '11/5.']);
     expect(over.line()).toBeUndefined();
     expect(list()).toEqual([]);
+  });
+
+  it('goes on there also when the page of the lower one, which stays stopped, is loaded again', async () => {
+    await stopAtTwo(11);
+    const over = app.reader();
+    await over.open(11);
+    await over.tap('translation_reader_resume');
+    await app.reload();
+    expect([over.line(), app.line()]).toEqual(['translation_reader_progress', STOPPED]);
   });
 });
 
@@ -640,6 +674,16 @@ describe('in incognito mode', () => {
     await app.close();
     await app.open(11, incognito);
     expect(app.line()).toBe('translation_reader_progress');
+    expect(list()).toEqual(['7:11:zh-Hans']);
+  });
+
+  it('"Not now" is stored once it is switched off, also when it was said before', async () => {
+    mockAsksFrom = 5;
+    await app.open(11, incognito);
+    await app.tap('translation_estimate_not_now');
+    await app.incognito(false);
+    await app.tap('translation_reader_resume');
+    await app.tap('translation_estimate_not_now');
     expect(list()).toEqual(['7:11:zh-Hans']);
   });
 
