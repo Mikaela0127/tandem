@@ -109,9 +109,12 @@ export async function processQueue() {
 
       let done = [item];
       try {
-        if (await downloadTask(item, failuresInARow)) failuresInARow = 0;
-        successCount++;
-        hasNews = true;
+        // One that is there already was counted when it came: it can get another id during its download.
+        if (await downloadTask(item, failuresInARow)) {
+          failuresInARow = 0;
+          successCount++;
+          hasNews = true;
+        }
       } catch (error) {
         console.error(`Download failed:`, error);
         const kind = failureKind(error, e => e instanceof RateLimitedError);
@@ -130,9 +133,9 @@ export async function processQueue() {
           }
         }
         // The rest of the queue has not been tried, and will be with the next run.
-        failedCount++;
+        if (queued) failedCount++;
         // Those that were told as failed before, and wait still, are no news.
-        hasNews = hasNews || done.some(download => !(waits && download.waits));
+        hasNews = hasNews || (queued && done.some(download => !(waits && download.waits)));
         // They stay on the queue if the phone is too full for a longer list.
         if (queued && !(await addFailedDownloads(done, error.message, waits))) break;
       }

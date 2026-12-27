@@ -198,6 +198,27 @@ test('the notifications count the chapters that were tried and failed, and those
   expect(shown('download_summary').at(-1).body).toBe('notification_downloads_result {"done":0,"failed":5}');
 });
 
+test.each([
+  ['comes', async () => ['<p>text</p>', '']],
+  ['fails, and comes under the new one', async () => { throw OFFLINE; }],
+])('they count a chapter once that gets another id while it %s', async (_, end) => {
+  jest.spyOn(i18n, 't').mockImplementation((key, values) => `${key} ${JSON.stringify(values ?? '')}`);
+  await addToDownloadQueue([item('7', -7)]);
+  fetchChapter.mockImplementationOnce(async () => {
+    nameOnly('7', 71);
+    await renameDownload('7', -7, 71);
+    return end();
+  });
+  await processQueue();
+  forgetNames();
+  expect(await isDownloaded('7', 71)).toBe(true);
+  expect(notifee.displayNotification.mock.lastCall[0]).toMatchObject({
+    id: 'download_summary',
+    title: 'notification_downloads_done ""',
+    body: 'notification_downloads_result {"done":1,"failed":0}',
+  });
+});
+
 test('the queue of a backup that is restored during an outage stays as it is', async () => {
   const restored = [item('2', 21), item('2', 22)];
   await addToDownloadQueue([71, 72, 73, 74, 75, 76].map(id => item('7', id)));
