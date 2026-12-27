@@ -88,6 +88,9 @@ export function typedAfter(before, after) {
   return searchesFor(after) && (!brought || kept.includes(brought)) ? typed : '';
 }
 
+// Keyboards put in curly signs by themselves, and most titles and names have a straight apostrophe.
+const straight = words => words.replace(/[‘’]/g, "'");
+
 /** Whether a text names a day that exists, as in 2023-01-31. */
 const isDay = text => {
   const [, year, month, day] = text.match(/^(\d{4})-(\d\d)-(\d\d)$/) ?? [];
@@ -122,9 +125,12 @@ export function toSearch(stored, page = 1) {
   const form = normalizeForm(stored);
   const names = items => items.map(item => item.name).join(',');
   const conditions = {
-    'work_search[query]': form.anyField,
-    'work_search[title]': form.title,
-    'work_search[creators]': form.creator,
+    // Only straight quotation marks make a phrase. A single one, as while the words are being
+    // typed, AO3 refuses.
+    'work_search[query]': straight(form.anyField).replace(/“([^“”]*)”/g, '"$1"'),
+    // AO3 looks for each word of these two by itself, so there is no phrase in them.
+    'work_search[title]': straight(form.title),
+    'work_search[creators]': straight(form.creator),
     ...dateConditions(form.date),
     'work_search[complete]': form.completionStatus,
     'work_search[crossover]': form.crossoverStatus,

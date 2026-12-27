@@ -27,7 +27,8 @@ test('the conditions in words as they were typed, in the order of the form', () 
   expect(
     texts({
       canonicalTagName: '斗罗大陆 | Douluo Dalu',
-      anyField: 'tea',
+      anyField: '“slow burn”',
+      title: 'Howl’s Castle',
       date: '2023-06-30 - 2023-01-01',
       completionStatus: 'T',
       crossoverStatus: 'F',
@@ -46,7 +47,8 @@ test('the conditions in words as they were typed, in the order of the form', () 
     }),
   ).toEqual([
     '斗罗大陆 | Douluo Dalu',
-    'Any Field: tea',
+    'Any Field: “slow burn”',
+    'Title: Howl’s Castle',
     'Date: 2023-06-30 - 2023-01-01',
     'Complete works only',
     'Exclude crossovers',

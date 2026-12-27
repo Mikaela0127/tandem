@@ -12,7 +12,7 @@ const one = (field, value, key, sent = value) => [
 export const SEARCH_FORMS = [
   ['nothing', {}, null, {}],
   one('anyField', '诡秘之主', 'query'),
-  one('title', 'Winter', 'title'),
+  one('title', 'Howl’s Castle', 'title', "Howl's Castle"),
   one('creator', 'jiux', 'creators'),
   one('date', '< 2 weeks ago', 'revised_at'),
   ['works since a day', { date: '>2023-01-01' }, null, { 'work_search[date_from]': '2023-01-01', ...SORT }],

@@ -59,6 +59,30 @@ describe('a date', () => {
   });
 });
 
+test('typed words go out with the straight signs AO3 goes by, and stay in the form as they were typed', () => {
+  const typed = { anyField: '“slow burn” don’t ‘tis', title: 'Howl’s “Moving Castle”', creator: 'O’Hara' };
+  const tags = { fandoms: ['It’s Always Sunny'], additionalTags: ['“Fluff”'], canonicalTagName: 'Howl’s' };
+  const { tagName, filters } = toSearch({ ...typed, ...tags });
+  expect(filters).toMatchObject({
+    'work_search[query]': '"slow burn" don\'t \'tis',
+    // Its words are looked for one by one: a phrase would find nothing.
+    'work_search[title]': "Howl's “Moving Castle”",
+    'work_search[creators]': "O'Hara",
+    // The names of tags are AO3's own.
+    'work_search[fandom_names]': 'It’s Always Sunny',
+    'work_search[freeform_names]': '“Fluff”',
+  });
+  expect(tagName).toBe('Howl’s');
+  expect(normalizeForm({ ...typed, ...tags })).toMatchObject(typed);
+});
+
+// AO3 refuses a search with a single one. The search page asks while the words are being typed.
+test('a quotation mark waits for the other one', () => {
+  const asked = anyField => toSearch({ anyField }).filters['work_search[query]'];
+  expect(asked('“slow bu')).toBe('“slow bu');
+  expect(asked('“slow burn” “enemies to')).toBe('"slow burn" “enemies to');
+});
+
 test('the newest works are one page; those after it come from a search for all works', () => {
   expect(toSearch(EMPTY_FORM, 2)).toEqual({
     tagName: null,
