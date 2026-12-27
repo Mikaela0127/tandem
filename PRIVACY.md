@@ -15,7 +15,7 @@ runs, and the page is a bug.
 | Your library with the category of each work, reading history and positions, kudos history, statistics, the details of works you open, work update checks and your glossaries | A SQLite database in the app's private storage (`library.db`) |
 | Chapters you download, and the font file you chose for the text | Files in the app's private storage |
 | Translated paragraphs, AO3 tags, titles, summaries, chapter titles and comments, usage records (provider, model, characters and tokens of each request, its time, and the work and chapter it was for) and whole-work translation jobs | A second SQLite database (`translations.db`) |
-| Most app and reader settings, the list of your categories, search presets and your last search, word replacer rules, translation settings (the provider, its address, the model, any extra headers and your extra instructions; never the key), and the last 500 chapters whose translation you stopped or declined (work, chapter and language) | The app's key-value store (AsyncStorage) |
+| Most app and reader settings, the list of your categories, search presets and your last search, word replacer rules, translation settings (the provider, its address, the model, any extra headers and your extra instructions; never the key), the last 500 chapters whose translation you stopped or declined (work, chapter and language), the works you translate although their author asks for no translation or no use of AI, and the sentence with such a request that a chapter you opened, downloaded or translated has shown, for up to 300 other works | The app's key-value store (AsyncStorage) |
 | AO3 tags a provider declined to translate, with that provider, model and a hash of your instructions, kept 30 days so they are not sent again | The app's key-value store (AsyncStorage); part of a backup |
 | The numbers of up to 1,000 works that AO3 shows to logged-in readers only, so that the app asks for them with your session at once | The app's key-value store (AsyncStorage); part of a backup |
 | The keys of your translation providers | The iOS Keychain or the Android Keystore, for this device only; on iOS they are not synced through iCloud Keychain. On a Mac, the item "Tandem" in the login keychain: it is not synced either, and macOS gives it to no other app without asking you |
@@ -130,7 +130,8 @@ button), as with the original text.
   of one work or all of them. Deleting all of them includes AO3 tags, titles, summaries
   and comments. Usage records are kept
   until the app's data is deleted. The list of chapters whose translation you stopped is
-  kept too; a chapter leaves it when you go on translating it.
+  kept too; a chapter leaves it when you go on translating it. So is what the app
+  remembers of authors who ask for no translation or no use of AI, and of your answers.
 - **Provider keys:** removing a provider configuration deletes its key.
 - **Glossaries:** each glossary's screen has **Delete the glossary**.
 - **AO3 login:** logging out (More > Account) deletes the session, the cookies, the

@@ -1,6 +1,7 @@
 // Translation in the chapter reader (translation design 8): the translate button, the
-// progress line (with the cost estimate when a chapter waits for approval, design 10),
-// the translation menu and the paragraph sheet, plus the glue between
+// progress line (with the cost estimate when a chapter waits for approval, design 10, and before
+// that the question about an author's wish that the work is not translated), the translation menu
+// and the paragraph sheet, plus the glue between
 // the reader WebView (main/reader/translationScript.js) and a reader session
 // (main/translation/readerSession.ts). chapterReader.jsx only forwards `tr:` messages,
 // calls onPageReady, injects `script`, and renders `button`, `overlay` and, in a panel
@@ -8,7 +9,7 @@
 //
 // Nothing here logs: chapter text and translations must not reach a device log.
 
-import React, { useCallback, useEffect, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { KeyboardAvoidingView, Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, TouchableOpacity, useWindowDimensions, View } from 'react-native';
 import Modal from '../../components/common/AppModal';
 import { useDialogInsets } from '../../utils/dialogInsets';
@@ -22,6 +23,8 @@ import { translationCache } from '../../translation/cacheDb';
 import { chapterKey as cacheChapterKey, recentOutputRatios } from '../../translation/cache';
 import { createReaderSession } from '../../translation/readerSession';
 import { isStopped, loadStopped, onStop, setStopped, stopChapter, stopName } from '../../translation/stoppedChapters';
+import { authorWish } from '../../translation/authorWishes';
+import { noteWish, saidYes, sayYes, wishToAsk } from '../../translation/wishAnswers';
 import { DEFAULT_COST_THRESHOLD, loadReaderPrefs, updateReaderPrefs } from '../../translation/readerPrefs';
 import { pricingFor } from '../../translation/pricing';
 import { batchOverheadTokens, calibratedOutputRatio, estimateChapter, needsApproval } from '../../translation/estimate';
@@ -66,7 +69,8 @@ const ACTION_HIT_SLOP = { top: 12, bottom: 12, left: 6, right: 6 };
 const staysStopped = (p, before) =>
   p.total && !(before && p.approval) ? p.stopped && p.done < p.total : before;
 
-export function useChapterTranslation({ webViewRef, workId, chapterID, chapterKey, workTitle, workDAO, isIncognitoMode, theme, t, lineBottom = 16, onOpenMenu, onMenuAction }) {
+// `html` is the chapter as AO3 has it, before the reader's word rules.
+export function useChapterTranslation({ webViewRef, workId, chapterID, chapterKey, html, workTitle, workDAO, isIncognitoMode, theme, t, lineBottom = 16, onOpenMenu, onMenuAction }) {
   const navigation = useNavigation();
   const [enabled, setEnabled] = useState(false);
   const [mode, setMode] = useState('bilingual');
@@ -75,6 +79,9 @@ export function useChapterTranslation({ webViewRef, workId, chapterID, chapterKe
   // The estimate of the chapter waiting for approval, with the names it is shown with. Null for one
   // that is not sent at all, as the engine cannot read it.
   const [estimate, setEstimate] = useState(null);
+  // While the reader is asked about the author's wish: { words, byHand }, the latter when a paragraph that
+  // they have asked for waits for the answer.
+  const [wish, setWish] = useState(null);
   const [startError, setStartError] = useState(null);
   const [menuOpen, setMenuOpen] = useState(false);
   const dialogInsets = useDialogInsets();
@@ -143,16 +150,48 @@ export function useChapterTranslation({ webViewRef, workId, chapterID, chapterKe
   const incognitoRef = useRef(null);
   incognitoRef.current = isIncognitoMode;
 
+  // The author's wish on this page is known for the whole work from now on, also with translation off.
+  const pageWish = useMemo(() => authorWish({ page: html }), [html]);
+  const pageWishRef = useRef(null);
+  pageWishRef.current = pageWish;
+  useEffect(() => {
+    if (pageWish) noteWish(workId, pageWish, isIncognitoMode === false);
+  }, [workId, pageWish, isIncognitoMode]);
+  // The words that the running session has to ask about before it sends anything, until there is a yes. It
+  // counts for the work: it can have been said on another page.
+  const wishRef = useRef(null);
+  const mustAsk = useCallback(() => wishRef.current != null && !saidYes(workId), [workId]);
+  // The question can come under a finger that has just tapped something else there (see settled).
+  const askWish = useCallback(byHand => {
+    sheetOpenedAtRef.current = Date.now();
+    setWish(asked => ({ words: wishRef.current, byHand: byHand || !!asked?.byHand }));
+  }, []);
+
   // Whether the running session's engine cannot read the work. A paragraph that the reader asks for goes
-  // out without the session's question, so it is asked here.
+  // out without the session's question, so it is asked here, and so is the one about the author's wish: till
+  // the yes these wait in `heldRef`.
   const unreadableRef = useRef(false);
+  const heldRef = useRef([]);
   const askFor = useCallback(
     (what, seg) => {
       if (unreadableRef.current) Toast.show({ type: 'error', text2: t('translation_ask_language') });
-      else sessionRef.current?.[what](seg);
+      else if (sessionRef.current && mustAsk()) {
+        heldRef.current.push([what, seg]);
+        askWish(true);
+      } else sessionRef.current?.[what](seg);
     },
-    [t],
+    [t, mustAsk, askWish],
   );
+  // After the yes: what was asked for by hand goes, and the chapter once the question about its cost is
+  // settled too.
+  const goOn = useCallback(() => {
+    const held = heldRef.current;
+    heldRef.current = [];
+    wishRef.current = null;
+    setWish(null);
+    held.forEach(([what, seg]) => sessionRef.current?.[what](seg));
+    sessionRef.current?.ask();
+  }, []);
 
   const stopSession = useCallback(() => {
     if (sessionRef.current) {
@@ -161,8 +200,10 @@ export function useChapterTranslation({ webViewRef, workId, chapterID, chapterKe
     }
     sessionRef.current?.dispose();
     sessionRef.current = null;
+    heldRef.current = [];
     setProgress(null);
     setEstimate(null);
+    setWish(null);
   }, []);
 
   const start = useCallback(async () => {
@@ -180,7 +221,7 @@ export function useChapterTranslation({ webViewRef, workId, chapterID, chapterKe
         return;
       }
       const db = await translationCache();
-      const { tags, language, ...work } = await workContext(workDAO, workId, workTitle);
+      const { tags, language, wish: workWish, ...work } = await workContext(workDAO, workId, workTitle);
       const glossary = await loadGlossary(workId, tags);
       // Now, not when names are counted: a restored backup brings other glossaries.
       const termStore = glossaryStore().catch(() => null);
@@ -195,6 +236,7 @@ export function useChapterTranslation({ webViewRef, workId, chapterID, chapterKe
       if (prefs) prefsRef.current = { ...prefsRef.current, costThreshold: prefs.costThreshold };
       stopSession();
       unreadableRef.current = cannotRead(rt.adapter.kind, language);
+      wishRef.current = wishToAsk(workId, prefs, pageWishRef.current ?? workWish);
       sessionSignatureRef.current = settingsSignature(rt.config, rt.target);
       const name = stopName(workId, chapterID, rt.target);
       nameRef.current = name;
@@ -231,10 +273,12 @@ export function useChapterTranslation({ webViewRef, workId, chapterID, chapterKe
           onTermCheck: counts => {
             termStore.then(store => store?.recordChecks(counts)).catch(() => {});
           },
-          // A chapter whose estimate is above the reader's threshold waits (design 10).
+          // A chapter of a work that its author wants untranslated waits, and one whose estimate is above
+          // the reader's threshold (design 10).
           approve: ({ chars, segments }) => {
-            if (unreadableRef.current) {
+            if (unreadableRef.current || mustAsk()) {
               if (key === keyRef.current) setEstimate(null);
+              if (key === keyRef.current && !unreadableRef.current) askWish(false);
               return false;
             }
             const e = estimateChapter({ chars, segments, pricing, limits: rt.limits, overheadTokens, outputRatio });
@@ -271,7 +315,7 @@ export function useChapterTranslation({ webViewRef, workId, chapterID, chapterKe
       stopSession();
       setStartError(adviceLine(e, t));
     }
-  }, [workDAO, workId, workTitle, chapterID, sendTo, stopSession, t]);
+  }, [workDAO, workId, workTitle, chapterID, sendTo, stopSession, mustAsk, askWish, t]);
 
   // Per-work switch and display preferences. Unreadable preferences leave the defaults
   // and translation off.
@@ -451,8 +495,10 @@ export function useChapterTranslation({ webViewRef, workId, chapterID, chapterKe
     // the overlay offers only the settings. Same configuration: the key is read per
     // request, so retry here. resume() also lifts the stop on the provider's shared
     // queue, which a new session from start() would be refused by.
-    if (session === sessionRef.current && session.progress().error) session.resume();
-  }, [start, reloadGlossary]);
+    if (session !== sessionRef.current) return;
+    if (session.progress().error) session.resume();
+    if (wishRef.current && saidYes(workId)) goOn();
+  }, [start, reloadGlossary, goOn, workId]);
 
   useFocusEffect(
     useCallback(() => {
@@ -534,7 +580,9 @@ export function useChapterTranslation({ webViewRef, workId, chapterID, chapterKe
   if (enabled && startError) {
     line = { text: startError, action: 'settings' };
   } else if (enabled && progress && progress.total > 0) {
-    if (progress.error) {
+    if (wish && (wish.byHand || progress.approval)) {
+      line = { text: t('translation_wish_ask', { words: wish.words }), notes: [], action: 'approve', wish: true };
+    } else if (progress.error) {
       line = {
         text: adviceLine(progress.error, t),
         // Too many requests: only waiting helps, and then going on.
@@ -562,6 +610,13 @@ export function useChapterTranslation({ webViewRef, workId, chapterID, chapterKe
   if (dismissible && dismissed === line.text) line = null;
 
   const settled = () => Date.now() - sheetOpenedAtRef.current >= SHEET_GUARD_MS;
+  const translateAnyway = () => {
+    if (!settled()) return;
+    // The question about the cost can come in the place of this one.
+    sheetOpenedAtRef.current = Date.now();
+    sayYes(workId, incognitoRef.current === false);
+    goOn();
+  };
   const sheet = (visible, onClose, children) => (
     <Modal visible={visible} transparent animationType="fade" onRequestClose={onClose}>
       <KeyboardAvoidingView
@@ -654,11 +709,11 @@ export function useChapterTranslation({ webViewRef, workId, chapterID, chapterKe
             ))}
           </ScrollView>
           <View style={styles.lineActions}>
-            <TouchableOpacity hitSlop={ACTION_HIT_SLOP} accessibilityRole="button" onPress={stop}>
-              <Text style={[styles.lineAction, styles.lineActionInPair, { color: theme.secondaryTextColor }]}>{t('translation_estimate_not_now')}</Text>
+            <TouchableOpacity hitSlop={ACTION_HIT_SLOP} accessibilityRole="button" onPress={line.wish ? () => setOn(false) : stop}>
+              <Text style={[styles.lineAction, styles.lineActionInPair, { color: theme.secondaryTextColor }]}>{t(line.wish ? 'translation_wish_no' : 'translation_estimate_not_now')}</Text>
             </TouchableOpacity>
-            <TouchableOpacity hitSlop={ACTION_HIT_SLOP} accessibilityRole="button" onPress={() => sessionRef.current?.approve()}>
-              <Text style={[styles.lineAction, styles.lineActionInPair, { color: theme.primaryColor }]}>{t('translation_estimate_translate')}</Text>
+            <TouchableOpacity hitSlop={ACTION_HIT_SLOP} accessibilityRole="button" onPress={line.wish ? translateAnyway : () => settled() && sessionRef.current?.approve()}>
+              <Text style={[styles.lineAction, styles.lineActionInPair, { color: theme.primaryColor }]}>{t(line.wish ? 'translation_wish_yes' : 'translation_estimate_translate')}</Text>
             </TouchableOpacity>
           </View>
         </View>

@@ -1637,6 +1637,69 @@ describe('approval gate (design 10)', () => {
     expect(t.last()).toMatchObject({ done: 2, approval: null });
   });
 
+  // One question can come after another: first about the author's wish, then about the cost.
+  test('ask() offers what waits once more, and only a yes sends it', async () => {
+    let answer = false;
+    const a = asker(() => answer);
+    const t = await setup(translateAll, undefined, { approve: a.approve });
+    await t.session.onSegments(segsOf(3));
+    await settle();
+    t.session.ask();
+    await settle();
+    expect(a.asks).toEqual([{ chars: 36, segments: 3 }, { chars: 36, segments: 3 }]);
+    expect(t.requests).toHaveLength(0);
+    expect(t.last()).toMatchObject({ running: false, approval: { chars: 36, segments: 3 } });
+    answer = true;
+    t.session.ask();
+    t.session.ask();
+    await settle();
+    expect(a.asks).toHaveLength(3);
+    expect(t.requests.flatMap(r => r.segments)).toHaveLength(3);
+    expect(t.last()).toMatchObject({ done: 3, approval: null, running: false });
+    // As after approve(): the rest of the chapter is not asked about again.
+    t.session.retranslate(0);
+    t.session.stop();
+    t.session.resume();
+    await settle();
+    expect(a.asks).toHaveLength(3);
+  });
+
+  test('ask() does nothing where nothing waits: before the list, after a stop, after the end', async () => {
+    const a = asker();
+    const t = await setup(translateAll, undefined, { approve: a.approve });
+    t.session.ask();
+    expect(t.progress).toHaveLength(0);
+    await t.session.onSegments(segsOf(2));
+    await settle();
+    t.session.stop();
+    t.session.ask();
+    expect(t.last()).toMatchObject({ stopped: true, approval: null });
+    t.session.resume();
+    expect(a.asks).toHaveLength(2);
+    t.session.dispose();
+    t.session.ask();
+    await settle();
+    expect(a.asks).toHaveLength(2);
+    expect(t.requests).toHaveLength(0);
+  });
+
+  test('ask() leaves an error as it is; going on after it asks', async () => {
+    const a = asker();
+    const t = await setup(async () => { throw new TranslationError('auth'); }, undefined, { approve: a.approve });
+    await writeTranslations(t.db, KEY, [{ segIndex: 0, hash: segmentHash('Paragraph 0.'), translation: '舊譯' }], {
+      providerId: 'p1', model: 'm1', promptVersion: PROMPT_VERSION, now: 1,
+    });
+    await t.session.onSegments(segsOf(2));
+    t.session.retranslate(0);
+    await settle();
+    expect(t.last()).toMatchObject({ error: { kind: 'auth' } });
+    t.session.ask();
+    expect(a.asks).toHaveLength(1);
+    expect(t.last()).toMatchObject({ error: { kind: 'auth' }, approval: { segments: 1 } });
+    t.session.resume();
+    expect(a.asks).toHaveLength(2);
+  });
+
   test('once approved, stop and resume, retry and paragraph retranslation do not ask; the chapter does', async () => {
     let refuse = true;
     const a = asker();

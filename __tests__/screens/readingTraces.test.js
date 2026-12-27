@@ -78,7 +78,7 @@ jest.mock('../../main/downloads/DownloadManager', () => ({ processQueue: jest.fn
 jest.mock('../../main/downloads/DownloadQueue', () => ({ addToDownloadQueue: jest.fn() }));
 jest.mock('../../main/reader/chineseFonts', () => ({ useChineseFonts: () => [{}, () => false] }));
 jest.mock('../../main/reader/usePageType', () => ({ usePageType: () => 'body{}' }));
-jest.mock('../../main/reader/wordRules', () => ({ applyWordReplaceRules: async html => html }));
+jest.mock('../../main/reader/wordRules', () => ({ applyWordReplaceRules: async html => html.replace('Two', '2') }));
 jest.mock('../../main/storage/dbPath', () => ({ databasePath: name => `/db/${name}` }));
 let mockAhead; // "Download while reading": so many chapters
 jest.mock('../../main/storage/jsonSettings', () => ({ getJsonSettings: async () => ({ downloadWhileReading: mockAhead }) }));
@@ -166,8 +166,8 @@ test('reading is kept: the places, the chapter read last, the history and the or
   expect(await read(false)).toEqual(['history', 'last_read', 'library', 'progress_entries']);
   // With "Download while reading" on, the chapter ahead comes too.
   expect(addToDownloadQueue.mock.calls).toEqual([[{ workId: '7', chapterId: 73 }]]);
-  // The translation stores which chapters are stopped.
-  expect(mockTranslation).toHaveBeenLastCalledWith(expect.objectContaining({ isIncognitoMode: false }));
+  // The translation stores which chapters are stopped, and the author's wish on a page, which no word rule changes.
+  expect(mockTranslation).toHaveBeenLastCalledWith(expect.objectContaining({ isIncognitoMode: false, html: '<p>Two</p>' }));
 });
 
 test('"Download while reading" counts as it is set by now, not when the work was opened', async () => {

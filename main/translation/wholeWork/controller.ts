@@ -23,9 +23,11 @@ export interface ControllerDeps {
   // The provider in use, null when there is none.
   asked(): Promise<{ providerId: string; model: string } | null>;
   // What to translate a job with, which is what its row names: null when no provider is set up,
-  // 'changed' when it is not that one any more, 'language' when it cannot read the work.
-  prepare(job: TranslationJob): Promise<Prepared | 'changed' | 'language' | null>;
+  // 'changed' when it is not that one any more, 'language' when it cannot read the work, 'wish' when the
+  // author does not want the work translated and the reader has not said yes to it.
+  prepare(job: TranslationJob): Promise<Prepared | 'changed' | 'language' | 'wish' | null>;
   segments(workId: number, chapterId: string, signal?: AbortSignal): Promise<unknown>;
+  mustAsk?(workId: number): Promise<boolean>;
 }
 
 export type JobEvent = { workId: number; target: TargetLang; job: TranslationJob | null };
@@ -130,6 +132,7 @@ export function createJobController(deps: ControllerDeps) {
             now: deps.now,
             sleep: deps.sleep,
             segments: deps.segments,
+            mustAsk: deps.mustAsk,
             onChange: j => {
               if (!run.aborted) emit(j.workId, j.target, j);
             },

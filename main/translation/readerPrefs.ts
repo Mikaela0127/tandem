@@ -1,6 +1,6 @@
 // Reader preferences for translation (translation design 8.1): whether translation is
 // on for a work, the display mode and the style, and whether AO3 tags are translated
-// (11.1). Kept in AsyncStorage; no text.
+// (11.1). Kept in AsyncStorage; no text but the authors' own words about translation.
 
 import AsyncStorage from '@react-native-async-storage/async-storage';
 
@@ -14,6 +14,10 @@ export interface ReaderPrefs {
   mode: ReaderMode;
   style: ReaderStyle;
   works: Record<string, true>; // works with translation turned on
+  // Works that are translated although their author asks for no translation, and the sentence that a page of
+  // a work has shown, the newest last (wishAnswers.ts).
+  translateAnyway: Record<string, true>;
+  authorWishes: [workId: number, words: string][];
   // A chapter whose estimate is above this, in the provider's currency, asks first
   // (translation design 10).
   costThreshold: Record<Currency, number>;
@@ -39,6 +43,20 @@ export const MAX_MONTHLY_BUDGET = 1_000_000;
 
 export const READER_PREFS_KEY = 'TranslationReaderPrefs';
 const MAX_WORKS = 5000;
+const MAX_WISHES = 300;
+const MAX_WISH_LENGTH = 300;
+
+function worksIn(raw: any): Record<string, true> {
+  const works: Record<string, true> = {};
+  if (!raw || typeof raw !== 'object') return works;
+  for (const id of Object.keys(raw).slice(0, MAX_WORKS)) {
+    if (/^-?\d{1,15}$/.test(id) && raw[id] === true) works[id] = true;
+  }
+  return works;
+}
+
+const isWish = (one: any): one is [number, string] =>
+  Array.isArray(one) && Number.isInteger(one[0]) && typeof one[1] === 'string' && !!one[1] && one[1].length <= MAX_WISH_LENGTH;
 
 export function parseReaderPrefs(text: string | null): ReaderPrefs {
   const prefs: ReaderPrefs = {
@@ -46,6 +64,8 @@ export function parseReaderPrefs(text: string | null): ReaderPrefs {
     mode: 'bilingual',
     style: 'plain',
     works: {},
+    translateAnyway: {},
+    authorWishes: [],
     costThreshold: { ...DEFAULT_COST_THRESHOLD },
     monthlyBudget: { USD: 0, CNY: 0 },
     translateTags: false,
@@ -84,11 +104,9 @@ export function parseReaderPrefs(text: string | null): ReaderPrefs {
       }
     }
   }
-  if (raw.works && typeof raw.works === 'object') {
-    for (const id of Object.keys(raw.works).slice(0, MAX_WORKS)) {
-      if (/^-?\d{1,15}$/.test(id) && raw.works[id] === true) prefs.works[id] = true;
-    }
-  }
+  prefs.works = worksIn(raw.works);
+  prefs.translateAnyway = worksIn(raw.translateAnyway);
+  if (Array.isArray(raw.authorWishes)) prefs.authorWishes = raw.authorWishes.filter(isWish).slice(-MAX_WISHES);
   return prefs;
 }
 

@@ -195,6 +195,7 @@ const ChapterReader = ({
     workId,
     chapterID,
     chapterKey,
+    html: htmlContent,
     workTitle,
     workDAO,
     isIncognitoMode,
