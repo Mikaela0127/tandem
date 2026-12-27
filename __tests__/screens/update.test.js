@@ -6,7 +6,14 @@ import { run } from '../../main/web/updater';
 
 global.IS_REACT_ACT_ENVIRONMENT = true;
 
+const mockHeard = {};
 jest.mock('react-native', () => ({
+  DeviceEventEmitter: {
+    addListener: (name, run) => {
+      mockHeard[name] = run;
+      return { remove: () => delete mockHeard[name] };
+    },
+  },
   Dimensions: { get: () => ({ width: 390 }), addEventListener: () => ({ remove: () => {} }) },
   PixelRatio: { getFontScale: () => 1 },
   Platform: { OS: 'ios', select: options => options.ios },
@@ -61,5 +68,26 @@ test('reads its list again and shows it from the top, also while a check goes on
   await act(async () => finish());
   expect(cards()).toEqual([5, 4, 3]);
   expect(button().accessibilityState).toEqual({ busy: false });
+  act(() => tree.unmount());
+});
+
+// The only chapter of a work, whose second one an update has just found.
+test('an entry whose chapter gets another id leads to that one', async () => {
+  const entry = chapterID => ({ id: 1, workId: '5', chapterID, chapterNumber: 1, date: 1 });
+  const updateDAO = { getAll: jest.fn(async () => [entry(-5)]) };
+  let tree;
+  await act(async () => {
+    tree = create(<UpdateScreen currentTheme={{}} updateDAO={updateDAO} />, { createNodeMock: () => ({}) });
+  });
+  const shown = () => tree.root.findByType('Card').props.update.chapterID;
+  expect(shown()).toBe(-5);
+  updateDAO.getAll.mockImplementation(async () => [entry(51)]);
+  // Another work of several chapters is read all the time.
+  await act(async () => mockHeard.chapters_named({ workId: 6 }));
+  expect(updateDAO.getAll).toHaveBeenCalledTimes(1);
+  await act(async () => mockHeard.chapters_named({ workId: 5 }));
+  expect(shown()).toBe(51);
+  // Now it has no entry left that waits for this.
+  expect(mockHeard.chapters_named).toBeUndefined();
   act(() => tree.unmount());
 });

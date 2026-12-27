@@ -1,5 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import {
+  DeviceEventEmitter,
   RefreshControl,
   ScrollView,
   StyleSheet,
@@ -10,6 +11,7 @@ import {
 import Icon from 'react-native-vector-icons/MaterialIcons';
 import UpdateBookCard from '../components/Update/UpdateBookCard';
 import DayGroup from '../components/common/DayGroup';
+import { onlyChapterId } from '../storage/chapterIds';
 import { run } from '../web/updater';
 import { useTranslation } from 'react-i18next';
 import { useNavigation } from '@react-navigation/native';
@@ -41,6 +43,7 @@ const UpdateScreen = ({
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
   const [lastUpdate, setLastUpdate] = useState(null);
+  const [timesNamed, setTimesNamed] = useState(0);
 
   const navigation = useNavigation();
   const pageSides = usePageSides();
@@ -54,7 +57,7 @@ const UpdateScreen = ({
   // Also when a tap on a notification leads here with the page on show.
   useEffect(() => {
     loadUpdates();
-  }, [updateDAO, newsTaps]);
+  }, [updateDAO, newsTaps, timesNamed]);
 
   const loadUpdates = async () => {
     try {
@@ -75,6 +78,16 @@ const UpdateScreen = ({
       setLoading(false);
     }
   };
+
+  // An update can give the only chapter of a work another id: its entry has that one then.
+  useEffect(() => {
+    const only = updates.filter(({ workId, chapterID }) => chapterID === onlyChapterId(workId));
+    if (!only.length) return undefined;
+    const sub = DeviceEventEmitter.addListener('chapters_named', named => {
+      if (only.some(({ workId }) => String(workId) === String(named.workId))) setTimesNamed(times => times + 1);
+    });
+    return () => sub.remove();
+  }, [updates]);
 
   const handleManualUpdate = async () => {
     setRefreshing(true);
