@@ -13,7 +13,16 @@ export const buildPath = (workId, chapterId) => pathUnder(workId, idNow(chapterI
 // rejection propagates and nothing is saved. It rejects as well when the files cannot be written.
 export async function downloadChapter(workId, chapterId, signal) {
   const [html, css] = await fetchChapter(workId, chapterId, true, signal);
-  await saveFile(html, css, workId, chapterId);
+  await inTurn(() => saveFile(html, css, workId, chapterId));
+}
+
+// A text is saved, or moved, after the one before: a work that is opened twice at once, or while a text
+// arrives, would take its own files away.
+let lastTurn = Promise.resolve();
+function inTurn(change) {
+  const done = lastTurn.then(change);
+  lastTurn = done.catch(() => {});
+  return done;
 }
 
 const saveFile = async (html, css, workId, chapterId) => {
@@ -51,16 +60,22 @@ export const getDownloaded = async (workId, chapterId) => {
 }
 
 /** The files of a chapter that has another id now. If it has its text under that one already, the old ones go. */
-export async function moveDownloaded(workId, from, to) {
-  const hasOwn = await isDownloaded(workId, to);
-  // One after the other: the next time finishes what was cut off here.
-  for (const type of ['css', 'html']) {
-    const [old, now] = [from, to].map(id => `${pathUnder(workId, id)}.${type}`);
-    if (!(await RNFS.exists(old))) continue;
-    if (hasOwn) await RNFS.unlink(old);
-    else await RNFS.moveFile(old, now);
-  }
-}
+export const moveDownloaded = (workId, from, to) =>
+  inTurn(async () => {
+    const hasOwn = await isDownloaded(workId, to);
+    // One after the other: the next time finishes what was cut off here.
+    for (const type of ['css', 'html']) {
+      const [old, now] = [from, to].map(id => `${pathUnder(workId, id)}.${type}`);
+      if (!(await RNFS.exists(old))) continue;
+      if (hasOwn) {
+        await RNFS.unlink(old);
+        continue;
+      }
+      // One of the two alone is no text, and iOS moves nothing onto a file.
+      if (await RNFS.exists(now)) await RNFS.unlink(now);
+      await RNFS.moveFile(old, now);
+    }
+  });
 
 export const deleteDownloaded = async (workId, chapterId) => {
   try {

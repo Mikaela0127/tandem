@@ -18,6 +18,7 @@ jest.mock('react-native-fs', () => ({
   DocumentDirectoryPath: '/doc',
   exists: async file => mockFiles.has(file) || file.endsWith('library.db'),
   moveFile: async (from, to) => {
+    if (mockFiles.has(to)) throw new Error(`${to} already exists`);
     mockFiles.set(to, mockFiles.get(from));
     mockFiles.delete(from);
   },
@@ -35,7 +36,7 @@ jest.mock('../../main/web/worksScreen/fetchChapter', () => ({ fetchChapter: jest
 
 const { DeviceEventEmitter } = require('react-native');
 const AsyncStorage = require('@react-native-async-storage/async-storage');
-const { deleteDownloaded, isDownloaded } = require('../../main/downloads/Downloader');
+const { deleteDownloaded, isDownloaded, moveDownloaded } = require('../../main/downloads/Downloader');
 const { database } = require('../../main/storage/DatabaseManager');
 const { ChapterDAO } = require('../../main/storage/dao/ChapterDAO');
 const { ProgressDAO, onChapterOpened, onProgressSaved } = require('../../main/storage/dao/ProgressDAO');
@@ -352,6 +353,26 @@ test('files whose move was cut off are moved the next time', async () => {
   mockFiles.set('/doc/CO3/downloads/7/-7.html', 'html');
   await read([71, 72]);
   expect(files(71)).toEqual(FILES);
+});
+
+test('one of two files under the new id does not keep the old ones from moving', async () => {
+  mockFiles.set('/doc/CO3/downloads/7/71.css', 'cut off');
+  FILES.forEach(type => mockFiles.set(`/doc/CO3/downloads/7/-7.${type}`, type));
+  await read([71, 72]);
+  expect(files(71)).toEqual(FILES);
+  expect(files(-7)).toEqual([undefined, undefined]);
+});
+
+test('a work that is opened twice at once does not take its text away from itself', async () => {
+  for (let later = 0; later < 12; later++) {
+    mockFiles.clear();
+    FILES.forEach(type => mockFiles.set(`/doc/CO3/downloads/7/-7.${type}`, type));
+    const moves = [moveDownloaded('7', -7, 71)];
+    for (let i = 0; i < later; i++) await null;
+    moves.push(moveDownloaded('7', -7, 71));
+    await Promise.allSettled(moves);
+    expect(files(71)).toEqual(FILES);
+  }
 });
 
 test('a paused translation of the whole work goes on with the chapter it had', async () => {
