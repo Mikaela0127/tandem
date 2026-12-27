@@ -365,12 +365,13 @@ export async function fetchWorkFromWorkID(workId, workDAO, chapterDAO, force = f
     // work, so an interrupted save leaves them to be found again.
     console.log(`[DB] Syncing ${cleanChapters.length} chapters...`);
     const known = (await chapterDAO.getChaptersForWork(workId)).filter(({ id }) => id !== onlyChapterId(workId));
-    await chapterDAO.syncChaptersForWork(workId, cleanChapters, downloadOnUpdate);
+    const isLate = (await chapterDAO.syncChaptersForWork(workId, cleanChapters, downloadOnUpdate)) === false;
     // The one that was the only chapter can be gone by now: the next one is not it.
     await keepOnlyChapter(workId, [...known, ...cleanChapters]);
 
     console.log(`[DB] Updating Work Metadata...`);
-    await workDAO.add(work);
+    // Else the work would be a complete one of one chapter.
+    if (!isLate) await workDAO.add(work);
     const jsonSetting = await getJsonSettings();
     if (jsonSetting.downloadOnUpdate && downloadOnUpdate) {
       processQueue()

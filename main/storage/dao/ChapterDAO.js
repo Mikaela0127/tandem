@@ -42,10 +42,11 @@ export class ChapterDAO {
     await this.db.executeSql('DELETE FROM chapters WHERE id = ?', [id]);
   }
 
+  /** False for an answer that is older than what is stored. */
   async syncChaptersForWork(workId, newChapters, downloadOnUpdate) {
     const currentChapters = await this.getChaptersForWork(workId);
     // AO3 was asked for these before the chapters had ids of their own: from then on fetchWork asks for them.
-    if (newChapters.some(({ id }) => id < 0) && currentChapters.some(({ id }) => id > 0)) return;
+    if (newChapters.some(({ id }) => id < 0) && currentChapters.some(({ id }) => id > 0)) return false;
 
     const currentMap = new Map();
     currentChapters.forEach(c => currentMap.set(c.id, c));
@@ -113,6 +114,7 @@ export class ChapterDAO {
       }
       if (chapter) keepName(workId, chapter.id);
     }
+    return true;
   }
 
   // Whether a chapter of the work is stored, or was read, under an id that AO3 gave it. Up to 0.1.7 the

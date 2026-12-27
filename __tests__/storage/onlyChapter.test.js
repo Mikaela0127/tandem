@@ -452,6 +452,8 @@ test.each([[[71]], [[71, 72]]])('an older answer without ids does not take them 
   await first;
   daos.chapter.hadOwnIds = hadOwnIds;
   expect(await stored()).toEqual(ids);
+  // Nor does it make a longer work one that is complete.
+  expect(await daos.work.get('7')).toMatchObject({ currentChapter: ids.length });
   await daos.progress.set('7', -7, 0.7);
   expect(await places()).toEqual([[71, 0.7]]);
 });
