@@ -10,6 +10,7 @@ import {
   setUsernameOnly,
 } from '../../main/storage/Credentials';
 import login, { keepLogin, validateCookie } from '../../main/web/account/login';
+import { logoutDone } from '../../main/web/account/logout';
 
 global.IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -46,7 +47,7 @@ jest.mock('../../main/utils/windowSize', () => ({ useTextScale: () => 1 }));
 jest.mock('../../main/web/account/login', () => ({
   __esModule: true, default: jest.fn(), keepLogin: jest.fn(async () => {}), validateCookie: jest.fn(),
 }));
-jest.mock('../../main/web/account/logout', () => ({ logout: jest.fn() }));
+jest.mock('../../main/web/account/logout', () => ({ logout: jest.fn(), logoutDone: jest.fn(async () => {}) }));
 
 const refused = ({ orThrow } = {}) => (orThrow ? Promise.reject(new Error('refused')) : Promise.resolve(null));
 const token = async () => 'made up';
@@ -104,6 +105,23 @@ test('a phone whose store cannot be read shows the form, as before', async () =>
   getCredsToken.mockImplementation(refused);
   expect(await shows()).toBe('the form');
   expect(validateCookie).not.toHaveBeenCalled();
+});
+
+// AO3 can take its time over a logout, and macOS asks the reader before the rest of one at the start.
+test('opened while a logout is under way, it shows what is left after that', async () => {
+  let done;
+  logoutDone.mockReturnValueOnce(new Promise(resolve => (done = resolve)));
+  getCredsToken.mockImplementation(token);
+  validateCookie.mockImplementation(says(true));
+  let tree;
+  await act(async () => {
+    tree = create(<LoginScreen route={{}} />);
+  });
+  expect(tree.root.findAllByProps({ children: 'screen_account_logout' }).length).toBe(0);
+  getCredsToken.mockImplementation(none);
+  await act(async () => done());
+  expect(tree.root.findAllByType('TextInput').length).toBe(2);
+  act(() => tree.unmount());
 });
 
 describe('logging in', () => {

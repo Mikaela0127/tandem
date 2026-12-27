@@ -12,7 +12,7 @@ import {
 import Modal from '../../components/common/AppModal';
 import Icon from 'react-native-vector-icons/MaterialIcons';
 import login, { keepLogin, validateCookie } from '../../web/account/login';
-import { logout } from '../../web/account/logout';
+import { logout, logoutDone } from '../../web/account/logout';
 import {
   deleteCredsPasswd,
   getCredsToken,
@@ -68,6 +68,7 @@ const LoginScreen = ({ route }) => {
 
   const checkLoginStatus = async () => {
     setValidating(true);
+    await logoutDone();
     let storedToken = null;
     let loggedIn;
     try {

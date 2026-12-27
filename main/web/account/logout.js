@@ -163,6 +163,9 @@ function inTurn(task) {
   return done;
 }
 
+/** Once no logout is under way: what is stored then is what is left. */
+export const logoutDone = () => clearing;
+
 /** Before a login. Without the sweep the mark stays until the login is stored. */
 export async function cancelCookieSweep() {
   stopSweep();
