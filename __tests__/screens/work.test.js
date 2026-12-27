@@ -536,6 +536,14 @@ describe('what takes long to load', () => {
     });
   });
 
+  test('says in the words of the app that the chapter did not come, not in those of the library', async () => {
+    mockFetchChapter.mockRejectedValueOnce(new Error('Request failed with status code 503: GET https://archiveofourown.org/works/7'));
+    await openAt(1);
+    const said = tree.root.findAllByType('Text').map(({ props }) => props.children);
+    expect(said).toContain('Something went wrong while loading the work.');
+    expect(said.join()).not.toContain('503');
+  });
+
   test('a work that was left asks for no chapter', async () => {
     let arrive;
     mockWork = new Promise(resolve => (arrive = resolve));

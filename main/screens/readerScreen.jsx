@@ -212,7 +212,7 @@ export const ReaderWrapper = ({ route }) => {
         <View style={styles.errorContainer}>
           <Icon name="error-outline" size={48} color={currentTheme.iconColor} />
           <Text style={[styles.errorText, { color: currentTheme.textColor }]}>
-            {error.toString()}
+            {t('screen_work_toast_failed_to_load_chapter')}
           </Text>
           <TouchableOpacity
             style={[

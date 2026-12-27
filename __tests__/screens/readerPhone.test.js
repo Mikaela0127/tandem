@@ -281,6 +281,7 @@ describe('a chapter that was read to its end before', () => {
     const goOnAndBack = async () => {
       await press('screen_work_next_chapter');
       expect(tree.root.findAllByType('Page')).toHaveLength(0);
+      expect(tree.root.findAllByType('Text')[0].props.children).toBe('screen_work_toast_failed_to_load_chapter');
       await act(async () => tree.root.findByType('TouchableOpacity').props.onPress());
     };
     await goOnAndBack();

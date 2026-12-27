@@ -805,7 +805,7 @@ const ChapterInfoScreen = ({ route }) => {
 
       const workData = await fetchWorkFromWorkID(workId, workDAO, chapterDAO);
 
-      if (!workData) throw new Error(t('screen_work_toast_error_loading_work'));
+      if (!workData) throw new Error(`No data for work ${workId}`);
       await loadPlaces();
 
       setWork(workData);
@@ -917,7 +917,7 @@ const ChapterInfoScreen = ({ route }) => {
       }
     } catch (err) {
       console.error('Error loading work data:', err);
-      setError(err.message || t('screen_work_toast_error_loading_work'));
+      setError(t('screen_work_toast_error_loading_work'));
     } finally {
       setLoading(false);
     }
