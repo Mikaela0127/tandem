@@ -34,9 +34,9 @@ export async function fetchWorkQuietly(workId, stored, read) {
     return getUrl(url, true, { guest: { url: address, isEnough: keepIfEnough } });
   };
 
-  // If a work has or will have a second chapter, its own address leads on to the first one and loses "view_adult" on
-  // the way: without cookies that ends at the notice before works for adults. The address of a chapter leads nowhere,
-  // nor does that of the whole work. That one is only for a work of one chapter: it can be long.
+  // If a work has or will have a second chapter, its own address leads on to the first one, and on iOS the cookies of
+  // the reader come along then (requestManager.js). The address of a chapter leads nowhere, nor does that of the whole
+  // work. That one is only for a work of one chapter: it can be long.
   const known = Number(stored.work?.currentChapter) || 0;
   let [first] = ownIdsOf(stored);
   let guestIndex;

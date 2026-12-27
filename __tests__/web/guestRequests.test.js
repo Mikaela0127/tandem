@@ -385,13 +385,16 @@ describe.each(['android', 'ios'])('on %s', platform => {
       expect(ao3.sinceThen().asked).toEqual([WHOLE, AS_READER, FIRST]);
     });
 
-    // AO3 leads on to the first chapter then, without "view_adult": for adults its notice comes in between.
+    // AO3 leads on to the first chapter then, without "view_adult": for adults its notice could come in between. On iOS
+    // the cookies of the reader are with the request from there on, "view_adult" too, since a work was opened.
     test('that the author has taken away is not that of another one', async () => {
-      const GONE = '/works/7/chapters/79?view_adult=true';
-      for (const [adult, asked] of [[false, [`guest ${GONE}`]], [true, [`guest ${GONE}`, `session ${GONE}`]]]) {
+      for (const adult of [false, true]) {
         await start({ work: { ...WORK, adult } });
+        await openWork();
         expect(await download(79)).toBeUndefined();
-        expect(ao3.sinceThen().asked).toEqual(asked);
+        expect(ao3.sinceThen()).toEqual({
+          asked: ['guest /works/7/chapters/79?view_adult=true'], visits: platform === 'ios' ? 1 : 0,
+        });
       }
     });
   });

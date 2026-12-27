@@ -29,12 +29,13 @@ export function fakeAo3({ work, account = null, platform = 'android' }) {
     // The requests that went out, "guest" without cookies and "session" with them, and the visits they left.
     asked: [],
     visits: 0,
-    get: (url, { credentials }) => {
+    get: (url, { credentials, headers }) => {
       const who = credentials === 'omit' ? 'guest' : 'session';
       const address = url.replace('https://archiveofourown.org', '');
       ao3.asked.push(`${who} ${address}`);
       const other = ao3.instead(who, address);
-      return { text: async () => (other === undefined ? follow(address, who) : textOf(other)) };
+      const own = { viewAdult: headers?.Cookie === 'view_adult=true' };
+      return { text: async () => (other === undefined ? follow(address, who, own) : textOf(other)) };
     },
     /** What was asked, and the visits, since the last time. */
     sinceThen: () => {
@@ -44,7 +45,8 @@ export function fakeAo3({ work, account = null, platform = 'android' }) {
       return seen;
     },
   };
-  // The cookies of the reader; those of a guest are gone after each hop.
+  // The cookies of the reader. Those that AO3 gives a guest are gone after each hop; the ones that a request brings
+  // itself stay with it (`own`).
   const cookies = {};
 
   function textOf(answer) {
@@ -52,10 +54,10 @@ export function fakeAo3({ work, account = null, platform = 'android' }) {
     return answer;
   }
 
-  function follow(address, who) {
+  function follow(address, who, own) {
     let hasCookies = who === 'session';
     for (let to = address; ; ) {
-      const answer = page(to, hasCookies ? ao3.account : null, hasCookies ? cookies : {});
+      const answer = page(to, hasCookies ? ao3.account : null, hasCookies ? cookies : { ...own });
       if (!answer.to) return textOf(answer);
       to = answer.to;
       // iOS: on every redirect React Native puts the stored cookies on, whatever the request said.
