@@ -335,6 +335,7 @@ export function createReaderSession(input: SessionInput, deps: SessionDeps): Rea
   let awaiting: PendingWork | null = null; // waiting for approve()
   // Parts that other sessions' requests were out for and that were not looked at since, with what came if
   // it was made as here. The cache has it too, but neither one part of a paragraph nor on a full phone.
+  // Some can come before the page's list.
   const arrived = new Map<string, string | undefined>();
   let looking = false;
   let held = new Set<number>(); // paragraphs whose status line says so while they wait for another session
@@ -953,7 +954,6 @@ export function createReaderSession(input: SessionInput, deps: SessionDeps): Rea
       order.push(seg);
     }
     order.sort((a, b) => a - b);
-    arrived.clear();
     held.clear();
     asked.clear();
     let cached = new Map<string, CachedSegment>();

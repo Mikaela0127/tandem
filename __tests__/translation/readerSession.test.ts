@@ -947,6 +947,22 @@ describe('a paragraph that another session has sent', () => {
     expect(second.requests).toHaveLength(sentAgain);
   });
 
+  test('comes in parts also before the page has sent its list', async () => {
+    const g = gated();
+    const first = await setup(g.reply, { ...LIMITS, concurrency: 1 }, { scheduler: scheduler(3) });
+    await first.session.onSegments([{ seg: 0, text: LONG, kind: 'body' }]);
+    await settle();
+    expect(first.requests).toHaveLength(2);
+    first.session.dispose();
+    const second = await again(first);
+    g.release();
+    await settle();
+    await second.session.onSegments([{ seg: 0, text: LONG, kind: 'body' }]);
+    await settle();
+    expect(second.requests).toHaveLength(1);
+    expect(second.applied().get(0)).toBe(splitLongText(LONG).map(p => `譯${p}`).join(''));
+  });
+
   test.each([
     ['the phone is full', (t: Setup) => { t.db.sqlBatch = async () => { throw new Error('database or disk is full'); }; }],
     ['the translations were deleted meanwhile', (t: Setup) => deleteWork(t.db, 42)],
