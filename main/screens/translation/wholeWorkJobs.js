@@ -36,6 +36,8 @@ export const wholeWorkJobs = createJobController({
     const own = configs.filter(c => providerIdFor(c) === job.providerId && c.model === job.model);
     const rt = await runtimeFor((own.find(c => c.id === activeId) ?? own[0])?.id ?? null);
     if (!rt) return activeId == null ? null : 'changed';
+    // Read a second time for the runtime: it can have been saved with another model in between.
+    if (rt.providerId !== job.providerId || rt.config.model !== job.model) return 'changed';
     const { tags, ...work } = await workContext(host?.workDAO, job.workId, '');
     const glossary = await loadGlossary(job.workId, tags);
     return {

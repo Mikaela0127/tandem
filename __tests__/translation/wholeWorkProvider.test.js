@@ -169,6 +169,13 @@ describe('the provider of a job', () => {
   it.each([
     ['removed', () => use('dear', DEAR)],
     ['given another model', () => use('cheap', { ...CHEAP, model: 'deepseek-pro' }, DEAR)],
+    [
+      'given another model while the settings were read',
+      () => {
+        use('cheap', { ...CHEAP, model: 'deepseek-pro' }, DEAR);
+        loadTranslationSettings.mockResolvedValueOnce({ version: 1, configs: [CHEAP, DEAR], activeId: 'cheap', target: 'zh-Hans' });
+      },
+    ],
   ])('pauses the job when it was %s meanwhile, until the reader resumes it', async (_, change) => {
     const away = await awayAtFirst(change);
     await start(CHEAP, ['1', '2']);
