@@ -485,12 +485,12 @@ export function useChapterTranslation({ webViewRef, workId, chapterID, chapterKe
     } else if (progress.stopped && progress.done < progress.total) {
       line = { text: t('translation_reader_stopped', { done: progress.done, total: progress.total }), action: 'resume' };
     } else if (progress.failed > 0) {
-      line = { text: t('translation_reader_failed', { count: progress.failed }), action: null };
+      line = { text: t('translation_reader_failed', { count: progress.failed }), action: 'retry' };
     }
   }
 
   // On a tablet the reader can put away what only informs; anything new shows again.
-  const dismissible = IS_TABLET && line != null && ['settings', 'resume', null].includes(line.action);
+  const dismissible = IS_TABLET && line != null && ['settings', 'resume', 'retry'].includes(line.action);
   const lineText = line?.text ?? null;
   useEffect(() => {
     if (dismissed != null && lineText !== dismissed) setDismissed(null);
@@ -611,6 +611,11 @@ export function useChapterTranslation({ webViewRef, workId, chapterID, chapterKe
           {line.action === 'resume' ? (
             <TouchableOpacity hitSlop={ACTION_HIT_SLOP} accessibilityRole="button" onPress={() => sessionRef.current?.resume()}>
               <Text style={[styles.lineAction, { color: theme.primaryColor }]}>{t('translation_reader_resume')}</Text>
+            </TouchableOpacity>
+          ) : null}
+          {line.action === 'retry' ? (
+            <TouchableOpacity hitSlop={ACTION_HIT_SLOP} accessibilityRole="button" onPress={() => sessionRef.current?.retryFailed()}>
+              <Text style={[styles.lineAction, { color: theme.primaryColor }]}>{t('translation_reader_retry')}</Text>
             </TouchableOpacity>
           ) : null}
           {line.action === 'settings' ? (

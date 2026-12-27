@@ -260,6 +260,29 @@ describe('reader session', () => {
     expect(t.last()).toMatchObject({ done: 5, error: null });
   });
 
+  test('all failed paragraphs are sent again at once, and only these', async () => {
+    let online = false;
+    const t = await setup(
+      req => {
+        if (req.segments.some(s => s.text === 'Paragraph 1.')) throw new TranslationError('refusal');
+        if (!online && req.segments.some(s => /[345]/.test(s.text))) throw new TranslationError('network');
+        return translateAll(req);
+      },
+      { concurrency: 1, batchSegments: 1, batchChars: 2500 },
+    );
+    await t.session.onSegments(segsOf(6));
+    await settle();
+    expect(t.last()).toMatchObject({ done: 2, failed: 3, declined: 1, running: false });
+    online = true;
+    t.requests.length = 0;
+    t.session.retryFailed();
+    await settle();
+    expect(t.last()).toMatchObject({ done: 5, failed: 0, declined: 1, running: false });
+    t.session.retryFailed();
+    await settle();
+    expect(t.requests.flatMap(r => r.segments.map(s => s.text))).toEqual(['Paragraph 3.', 'Paragraph 4.', 'Paragraph 5.']);
+  });
+
   test('stop cancels the chapter; resume finishes it', async () => {
     let release: () => void = () => undefined;
     const gate = new Promise<void>(r => (release = r));
@@ -1116,6 +1139,36 @@ describe('a paragraph that another session has sent', () => {
   });
 
   // It was asked for by hand, and nothing on the page would say what it waits for.
+  test('is not sent a second time when the reader has all failed ones tried again', async () => {
+    let online = false;
+    const g = gated();
+    const reader = await setup(
+      req => {
+        if (!online) throw new TranslationError('network');
+        return translateAll(req);
+      },
+      LIMITS,
+      { scheduler: quick() },
+    );
+    await reader.session.onSegments(segsOf(3));
+    await atRest(reader);
+    reader.session.retry(0);
+    await atRest(reader);
+    expect(reader.last()).toMatchObject({ failed: 3, running: false });
+    const job = await again(reader, g.reply, { scheduler: scheduler(), tagPrefix: 'job:' });
+    await job.session.onSegments(segsOf(3));
+    await settle();
+    expect(job.requests).toHaveLength(1);
+    online = true;
+    reader.requests.length = 0;
+    reader.session.retryFailed();
+    await settle();
+    g.release();
+    await atRest(reader);
+    expect(reader.last()).toMatchObject({ done: 3, failed: 0 });
+    expect(reader.requests).toHaveLength(0);
+  });
+
   test('is sent at once when the reader taps Retry under it', async () => {
     let refuse = true;
     const g = gated();

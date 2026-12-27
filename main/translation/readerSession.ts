@@ -175,6 +175,7 @@ export interface ReaderSession {
   onSegments(raw: unknown): Promise<void>;
   onVisible(first: unknown, last: unknown): void;
   retry(seg: unknown): void;
+  retryFailed(): void; // the paragraphs progress().failed counts
   retranslate(seg: unknown): void;
   retranslateChapter(): void;
   retranslateStale(): void; // the paragraphs progress().stale counts
@@ -973,6 +974,15 @@ export function createReaderSession(input: SessionInput, deps: SessionDeps): Rea
       const n = asSeg(seg);
       const s = n == null ? null : segs.get(n);
       if (s && (s.state === 'failed' || s.state === 'declined')) requeueSegment(n!, false);
+    },
+    // Not by hand, as retry(): what a job has out for them meanwhile is waited for.
+    retryFailed() {
+      for (const s of segs.values()) {
+        if (s.state !== 'failed') continue;
+        s.byHand = false;
+        enqueue(s);
+      }
+      pump();
     },
     retranslate(seg) {
       const n = asSeg(seg);

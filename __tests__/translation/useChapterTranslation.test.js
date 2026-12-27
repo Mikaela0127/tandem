@@ -117,6 +117,7 @@ function fakeSession() {
       stopped = true;
     }),
     setGlossary: jest.fn(),
+    retryFailed: jest.fn(),
     resume: jest.fn(() => {
       error = null;
       stopped = false;
@@ -337,6 +338,19 @@ describe('the line of a halted chapter', () => {
     expect(lineActions()).toEqual(['translation_reader_settings']);
     await act(async () => pressable('translation_reader_settings').props.onPress());
     expect(mockNavigation.navigate).toHaveBeenCalledWith('TranslationSettings');
+  });
+});
+
+describe('the line of a chapter with failed paragraphs', () => {
+  it('has them all tried again', async () => {
+    await mount();
+    await pageReady();
+    const failed = { ...sessions[0].progress(), done: 1, failed: 2, running: false };
+    await act(async () => createReaderSession.mock.calls[0][1].onProgress(failed));
+    expect(lineTexts()).toEqual(['translation_reader_failed']);
+    expect(lineActions()).toEqual(['translation_reader_retry']);
+    await act(async () => pressable('translation_reader_retry').props.onPress());
+    expect(sessions[0].retryFailed).toHaveBeenCalledTimes(1);
   });
 });
 
