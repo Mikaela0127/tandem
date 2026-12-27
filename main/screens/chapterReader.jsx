@@ -395,7 +395,8 @@ const ChapterReader = ({
   const newPageAt = useRef(0);
   useEffect(() => {
     if (!pageEnded) return undefined;
-    const pause = Math.max(0, newPageAt.current + PAGE_PAUSE - Date.now());
+    // At most that long, also when the clock has been set back meanwhile.
+    const pause = Math.min(PAGE_PAUSE, Math.max(0, newPageAt.current + PAGE_PAUSE - Date.now()));
     // The way out of a chapter that ends it each time.
     if (pause > 0) setBarsShown(true);
     const wait = setTimeout(() => {

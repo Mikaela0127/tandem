@@ -118,7 +118,9 @@ export function useChapterTranslation({ webViewRef, workId, chapterID, chapterKe
     setEstimate(null);
   }, []);
 
-  const start = useCallback(async () => {
+  // samePage: the page was loaded again without the reader asking for a translation. One that they
+  // have stopped stays stopped then: going on could cost them money.
+  const start = useCallback(async (samePage = false) => {
     const gen = ++startGenRef.current;
     const key = keyRef.current;
     const current = () => gen === startGenRef.current && key === keyRef.current && enabledRef.current;
@@ -145,6 +147,7 @@ export function useChapterTranslation({ webViewRef, workId, chapterID, chapterKe
       tagsRef.current = tags;
       glossaryRef.current = glossary;
       if (prefs) prefsRef.current = { ...prefsRef.current, costThreshold: prefs.costThreshold };
+      const stopped = samePage && !!sessionRef.current?.progress().stopped;
       stopSession();
       sessionSignatureRef.current = settingsSignature(rt.config, rt.target);
       const pricing = pricingFor(rt.providerId, rt.config.model);
@@ -183,6 +186,7 @@ export function useChapterTranslation({ webViewRef, workId, chapterID, chapterKe
           },
         },
       );
+      if (stopped) sessionRef.current.stop();
       awaitingSegmentsRef.current = true;
       sendTo(key, {
         cmd: 'init',
@@ -243,7 +247,7 @@ export function useChapterTranslation({ webViewRef, workId, chapterID, chapterKe
 
   const onPageReady = useCallback(() => {
     readyKeyRef.current = keyRef.current;
-    if (enabledRef.current) start();
+    if (enabledRef.current) start(true);
   }, [start]);
 
   const onMessage = useCallback(

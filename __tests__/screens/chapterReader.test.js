@@ -408,6 +408,17 @@ describe('a page whose process the system has ended', () => {
     expect(page()).toBeDefined();
   });
 
+  test('waits ten seconds at most, also when the clock has been set back', async () => {
+    await open(HALF);
+    await restored();
+    await end();
+    await pass(0);
+    jest.setSystemTime(Date.now() - 3 * 3600 * 1000);
+    await end();
+    await pass(10000);
+    expect(page()).toBeDefined();
+  });
+
   test('is not waited for by a reader that is closed', async () => {
     await open(HALF);
     await restored();

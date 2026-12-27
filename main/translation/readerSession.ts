@@ -713,6 +713,11 @@ export function createReaderSession(input: SessionInput, deps: SessionDeps): Rea
   // says no (or throws), nothing is sent until approve().
   function proceed() {
     awaiting = null;
+    // Stopped before the list came: nothing is sent, but resume must be offered.
+    if (stopped) {
+      report();
+      return;
+    }
     if (deps.approve && !approved && !disposed && !stopped && !halt && queue.length) {
       const pending: PendingWork = { chars: 0, segments: queue.length };
       for (const p of queue) pending.chars += plainChars(p.text);

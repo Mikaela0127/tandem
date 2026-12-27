@@ -110,13 +110,17 @@ function prefs(on) {
 
 function fakeSession() {
   let error = null;
+  let stopped = false;
   return {
     dispose: jest.fn(),
+    stop: jest.fn(() => {
+      stopped = true;
+    }),
     setGlossary: jest.fn(),
     resume: jest.fn(() => {
       error = null;
     }),
-    progress: () => ({ total: 3, done: 0, failed: 0, declined: 0, running: !error, error, stopped: false, approval: null, stale: 0 }),
+    progress: () => ({ total: 3, done: 0, failed: 0, declined: 0, running: !error, error, stopped, approval: null, stale: 0 }),
     texts: () => ({ source: 'Harry ran.', translation: 'x' }),
     halt(e) {
       error = e;
@@ -291,6 +295,51 @@ describe('coming back to the reader', () => {
     await pageReady();
     await focus();
     expect(activeRuntime).not.toHaveBeenCalled();
+  });
+});
+
+describe('a new page for the same chapter', () => {
+  it('goes on with the translation', async () => {
+    await mount();
+    await pageReady();
+    await pageReady();
+    expect(sessions).toHaveLength(2);
+    expect(sessions[1].stop).not.toHaveBeenCalled();
+  });
+
+  it('leaves a stopped translation stopped, however often the page is replaced', async () => {
+    await mount();
+    await pageReady();
+    await act(async () => sessions[0].stop());
+    await pageReady();
+    expect(sessions).toHaveLength(2);
+    expect(sessions[1].stop).toHaveBeenCalledTimes(1);
+    await pageReady();
+    expect(sessions[2].stop).toHaveBeenCalledTimes(1);
+  });
+
+  it('counts a stop pressed while the new session is being made', async () => {
+    await mount();
+    await pageReady();
+    const waiting = deferred();
+    activeRuntime.mockImplementationOnce(() => waiting.promise);
+    await pageReady();
+    await act(async () => sessions[0].stop());
+    waiting.resolve(runtime());
+    await flush();
+    expect(sessions[1].stop).toHaveBeenCalledTimes(1);
+  });
+
+  it('starts anew when the reader switches translation off and on', async () => {
+    await mount();
+    await pageReady();
+    await act(async () => sessions[0].stop());
+    for (let i = 0; i < 2; i++) {
+      await act(async () => hook.keys[0].run());
+      await flush();
+    }
+    expect(sessions).toHaveLength(2);
+    expect(sessions[1].stop).not.toHaveBeenCalled();
   });
 });
 

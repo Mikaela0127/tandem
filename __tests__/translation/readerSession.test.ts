@@ -342,6 +342,22 @@ describe('reader session', () => {
     expect(t.last()).toMatchObject({ total: 2, done: 2 });
   });
 
+  // The page was replaced after the reader had pressed stop: a new session, stopped at once.
+  test('stopped before the list comes: shows what the cache has and sends nothing until resume', async () => {
+    const first = await setup();
+    await first.session.onSegments(segsOf(2));
+    await settle();
+    const t = await setup(undefined, undefined, { db: first.db });
+    t.session.stop();
+    await t.session.onSegments(segsOf(4));
+    await settle();
+    expect(t.requests.length).toBe(0);
+    expect(t.last()).toMatchObject({ total: 4, done: 2, stopped: true });
+    t.session.resume();
+    await settle();
+    expect(t.last()).toMatchObject({ total: 4, done: 4, stopped: false });
+  });
+
   test('a list over the total size limit is ignored', async () => {
     const t = await setup();
     const big = Array.from({ length: 60 }, (_, i) => ({ seg: i, text: 'x'.repeat(90_000), kind: 'body' }));
