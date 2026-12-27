@@ -1,5 +1,6 @@
 // The search form: one object, as storage/jsonSearches keeps it. The list on Browse, its
 // conditions, the search box and the filter form are all drawn from it.
+import { CHOSE_NOT_TO_WARN } from './warningStatus';
 
 const TEXTS = [
   'anyField', 'title', 'creator', 'date', 'completionStatus', 'crossoverStatus', 'wordCount',
@@ -116,6 +117,10 @@ function dateConditions(date) {
   };
 }
 
+// Excluded tags are looked up by name, and AO3 shows this one warning under another name than its own.
+// It has no tag of the name on show: the works would stay in the list without a word.
+const ownName = name => (name === CHOSE_NOT_TO_WARN ? 'Choose Not To Use Archive Warnings' : name);
+
 /**
  * What AO3 is asked for: the conditions in the order they are sent, and the canonical tag whose
  * page they are for, or null for a search. An empty form has no conditions, not even an order:
@@ -145,15 +150,13 @@ export function toSearch(stored, page = 1) {
     'work_search[relationship_names]': names(form.relationships),
     'work_search[freeform_names]': names(form.additionalTags),
     'work_search[excluded_tag_names]': [
-      names([
-        ...form.excludedFandoms,
-        ...form.excludedCharacters,
-        ...form.excludedRelationships,
-        ...form.excludedAdditionalTags,
-      ]),
+      ...form.excludedFandoms,
+      ...form.excludedCharacters,
+      ...form.excludedRelationships,
+      ...form.excludedAdditionalTags,
       ...form.excludedRatings,
       ...form.excludedWarnings,
-    ].filter(Boolean).join(','),
+    ].map(item => ownName(item.name ?? item)).join(','),
     'work_search[hits]': form.hits,
     'work_search[kudos_count]': form.kudos,
     'work_search[comments_count]': form.comments,

@@ -294,7 +294,6 @@
   "screen_advancedSearch_update_button": "更新",
   "screen_advancedSearch_no_presets": "プリセットはまだありません。",
   "screen_advancedSearch_canonical_tag_banner": "正規タグを閲覧中：{{tag}}",
-  "screen_advancedSearch_no_canonical_tag_banner": "正規タグが指定されていないため、除外フィルターは利用できません。",
   "screen_advancedSearch_filter_work_info": "作品情報",
   "screen_advancedSearch_filter_work_tags": "作品タグ",
   "screen_advancedSearch_filter_exclude": "除外タグ",

@@ -1,14 +1,18 @@
 import getUrl from '../requestManager';
+import { tagAddress } from './tagAddress';
 
 let DomParser = require('react-native-html-parser').DOMParser;
 
+/**
+ * What AO3's page of a tag says about it: whether it is a main tag, and for a synonym the name of its
+ * main tag (`canonicalFor`).
+ */
 export async function checkTagCanonical(tagName) {
   if (!tagName) {
     throw new Error('checkTagCanonical: tagName is required');
   }
 
-  const encodedTag = encodeURIComponent(tagName.replace(/\//g, '*s*').replace(/\./g, '*d*'));
-  const url = `https://archiveofourown.org/tags/${encodedTag}`;
+  const url = tagAddress(tagName);
 
   console.log(`Checking tag: ${url}`);
 
@@ -26,8 +30,6 @@ export async function checkTagCanonical(tagName) {
 
   const doc = new DomParser().parseFromString(response, 'text/html');
 
-  const notices = Array.from(doc.getElementsByTagName('p'))
-    .map(p => p.getAttribute('class') || '');
   const mainDiv = doc.getElementById('main');
   if (!mainDiv) {
     return { isCanonical: false, exists: false, category: null, canonicalFor: null };
@@ -53,24 +55,10 @@ export async function checkTagCanonical(tagName) {
     }
   }
 
-  let canonicalFor = null;
-  if (!isCanonical) {
-    const allParagraphs = Array.from(doc.getElementsByTagName('p'));
-    for (const p of allParagraphs) {
-      const text = getNodeText(p);
-      if (text.toLowerCase().includes('synonym of') || text.toLowerCase().includes('merger of')) {
-        // Find the linked canonical tag name
-        const synonymLink = Array.from(p.getElementsByTagName('a')).find(a => {
-          const href = a.getAttribute('href') || '';
-          return href.startsWith('/tags/') && !href.includes('/works') && !href.includes('/bookmarks');
-        });
-        if (synonymLink) {
-          canonicalFor = getNodeText(synonymLink);
-        }
-        break;
-      }
-    }
-  }
+  // AO3 names the main tag in a block of its own. The page of a tag that is neither lists works, and
+  // what their authors wrote can read the same.
+  const merger = doc.getElementsByClassName('merger', false)[0];
+  const canonicalFor = getNodeText(merger?.getElementsByTagName('a')[0]) || null;
 
   const bodyText = getNodeText(doc.getElementsByTagName('body')[0] || doc);
   const exists = !bodyText.toLowerCase().includes("couldn't find the tag");

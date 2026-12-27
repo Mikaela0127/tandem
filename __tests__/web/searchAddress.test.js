@@ -37,10 +37,10 @@ describe.each([1, 2])('page %i', page => {
   });
 
   test.each(FORMS)('of a tag: %s', async (_name, form) => {
-    const { tagName, filters } = toSearch({ ...form, canonicalTagName: 'A/B & C. D' }, page);
+    const { tagName, filters } = toSearch({ ...form, canonicalTagName: 'A/B & C. #D?' }, page);
     await fetchTagWorks(tagName, filters, page);
     expect(asked()).toEqual({
-      path: 'https://archiveofourown.org/tags/A*s*B%20%26%20C*d*%20D/works',
+      path: 'https://archiveofourown.org/tags/A*s*B%20*a*%20C*d*%20*h*D*q*/works',
       // There the rating is a list.
       conditions: conditions(filters, page).map(it => it.replace('[rating_ids]', '[rating_ids][]')),
     });

@@ -80,6 +80,17 @@ describe('who changes what', () => {
     expect(mockAlert).not.toHaveBeenCalled();
   });
 
+  test('a synonym is searched on the page of its main tag, which everything then has', async () => {
+    const search = load();
+    mockCheckTag = jest.fn(async () => ({ isCanonical: false, canonicalFor: 'B | C' }));
+    expect(await search.runTagSearch('C', { typed: 'c' })).toBe(true);
+    expect(search.applied()).toEqual(form({ canonicalTagName: 'B | C', typed: 'c' }));
+    expect(search.draft()).toEqual({ form: search.applied(), typing: {} });
+    expect(mockStored.preset).toEqual(search.applied());
+    // The main tag of a synonym is one for certain.
+    expect(mockCheckTag.mock.calls).toEqual([['C']]);
+  });
+
   test('a preset picked in the form changes the list only with the search', () => {
     const search = load();
     search.runSearch({ title: 'A' });

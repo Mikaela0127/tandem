@@ -316,7 +316,6 @@
   "screen_advancedSearch_no_presets": "Vous n'avez aucun préréglage pour le moment !",
 
   "screen_advancedSearch_canonical_tag_banner": "Parcourir les balises canoniques : {{tag}}",
-  "screen_advancedSearch_no_canonical_tag_banner": "Aucune balise canonique n'a été fournie. Les exclusions ne seront pas disponibles.",
 
   "screen_advancedSearch_filter_work_info": "Information de l'œuvre",
   "screen_advancedSearch_filter_work_tags": "Balises de l'œuvre",

@@ -318,7 +318,6 @@
   "screen_advancedSearch_no_presets": "You don't have any presets yet!",
 
   "screen_advancedSearch_canonical_tag_banner": "Browsing canonical tag: {{tag}}",
-  "screen_advancedSearch_no_canonical_tag_banner": "No canonical tag was provided. Excludes won't be available.",
 
   "screen_advancedSearch_filter_work_info": "Work Info",
   "screen_advancedSearch_filter_work_tags": "Work Tags",
