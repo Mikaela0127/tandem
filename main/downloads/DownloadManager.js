@@ -3,6 +3,7 @@ import { addFailedDownloads, getDownloadQueue, isQueued, queueWaiting, removeDow
 import { DeviceEventEmitter } from 'react-native';
 import i18n from 'i18next';
 import { downloadChapter, isDownloaded } from './Downloader';
+import { idNow } from '../storage/chapterIds';
 import { notify } from '../utils/notify';
 import { RateLimitedError } from '../web/ao3Pace';
 import { failureKind, isAboutWork } from '../web/updateScope';
@@ -39,7 +40,7 @@ async function downloadTask(item, failures) {
     await downloadChapter(item.workId, item.chapterId);
 
     DeviceEventEmitter.emit('download_completed', {
-      chapterId: String(item.chapterId),
+      chapterId: String(idNow(item.chapterId)),
       success: true,
     });
     return true;
@@ -47,7 +48,7 @@ async function downloadTask(item, failures) {
     console.error(`Error downloading ${item.chapterId}:`, e);
 
     DeviceEventEmitter.emit('download_completed', {
-      chapterId: String(item.chapterId),
+      chapterId: String(idNow(item.chapterId)),
       success: false,
     });
     throw e;

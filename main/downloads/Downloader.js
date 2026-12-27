@@ -1,11 +1,13 @@
 import { fetchChapter } from '../web/worksScreen/fetchChapter';
 import RNFS from 'react-native-fs';
 import { DeviceEventEmitter } from 'react-native';
+import { idNow } from '../storage/chapterIds';
 import { forgetFailedDownloads, isChapter } from './DownloadQueue';
 
-export function buildPath(workId, chapterId) {
-  return `${RNFS.DocumentDirectoryPath}/CO3/downloads/${workId}/${chapterId}`;
-}
+const pathUnder = (workId, id) => `${RNFS.DocumentDirectoryPath}/CO3/downloads/${workId}/${id}`;
+
+// An open reader, a translation or a download on its way can still have the id of an only chapter.
+export const buildPath = (workId, chapterId) => pathUnder(workId, idNow(chapterId));
 
 // `signal` (optional): cancels the download while it waits for its turn at AO3; the
 // rejection propagates and nothing is saved. It rejects as well when the files cannot be written.
@@ -53,7 +55,7 @@ export async function moveDownloaded(workId, from, to) {
   const hasOwn = await isDownloaded(workId, to);
   // One after the other: the next time finishes what was cut off here.
   for (const type of ['css', 'html']) {
-    const [old, now] = [from, to].map(id => `${buildPath(workId, id)}.${type}`);
+    const [old, now] = [from, to].map(id => `${pathUnder(workId, id)}.${type}`);
     if (!(await RNFS.exists(old))) continue;
     if (hasOwn) await RNFS.unlink(old);
     else await RNFS.moveFile(old, now);

@@ -10,6 +10,7 @@ import { fetchChapterWithTheme } from '../../web/worksScreen/fetchChapter';
 import { applyWordReplaceRules } from '../../reader/wordRules';
 import { positionScript } from '../../reader/positionScript';
 import { TRANSLATION_SCRIPT_BODY, translationCommandJs } from '../../reader/translationScript';
+import { idNow } from '../../storage/chapterIds';
 import { hiddenFromScreenReader } from '../../utils/accessibility';
 import { attachWholeWorkHost, wholeWorkJobs } from './wholeWorkJobs';
 
@@ -59,7 +60,7 @@ export default function WholeWorkHost({ workDAO, settingsDAO, theme }) {
         stopIfCancelled();
         await downloadChapter(workId, chapterId, signal);
         // The work page's chapter list shows it as downloaded, as for CO3's own queue.
-        DeviceEventEmitter.emit('download_completed', { chapterId: String(chapterId), success: true });
+        DeviceEventEmitter.emit('download_completed', { chapterId: String(idNow(chapterId)), success: true });
       }
       const { settingsDAO: dao, theme: th } = depsRef.current;
       if (!dao) throw new Error('Settings are not ready');

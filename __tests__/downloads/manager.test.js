@@ -19,6 +19,7 @@ import notifee from 'react-native-notify-kit';
 import { processQueue } from '../../main/downloads/DownloadManager';
 import { deleteAllDownloads, deleteDownloaded, downloadChapter, getDownloaded, isDownloaded } from '../../main/downloads/Downloader';
 import { addToDownloadQueue, getDownloadQueue, renameDownload } from '../../main/downloads/DownloadQueue';
+import { forgetNames, nameOnly } from '../../main/storage/chapterIds';
 import { RateLimitedError } from '../../main/web/ao3Pace';
 import { fetchChapter } from '../../main/web/worksScreen/fetchChapter';
 
@@ -200,14 +201,24 @@ test('a chapter that cannot be saved has not been downloaded', async () => {
 test('a chapter that gets another id during its download has its text under that one', async () => {
   await addToDownloadQueue([item('7', -7), item('7', 72)]);
   fetchChapter.mockImplementationOnce(async () => {
+    // As syncChaptersForWork and keepOnlyChapter do it.
+    nameOnly('7', 71);
     await renameDownload('7', -7, 71);
     return ['<p>the first page</p>', ''];
   });
+  DeviceEventEmitter.emit.mockClear();
   await processQueue();
   expect(await getDownloadQueue()).toEqual([]);
   expect(await failed()).toEqual([]);
-  expect(await getDownloaded('7', 71)).toEqual(['<p>7 71</p>', '']);
-  expect(await getDownloaded('7', 72)).toEqual(['<p>7 72</p>', '']);
+  // It is not asked for a second time, and nothing is left under the old id to come back later.
+  expect(fetchChapter.mock.calls.map(([, id]) => id)).toEqual([-7, 72]);
+  expect([...RNFS.disk.keys()].filter(path => /\.(html|css)$/.test(path)).sort()).toEqual(
+    ['71.css', '71.html', '72.css', '72.html'].map(name => `/doc/CO3/downloads/7/${name}`),
+  );
+  expect(await getDownloaded('7', 71)).toEqual(['<p>the first page</p>', '']);
+  // The row of the page has the new id by now.
+  expect(DeviceEventEmitter.emit).toHaveBeenCalledWith('download_completed', { chapterId: '71', success: true });
+  forgetNames();
 });
 
 // Up to 0.1.7 a link stored its work under such an id. Its chapters wait in a restored backup too.

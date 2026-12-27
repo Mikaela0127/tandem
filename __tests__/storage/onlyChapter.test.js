@@ -35,7 +35,7 @@ jest.mock('../../main/web/worksScreen/fetchChapter', () => ({ fetchChapter: jest
 
 const { DeviceEventEmitter } = require('react-native');
 const AsyncStorage = require('@react-native-async-storage/async-storage');
-const { deleteDownloaded } = require('../../main/downloads/Downloader');
+const { deleteDownloaded, isDownloaded } = require('../../main/downloads/Downloader');
 const { database } = require('../../main/storage/DatabaseManager');
 const { ChapterDAO } = require('../../main/storage/dao/ChapterDAO');
 const { ProgressDAO, onChapterOpened, onProgressSaved } = require('../../main/storage/dao/ProgressDAO');
@@ -113,6 +113,8 @@ test('its place, its translation and its downloaded text stay', async () => {
   expect(await translated(-7)).toEqual([]);
   expect(files(71)).toEqual(FILES);
   expect(files(-7)).toEqual([undefined, undefined]);
+  // A reader that has it open does not have to ask AO3 for it.
+  expect(await isDownloaded('7', only.id)).toBe(true);
   // An open page of the work still has the old id.
   expect(DeviceEventEmitter.emit).toHaveBeenCalledWith('chapters_named', { workId: '7' });
   // Read again nothing moves any more.
