@@ -1,3 +1,4 @@
+import { looksSignedIn } from '../account/staleLogin';
 import getUrl from '../requestManager';
 import { readIndex } from './fetchChapters';
 
@@ -58,9 +59,15 @@ export async function fetchWorkQuietly(workId, stored, read) {
     const ids = page.menu.map(({ id }) => id);
     return !ids.length || (ids[0] === first && areAll(ids, page.posted, stored));
   };
+  // From a chapter that is gone AO3 leads to the first one, on iOS as the reader (requestManager.js): the second request
+  // would bring the same page again, for one more visit.
+  const isReadersFirst = html => {
+    const page = read(html);
+    return !!first && looksSignedIn(html) && !!page && !page.problem && !page.menu.some(({ id }) => id === first);
+  };
   const address = first ? `${WORKS}/${workId}/chapters/${first}?view_adult=true` : `${url}&view_full_work=true`;
-  const html = await ask(address, page => showsAll(read(page)));
-  return html === guestsPage ? { html, isGuests: true, guestIndex } : { html };
+  const html = await ask(address, page => showsAll(read(page)) || isReadersFirst(page));
+  return html === guestsPage && !isReadersFirst(html) ? { html, isGuests: true, guestIndex } : { html };
 }
 
 // What AO3 writes in place of the tags that an account hides.

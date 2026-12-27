@@ -254,6 +254,15 @@ describe.each(['android', 'ios'])('on %s', platform => {
     expect(ao3.sinceThen()).toEqual({ asked: [FIRST], visits: 0 });
   });
 
+  // On iOS the page is that of a chapter, which has the menu with its cut names for such an account, too.
+  test('a work for members keeps the names of its chapters for an account that sees whole works', async () => {
+    await start({ work: { ...WORK, membersOnly: true, chapters: chapters(71, 72).map(ch => ({ ...ch, title: LONG })) }, account: { wholeWork: true } });
+    await openWork();
+    const before = await library();
+    await update();
+    expect(await library()).toEqual(before);
+  });
+
   test('a work for members from a list has its chapters after one update', async () => {
     await start({ work: { ...WORK, membersOnly: true } });
     await addFromList(2);
@@ -325,18 +334,21 @@ describe.each(['android', 'ios'])('on %s', platform => {
     expect(ao3.sinceThen().asked).toEqual([INDEX, FIRST, AS_READER]);
   });
 
+  // From a chapter that is gone AO3 leads to the first one, on iOS with the cookies of the reader: that is the page.
   test.each([
-    ['has taken the first chapter away', chapters(72, 73)],
-    ['has put a chapter before it', chapters(70, 71, 72)],
-  ])('when the author %s, the page of the reader tells, once', async (_, now) => {
+    ['has taken the first chapter away', chapters(72, 73), platform === 'ios' ? [FIRST] : [FIRST, AS_READER], []],
+    ['has left one chapter, not the first', chapters(72),
+      platform === 'ios' ? [FIRST, INDEX_AS_READER] : [FIRST, AS_READER, INDEX_AS_READER], [INDEX]],
+    ['has put a chapter before it', chapters(70, 71, 72), [FIRST, AS_READER], []],
+  ])('when the author %s, the page of the reader tells, once', async (_, now, asked, askedAgain) => {
     await start({ work: WORK });
     await openWork();
     ao3.work = { ...WORK, chapters: now };
     expect(await update()).toMatchObject({ description: 'What it is about.' });
-    expect(ao3.sinceThen().asked.at(-1)).toBe(AS_READER);
+    expect(ao3.sinceThen()).toEqual({ asked, visits: 1 });
     expect((await library()).chapters.map(({ id }) => id)).toEqual(now.map(({ id }) => id));
     await update();
-    expect(ao3.sinceThen()).toEqual({ asked: [`guest /works/7/chapters/${now[0].id}?view_adult=true`], visits: 0 });
+    expect(ao3.sinceThen()).toEqual({ asked: [`guest /works/7/chapters/${now[0].id}?view_adult=true`, ...askedAgain], visits: 0 });
   });
 
   describe('the text of a chapter to download', () => {
