@@ -388,11 +388,11 @@ const KO_AI = '(?:ai|인공지능|챗 ?gpt|챗봇|chatgpt|기계 ?학습|llm)(?!
 
 const JAPANESE_AND_KOREAN: Subject[] = [
   {
+    not: /原作者|원작자|원작 ?작가/,
     rules: [
       rule(`(?<!からの|この|その|私の|自分の|本|拙)翻訳(?!無断|を(?:無断|転|複|再|コピ|使|利|引用|保存|配布|公開|投稿|掲載|盗|共有|販売|改変|加工)|の(?:無断|転|複|再|二|コピ|引|使|利)|文|版|者|機|家|作品|元|許可|歓迎|不要|アプリ|ツール|サイト|ソフト|済|が|ミス|力|中|部分|集|権|さ)([^。!?]{0,30}?)${JA_NO}`, { only: JA_LIST }),
       rule(`(?<!(?:^|[^가-힣])(?:이|제|내|본|저의|나의|중복) ?|[어문글] )번역(?!글|소설|작품|[을의]? ?\\(?(?:무단|전재|재배포|복제|사용|이용|업로드|공유|도용|수정|캡처|캡쳐|스크랩|불펌|펌|게시)|본|기(?!계)|문|가|체|물|판|투|작|자|했|됐|된|한 |합|해|하였)([^.!?。]{0,30}?)${KO_NO}`, { only: KO_LIST }),
     ],
-    not: /原作者|원작자|원작 ?작가/,
   },
   {
     rules: [
@@ -419,9 +419,10 @@ const es = (n: number, between?: string) =>
   upTo(n, 'pero|salvo|excepto|si|porque|autorizadas?|permitidas?|bienvenidas?', undefined, between);
 const ES_HEAD = "(?:^|[^\\w '] ?|\\b(?:por favor|favor(?: de)?|porfa|pido|ruego|y) )";
 const ES_AI = '(?<!\\w)(?:ias?|inteligencias? artificial(?:es)?|chatgpt)(?!\\w)';
-const ES_MY_WORK = '(?:mis?|est[aeo]s?) (?:\\w+ )?(?:historias?|obras?|fics?|fanfics?|textos?|trabajos?|escritos?|relatos?|capitulos?)';
+const ES_WORK = '(?:historias?|obras?|fics?|fanfics?|textos?|trabajos?|escritos?|relatos?|capitulos?)';
+const ES_MY_WORK = `(?:mis?|est[aeo]s?) (?:\\w+ )?${ES_WORK}`;
 const ES_MY = new RegExp(`\\b${ES_MY_WORK}\\b|\\bentrena|\\balimenta`);
-const ES_OBJECT = `(?=$|[^\\w ']| (?:${ES_MY_WORK}|(?:la|el|l[ao]s|ningun[ao]?)(?: de mis)? (?:\\w+ )?(?:historias?|obras?|fics?|fanfics?|textos?|trabajos?|escritos?|relatos?|capitulos?)|esto|sin|ni|o|y|nada|a otr[oa]s?|por favor|gracias)\\b)`;
+const ES_OBJECT = `(?=$|[^\\w ']| (?:${ES_MY_WORK}|(?:la|el|l[ao]s|ningun[ao]?)(?: de mis)? (?:\\w+ )?${ES_WORK}|esto|sin|ni|o|y|nada|a otr[oa]s?|por favor|gracias)\\b)`;
 const ES_FORBIDDEN = '(?<!\\b(?:no|nunca|jamas|tampoco) (?:\\w+ )?)prohib(?:id[oa]s?|o|en)';
 const ES_NO = 'no (?:les |le )?(?:autorizo|permito|consiento|acepto|quiero que|doy (?:mi )?(?:permiso|autorizacion|consentimiento))';
 
