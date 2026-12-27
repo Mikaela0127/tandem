@@ -1,5 +1,5 @@
 // What a page of AO3's works says: how many a search found, and the numbers of each work.
-import { fetchFilteredWorks } from '../../main/web/browse/fetchWorks';
+import { fetchFilteredWorks, parseWorkElements } from '../../main/web/browse/fetchWorks';
 import getUrl from '../../main/web/requestManager';
 
 jest.mock('../../main/web/requestManager', () => ({ __esModule: true, default: jest.fn() }));
@@ -47,4 +47,17 @@ test('a work whose numbers AO3 does not show has none, and a bookmarked series o
   expect(await numbers('')).toEqual({ kudos: '?', bookmarks: '?', hits: '?' });
   const series = '<dl class="stats"><dd>90,000</dd><dd>3</dd><dd class="bookmarks"><a href="#">310</a></dd></dl>';
   expect(await numbers(series)).toEqual({ kudos: '?', bookmarks: 310, hits: '?' });
+});
+
+// Its number is one of another list than the works of AO3.
+test.each([
+  ['work-12', '12'],
+  ['user-3 work-12', '12'],
+  ['series-12', null],
+  ['external-work-12', null],
+])('which work a bookmark is of: %s', (what, id) => {
+  const { DOMParser } = require('react-native-html-parser');
+  const html = blurb('').replace('id="work_7" class="work blurb group"', `id="bookmark_5" class="bookmark blurb group ${what}"`);
+  const doc = new DOMParser().parseFromString(`<ol>${html}</ol>`, 'text/html');
+  expect(parseWorkElements([doc.getElementById('bookmark_5')])[0].id).toBe(id);
 });

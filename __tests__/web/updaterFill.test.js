@@ -209,6 +209,65 @@ it('stops when a backup is restored meanwhile, and writes nothing into its libra
   expect(notifee.cancelNotification).toHaveBeenCalledWith('scanning_progress');
 });
 
+describe('the bookmarks that are put into the library', () => {
+  const inLibrary = () => all('SELECT workId FROM library').map(row => row.workId).sort();
+  beforeEach(async () => {
+    mockSettings = { addBookmarksToCategory: true, bookmarksCategory: 'Default' };
+    await new WorkDAO(db).add(work(3, 5));
+    fetchWorkFromWorkID.mockResolvedValue(null);
+  });
+
+  it.each([
+    ['cannot be fetched', () => fetchBookmarks.mockRejectedValue(new Error('Request failed'))],
+    ['are not on the page', () => fetchBookmarks.mockResolvedValue(null)],
+  ])('do not end the check when they %s', async (_, answer) => {
+    answer();
+    await run();
+    expect(fetchWorkFromWorkID.mock.calls.map(([id]) => id)).toEqual(['7']);
+  });
+
+  it('are works: a series or a deleted one is left out, and one that AO3 does not show yet', async () => {
+    const other = { ...work(1), id: null, currentChapter: '?', chapterCount: '?' };
+    fetchBookmarks.mockResolvedValue([other, { ...other, id: '9' }, { ...work(1), id: '8' }]);
+    await run();
+    expect(inLibrary()).toEqual(['7', '8']);
+    expect(fetchWorkFromWorkID.mock.calls.map(([id]) => id).sort()).toEqual(['7', '8']);
+  });
+
+  it.each([
+    ['a complete one', 12, 12, null],
+    ['an unfinished one', 12, '?', null],
+    ['one that an earlier version stored without its number', 12, 12, 0],
+  ])('are not announced nor downloaded with their old chapters: %s', async (_, posted, total, stored) => {
+    await new LibraryDAO(db).remove('7');
+    const bookmark = { ...work(posted, total), id: '8' };
+    fetchBookmarks.mockResolvedValue([bookmark]);
+    if (stored != null) {
+      await new WorkDAO(db).add({ ...bookmark, currentChapter: stored });
+      await new LibraryDAO(db).add('8', 'Default');
+    }
+    let listed = posted;
+    fetchWorkFromWorkID.mockImplementation(async (id, workDAO, chapterDAO, force, downloadOnUpdate) => {
+      const fetched = { ...bookmark, currentChapter: listed, chapters: chapters(listed).map(c => ({ ...c, workId: id })) };
+      await workDAO.add(fetched);
+      await chapterDAO.syncChaptersForWork(id, fetched.chapters, downloadOnUpdate);
+      return fetched;
+    });
+    await run();
+    expect(all('SELECT id FROM chapters')).toHaveLength(12);
+    expect(all('SELECT * FROM updates')).toEqual([]);
+    expect(shown().filter(id => id !== 'scanning_progress')).toEqual([]);
+    expect(addToDownloadQueue).not.toHaveBeenCalled();
+
+    // What is posted later is.
+    if (total !== '?') return;
+    listed = 13;
+    await run();
+    expect(all('SELECT chapterNumber FROM updates').map(u => u.chapterNumber)).toEqual([13]);
+    expect(addToDownloadQueue.mock.calls).toEqual([[{ workId: '8', chapterId: 82 }]]);
+  });
+});
+
 describe('new bookmarks go to the category the reader chose', () => {
   const bookmark = { ...work(1), id: '8' };
   const setTo = (chosen, categories) => {

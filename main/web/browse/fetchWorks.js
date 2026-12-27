@@ -140,7 +140,7 @@ export function parseWorkElements(workElements) {
     let workId = workElement.getAttribute("id")?.replace("work_", "") || null;
 
     if (!workId || workId.includes("bookmark")) {
-      const classMatch = workElement.getAttribute("class")?.match(/work-(\d+)/);
+      const classMatch = workElement.getAttribute("class")?.match(/(?:^|\s)work-(\d+)/);
       workId = classMatch ? classMatch[1] : null;
     }
 
