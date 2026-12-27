@@ -64,6 +64,7 @@ import { applyWordReplaceRules } from '../reader/wordRules';
 import { useChapterTranslation } from './translation/useChapterTranslation';
 
 const PROGRESS_SAVE_DEBOUNCE = 1000;
+const TOP = { seg: 0, offset: 0 };
 // Between two new web views for a page whose process ends again and again.
 const PAGE_PAUSE = 10000;
 // Height of the bottom bar's first row, and of the second one that phones have.
@@ -160,6 +161,8 @@ const ChapterReader = ({
   // The chapter the reader has moved in since it was opened.
   const movedInRef = useRef(null);
   const chapterKey = `${workId}:${chapterID}`;
+  // The chapter that has stood in the window as a whole for a while: it cannot be scrolled.
+  const fitsRef = useRef(null);
   // A new place is saved once the page has rested for a second, and at once when its chapter is left.
   const waitingSaveRef = useRef(null);
   const saveTimerRef = useRef(null);
@@ -548,10 +551,12 @@ const ChapterReader = ({
     // text or a turned device can bring the end into the window.
     if (!isIncognitoMode && scrollProgress >= READ_AT) {
       waitingSaveRef.current = () => progressDAO.set(workId, chapterID, scrollProgress, anchorRef.current);
+    } else if (!isIncognitoMode && fitsRef.current === chapterKey) {
+      waitingSaveRef.current = () => progressDAO.set(workId, chapterID, 1, anchorRef.current ?? TOP);
     }
     saveNow();
     onNextChapter?.();
-  }, [hasNextChapter, onNextChapter, isIncognitoMode, scrollProgress, workId, chapterID, progressDAO, saveNow]);
+  }, [hasNextChapter, onNextChapter, isIncognitoMode, scrollProgress, workId, chapterID, chapterKey, progressDAO, saveNow]);
 
   const handleBackButton = useCallback(async () => {
     if (!hasPreviousChapter) return;
@@ -620,11 +625,22 @@ const ChapterReader = ({
               break;
             }
             movedInRef.current = chapterKey;
+            fitsRef.current = null;
             waitingSaveRef.current = () => progressDAO.set(workId, chapterID, read, anchor);
             clearTimeout(saveTimerRef.current);
             // The page goes on for a moment when the app goes away in the middle of a scroll.
             if (AppState.currentState === 'background') saveNow();
             else saveTimerRef.current = setTimeout(saveNow, PROGRESS_SAVE_DEBOUNCE);
+            break;
+          }
+          case 'fits': {
+            if (data.key !== chapterKey || !positionLoadedRef.current || isIncognitoMode) break;
+            fitsRef.current = chapterKey;
+            // Only going on tells that it was read, if there is a chapter after it.
+            if (hasNextChapter || currentProgressRef.current >= READ_AT) break;
+            currentProgressRef.current = 1;
+            waitingSaveRef.current = () => progressDAO.set(workId, chapterID, 1, anchorRef.current ?? TOP);
+            saveNow();
             break;
           }
           case 'tap': {
@@ -814,6 +830,14 @@ const ChapterReader = ({
     }
     window.addEventListener('scroll', handleScroll, { passive: true });
     tdmOnSettled = handleScroll;
+    // A chapter that fits in the window is never scrolled: told once it has stood there for a while.
+    const tdmFits = setInterval(function () {
+      if (document.hidden || document.readyState !== 'complete' || tdmMaxScroll() > 0) return;
+      clearInterval(tdmFits);
+      if (window.ReactNativeWebView) {
+        window.ReactNativeWebView.postMessage(JSON.stringify({ type: 'fits', key: TDM_CHAPTER_KEY }));
+      }
+    }, 5000);
 
     ${gestureJs}
     ${gestureScript}

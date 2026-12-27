@@ -199,16 +199,22 @@ describe('the place in a chapter', () => {
   // On Android the page can tell nothing until its last picture is there, and the text shows long before.
   // Here it has 40 paragraphs of 100, and its end is at 3360; the reader has scrolled to `at`.
   describe('in a page that was scrolled before it could tell so', () => {
-    const load = async (place, at, touch) => {
-      await open(place);
+    let tellAll;
+    const load = async (place, at, touch, { height = 4000, ...props } = {}) => {
+      await open(place, props);
       const element = () => ({ style: { setProperty() {} }, setAttribute() {}, appendChild() {}, classList: { toggle() {} } });
-      const body = { ...element(), scrollHeight: 4000 };
+      const body = { ...element(), scrollHeight: height };
       const paragraphs = Array.from({ length: 40 }, (_, i) => ({
         tagName: 'P',
         getClientRects: () => [1],
         getBoundingClientRect: () => ({ top: i * 100 - page.scrollY, bottom: i * 100 + 100 - page.scrollY, height: 100 }),
       }));
       const told = [];
+      tellAll = async () => {
+        for (const data of told.splice(0)) {
+          await act(async () => tree.root.findByType('WebView').props.onMessage({ nativeEvent: { data } }));
+        }
+      };
       const touched = [];
       const addEventListener = (type, listener) => { if (type === 'touchstart') touched.push(listener); };
       const page = {
@@ -260,6 +266,54 @@ describe('the place in a chapter', () => {
     test.each([['a few pixels', 3], ['but not as far as the place', 1200]])('nor does a mere touch hold it back: %s', async (_name, at) => {
       expect(await load(SAVED, at, 0)).toBe(2049);
       expect(dao.set).not.toHaveBeenCalled();
+    });
+
+    // There is nowhere to scroll, so nothing else tells that it was read.
+    const fits = props => load(NOTHING, 0, undefined, { height: 600, ...props });
+    const longer = () => act(async () => { jest.advanceTimersByTime(5000); });
+
+    test('one that fits in the window is read by whoever stays there and goes on, not by paging through', async () => {
+      await fits();
+      await say('swipeEnd', { next: true, distance: 200 });
+      expect(dao.set).not.toHaveBeenCalled();
+      await longer();
+      await tellAll();
+      await say('swipeEnd', { next: false, distance: 200 });
+      expect(dao.set).not.toHaveBeenCalled();
+      await say('swipeEnd', { next: true, distance: 200 });
+      expect(dao.set.mock.calls).toEqual([['7', 1, 1, { seg: 0, offset: 0 }]]);
+    });
+
+    test('and with no chapter after it, by staying there', async () => {
+      await fits({ hasNextChapter: false });
+      expect(dao.set).not.toHaveBeenCalled();
+      await longer();
+      await tellAll();
+      expect(dao.set.mock.calls).toEqual([['7', 1, 1, { seg: 0, offset: 0 }]]);
+      await longer();
+      await tellAll();
+      await mockQuit();
+      expect(dao.set).toHaveBeenCalledTimes(1);
+    });
+
+    test.each([
+      ['in incognito mode', { isIncognitoMode: true }],
+      ['of a chapter that goes on below the window', { height: 641 }],
+    ])('nothing is kept %s', async (_name, props) => {
+      await fits({ hasNextChapter: false, ...props });
+      await longer();
+      await tellAll();
+      await say('swipeEnd', { next: true, distance: 200 });
+      expect(dao.set).not.toHaveBeenCalled();
+    });
+
+    test('text that has become longer than the window is read by scrolling again', async () => {
+      await fits();
+      await longer();
+      await tellAll();
+      await say('scroll', HALF);
+      await say('swipeEnd', { next: true, distance: 200 });
+      expect(dao.set.mock.calls).toEqual([['7', 1, HALF.progress, HALF.anchor]]);
     });
 
     test('a finger that scrolls does', async () => {
