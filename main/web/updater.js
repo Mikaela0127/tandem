@@ -9,7 +9,6 @@ import notifee, {
   AndroidForegroundServiceType,
   AndroidImportance,
   AndroidStyle,
-  EventType,
 } from 'react-native-notify-kit';
 import i18n from 'i18next';
 import { getJsonSettings } from '../storage/jsonSettings';
@@ -465,37 +464,3 @@ export async function updateWork(workId, workDAO, chapterDAO, settings) {
   }
   return work;
 }
-
-export const setupNotificationListeners = (
-  setActiveScreen,
-  setScreens,
-  openWorkDetails,
-) => {
-  const handlePress = async detail => {
-    const { notification } = detail;
-    const data = notification?.data;
-
-    if (data?.action === 'OPEN_WORK' && data?.workId) {
-      console.log(
-        `Opening Work: ${data.workId}, Chapter Number: ${data.chapterNumber}`,
-      );
-      setActiveScreen('update');
-      if (openWorkDetails) {
-        openWorkDetails(data.workId, data.chapterNumber);
-      }
-    } else if (
-      notification?.id === 'updateComplete' ||
-      notification?.id === 'group_summary'
-    ) {
-      setActiveScreen('update');
-    }
-  };
-
-  notifee.onForegroundEvent(({ type, detail }) => {
-    if (type === EventType.PRESS) handlePress(detail);
-  });
-
-  notifee.onBackgroundEvent(async ({ type, detail }) => {
-    if (type === EventType.PRESS) handlePress(detail);
-  });
-};

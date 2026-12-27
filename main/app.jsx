@@ -70,10 +70,10 @@ import {
   useSafeAreaInsets,
 } from 'react-native-safe-area-context';
 import SystemNavigationBar from 'react-native-system-navigation-bar';
-import { setup, setupNotificationListeners } from './web/updater';
+import { setup } from './web/updater';
+import { onNotificationTap } from './utils/notificationTaps';
 import { getJsonSettings, saveJsonSettings } from './storage/jsonSettings';
 import { UpdateDAO } from './storage/dao/UpdateDAO';
-import notifee from 'react-native-notify-kit';
 import RNRestart from 'react-native-restart';
 import { ChapterDAO } from './storage/dao/ChapterDAO';
 import GlobalSearchScreen from './screens/GlobalSearchScreen';
@@ -218,16 +218,6 @@ const AppWrapper = () => {
 
   const [selectedCollection, setSelectedCollection] = useState(null);
 
-  const contextRef = useRef({
-    workDAO,
-    libraryDAO,
-    settingsDAO,
-    historyDAO,
-    progressDAO,
-    kudoHistoryDAO,
-    currentTheme,
-  });
-
   const loadBooks = async () => {
     try {
       if (workDAO) {
@@ -331,7 +321,6 @@ const AppWrapper = () => {
           setupdateDAO,
           setChapterDAO,
           jsonSettings,
-          contextRef,
           isSideMenuOpen,
           setIsSideMenuOpen,
           isIncognitoMode,
@@ -686,7 +675,6 @@ const App = () => {
     setupdateDAO,
     setChapterDAO,
     jsonSettings,
-    contextRef,
     isSideMenuOpen,
     setIsSideMenuOpen,
     isIncognitoMode,
@@ -763,111 +751,33 @@ const App = () => {
     return () => subscription.remove();
   }, [loading, libraryDAO, progressDAO, settingsDAO, workDAO]);
 
-  useEffect(() => {
-    contextRef.current = {
-      workDAO,
-      libraryDAO,
-      settingsDAO,
-      historyDAO,
-      progressDAO,
-      kudoHistoryDAO,
-      currentTheme,
-    };
-  }, [
-    workDAO,
-    libraryDAO,
-    settingsDAO,
-    historyDAO,
-    progressDAO,
-    kudoHistoryDAO,
-    currentTheme,
-  ]);
-
+  // The database stays open: on Android the next activity uses the same one, and may be
+  // opening it already.
   useEffect(() => {
     initializeApp();
-
-    function unsubscribeForeground() {
-      setupNotificationListeners(
-        setActiveScreen,
-        setScreens,
-        (workId, chapterId) => handleNotificationOpen(workId, chapterId),
-      );
-    }
-
-    const checkInitialNotification = async () => {
-      const initialNotification = await notifee.getInitialNotification();
-
-      if (initialNotification) {
-        if (initialNotification.notification.id === 'updateComplete') {
-          setActiveScreen('update');
-        } else if (
-          initialNotification.notification.data?.action === 'OPEN_WORK'
-        ) {
-          const { workId, chapterId } = initialNotification.notification.data;
-          setTimeout(() => handleNotificationOpen(workId, chapterId), 1000);
-        }
-      }
-    };
-
-    checkInitialNotification();
-
-    // The database stays open: on Android the next activity uses the same one, and may be
-    // opening it already.
-    return () => unsubscribeForeground();
   }, []);
+
+  // Changes with every tap that leads to the updates: that page reads its list as it opens.
+  const [updatesOpened, setUpdatesOpened] = useState(0);
+  const followTap = useRef(null);
+  followTap.current = ({ id, data }) => {
+    if (data?.action === 'OPEN_WORK') {
+      // The page takes the place of the chapter in the list, not its number.
+      navigation.push('Work', { ...screenProps, workId: data.workId, loadChapter: data.chapterNumber - 1 });
+    } else if (id === 'updateComplete' || id === 'group_summary') {
+      Keyboard.dismiss();
+      setUpdatesOpened(count => count + 1);
+      goTo('update');
+    }
+  };
+  const libraryOpen = !loading && !!workDAO;
+  useEffect(
+    () => (libraryOpen ? onNotificationTap(notification => followTap.current(notification)) : undefined),
+    [libraryOpen],
+  );
 
   const handleDoubleTap = screenId => {
     DeviceEventEmitter.emit('doubleTap', screenId);
-  };
-
-  const handleNotificationOpen = async (workId, chapterNumber) => {
-    const ctx = contextRef.current;
-
-    if (!ctx.workDAO) return;
-
-    try {
-      const { fetchWorkFromWorkID } = require('./web/worksScreen/fetchWork');
-      const work = await fetchWorkFromWorkID(workId, workDAO, chapterDAO);
-
-      if (!work) return;
-
-      let loadChapterIndex = null;
-
-      if (chapterNumber && work.chapters && work.chapters.length > 0) {
-        const targetNum = parseInt(chapterNumber);
-
-        const foundIndex = work.chapters.findIndex(c => c.number === targetNum);
-
-        if (foundIndex !== -1) {
-          loadChapterIndex = foundIndex;
-        } else if (targetNum <= work.chapters.length && targetNum > 0) {
-          loadChapterIndex = targetNum - 1;
-        }
-      }
-
-      console.log(
-        `[Notification] Opening Work: ${work.title}, Index: ${loadChapterIndex}`,
-      );
-      navigation.push('Work', {
-        key: `notif_${workId}_${Date.now()}`,
-        workId: workId,
-        currentTheme: ctx.currentTheme,
-        libraryDAO: ctx.libraryDAO,
-        workDAO: ctx.workDAO,
-        setScreens: setScreens,
-        settingsDAO: ctx.settingsDAO,
-        historyDAO: ctx.historyDAO,
-        progressDAO: ctx.progressDAO,
-        kudoHistoryDAO: ctx.kudoHistoryDAO,
-        openTagSearch: openTagSearch,
-        loadChapter: loadChapterIndex,
-        chapterDAO: ctx.chapterDAO,
-      });
-
-      setActiveScreen('update');
-    } catch (e) {
-      console.error('Failed to open work from notification', e);
-    }
   };
 
   // On Browse the search box has the words that led to the list, or none.
@@ -1096,7 +1006,7 @@ const App = () => {
       case 'library':
         return <LibraryScreen {...screenProps} />;
       case 'update':
-        return <UpdateScreen {...screenProps} />;
+        return <UpdateScreen key={updatesOpened} {...screenProps} />;
       case 'browse':
         return <BrowseScreen {...screenProps} onSearchPanel={setNavigationCovered} />;
       case 'history':
