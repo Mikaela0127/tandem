@@ -28,6 +28,7 @@ const MAX_BYTES = Platform.OS === 'ios' ? 48 * 1024 * 1024 - 1 : Infinity;
 
 const FOLDER = '/CO3/fonts/';
 const folder = () => RNFS.DocumentDirectoryPath + FOLDER;
+const COPY_NAME = 'picked-font';
 
 /** What Preferences calls a font: the letters of its file's name, of every script. */
 const nameOf = file =>
@@ -59,9 +60,11 @@ async function markOf(path) {
 }
 
 async function importFont() {
+  // Android has kinds for fonts from 10 on. Before, a picker that is asked for them lets no font be chosen.
+  const anyFile = Platform.OS === 'android' && Platform.Version < 29;
   let file;
   try {
-    [file] = await pick({ type: KINDS[Platform.OS] });
+    [file] = await pick({ type: anyFile ? ['*/*'] : KINDS[Platform.OS] });
   } catch (error) {
     if (isErrorWithCode(error) && error.code === errorCodes.OPERATION_CANCELED) return false;
     throw error;
@@ -72,9 +75,15 @@ async function importFont() {
   // one could be anything.
   const [copy] = await keepLocalCopy({
     destination: 'cachesDirectory',
-    files: [{ uri: file.uri, fileName: 'picked-font' }],
+    files: [{ uri: file.uri, fileName: COPY_NAME }],
   });
-  if (copy.status !== 'success') throw new Error(copy.copyError);
+  if (copy.status !== 'success') {
+    // The part that was copied stays, up to all the room on the phone, and the picker does not say where.
+    for (const { path } of await RNFS.readDir(RNFS.CachesDirectoryPath)) {
+      if (await RNFS.exists(`${path}/${COPY_NAME}`)) await RNFS.unlink(path);
+    }
+    throw new Error(copy.copyError);
+  }
   const from = decodeURIComponent(copy.localUri.replace('file://', ''));
   try {
     const mark = await markOf(from);

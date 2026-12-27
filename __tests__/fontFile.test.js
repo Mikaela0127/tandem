@@ -40,9 +40,12 @@ jest.mock('react-native-fs', () => ({
   CachesDirectoryPath: '/app/Library/Caches',
   exists: async path => mockFiles.has(path),
   mkdir: async dir => void mockFolders.add(dir),
+  // What stands in the folder itself: files, and folders with a file in them.
   readDir: async dir => {
-    mockIn(dir);
-    return [...mockFiles.keys()].filter(path => path.startsWith(dir)).map(path => ({ path }));
+    const inside = dir.replace(/\/?$/, '/');
+    mockIn(inside);
+    const names = [...mockFiles.keys()].filter(path => path.startsWith(inside)).map(path => path.slice(inside.length).split('/')[0]);
+    return [...new Set(names)].map(name => ({ path: inside + name }));
   },
   readFile: async path => mockFiles.get(path),
   stat: async path => ({ size: String(Buffer.from(mockFiles.get(path), 'base64').length) }),
@@ -54,7 +57,7 @@ jest.mock('react-native-fs', () => ({
   read: async (path, length, at) =>
     Buffer.from(mockFiles.get(path), 'base64').subarray(at, at + length).toString('base64'),
   unlink: jest.fn(async path => {
-    for (const file of [...mockFiles.keys()]) if (file.startsWith(path)) mockFiles.delete(file);
+    for (const file of [...mockFiles.keys()]) if (`${file}/`.startsWith(`${path}/`)) mockFiles.delete(file);
   }),
 }));
 
@@ -85,6 +88,7 @@ beforeEach(async () => {
   jest.spyOn(console, 'error').mockImplementation(() => {});
   mockFiles.clear();
   mockFolders.clear();
+  mockFolders.add('/app/Library/Caches/');
   await loadReaderSettings(dao);
   await patchReaderSettings(DEFAULTS);
 });
@@ -190,6 +194,41 @@ describe('choosing one', () => {
     expect(Toast.show.mock.calls).toEqual(Array(4).fill([{ type: 'error', text1: 'reader_font_import_failed' }]));
     expect(getReaderSettings()).toEqual(DEFAULTS);
     expect([...mockFiles.keys()]).toEqual([]);
+  });
+
+  describe('on Android before 10, which knows no kind of file for fonts', () => {
+    beforeEach(() => Object.assign(Platform, { OS: 'android', Version: 28 }));
+    afterEach(() => Object.assign(Platform, { OS: 'ios', Version: undefined }));
+
+    test.each([
+      [24, ['*/*']],
+      [28, ['*/*']],
+      [29, ['font/ttf', 'font/otf', 'font/collection']],
+    ])('every file can be chosen, and from 10 on fonts only (%s)', async (version, type) => {
+      Platform.Version = version;
+      expect(await choose('One.ttf', TTF)).toBe(true);
+      expect(pick.mock.calls).toEqual([[{ type }]]);
+    });
+
+    test('one that is no font is refused with a word about it, and its copy goes', async () => {
+      await choose('One.ttf', TTF);
+      const before = [getReaderSettings(), [...mockFiles.keys()]];
+      expect(await choose('fonts.zip', Buffer.from('PK\x03\x04').toString('base64'))).toBe(false);
+      expect(Toast.show).toHaveBeenCalledTimes(1);
+      expect([getReaderSettings(), [...mockFiles.keys()]]).toEqual(before);
+    });
+
+    test('of one too large for the phone nothing stays either', async () => {
+      const others = ['/app/Library/Caches/other', '/app/Library/Caches/uuid-2/restore.zip'];
+      others.forEach(path => mockFiles.set(path, 'x'));
+      keepLocalCopy.mockImplementationOnce(async () => {
+        mockFiles.set(COPY, 'as much of it as there was room for');
+        return [{ status: 'error', copyError: 'No space left on device' }];
+      });
+      expect(await choose('Film.mp4')).toBe(false);
+      expect(Toast.show).toHaveBeenCalledTimes(1);
+      expect([...mockFiles.keys()]).toEqual(others);
+    });
   });
 });
 
