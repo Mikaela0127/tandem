@@ -153,8 +153,9 @@ async function startApp() {
       for (let i = 0; i < 150; i++) await new Promise(r => setImmediate(r));
     });
   const texts = (root = renderer.root) => root.findAll(n => n.type === 'Text').map(n => n.props.children);
+  const buttonOf = label => renderer.root.findAll(n => n.type === 'TouchableOpacity' && texts(n).includes(label))[0];
   const press = async label => {
-    const button = renderer.root.findAll(n => n.type === 'TouchableOpacity' && texts(n).includes(label))[0];
+    const button = buttonOf(label);
     if (!button) throw new Error(`${label} is not offered, only ${texts()}`);
     await act(async () => button.props.onPress());
     await render();
@@ -166,6 +167,7 @@ async function startApp() {
   app = {
     ...wishAnswers,
     texts,
+    rowOf: label => Object.assign({}, ...[buttonOf(label).parent.props.style].flat()),
     // As in an older version, or before anything was known.
     startJob: () => doing(() => wholeWorkJobs.start({ workId: 7, target: 'zh-Hans', providerId: 'p', model: 'm1', chapters: CHAPTERS })),
     resumeJob: () => doing(() => wholeWorkJobs.resume(7, 'zh-Hans')),
@@ -335,6 +337,14 @@ describe('a job', () => {
     expect(app.texts().join()).not.toContain('translation_advice');
     await app.tap('whole_work_resume');
     expect(sent).toEqual(EVERYTHING);
+  });
+
+  // In large text the two are wider than a phone, and the row begins outside of the screen.
+  it('lets the answers stand one below the other', async () => {
+    work.tags.push(WORDS);
+    await app.startJob();
+    await expectAsked();
+    expect(app.rowOf('translation_wish_yes')).toMatchObject({ flexWrap: 'wrap' });
   });
 
   it('does not go on by a second tap on what has brought the question', async () => {

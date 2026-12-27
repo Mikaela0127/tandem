@@ -205,7 +205,7 @@ export function WholeWorkStrip({ workId, state, theme, t }) {
           {reason ? <Text style={[styles.note, { color: theme.secondaryTextColor }]}>{reason}</Text> : null}
           {spent ? <Text style={[styles.note, { color: theme.secondaryTextColor }]}>{spent}</Text> : null}
         </View>
-        <View style={styles.actions}>
+        <View style={[styles.actions, question && styles.actionsAsk]}>
           {job.state === 'running' ? button(t('whole_work_pause'), pause, true) : null}
           {question ? button(t('translation_wish_yes'), translateAnyway, true) : null}
           {job.state === 'paused' && !question ? button(t('whole_work_resume'), resume, true) : null}
@@ -416,6 +416,8 @@ const styles = StyleSheet.create({
   stripText: { flex: 1, paddingRight: 8 },
   // The author's words need the width: the buttons stand below them.
   stripAsks: { flexDirection: 'column', alignItems: 'stretch', gap: 8 },
+  // In large text these two are wider than a phone.
+  actionsAsk: { flexWrap: 'wrap' },
   titleRow: { flexDirection: 'row', alignItems: 'center' },
   spinner: { marginRight: 8 },
   title: { fontSize: 14, fontWeight: '600', flexShrink: 1 },
