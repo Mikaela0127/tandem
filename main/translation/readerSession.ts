@@ -219,6 +219,8 @@ interface Part {
   // How often it was sent and came to nothing for a reason that has nothing to do with it (MAX_TRIES).
   // The scheduler counts that by request; a paragraph that goes to another session and back has several.
   tries: number;
+  // What it was sent in last. Queued anew since, it does not come back from there.
+  batch: Part[] | null;
 }
 
 interface SegInfo {
@@ -481,11 +483,13 @@ export function createReaderSession(input: SessionInput, deps: SessionDeps): Rea
     return segs.get(p.seg)?.parts.includes(p) === true;
   }
 
+  // The parts of a batch that nothing else has been done about since.
+  const leftOf = (batch: Part[]) => batch.filter(p => live(p) && p.batch === batch);
+
   // Parts that were in flight go back to the queue, without a status line.
-  function backToPending(batch: Part[]) {
-    const back = batch.filter(p => live(p) && segs.get(p.seg)!.state === 'pending' && !queue.includes(p));
-    queue.push(...back);
-    setStates([...new Set(batch.filter(live).map(p => p.seg))], 'none');
+  function backToPending(parts: Part[]) {
+    queue.push(...parts.filter(p => segs.get(p.seg)!.state === 'pending' && !queue.includes(p)));
+    setStates([...new Set(parts.map(p => p.seg))], 'none');
   }
 
   function cancel(tags: string[], options?: CancelOptions) {
@@ -504,6 +508,7 @@ export function createReaderSession(input: SessionInput, deps: SessionDeps): Rea
     for (const p of s.parts) {
       p.attempt = 0;
       p.tries = 0;
+      p.batch = null;
       queue.push(p);
     }
   }
@@ -633,6 +638,7 @@ export function createReaderSession(input: SessionInput, deps: SessionDeps): Rea
 
   function sendBatch(batch: Part[]) {
     inFlight += 1;
+    for (const p of batch) p.batch = batch;
     const tag = alone(batch[0].seg) ? handTag : cancelTag;
     const gen = generation[tag];
     const current = () => gen === generation[tag];
@@ -693,7 +699,7 @@ export function createReaderSession(input: SessionInput, deps: SessionDeps): Rea
       })
       .then(
         result => onResult(current, batch, sourceChars, result, used, keep).finally(() => ended(requestKey, result)),
-        error => (error === NOT_LIKE_THIS ? backToPending(batch) : onError(current, batch, error)),
+        error => (error === NOT_LIKE_THIS ? backToPending(leftOf(batch)) : onError(current, batch, error)),
       )
       .finally(() => {
         inFlight -= 1;
@@ -738,7 +744,7 @@ export function createReaderSession(input: SessionInput, deps: SessionDeps): Rea
           finished.push(s);
           queue = queue.filter(q => q.seg !== s.seg);
         }
-      } else {
+      } else if (p.batch === batch) {
         missing.push(p);
       }
     }
@@ -877,7 +883,7 @@ export function createReaderSession(input: SessionInput, deps: SessionDeps): Rea
   function onError(current: () => boolean, batch: Part[], error: unknown) {
     if (disposed) return;
     const e = error instanceof TranslationError ? error : new TranslationError('bad_output');
-    const left = batch.filter(live);
+    const left = leftOf(batch);
     if (!current()) {
       // Stopped, superseded or cancelled by this session: back to pending, without a
       // status line.
@@ -973,7 +979,7 @@ export function createReaderSession(input: SessionInput, deps: SessionDeps): Rea
       if (seg == null || segs.has(seg) || typeof text !== 'string' || !text.trim()) continue;
       if (text.length > MAX_SEGMENT_CHARS || !KINDS.has(kind)) continue;
       const parts = splitLongText(text).map(t => {
-        const p: Part = { id: nextPartId++, seg, text: t, attempt: 0, tries: 0 };
+        const p: Part = { id: nextPartId++, seg, text: t, attempt: 0, tries: 0, batch: null };
         partsById.set(p.id, p);
         return p;
       });

@@ -1777,6 +1777,27 @@ describe('approval gate (design 10)', () => {
     });
   });
 
+  test('a paragraph that is out is not sent twice when the whole chapter is to be translated again', async () => {
+    let answered = true;
+    const t = await setup(
+      req =>
+        answered
+          ? translateAll(req)
+          : new Promise((_, no) => req.signal!.addEventListener('abort', () => no(new TranslationError('aborted')))),
+    );
+    await t.session.onSegments(segsOf(3));
+    await settle();
+    t.requests.length = 0;
+    answered = false;
+    t.session.retranslate(0);
+    await settle();
+    answered = true;
+    t.session.retranslateChapter();
+    await settle();
+    expect(t.requests.map(r => r.segments.map(s => s.text.match(/\d/)![0]).join(''))).toEqual(['0', '012']);
+    expect(t.last()).toMatchObject({ done: 3, running: false });
+  });
+
   test('a new segment list asks again; a dep that throws counts as no', async () => {
     let calls = 0;
     const t = await setup(translateAll, undefined, {
