@@ -28,7 +28,9 @@ Backups:
 - iOS: both databases are kept in a folder that is excluded from iCloud backups. Other
   app files, such as downloaded chapters, can be part of your device backup like
   those of any other app.
-- Mac: Time Machine leaves that folder out as well. It backs up the app's other files.
+- Mac: Time Machine backs up the library database (`library.db`) and the app's other
+  files, such as downloaded chapters. It leaves out the translations (`translations.db`)
+  and the key-value store with your settings.
 - **Create backup** (More > Data and storage) makes a zip file. On Android it is saved
   in the Download folder; on Android 10 and older you choose the place in the system's
   save dialog, and the app deletes its own temporary copy afterwards. On iOS it is a
