@@ -54,6 +54,12 @@ export const SEARCH_FORMS = [
   one('excludedRatings', ['Explicit', 'Mature'], 'excluded_tag_names', 'Explicit,Mature'),
   one('excludedWarnings', ['Major Character Death'], 'excluded_tag_names', 'Major Character Death'),
   [
+    'an excluded warning that AO3 shows under another name than its tag has',
+    { excludedWarnings: ['Creator Chose Not To Use Archive Warnings'] },
+    null,
+    { 'work_search[excluded_tag_names]': 'Choose Not To Use Archive Warnings', ...SORT },
+  ],
+  [
     'excluded tags, ratings and warnings',
     {
       excludedFandoms: [tag('A')],
@@ -105,7 +111,7 @@ export const SEARCH_FORMS = [
   ],
 ];
 
-// As presets of the first versions were saved.
+// As presets of older versions were saved.
 export const OLD_FORMS = [
   [
     'tags as plain strings',
@@ -124,5 +130,11 @@ export const OLD_FORMS = [
     { canonicalTagName: 'A', excludedTags: ['B', 'C'] },
     'A',
     { 'work_search[excluded_tag_names]': 'B,C', ...SORT },
+  ],
+  [
+    'excluded ratings and warnings among the excluded tags, where the form had put them',
+    { canonicalTagName: 'A', excludedAdditionalTags: ['B', 'Explicit', 'Creator Chose Not To Use Archive Warnings'] },
+    'A',
+    { 'work_search[excluded_tag_names]': 'B,Explicit,Choose Not To Use Archive Warnings', ...SORT },
   ],
 ];

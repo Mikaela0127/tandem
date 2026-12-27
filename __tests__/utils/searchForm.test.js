@@ -1,4 +1,6 @@
 import { EMPTY_FORM, normalizeForm, searchesFor, tagForm, toSearch } from '../../main/utils/searchForm';
+import { searchOptions } from '../../main/utils/searchOptions';
+import { t } from '../helpers/english';
 import { OLD_FORMS, SEARCH_FORMS } from '../helpers/searchForms';
 
 test.each([
@@ -17,6 +19,7 @@ test.each([
   ['a tag page', { canonicalTagName: 'Fluff' }],
   ['one chapter', { singleChapter: true }],
   ['another order', { sortBy: 'kudos_count' }],
+  ['nothing but an exclusion', { excludedRatings: ['Explicit'] }],
 ])('asks for %s', (_name, form) => expect(searchesFor({ ...EMPTY_FORM, ...form })).toBe(true));
 
 test.each([...SEARCH_FORMS, ...OLD_FORMS])('%s', (_name, form, tagName, filters) => {
@@ -26,6 +29,27 @@ test.each([...SEARCH_FORMS, ...OLD_FORMS])('%s', (_name, form, tagName, filters)
   expect(Object.entries(search.filters)).toEqual(Object.entries(filters));
   // As it is stored and read again.
   expect(toSearch(JSON.parse(JSON.stringify(normalizeForm(form))))).toEqual(search);
+});
+
+// AO3 looks excluded tags up by name, and a wrong name excludes nothing without a word. These are its own
+// (otwarchive, config/config.yml: RATING_..._TAG_NAME, WARNING_..._TAG_NAME); a comma ends a name.
+test('every rating and warning of the form is excluded by the name of its tag', () => {
+  const { excludedRatings, excludedWarnings } = searchOptions(t);
+  const all = options => options.map(({ value }) => value);
+  const { filters } = toSearch({ excludedRatings: all(excludedRatings), excludedWarnings: all(excludedWarnings) });
+  expect(filters['work_search[excluded_tag_names]'].split(',')).toEqual([
+    'Not Rated',
+    'General Audiences',
+    'Teen And Up Audiences',
+    'Mature',
+    'Explicit',
+    'Choose Not To Use Archive Warnings',
+    'Graphic Depictions Of Violence',
+    'Major Character Death',
+    'No Archive Warnings Apply',
+    'Rape/Non-Con',
+    'Underage Sex',
+  ]);
 });
 
 describe('a date', () => {
