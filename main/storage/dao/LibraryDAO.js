@@ -64,16 +64,13 @@ export class LibraryDAO {
       throw new Error('Work ID is required');
     }
 
-    const dateAdded = Date.now();
-    const readIndex = 0;
-
+    // One that was read before it was added has its place in "Last Read" by that.
     await this.db.executeSql(
-      `INSERT OR REPLACE INTO library (workId, dateAdded, collection, readIndex) VALUES (?, ?, ?, ?)`,
-      [workId, dateAdded, collection, readIndex],
+      `INSERT OR REPLACE INTO library (workId, dateAdded, collection, readIndex)
+       VALUES (?, ?, ?, COALESCE((SELECT MAX(date) FROM history WHERE workId = ?), 0))`,
+      [workId, Date.now(), collection, workId],
     );
     changed();
-
-    return { workId, dateAdded, collection, readIndex };
   }
 
   async remove(workId) {
@@ -128,7 +125,7 @@ export class LibraryDAO {
         orderBy = 'ORDER BY l.readIndex DESC';
         break;
       case 'alphabetical':
-        orderBy = 'ORDER BY w.title ASC';
+        orderBy = 'ORDER BY w.title COLLATE NOCASE ASC';
         break;
       case 'dateAdded':
         orderBy = 'ORDER BY l.dateAdded DESC';
@@ -281,7 +278,7 @@ export class LibraryDAO {
         orderBy = 'ORDER BY l.readIndex DESC';
         break;
       case 'alphabetical':
-        orderBy = 'ORDER BY w.title ASC';
+        orderBy = 'ORDER BY w.title COLLATE NOCASE ASC';
         break;
       case 'dateAdded':
         orderBy = 'ORDER BY l.dateAdded DESC';
