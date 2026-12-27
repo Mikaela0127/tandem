@@ -36,8 +36,6 @@ export async function fetchChapter(workId, chapterId, noWebview = false, signal)
     return null;
   }
 
-  console.log('chapterDiv', chapterDiv);
-
   let cssStyles = '';
 
   const workDiv = doc.getElementsByClassName('work')[0];

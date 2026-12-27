@@ -216,8 +216,6 @@ const BrowseScreen = ({
         if (mine !== latestLoad.current) return;
         const newWorks = result.works || [];
 
-        console.log(result);
-
         setJsonSettings(settings);
 
         if (reset) {

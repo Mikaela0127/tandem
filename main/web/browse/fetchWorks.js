@@ -75,7 +75,6 @@ function categorizeTagsByClass(workElement) {
   let fandomAelements = Array.from(fandomContainer?.getElementsByTagName('a') ?? []);
   for (let i = 0; i < fandomAelements.length ; i++) {
     categorized.fandoms.push(getElementText(fandomAelements[i]));
-    console.log(fandomAelements[i]);
   }
 
   tagItems.forEach(item => {
@@ -300,7 +299,6 @@ export async function fetchFilteredWorks(filters = {}, page = 1) {
 
         console.log(`Fetching works from: ${url}`);
         const response = await getUrl(url)
-        console.log(response);
 
         if (error) {
           throw "Failed to load works";

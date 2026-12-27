@@ -185,7 +185,6 @@ export async function fetchTagWorks(tagName, filters = {}, page = 1) {
 
     console.log(`Fetching tag works from: ${url}`);
     const response = await getUrl(url);
-    console.log(response);
 
     const { works, hasMore, doc } = listOnPage(response);
     const paginationInfo = extractPaginationInfo(doc);

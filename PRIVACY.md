@@ -43,12 +43,11 @@ Backups:
   translation settings. What happens to the file after that is up to you.
 
 Logs: the translation code never writes chapter text, translations or keys to the
-device's system log. Code inherited from CO3 does write diagnostic messages there, and
-some of them contain whole AO3 pages the app fetched (search, tag and listing pages)
-and can include a chapter's content. The log can therefore show the
-addresses of pages you open, what you searched for and read, and your AO3 user name. It
-stays on the device unless you share it, for example in a bug report or by connecting
-the device to a computer for debugging.
+device's system log, and no page of AO3 is written there. Code inherited from CO3 does
+write diagnostic messages, such as the addresses of the pages it asks for. The log can
+therefore show what you searched for and read, and your AO3 user name. It stays on the
+device unless you share it, for example in a bug report or by connecting the device to a
+computer for debugging.
 
 ## What leaves your device, and where it goes
 
