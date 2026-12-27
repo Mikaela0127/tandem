@@ -407,6 +407,8 @@
   "reader_text_size": "サイズ",
   "reader_text_line": "行間",
   "reader_text_para": "段落の間隔",
+  "reader_text_indent": "段落の字下げ",
+  "reader_text_letters": "字間",
   "reader_text_less": "{{what}}を狭く",
   "reader_text_more": "{{what}}を広く",
   "reader_text_margins": "余白",

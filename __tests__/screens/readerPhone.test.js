@@ -131,8 +131,13 @@ const params = {
 };
 let tree;
 let chapter;
+// The page that is opened lies over the reader at once.
+const mockPush = jest.fn(() => { mockInFront = false; });
+const navigation = { push: mockPush, goBack: () => {}, isFocused: () => mockInFront };
 const wear = appTheme => {
-  const reader = <ReaderWrapper route={{ params: { ...params, currentTheme: appTheme, initialChapterData: chapter } }} />;
+  const reader = (
+    <ReaderWrapper route={{ params: { ...params, currentTheme: appTheme, initialChapterData: chapter } }} navigation={navigation} />
+  );
   return act(async () => {
     if (tree) tree.update(reader);
     else tree = create(reader, { createNodeMock: element => element });
@@ -207,6 +212,86 @@ test('a link tapped in the chapter opens in the browser, and a page that is not 
   expect(mockOpen).toHaveBeenCalledTimes(1);
   await from('about:blank');
   expect(mockOpen).toHaveBeenCalledTimes(2);
+});
+
+describe('a link to AO3 in the chapter', () => {
+  const AO3 = 'https://archiveofourown.org';
+  const FIC = `${AO3}/works/9?view_adult=true`;
+  const replace = async (url, more) => {
+    let loads;
+    await act(async () => {
+      loads = page().onShouldStartLoadWithRequest({ url, isTopFrame: true, navigationType: 'click', ...more });
+    });
+    expect(loads).toBe(false);
+  };
+  const WAYS = [
+    ['told by the page', url => say({ type: 'link', url })],
+    ['for a window of its own', url => act(async () => page().onOpenWindow({ nativeEvent: { targetUrl: url } }))],
+    ['in place of the page', url => replace(url)],
+  ];
+  const pages = () => mockPush.mock.calls.map(([name, { workId, username }]) => [name, workId ?? username]);
+  beforeEach(() => {
+    mockOpen.mockClear();
+    mockPush.mockClear();
+  });
+  afterEach(() => {
+    mockInFront = true;
+    Platform.OS = 'android';
+  });
+
+  test.each(WAYS)('%s: a work and a person open in the app, a series in the browser', async (_name, tap) => {
+    await tap(FIC);
+    expect(pages()).toEqual([['Work', '9']]);
+    await cover(false);
+    await tap(`${AO3}/users/nightferry/pseuds/Tea`);
+    expect(pages().slice(1)).toEqual([['User', 'Tea (nightferry)']]);
+    expect(mockOpen).not.toHaveBeenCalled();
+    await cover(false);
+    await tap(`${AO3}/series/77`);
+    expect(mockOpen.mock.calls).toEqual([[`${AO3}/series/77`]]);
+    expect(mockPush).toHaveBeenCalledTimes(2);
+  });
+
+  test.each(WAYS)('%s: two quick taps open one page', async (_name, tap) => {
+    await tap(FIC);
+    await tap(FIC);
+    // Nor the browser over it, where the second one hits another link.
+    await tap(`${AO3}/series/77`);
+    expect(pages()).toEqual([['Work', '9']]);
+    expect(mockOpen).not.toHaveBeenCalled();
+  });
+
+  test.each(WAYS)('%s: another chapter of the work opens in the reader', async (_name, tap) => {
+    await tap(`${AO3}/works/7/chapters/2`);
+    expect(page().source.html).toContain('<p>Two</p>');
+    expect(mockPush).not.toHaveBeenCalled();
+    expect(mockOpen).not.toHaveBeenCalled();
+  });
+
+  test('the page of the chapter stays as it is under the page that opens, and is told nothing when it is back', async () => {
+    const before = page().source.html;
+    const told = mockInjected.length;
+    await say({ type: 'link', url: FIC });
+    await cover(true);
+    expect(page().source.html).toBe(before);
+    await cover(false);
+    expect(page().source.html).toBe(before);
+    expect(mockInjected).toHaveLength(told);
+  });
+
+  test('nothing opens that nobody has tapped', async () => {
+    await replace(FIC, { isTopFrame: false });
+    Platform.OS = 'ios';
+    await replace(FIC, { navigationType: 'other' });
+    expect(mockPush).not.toHaveBeenCalled();
+    await replace(FIC);
+    expect(pages()).toEqual([['Work', '9']]);
+  });
+
+  test('one from a page that has taken the place of the chapter is not heard', async () => {
+    await act(async () => page().onMessage({ nativeEvent: { url: `${AO3}/works/7`, data: JSON.stringify({ type: 'link', url: FIC }) } }));
+    expect(mockPush).not.toHaveBeenCalled();
+  });
 });
 
 test('a paper covers everything at once, one for the light theme of the app and one for the dark ones', async () => {

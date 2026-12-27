@@ -4,6 +4,7 @@ import { act, create } from 'react-test-renderer';
 import CustomToast from '../../main/components/common/CustomToast';
 import { DEFAULTS, patchReaderSettings } from '../../main/reader/readerSettings';
 import { ReaderWrapper } from '../../main/screens/readerScreen';
+import { navigateToChapter } from '../../main/utils/ChapterNavigationHelpers';
 import { themes } from '../../main/utils/themes';
 
 global.IS_REACT_ACT_ENVIRONMENT = true;
@@ -52,6 +53,8 @@ jest.mock('../../main/utils/readerPanels', () => ({
 jest.mock('../../main/utils/readingScreen', () => ({ useReadingScreen: (...args) => mockReadingScreen(...args) }));
 
 let tree;
+// The page that is opened lies over the reader at once.
+const navigation = { push: jest.fn(() => { mockFocused = false; }), goBack: jest.fn(), isFocused: () => mockFocused };
 const params = {
   initialChapterData: {
     workId: '7',
@@ -70,7 +73,7 @@ const params = {
 // The toasts belong to the app, above all its pages.
 const draw = () => (
   <>
-    <ReaderWrapper route={{ params }} />
+    <ReaderWrapper route={{ params }} navigation={navigation} />
     <CustomToast currentTheme={themes.light} />
   </>
 );
@@ -146,6 +149,117 @@ describe('the next chapter', () => {
     expect(tree.root.findAllByType('ChapterReader')).toEqual([]);
     expect(texts()).toContain('screen_work_toast_failed_to_load_chapter');
     expect(mockJsonSettings).not.toHaveBeenCalled();
+  });
+});
+
+describe('a link in the chapter', () => {
+  const AO3 = 'https://archiveofourown.org';
+  // Whether the reader has seen to it: if not, it is for the browser.
+  const tap = async path => {
+    let done;
+    await act(async () => { done = chapter().openInApp(`${AO3}${path}`); });
+    return done;
+  };
+  // A chapter that comes when it is told to.
+  const slowly = () => {
+    let arrive;
+    navigateToChapter.mockImplementationOnce(({ onChapterChange, index }) => new Promise(resolve => {
+      arrive = () => {
+        onChapterChange({ workId: '7', chapterIndex: index, chapterId: 2, chapterTitle: 'Two' });
+        resolve();
+      };
+    }));
+    return () => act(async () => arrive());
+  };
+  const DAOS = {
+    settingsDAO: { getSettings: async () => ({}) }, historyDAO: {}, progressDAO: {}, chapterDAO: {}, kudoHistoryDAO: {}, workDAO: {},
+  };
+  beforeEach(() => Object.assign(params, DAOS));
+  afterEach(() => Object.keys(DAOS).forEach(name => delete params[name]));
+
+  test('to another work, its chapter or a person opens the page of it, which has what it needs', async () => {
+    await open();
+    const taps = async path => {
+      navigation.push.mockClear();
+      expect(await tap(path)).toBe(true);
+      expect(navigation.push).toHaveBeenCalledTimes(1);
+      const [name, given] = navigation.push.mock.calls[0];
+      expect(given).toMatchObject({ ...DAOS, libraryDAO: params.libraryDAO, currentTheme: themes.light });
+      // Back in the text.
+      mockFocused = true;
+      return [name, given];
+    };
+    const [work, opened] = await taps('/works/9');
+    expect([work, opened.workId, opened.url]).toEqual(['Work', '9', undefined]);
+    // The page of the work reads the chapter out of the address, as out of one from outside.
+    const [, chapterOf] = await taps('/works/9/chapters/42?view_adult=true');
+    expect(chapterOf).toMatchObject({ workId: '9', url: expect.stringContaining('/works/9/chapters/42') });
+    // The work that is being read.
+    expect((await taps('/works/7'))[1]).toMatchObject({ workId: '7' });
+    // One of its chapters that came after the list was made.
+    expect((await taps('/works/7/chapters/42'))[1]).toMatchObject({ workId: '7', url: expect.stringContaining('/chapters/42') });
+    const [user, profile] = await taps('/users/nightferry');
+    expect([user, profile.username]).toEqual(['User', 'nightferry']);
+    profile.onBack();
+    expect(navigation.goBack).toHaveBeenCalledTimes(1);
+    expect(navigateToChapter).not.toHaveBeenCalled();
+  });
+
+  test.each(['/works/7/chapters/2', '/chapters/2', '/chapters/2#workskin'])('%s opens that chapter of the work', async path => {
+    await open();
+    expect(await tap(path)).toBe(true);
+    expect(navigateToChapter).toHaveBeenCalledWith(expect.objectContaining({ workId: '7', index: 1 }));
+    expect(navigation.push).not.toHaveBeenCalled();
+  });
+
+  test('to the open chapter leaves everything as it is', async () => {
+    await open();
+    expect(await tap('/works/7/chapters/1')).toBe(true);
+    expect(navigateToChapter).not.toHaveBeenCalled();
+    expect(navigation.push).not.toHaveBeenCalled();
+    expect(chapter().chapterID).toBe(1);
+  });
+
+  // Only AO3 knows the work of a chapter that is not in the list, and only the browser goes to a place in the open one.
+  test.each([
+    '/chapters/42', '/works/7/chapters/1#note3', '/chapters/1?view_adult=true#note3', '/series/77', '/chapters/2#work_endnotes',
+    '/works/9/comments',
+  ])('%s is for the browser', async path => {
+    await open();
+    expect(await tap(path)).toBe(false);
+    expect(navigateToChapter).not.toHaveBeenCalled();
+    expect(navigation.push).not.toHaveBeenCalled();
+  });
+
+  test('that is hit while a chapter is on its way opens nothing more', async () => {
+    const arrive = slowly();
+    await open();
+    // Both come from the page before the reader has drawn anything new.
+    await act(async () => {
+      const { openInApp } = chapter();
+      expect(openInApp(`${AO3}/works/7/chapters/2`)).toBe(true);
+      expect(openInApp(`${AO3}/works/7/chapters/2`)).toBe(true);
+      expect(openInApp(`${AO3}/works/9`)).toBe(true);
+      expect(openInApp(`${AO3}/series/77`)).toBe(true);
+    });
+    expect(navigateToChapter).toHaveBeenCalledTimes(1);
+    expect(navigation.push).not.toHaveBeenCalled();
+    await arrive();
+    expect(chapter()).toMatchObject({ chapterID: 2, workTitle: 'Work' });
+    // Then the next one does again.
+    expect(await tap('/works/9')).toBe(true);
+    expect(navigation.push).toHaveBeenCalledTimes(1);
+  });
+
+  test('to a chapter that does not come leads to the error page, and from there back to the text', async () => {
+    navigateToChapter.mockRejectedValueOnce(new Error('Network Error'));
+    await open();
+    await tap('/works/7/chapters/2');
+    expect(tree.root.findAllByType('ChapterReader')).toEqual([]);
+    await act(async () => tree.root.findByType('TouchableOpacity').props.onPress());
+    expect(chapter().chapterID).toBe(1);
+    expect(await tap('/works/9')).toBe(true);
+    expect(navigation.push).toHaveBeenCalledTimes(1);
   });
 });
 

@@ -4,7 +4,7 @@
 import i18n from 'i18next';
 import { Platform } from 'react-native';
 import { IS_TABLET, readerLine } from '../utils/tablet';
-import { escapeStyleText, OWN_LOOK } from '../web/worksScreen/serializeHtml';
+import { escapeStyleText, FLUSH, JOINED, OWN_LOOK } from '../web/worksScreen/serializeHtml';
 import { textSize } from './readerSettings';
 
 const STYLE_IDS = ['tdm-type-font', 'tdm-type'];
@@ -71,15 +71,35 @@ function fontUrl(value) {
 
 // Everything in the work inherits font and line height from its root. The paragraphs are named too, to
 // win over a work's rule for every <p>. A paragraph or box with a look of its own (a chat message, a
-// letter) keeps what the author gave it.
-const ROOTS = 'html #workskin, html #workskin .userstuff';
-const STORY_P = `html #workskin .userstuff > p:not([${OWN_LOOK}]), html #workskin > p:not([${OWN_LOOK}])`;
+// letter) keeps what the author gave it. `spared`: one more mark of the serializer that a rule passes over.
+const without = (...marks) => marks.map(mark => (mark ? `:not([${mark}])` : '')).join('');
+const roots = spared => ['html #workskin', 'html #workskin .userstuff'].map(text => `${text}${without(spared)}`).join(', ');
+const storyP = spared =>
+  ['html #workskin .userstuff', 'html #workskin'].map(text => `${text} > p${without(OWN_LOOK, spared)}`).join(', ');
 // Those in a list, a quotation or a plain box. In a rule of its own: web views from before 2021 do not
 // know the selector, and would drop the rule. Named with the class as well: a work can have a rule for
 // ".userstuff p".
-const PLAIN_P = ['html #workskin', 'html #workskin .userstuff']
-  .map(text => `${text} p:where(:not(.userstuff [${OWN_LOOK}], .userstuff [${OWN_LOOK}] p))`)
-  .join(', ');
+const plainP = (spared, texts = ['html #workskin', 'html #workskin .userstuff']) => {
+  const marked = `.userstuff [${OWN_LOOK}], .userstuff [${OWN_LOOK}] p${spared ? `, [${spared}]` : ''}`;
+  return texts.map(text => `${text} p:where(:not(${marked}))`).join(', ');
+};
+
+const indentRules = size => [
+  `${storyP(FLUSH)} { text-indent: ${size}; }`,
+  // Not AO3's own lines, which stand outside .userstuff.
+  `${plainP(FLUSH, ['html #workskin .userstuff'])} { text-indent: ${size}; }`,
+  // It is inherited: whatever has lines of its own in a paragraph would begin with it too. A translation does.
+  `p:not([${OWN_LOOK}]) > :not(.tdm-tr) { text-indent: 0; }`,
+  `#workskin p[${FLUSH}="spaces"]:not([${OWN_LOOK}]) > .tdm-tr { text-indent: ${size}; }`,
+];
+
+const letterRules = size => [
+  `${roots(JOINED)}, ${storyP(JOINED)} { letter-spacing: ${size}; }`,
+  `${plainP(JOINED)} { letter-spacing: ${size}; }`,
+  // As weak as can be: it only ends what is inherited.
+  `[${JOINED}] { letter-spacing: normal; }`,
+  `[${JOINED}] > .tdm-tr { letter-spacing: ${size}; }`,
+];
 
 /**
  * The CSS of `settings` (readerSettings.js). `longest` is the longest line on a tablet, null on a
@@ -87,7 +107,7 @@ const PLAIN_P = ['html #workskin', 'html #workskin .userstuff']
  * the font file itself (else fontFile.js hands it over).
  */
 export function typeCss(settings, { longest = null, hant = false, opensFile = true } = {}) {
-  const { face, font, line, para, margin } = settings;
+  const { face, font, line, para, indent, letters, margin } = settings;
   const { stack, hant: trHant, hans: trHans } = faces(hant)[face];
   const { side, width } = MARGINS[margin];
   const story = [];
@@ -109,11 +129,13 @@ export function typeCss(settings, { longest = null, hant = false, opensFile = tr
       // The reader's bars and sheets need more (tdmSetRoom of positionScript.js).
       `padding: 20px ${side}px var(--tdm-room, ${PAGE_ROOM}px); }`,
     variables.length > 0 ? `:root { ${variables.join(' ')} }` : '',
-    ...(story.length > 0 ? [`${ROOTS}, ${STORY_P}`, PLAIN_P].map(which => `${which} { ${story.join(' ')} }`) : []),
+    ...(story.length > 0 ? [`${roots()}, ${storyP()}`, plainP()].map(which => `${which} { ${story.join(' ')} }`) : []),
     // The gap is the larger one of the two margins that meet, so both are set.
     ...(para !== 1
-      ? [STORY_P, PLAIN_P].map(which => `${which} { margin-top: ${para}em; margin-bottom: ${para}em; }`)
+      ? [storyP(), plainP()].map(which => `${which} { margin-top: ${para}em; margin-bottom: ${para}em; }`)
       : []),
+    ...(indent > 0 ? indentRules(`${indent}em`) : []),
+    ...(letters > 0 ? letterRules(`${letters / 100}em`) : []),
   ];
   return rules.filter(Boolean).join('\n');
 }

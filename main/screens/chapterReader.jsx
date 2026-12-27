@@ -106,6 +106,8 @@ const ChapterReader = ({
                          previousTitle,
                          chapterTitles,
                          onProgressUpdate,
+                         // Sees to a link on AO3 that the app has a page for; false for every other one.
+                         openInApp,
                          // The place in the chapter left last, only for as long as the reader is open.
                          leftAt,
                          progressDAO,
@@ -473,7 +475,7 @@ const ChapterReader = ({
     [onProgressUpdate, isIncognitoMode, workId, chapterID, chapterKey, progressDAO, saveNow]
   );
 
-  // Links leave the reader for the in-app browser, and only as http(s).
+  // The other links leave the reader for the in-app browser, and only as http(s).
   const openExternal = useCallback(
     (url) => {
       if (typeof url !== 'string' || !/^https?:\/\//i.test(url)) return;
@@ -498,6 +500,9 @@ const ChapterReader = ({
     },
     [currentTheme.backgroundColor, currentTheme.primaryColor, t],
   );
+  const openLink = useCallback(url => {
+    if (!openInApp(url)) openExternal(url);
+  }, [openInApp, openExternal]);
 
   // A tap on the text shows the bars, or puts away whatever stands over it.
   const toggleBars = useCallback(() => {
@@ -611,7 +616,7 @@ const ChapterReader = ({
             break;
           }
           case 'link':
-            openExternal(data.url);
+            openLink(data.url);
             break;
           case 'restored': {
             if (data.key === chapterKey) {
@@ -723,7 +728,7 @@ const ChapterReader = ({
     [
       onProgressUpdate,
       leftAt,
-      openExternal,
+      openLink,
       toggleBars,
       sides,
       showTapHint,
@@ -1121,7 +1126,7 @@ const ChapterReader = ({
             showsVerticalScrollIndicator={false}
             bounces={false}
             overScrollMode="never"
-            onOpenWindow={(syntheticEvent) => openExternal(syntheticEvent.nativeEvent.targetUrl)}
+            onOpenWindow={(syntheticEvent) => openLink(syntheticEvent.nativeEvent.targetUrl)}
             onShouldStartLoadWithRequest={(req) => {
               const url = req.url ?? '';
               if (url === 'about:blank' || url.startsWith('about:blank#')) return true;
@@ -1129,7 +1134,7 @@ const ChapterReader = ({
               // which reports it, not a navigation the page started by itself.
               if (req.isTopFrame === false) return false;
               if (Platform.OS === 'ios' && req.navigationType !== 'click') return false;
-              openExternal(url);
+              openLink(url);
               return false;
             }}
           />

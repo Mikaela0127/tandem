@@ -314,12 +314,14 @@ const PreferencesScreen = ({ route }) => {
     </head>
     <body>
       <div id="workskin">
-        <h1>${t('screen_preferences_sample_title')}</h1>
-        <p>${t('screen_preferences_sample_text')}</p>
-        <blockquote>
-          <p>${t('screen_preferences_sample_blockquotes')}</p>
-        </blockquote>
-        <p>${t('screen_preferences_sample_end')}</p>
+        <div class="userstuff">
+          <h1>${t('screen_preferences_sample_title')}</h1>
+          <p>${t('screen_preferences_sample_text')}</p>
+          <blockquote>
+            <p>${t('screen_preferences_sample_blockquotes')}</p>
+          </blockquote>
+          <p>${t('screen_preferences_sample_end')}</p>
+        </div>
       </div>
     </body>
     </html>

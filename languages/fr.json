@@ -443,6 +443,8 @@
   "reader_text_size": "Taille",
   "reader_text_line": "Interligne",
   "reader_text_para": "Espace entre paragraphes",
+  "reader_text_indent": "Retrait de première ligne",
+  "reader_text_letters": "Espace entre lettres",
   "reader_text_less": "{{what}} : moins",
   "reader_text_more": "{{what}} : plus",
   "reader_text_margins": "Marges",

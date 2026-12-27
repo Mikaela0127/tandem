@@ -407,6 +407,8 @@
   "reader_text_size": "크기",
   "reader_text_line": "줄 간격",
   "reader_text_para": "문단 간격",
+  "reader_text_indent": "첫 줄 들여쓰기",
+  "reader_text_letters": "글자 간격",
   "reader_text_less": "{{what}} 줄이기",
   "reader_text_more": "{{what}} 늘리기",
   "reader_text_margins": "여백",
