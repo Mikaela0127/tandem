@@ -7,9 +7,10 @@ import HistoryScreen from '../../main/screens/History';
 global.IS_REACT_ACT_ENVIRONMENT = true;
 
 let mockStrings;
+let mockAgain; // the tab's second tap
 jest.mock('react-native', () => ({
   Alert: { alert: jest.fn() },
-  DeviceEventEmitter: { addListener: () => ({ remove: () => {} }) },
+  DeviceEventEmitter: { addListener: (_name, listener) => { mockAgain = listener; return { remove: () => {} }; } },
   Platform: { select: options => options.default },
   RefreshControl: 'RefreshControl',
   ScrollView: 'ScrollView',
@@ -21,7 +22,9 @@ jest.mock('react-native', () => ({
 jest.mock('react-native-vector-icons/MaterialIcons', () => 'Icon');
 jest.mock('react-native-safe-area-context', () => ({ useSafeAreaInsets: () => ({ bottom: 0 }) }));
 jest.mock('react-i18next', () => ({ useTranslation: () => ({ t: key => mockStrings[key] }) }));
-jest.mock('@react-navigation/native', () => ({ useNavigation: () => ({}) }));
+const mockPush = jest.fn();
+let mockInFront = true;
+jest.mock('@react-navigation/native', () => ({ useIsFocused: () => mockInFront, useNavigation: () => ({ push: mockPush }) }));
 jest.mock('../../main/components/app/SidebarButton', () => 'SidebarButton');
 jest.mock('../../main/components/History/CalendarModal', () => 'CalendarModal');
 jest.mock('../../main/components/History/Empty', () => 'EmptyState');
@@ -63,5 +66,44 @@ test.each([
   expect(historyDAO.deleteAll).not.toHaveBeenCalled();
   await act(async () => choices.find(({ style }) => style === 'destructive').onPress());
   expect(historyDAO.deleteAll).toHaveBeenCalledTimes(1);
+  act(() => tree.unmount());
+});
+
+test('back from a work the page shows what was read there, as far as it was open, without a wait', async () => {
+  mockStrings = require('../../languages/en.json');
+  let entries = Array.from({ length: 45 }, (_, i) => ({ id: 45 - i, workId: `${45 - i}`, chapter: 3, chapterEnd: 3 }));
+  const historyDAO = {
+    getPaginatedHistory: jest.fn(async (limit, offset) => entries.slice(offset, offset + limit)),
+    getReadingDates: async () => [],
+    getTotalHistoryCount: async () => entries.length,
+  };
+  const workDAO = { get: async () => null };
+  const page = () => <HistoryScreen currentTheme={{}} historyDAO={historyDAO} workDAO={workDAO} />;
+  let tree;
+  await act(async () => { tree = create(page()); });
+  const shown = () => tree.root.findByType('HistoryList').props.history.map(({ id }) => id);
+  const scrollDown = () => act(async () => tree.root.findByType('ScrollView').props.onScroll({
+    nativeEvent: { layoutMeasurement: { height: 600 }, contentOffset: { y: 1400 }, contentSize: { height: 2000 } },
+  }));
+  await scrollDown();
+  expect(shown()).toHaveLength(40);
+
+  // Work 9 is opened, and read back to its first chapter.
+  mockInFront = false;
+  await act(async () => tree.update(page()));
+  entries = [{ id: 9, workId: '9', chapter: 3, chapterEnd: 0 }, ...entries.filter(({ id }) => id !== 9)];
+  historyDAO.getPaginatedHistory.mockClear();
+  mockInFront = true;
+  act(() => tree.update(page()));
+  expect(tree.root.findAllByType('LoadingSpinner')).toEqual([]);
+  await act(async () => {});
+  expect(historyDAO.getPaginatedHistory.mock.calls).toEqual([[40, 0]]);
+  expect(shown()).toHaveLength(40);
+  expect(shown().slice(0, 3)).toEqual([9, 45, 44]);
+  await scrollDown();
+  expect(new Set(shown()).size).toBe(45);
+
+  act(() => mockAgain());
+  expect(mockPush).toHaveBeenCalledWith('Work', expect.objectContaining({ workId: '9', loadChapter: 0 }));
   act(() => tree.unmount());
 });
