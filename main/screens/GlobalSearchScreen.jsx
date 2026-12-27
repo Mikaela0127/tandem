@@ -357,7 +357,10 @@ function SearchPage({
       failures = true;
       if (!left) show({ [section]: NOTHING[section] }); // not the results of the words before
       const paused = e instanceof RateLimitedError;
-      const why = paused ? pauseText(e.retryAt) : { title: t('global_search_failed', { section: t(title) }), body: e.message };
+      // The HTTP library's own words are in English and name the whole address.
+      const why = paused
+        ? pauseText(e.retryAt)
+        : { title: t('global_search_failed', { section: t(title) }), body: e.message === t('ao3_page_unknown') ? e.message : undefined };
       setResults(known => ({ ...known, failed: { ...known.failed, [section === 'works' ? 'works' : 'tags']: why } }));
       // During a pause AO3 asked for, the requests fail at once; the pause notice
       // says so (shown already when one of them started the pause).
@@ -582,7 +585,7 @@ function SearchPage({
             {failure?.title ?? t('global_search_no_results')}
           </Text>
           <Text style={[styles.emptySubtitle, { color: currentTheme.secondaryTextColor }]}>
-            {failure?.body ?? t('global_search_nothing_found', { term: results.words })}
+            {failure ? failure.body : t('global_search_nothing_found', { term: results.words })}
           </Text>
         </View>
       ) : (

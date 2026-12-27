@@ -152,12 +152,17 @@ describe('what AO3 did not answer is no "nothing found"', () => {
   const pause = Object.assign(new RateLimitedError('pause'), { retryAt: 7 });
 
   test.each([
-    ['works that did not come', () => fetchFilteredWorks.mockRejectedValueOnce(new Error('offline')), [WORKS_FAILED, 'offline']],
+    ['works that did not come', () => fetchFilteredWorks.mockRejectedValueOnce(new Error('offline')), [WORKS_FAILED]],
+    [
+      'a page that is none of AO3',
+      () => fetchFilteredWorks.mockRejectedValueOnce(new Error('ao3_page_unknown')),
+      [WORKS_FAILED, 'ao3_page_unknown'],
+    ],
     ['a pause that AO3 asked for', () => fetchFilteredWorks.mockRejectedValueOnce(pause), ['pause', 'until 7']],
     [
       'tags that did not come',
       () => autoComplete.fetchAutocompleteSuggestions.mockRejectedValueOnce(new Error('offline')),
-      ['global_search_failed global_search_section_all_tags', 'offline'],
+      ['global_search_failed global_search_section_all_tags'],
     ],
   ])('%s', async (_name, fail, said) => {
     fetchFilteredWorks.mockResolvedValue({ works: [] });
@@ -165,7 +170,7 @@ describe('what AO3 did not answer is no "nothing found"', () => {
     await search('zzz');
     await pass(700);
     expect(texts(tree)).toEqual(expect.arrayContaining(said));
-    expect(texts(tree)).not.toContain('global_search_no_results');
+    ['global_search_no_results', 'global_search_nothing_found zzz', 'offline'].forEach(text => expect(texts(tree)).not.toContain(text));
     // An answer to the next words that has nothing in it.
     await search('yyy');
     await pass(700);
@@ -478,11 +483,12 @@ describe('the works', () => {
     await pass(700);
     expect(noticeUnlessShown.mock.calls).toEqual([[pause]]);
     expect(Toast.show).not.toHaveBeenCalled();
-    fetchFilteredWorks.mockRejectedValueOnce(new Error('offline'));
+    // Not the words of the HTTP library, which name the whole address.
+    fetchFilteredWorks.mockRejectedValueOnce(new Error('Request failed with status code 500: GET https://…'));
     await type('teapot');
     await pass(700);
-    expect(Toast.show.mock.calls).toMatchObject([
-      [{ type: 'error', text1: 'global_search_failed global_search_section_works', text2: 'offline' }],
+    expect(Toast.show.mock.calls).toEqual([
+      [expect.objectContaining({ type: 'error', text1: 'global_search_failed global_search_section_works', text2: undefined })],
     ]);
   });
 
