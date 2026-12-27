@@ -499,8 +499,10 @@ function SearchPage({
 
   // The search field is in the header and stays: its keyboard would cover the page.
   // `matching`: words that all works on show there have.
-  const openLibrary = (matching = '') => {
+  // The one of this category, or all of it.
+  const openLibrary = (matching = '', category = null) => {
     Keyboard.dismiss();
+    setSelectedCollection(category);
     setLibraryWords(matching);
     setActiveScreen('library');
   };
@@ -602,10 +604,7 @@ function SearchPage({
                   <Item
                     icon="bookmark"
                     text={category}
-                    onPress={() => {
-                      setSelectedCollection(category);
-                      openLibrary();
-                    }}
+                    onPress={() => openLibrary('', category)}
                     currentTheme={currentTheme}
                   />
                 )}
@@ -628,14 +627,7 @@ function SearchPage({
                 title={t('global_search_section_library')}
                 values={library.works}
                 total={library.total}
-                elsewhere={
-                  library.total > library.works.length
-                    ? () => {
-                        setSelectedCollection(null);
-                        openLibrary(words);
-                      }
-                    : undefined
-                }
+                elsewhere={library.total > library.works.length ? () => openLibrary(words) : undefined}
                 renderRow={work => (
                   <SmallBookCard work={work} theme={currentTheme} onPress={() => openWork(work)} />
                 )}

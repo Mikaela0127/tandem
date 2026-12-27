@@ -518,6 +518,10 @@ describe('the works', () => {
     expect(setActiveScreen.mock.calls).toEqual([['library']]);
     // All works of the category, whatever they are called.
     expect(setLibraryWords.mock.calls).toEqual([['']]);
+    // These words in all of the library, also when a category was chosen there before.
+    await press('global_search_search_in_library');
+    expect(setSelectedCollection.mock.lastCall).toEqual([null]);
+    expect(setLibraryWords.mock.lastCall).toEqual(['winter']);
   });
 
   test('the page ends above the bar below, takes taps beside the keyboard, and names its parts', async () => {
