@@ -13,6 +13,7 @@ import { OLD_FORMS, SEARCH_FORMS } from '../helpers/searchForms';
 
 global.IS_REACT_ACT_ENVIRONMENT = true;
 
+let mockBack;
 jest.mock('react-native', () => {
   const nothing = () => ({ remove: () => {} });
   return {
@@ -27,12 +28,13 @@ jest.mock('react-native', () => {
       }),
       Value: class {
         constructor(at) { this.at = at; }
+        get _value() { return this.at; }
         setValue(at) { this.at = at; }
         stopAnimation() {}
       },
       View: 'AnimatedView',
     },
-    BackHandler: { addEventListener: nothing },
+    BackHandler: { addEventListener: (_, listener) => ((mockBack = listener), { remove: () => {} }) },
     DeviceEventEmitter: { addListener: nothing },
     Dimensions: { get: () => ({ width: 390, height: 844 }), addEventListener: nothing },
     Keyboard: { dismiss: jest.fn(), isVisible: () => false },
@@ -55,7 +57,8 @@ jest.mock('react-i18next', () => {
   return { useTranslation: () => ({ t }) };
 });
 jest.mock('react-native-safe-area-context', () => ({ useSafeAreaInsets: () => ({ top: 0, right: 0, bottom: 0, left: 0 }) }));
-jest.mock('@react-navigation/native', () => ({ useIsFocused: () => true }));
+let mockOnTop = true;
+jest.mock('@react-navigation/native', () => ({ useIsFocused: () => mockOnTop }));
 jest.mock('@react-native-async-storage/async-storage', () => {
   const kept = new Map();
   return {
@@ -142,6 +145,7 @@ beforeEach(() => {
   jest.spyOn(console, 'log').mockImplementation(() => {});
   jest.spyOn(console, 'error').mockImplementation(() => {});
   mockBeside = 0;
+  mockOnTop = true;
   mockTablet = false;
   fetchFilteredWorks.mockReset().mockResolvedValue({ works: [] });
   fetchTagWorks.mockReset().mockResolvedValue({ works: [] });
@@ -365,6 +369,23 @@ describe('the filter form', () => {
     await press('Close');
     expect(heads()[0]).toBe('Work Info, Title: B (Collapsed)');
     expect(pills()).toEqual(['Title: A']);
+  });
+
+  test('has the Back button only while no page lies over the list', async () => {
+    const hidden = () => tree.root.findByType('AnimatedView').props.accessibilityElementsHidden;
+    const pageOver = async over => {
+      mockOnTop = !over;
+      await act(async () => tree.update(<BrowseScreen currentTheme={{}} onSearchPanel={() => {}} />));
+    };
+    await open();
+    await press('Work Search');
+    // A tapped notification or link opens a work over the open form.
+    await pageOver(true);
+    expect(mockBack()).toBe(false);
+    expect(hidden()).toBe(false);
+    await pageOver(false);
+    await act(async () => expect(mockBack()).toBe(true));
+    expect(hidden()).toBe(true);
   });
 
   test('each of its fields is a condition of its own', async () => {
