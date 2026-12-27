@@ -16,6 +16,7 @@ export default async function sendKudo(workId) {
     formData.append('commit', 'Kudos ♥');
 
     // Send the kudos request
+    const token = await getCredsToken();
     const response = await pacedFetch('https://archiveofourown.org/kudos', {
       method: 'POST',
       body: formData,
@@ -27,7 +28,8 @@ export default async function sendKudo(workId) {
         'Accept-Encoding': 'gzip, deflate',
         Referer: `https://archiveofourown.org/works/${workId}`,
         'User-Agent': AO3_USER_AGENT,
-        Cookie: `user_credentials=1; _otwarchive_session=${await getCredsToken()}`,
+        // iOS adds this to the stored cookies: without a token it would spoil the session among them.
+        ...(token && { Cookie: `user_credentials=1; _otwarchive_session=${token}` }),
       },
     });
 
