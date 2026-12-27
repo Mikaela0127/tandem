@@ -189,6 +189,27 @@ describe('the page a chapter is fetched from', () => {
     }
   });
 
+  test("by that id it is the oldest chapter's, also when the author has put another before it since", async () => {
+    const menu = ids => `<select id="selected_id">${ids.map((id, i) => `<option value="${id}">${i + 1}. Part</option>`).join('')}</select>`;
+    const answer = ids => async url => {
+      const shown = /chapters\/(\d+)/.exec(url)?.[1] ?? ids[0];
+      return `<html><body>${menu(ids)}<div id="workskin"><p>Text of ${shown}</p></div></body></html>`;
+    };
+    const signal = {};
+    for (const [ids, asked, text] of [[[72, 71], 2, 'Text of 71'], [[71, 72], 1, 'Text of 71']]) {
+      getUrl.mockReset();
+      getUrl.mockImplementation(answer(ids));
+      expect((await fetchChapter('7', -7, true, signal))[0]).toContain(text);
+      expect(getUrl).toHaveBeenCalledTimes(asked);
+      expect(getUrl.mock.lastCall.slice(1)).toEqual([true, { bulk: true, signal }]);
+    }
+    // Any other chapter is asked for as it is.
+    getUrl.mockClear();
+    getUrl.mockImplementation(answer([73, 72, 71]));
+    expect((await fetchChapter('7', 72))[0]).toContain('Text of 72');
+    expect(getUrl).toHaveBeenCalledTimes(1);
+  });
+
   test('a real chapter id has its own page', async () => {
     getUrl.mockClear();
     getUrl.mockResolvedValue(page);

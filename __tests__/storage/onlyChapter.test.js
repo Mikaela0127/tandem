@@ -21,9 +21,12 @@ jest.mock('react-native-fs', () => ({
     mockFiles.set(to, mockFiles.get(from));
     mockFiles.delete(from);
   },
+  unlink: async file => { mockFiles.delete(file); },
 }));
 jest.mock('../../main/downloads/DownloadManager', () => ({ processQueue: jest.fn() }));
-jest.mock('../../main/downloads/DownloadQueue', () => ({ addToDownloadQueue: jest.fn() }));
+jest.mock('@react-native-async-storage/async-storage', () =>
+  require('@react-native-async-storage/async-storage/jest/async-storage-mock'),
+);
 jest.mock('../../main/storage/dbPath', () => ({ databasePath: name => `/db/${name}` }));
 jest.mock('../../main/storage/jsonSettings', () => ({ getJsonSettings: async () => mockSettings }));
 jest.mock('../../main/web/download/exportWork', () => ({ rememberDownloadLinks: jest.fn() }));
@@ -31,6 +34,8 @@ jest.mock('../../main/web/requestManager', () => ({ __esModule: true, default: j
 jest.mock('../../main/web/worksScreen/fetchChapter', () => ({ fetchChapter: jest.fn() }));
 
 const { DeviceEventEmitter } = require('react-native');
+const AsyncStorage = require('@react-native-async-storage/async-storage');
+const { deleteDownloaded } = require('../../main/downloads/Downloader');
 const { database } = require('../../main/storage/DatabaseManager');
 const { ChapterDAO } = require('../../main/storage/dao/ChapterDAO');
 const { ProgressDAO } = require('../../main/storage/dao/ProgressDAO');
@@ -55,9 +60,9 @@ let daos;
 const translations = phoneDb();
 translations.sqlBatch = async list => { for (const [sql, params] of list) await translations.executeSql(sql, params); };
 mockTranslations = translations;
-const read = ids => {
+const read = (ids, downloadOnUpdate = false) => {
   getUrl.mockImplementation(async url => (url.includes('/navigate') ? index(ids) : page(ids)));
-  return fetchWorkFromWorkID('7', daos.work, daos.chapter, true);
+  return fetchWorkFromWorkID('7', daos.work, daos.chapter, true, downloadOnUpdate);
 };
 const stored = async () => (await daos.chapter.getChaptersForWork('7')).map(({ id }) => id);
 const translated = async id =>
@@ -76,6 +81,7 @@ beforeEach(async () => {
   mockLibrary = phoneDb();
   mockFiles.clear();
   mockSettings = {};
+  await AsyncStorage.clear();
   getUrl.mockReset();
   const db = await database.open();
   daos = { work: new WorkDAO(db), chapter: new ChapterDAO(db), progress: new ProgressDAO(db) };
@@ -131,6 +137,60 @@ test('a reader that stays open while the second chapter comes loses nothing', as
   await daos.progress.set('7', -7, 0.9);
   await read([71, 72]);
   expect((await daos.progress.getProgressList('7')).map(({ chapterID, progress }) => [chapterID, progress])).toEqual([[71, 0.9]]);
+});
+
+describe('what waits for its download', () => {
+  const item = (chapterId, more = {}) => ({ workId: '7', chapterId, ...more });
+  const other = { workId: '8', chapterId: 81 };
+  const list = async key => JSON.parse(await AsyncStorage.getItem(key));
+
+  test('waits under the new id', async () => {
+    await read([71]);
+    await AsyncStorage.setItem('downloadQueue', JSON.stringify([item(-7), other]));
+    await AsyncStorage.setItem('failedDownloads', JSON.stringify([other, item(-7, { waits: true })]));
+    await read([71, 72]);
+    expect(await list('downloadQueue')).toEqual([item(71), other]);
+    expect(await list('failedDownloads')).toEqual([other, item(71, { waits: true })]);
+  });
+
+  test('is not downloaded twice when new chapters are downloaded as well', async () => {
+    mockSettings = { downloadOnUpdate: true };
+    await read([71]);
+    await AsyncStorage.setItem('downloadQueue', JSON.stringify([item(-7)]));
+    await read([71, 72], true);
+    expect(await list('downloadQueue')).toEqual([item(71), item(72)]);
+  });
+});
+
+test('what an app that was ended in the middle left behind comes with the next opening of the work', async () => {
+  await read([71]);
+  await daos.chapter.syncChaptersForWork('7', [71, 72].map((id, i) => ({ id, workId: '7', number: i + 1, name: '', date: 1 })));
+  translate(-7, 'h1', 'Tea');
+  FILES.forEach(type => mockFiles.set(`/doc/CO3/downloads/7/-7.${type}`, type));
+  await AsyncStorage.setItem('downloadQueue', JSON.stringify([{ workId: '7', chapterId: -7 }]));
+  getUrl.mockReset();
+  await fetchWorkFromWorkID('7', daos.work, daos.chapter);
+  expect(getUrl).not.toHaveBeenCalled();
+  expect(await translated(71)).toEqual(['Tea']);
+  expect(files(71)).toEqual(FILES);
+  expect(JSON.parse(await AsyncStorage.getItem('downloadQueue'))).toEqual([{ workId: '7', chapterId: 71 }]);
+});
+
+test('a text that the chapter has under its new id too is gone when the reader deletes it', async () => {
+  FILES.forEach(type => mockFiles.set(`/doc/CO3/downloads/7/-7.${type}`, 'old'));
+  FILES.forEach(type => mockFiles.set(`/doc/CO3/downloads/7/71.${type}`, type));
+  await read([71, 72]);
+  expect(files(71)).toEqual(FILES);
+  await deleteDownloaded('7', 71);
+  await fetchWorkFromWorkID('7', daos.work, daos.chapter);
+  expect(files(71)).toEqual([undefined, undefined]);
+});
+
+test('the page of updates names the chapter by its new id', async () => {
+  await read([71]);
+  mockLibrary.raw.exec("INSERT INTO updates (workId, chapterNumber, chapterID, date) VALUES ('7', 1, -7, 1)");
+  await read([71, 72]);
+  expect(mockLibrary.raw.prepare('SELECT chapterID FROM updates').all().map(row => row.chapterID)).toEqual([71]);
 });
 
 test('a chapter put before the only one does not get what belongs to that', async () => {

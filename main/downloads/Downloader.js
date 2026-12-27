@@ -40,13 +40,16 @@ export const getDownloaded = async (workId, chapterId) => {
   ];
 }
 
-/** The files of a chapter that has another id now, unless that one has its own. */
+/** The files of a chapter that has another id now. If it has its text under that one already, the old ones go. */
 export async function moveDownloaded(workId, from, to) {
-  const [old, now] = [buildPath(workId, from), buildPath(workId, to)];
-  if (!(await RNFS.exists(`${old}.html`)) || (await isDownloaded(workId, to))) return;
-  // The text last: while it is under the old id, the next time finishes what was cut off here.
-  if (await RNFS.exists(`${old}.css`)) await RNFS.moveFile(`${old}.css`, `${now}.css`);
-  await RNFS.moveFile(`${old}.html`, `${now}.html`);
+  const hasOwn = await isDownloaded(workId, to);
+  // One after the other: the next time finishes what was cut off here.
+  for (const type of ['css', 'html']) {
+    const [old, now] = [from, to].map(id => `${buildPath(workId, id)}.${type}`);
+    if (!(await RNFS.exists(old))) continue;
+    if (hasOwn) await RNFS.unlink(old);
+    else await RNFS.moveFile(old, now);
+  }
 }
 
 export const deleteDownloaded = async (workId, chapterId) => {

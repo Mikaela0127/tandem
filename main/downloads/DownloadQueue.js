@@ -95,6 +95,18 @@ export async function queueWaiting() {
   if (queued) await changeFailures(list => list.filter(({ waits }) => !waits));
 }
 
+// For the only chapter of a work when it gets another id. It can wait under that one already.
+export async function renameDownload(workId, from, to) {
+  const old = { workId, chapterId: from };
+  const rename = list => {
+    if (indexIn(list, old) < 0) return undefined;
+    const renamed = list.map(item => (indexIn([old], item) < 0 ? item : { ...item, chapterId: to }));
+    return renamed.filter((item, i) => indexIn(renamed, item) === i);
+  };
+  await changeQueue(rename);
+  await changeFailures(rename);
+}
+
 // Before the chapter is tried again.
 export const removeFailedDownload = chapterId =>
   changeFailures(list => list.filter(f => String(f.chapterId) !== String(chapterId)));

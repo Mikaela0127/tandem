@@ -16,7 +16,7 @@ import RNFS from 'react-native-fs';
 import notifee from 'react-native-notify-kit';
 import { processQueue } from '../../main/downloads/DownloadManager';
 import { getDownloaded, isDownloaded } from '../../main/downloads/Downloader';
-import { addToDownloadQueue, getDownloadQueue } from '../../main/downloads/DownloadQueue';
+import { addToDownloadQueue, getDownloadQueue, renameDownload } from '../../main/downloads/DownloadQueue';
 import { RateLimitedError } from '../../main/web/ao3Pace';
 import { fetchChapter } from '../../main/web/worksScreen/fetchChapter';
 
@@ -149,6 +149,19 @@ test('a chapter that cannot be saved has not been downloaded', async () => {
   await processQueue();
   expect(await failed()).toEqual([]);
   expect(await isDownloaded('7', 71)).toBe(true);
+});
+
+test('a chapter that gets another id during its download has its text under that one', async () => {
+  await addToDownloadQueue([item('7', -7), item('7', 72)]);
+  fetchChapter.mockImplementationOnce(async () => {
+    await renameDownload('7', -7, 71);
+    return ['<p>the first page</p>', ''];
+  });
+  await processQueue();
+  expect(await getDownloadQueue()).toEqual([]);
+  expect(await failed()).toEqual([]);
+  expect(await getDownloaded('7', 71)).toEqual(['<p>7 71</p>', '']);
+  expect(await getDownloaded('7', 72)).toEqual(['<p>7 72</p>', '']);
 });
 
 // Up to 0.1.7 a link stored its work under such an id. Its chapters wait in a restored backup too.

@@ -10,17 +10,21 @@ import { escapeStyleText, sanitizeStoredHtml, serializeElement } from './seriali
 let DomParser = require('react-native-html-parser').DOMParser;
 
 export async function fetchChapter(workId, chapterId, noWebview = false, signal) {
-  let url;
-  // A one-shot has no chapter id: fetchWork gives its chapter the negated work id.
-  if (!chapterId || String(chapterId).replace('-', '') === String(workId)) {
-    url = `https://archiveofourown.org/works/${workId}?view_adult=true`;
-  } else {
-    url = `https://archiveofourown.org/works/${workId}/chapters/${chapterId}?view_adult=true`;
-  }
+  const load = async path => {
+    const url = `https://archiveofourown.org/works/${workId}${path}?view_adult=true`;
+    console.log(`Fetching chapter from: ${url}`);
+    return new DomParser().parseFromString(await getUrl(url, noWebview, { bulk: noWebview, signal }), 'text/html');
+  };
 
-  console.log(`Fetching chapter from: ${url}`);
-  const response = await getUrl(url, noWebview, { bulk: noWebview, signal });
-  const doc = new DomParser().parseFromString(response, 'text/html');
+  // A one-shot has no chapter id: fetchWork gives its chapter the negated work id.
+  const isOnly = !chapterId || String(chapterId).replace('-', '') === String(workId);
+  let doc = await load(isOnly ? '' : `/chapters/${chapterId}`);
+
+  // The work can have more chapters by now, and its own page shows the first one. If the author has put
+  // that one before the only one of then, the chapter is the oldest.
+  const ids = isOnly ? idsInMenu(doc) : [];
+  const oldest = Math.min(...ids);
+  if (ids.length && ids[0] !== oldest) doc = await load(`/chapters/${oldest}`);
 
   const chapterDiv = pickChapterBody(doc);
 
@@ -61,6 +65,11 @@ export async function fetchChapter(workId, chapterId, noWebview = false, signal)
   }
 
   return [serializeElement(chapterDiv, classesIn(cssStyles)), cssStyles];
+}
+
+function idsInMenu(doc) {
+  const options = doc.getElementById('selected_id')?.getElementsByTagName('option') ?? [];
+  return Array.from(options, option => parseInt(option.getAttribute('value'), 10)).filter(id => id > 0);
 }
 
 const classesIn = css => new Set(Array.from(css.matchAll(/\.(-?[_a-z][\w-]*)/gi), ([, name]) => name));

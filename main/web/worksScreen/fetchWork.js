@@ -257,6 +257,8 @@ export async function fetchWorkFromWorkID(workId, workDAO, chapterDAO, force = f
           console.log(
             `[Cache] Returning complete work ${workId} with ${cachedChapters.length} chapters.`,
           );
+          // Again: the app can have been ended after it had stored the chapters.
+          await keepOnlyChapter(workId, cachedChapters);
           cachedWork.chapters = cachedChapters;
           return cachedWork;
         } else {

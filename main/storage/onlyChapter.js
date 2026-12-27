@@ -1,13 +1,15 @@
 import { DeviceEventEmitter } from 'react-native';
 import { moveDownloaded } from '../downloads/Downloader';
+import { renameDownload } from '../downloads/DownloadQueue';
 import { moveChapter } from '../translation/cache';
 import { translationCache } from '../translation/cacheDb';
 import { onceOnly, onlyChapterId } from './chapterIds';
 
 /**
- * For a work of several chapters: what was saved while it had one goes with that one, its translation
- * and its downloaded text. Its place does so in syncChaptersForWork. Nothing here may keep the work
- * from being saved. An open page of the work is told, because it can have the old id.
+ * For a work of several chapters: what was saved while it had one goes with that one, its translation,
+ * its downloaded text and a download it waits for. Its place does so in syncChaptersForWork. Nothing
+ * here may keep the work from being saved. An open page of the work is told, because it can have the
+ * old id.
  */
 export async function keepOnlyChapter(workId, chapters) {
   const chapter = onceOnly(workId, chapters);
@@ -22,6 +24,12 @@ export async function keepOnlyChapter(workId, chapters) {
     await moveDownloaded(workId, only, chapter.id);
   } catch (error) {
     console.error('Error keeping the text of an only chapter:', error);
+  }
+  try {
+    // After the text: with that there nothing is asked of AO3.
+    await renameDownload(workId, only, chapter.id);
+  } catch (error) {
+    console.error('Error keeping the waiting download of an only chapter:', error);
   }
   DeviceEventEmitter.emit('chapters_named', { workId });
 }

@@ -12,3 +12,21 @@ export const onceOnly = (workId, chapters) =>
   chapters.some(({ id }) => id === onlyChapterId(workId))
     ? undefined
     : chapters.reduce((oldest, chapter) => (oldest?.id < chapter.id ? oldest : chapter), undefined);
+
+/** The statements that move what a work's tables hold of its only chapter to the id it has now. */
+export function moveOnly(workId, id) {
+  const only = onlyChapterId(workId);
+  const moved = [id, workId, only];
+  return [
+    // Of two places the later one stays.
+    [
+      `DELETE FROM progress_entries WHERE chapterID = ? AND workId = ? AND rowid <
+         (SELECT rowid FROM progress_entries WHERE chapterID = ? AND workId = ?)`,
+      [id, workId, only, workId],
+    ],
+    ['UPDATE OR IGNORE progress_entries SET chapterID = ? WHERE workId = ? AND chapterID = ?', moved],
+    ['DELETE FROM progress_entries WHERE workId = ? AND chapterID = ?', [workId, only]],
+    ['UPDATE last_read SET chapterID = ? WHERE workId = ? AND chapterID = ?', moved],
+    ['UPDATE updates SET chapterID = ? WHERE workId = ? AND chapterID = ?', moved],
+  ];
+}
