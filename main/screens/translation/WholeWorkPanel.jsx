@@ -1,6 +1,8 @@
 // Whole-work translation on the work page (translation design 6.5): the start dialog
 // with the estimate and the monthly budget check, the progress strip with Pause,
-// Resume and Stop, and which chapters already have a translation.
+// Resume and Stop, and which chapters already have a translation. Where the author does
+// not want the work translated, the dialog shows their words and Start is the answer to
+// them; a job that meets them only later stops, and the strip asks.
 
 import React, { useCallback, useContext, useEffect, useRef, useState } from 'react';
 import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
@@ -18,6 +20,7 @@ import { pricingFor } from '../../translation/pricing';
 import { batchOverheadTokens, calibratedOutputRatio, estimateWorkJob, formatMoney } from '../../translation/estimate';
 import { allowanceNeed } from '../../translation/allowance';
 import { loadReaderPrefs } from '../../translation/readerPrefs';
+import { sayYes } from '../../translation/wishAnswers';
 import { presetName } from '../../translation/presetText';
 import { budgetWarning, monthRanges, usageRows } from '../../translation/usage';
 import { adviceFor } from '../../translation/setup';
@@ -25,8 +28,11 @@ import { cannotRead } from '../../translation/tags/translator';
 import { TranslationError } from '../../translation/providers/types';
 import { estimateLines } from './estimateText';
 import { allowanceLines, readAllowance } from './allowanceText';
-import { wholeWorkJobs } from './wholeWorkJobs';
+import { wholeWorkJobs, wishBefore } from './wholeWorkJobs';
 import { workContext } from './glossaryShared';
+
+// The question about the author's wish comes in the place of a button: a second tap on that one is no answer.
+const TAP_GUARD_MS = 400;
 
 // The on-device provider is called "On this phone" in the list of providers.
 const nameOf = ({ config, providerName }, t) =>
@@ -49,7 +55,8 @@ const OWN_REASONS = {
 };
 
 function reasonText(error, t) {
-  if (!error) return '';
+  // For 'wish' the strip asks; without a question there has been a yes since.
+  if (!error || error === 'wish') return '';
   if (OWN_REASONS[error]) return t(OWN_REASONS[error]);
   return t(adviceFor(new TranslationError(error)).key);
 }
@@ -123,20 +130,51 @@ export function useWholeWork(workId) {
 
 export function WholeWorkStrip({ workId, state, theme, t }) {
   const { job, cost } = state;
+  const app = useContext(AppContext);
+  const workDAO = app?.workDAO;
+  // The author's words that the job waits for an answer to: { words, since }.
+  const [wish, setWish] = useState(null);
+  const asks = job?.state === 'paused' && job.error === 'wish';
+  useEffect(() => {
+    if (!asks) {
+      setWish(null);
+      return undefined;
+    }
+    let live = true;
+    (async () => {
+      const { wish: said } = await workContext(workDAO, job.workId, '');
+      const words = await wishBefore(job.workId, said, job.chapters, job.nextIndex);
+      if (live && !words) setWish(null);
+      else if (live) setWish(before => (before?.words === words ? before : { words, since: Date.now() }));
+    })();
+    return () => {
+      live = false;
+    };
+  }, [asks, job, workDAO]);
   if (!job) return null;
+  const question = asks ? wish : null;
   const total = job.chapters.length;
   const done = Math.min(job.nextIndex, total);
   const target = job.target;
   const pause = () => wholeWorkJobs.pause(job.workId, target).catch(() => undefined);
   const resume = () => wholeWorkJobs.resume(job.workId, target).catch(() => undefined);
   const stop = () => wholeWorkJobs.cancel(job.workId, target).catch(() => undefined);
+  const translateAnyway = () => {
+    if (Date.now() - question.since < TAP_GUARD_MS) return;
+    sayYes(job.workId, app?.isIncognitoMode === false);
+    resume();
+  };
   const title =
     job.state === 'done'
       ? t('whole_work_done', { n: total })
       : job.state === 'paused'
         ? t('whole_work_paused', { done, total })
         : t('whole_work_running', { done, total });
-  const reason = job.state === 'paused' ? reasonText(job.error, t) : '';
+  const reason = question
+    ? t('translation_wish_ask', { words: question.words })
+    : job.state === 'paused'
+      ? reasonText(job.error, t)
+      : '';
   const spent = costText(cost, t);
   const button = (label, onPress, primary) => (
     <TouchableOpacity onPress={onPress} hitSlop={{ top: 8, bottom: 8, left: 6, right: 6 }} accessibilityRole="button">
@@ -149,8 +187,8 @@ export function WholeWorkStrip({ workId, state, theme, t }) {
       accessibilityLiveRegion="polite"
       testID={`whole-work-${workId}`}
     >
-      <View style={[styles.stripRow, column]}>
-        <View style={styles.stripText}>
+      <View style={[styles.stripRow, column, question && styles.stripAsks]}>
+        <View style={question ? null : styles.stripText}>
           <View style={styles.titleRow}>
             {job.state === 'running' ? (
               <ActivityIndicator size="small" color={theme.primaryColor} style={styles.spinner} />
@@ -169,7 +207,8 @@ export function WholeWorkStrip({ workId, state, theme, t }) {
         </View>
         <View style={styles.actions}>
           {job.state === 'running' ? button(t('whole_work_pause'), pause, true) : null}
-          {job.state === 'paused' ? button(t('whole_work_resume'), resume, true) : null}
+          {question ? button(t('translation_wish_yes'), translateAnyway, true) : null}
+          {job.state === 'paused' && !question ? button(t('whole_work_resume'), resume, true) : null}
           {job.state === 'done' ? button(t('whole_work_close'), stop, false) : button(t('whole_work_stop'), stop, false)}
         </View>
       </View>
@@ -178,7 +217,7 @@ export function WholeWorkStrip({ workId, state, theme, t }) {
 }
 
 export function WholeWorkDialog({ visible, onClose, workId, chapterIds, words, language, state, theme, t }) {
-  // { rt, estimate, upperBound, chapters, done, total, warning, allowance, need } | { none: true } | { error }
+  // { rt, estimate, upperBound, chapters, done, total, warning, allowance, need, wish } | { none: true } | { error }
   const [info, setInfo] = useState(null);
   const [starting, setStarting] = useState(false);
   // The library's work store, the one the job reads (WholeWorkHost). Kept in a ref so a
@@ -203,7 +242,7 @@ export function WholeWorkDialog({ visible, onClose, workId, chapterIds, words, l
         }
         // The work block the job's prompts will carry (wholeWorkJobs), so the per-batch
         // overhead counts this work's title and relationship tags.
-        const { language: stored, ...context } = await workContext(workDAORef.current, workId, '');
+        const { language: stored, wish: said, ...context } = await workContext(workDAORef.current, workId, '');
         if (cannotRead(rt.adapter.kind, stored ?? language)) {
           if (live) setInfo({ error: t('translation_ask_language') });
           return;
@@ -231,6 +270,7 @@ export function WholeWorkDialog({ visible, onClose, workId, chapterIds, words, l
         // estimate says (design 10). Shown for any model of the preset, priced or not.
         const allowance = pricing?.preset?.free ? await readAllowance(db, pricing.preset) : null;
         const need = allowance ? allowanceNeed(allowance.unit, e, pricing?.model) : null;
+        const wish = await wishBefore(workId, said, chapterIds);
         if (live) {
           setInfo({
             rt,
@@ -242,6 +282,7 @@ export function WholeWorkDialog({ visible, onClose, workId, chapterIds, words, l
             warning,
             allowance,
             need,
+            wish,
           });
         }
       } catch (err) {
@@ -257,6 +298,7 @@ export function WholeWorkDialog({ visible, onClose, workId, chapterIds, words, l
     if (!info?.rt || starting) return;
     setStarting(true);
     try {
+      if (info.wish) sayYes(workId, app?.isIncognitoMode === false);
       await wholeWorkJobs.start({
         workId: Number(workId),
         target: info.rt.target,
@@ -293,6 +335,11 @@ export function WholeWorkDialog({ visible, onClose, workId, chapterIds, words, l
       : null;
     body = (
       <>
+        {info.wish ? (
+          <Text style={[styles.warn, { color: theme.textColor, borderColor: theme.borderColor }]}>
+            {t('translation_wish_ask', { words: info.wish })}
+          </Text>
+        ) : null}
         <Text style={[styles.body, { color: theme.textColor }]}>
           {info.chapters > 0 ? t('whole_work_left', { n: info.chapters, total: info.total }) : t('whole_work_all_done')}
         </Text>
@@ -367,11 +414,13 @@ const styles = StyleSheet.create({
   strip: { borderBottomWidth: StyleSheet.hairlineWidth },
   stripRow: { flexDirection: 'row', alignItems: 'center', paddingHorizontal: 16, paddingVertical: 10 },
   stripText: { flex: 1, paddingRight: 8 },
+  // The author's words need the width: the buttons stand below them.
+  stripAsks: { flexDirection: 'column', alignItems: 'stretch', gap: 8 },
   titleRow: { flexDirection: 'row', alignItems: 'center' },
   spinner: { marginRight: 8 },
   title: { fontSize: 14, fontWeight: '600', flexShrink: 1 },
   note: { fontSize: 12, lineHeight: 17, marginTop: 4 },
-  actions: { flexDirection: 'row', alignItems: 'center', gap: 16 },
+  actions: { flexDirection: 'row', alignItems: 'center', justifyContent: 'flex-end', gap: 16 },
   action: { fontSize: 14, fontWeight: '600' },
   overlay: { flex: 1, backgroundColor: backdropColor, justifyContent: 'center', alignItems: 'center', padding: 24 },
   dialogScroll: { flexGrow: 0 },

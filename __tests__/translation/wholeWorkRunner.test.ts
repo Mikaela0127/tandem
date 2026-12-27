@@ -199,6 +199,37 @@ describe('whole-work runner', () => {
     expect(t.sleeps).toEqual([5000, 10000]);
   });
 
+  // Its page can be the first to show that the author does not want the work translated.
+  it('sends nothing of a chapter when the reader has to be asked first, and goes on there after the answer', async () => {
+    const t = await setup();
+    let answered = false;
+    const mustAsk = jest.fn(async () => !answered && t.fetched.includes('12'));
+    const left = await runJob(t.job, t.prepared, { ...t.deps, mustAsk }, t.control);
+    expect(left).toMatchObject({ state: 'paused', error: 'wish', nextIndex: 1 });
+    expect(await getJob(t.db, 9, 'zh-Hans')).toMatchObject({ state: 'paused', error: 'wish', nextIndex: 1 });
+    expect(mustAsk).toHaveBeenLastCalledWith(9);
+    const texts = () => t.requests.flatMap(r => r.segments.map(s => s.text));
+    expect(texts()).toEqual(['Chapter 11 first.', 'Chapter 11 second.']);
+    answered = true;
+    const done = await runJob(left, t.prepared, { ...t.deps, mustAsk }, t.control);
+    expect(done).toMatchObject({ state: 'done', error: null, nextIndex: 2 });
+    expect(texts()).toEqual(['Chapter 11 first.', 'Chapter 11 second.', 'Chapter 12 first.', 'Chapter 12 second.']);
+  });
+
+  it('leaves the job as the reader has set it while that was looked up', async () => {
+    for (const asks of [true, false]) {
+      const t = await setup();
+      const a = abortable();
+      const mustAsk = async () => {
+        a.abort();
+        return asks;
+      };
+      expect(await runJob(t.job, t.prepared, { ...t.deps, mustAsk }, a.control)).toMatchObject({ state: 'running', error: null });
+      expect(await getJob(t.db, 9, 'zh-Hans')).toMatchObject({ state: 'running', error: null, nextIndex: 0 });
+      expect(t.requests).toEqual([]);
+    }
+  });
+
   it('stops when aborted, leaving the chapter to do again', async () => {
     const t = await setup();
     let aborted = false;

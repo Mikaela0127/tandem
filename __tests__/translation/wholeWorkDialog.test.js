@@ -29,7 +29,7 @@ jest.mock('../../main/translation/cache', () => ({
 jest.mock('../../main/translation/configStore', () => ({ loadTranslationSettings: jest.fn() }));
 jest.mock('../../main/translation/readerPrefs', () => ({ loadReaderPrefs: async () => ({ monthlyBudget: { USD: 0, CNY: 0 } }) }));
 jest.mock('../../main/translation/runtime', () => ({ activeRuntime: jest.fn() }));
-jest.mock('../../main/screens/translation/wholeWorkJobs', () => ({ wholeWorkJobs: {} }));
+jest.mock('../../main/screens/translation/wholeWorkJobs', () => ({ wholeWorkJobs: {}, wishBefore: async () => null }));
 jest.mock('../../main/screens/translation/glossaryShared', () => ({ workContext: jest.fn() }));
 
 const t = key => key;
