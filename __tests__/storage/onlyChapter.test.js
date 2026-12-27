@@ -241,6 +241,13 @@ describe('what waits for its download', () => {
   });
 });
 
+test('the first chapter is no new one to download when the second comes', async () => {
+  mockSettings = { downloadOnUpdate: true };
+  await read([71]);
+  await read([71, 72], true);
+  expect(JSON.parse(await AsyncStorage.getItem('downloadQueue'))).toEqual([{ workId: '7', chapterId: 72 }]);
+});
+
 test('what an app that was ended in the middle left behind comes with the next opening of the work', async () => {
   await read([71]);
   await daos.chapter.syncChaptersForWork('7', [71, 72].map((id, i) => ({ id, workId: '7', number: i + 1, name: '', date: 1 })));

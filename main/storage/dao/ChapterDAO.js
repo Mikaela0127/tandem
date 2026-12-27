@@ -1,7 +1,7 @@
 import { Chapter } from '../models/chapter';
 import { addToDownloadQueue } from '../../downloads/DownloadQueue';
 import { getJsonSettings } from '../jsonSettings';
-import { moveOnly, nameOnly, onceOnly } from '../chapterIds';
+import { moveOnly, nameOnly, onceOnly, onlyChapterId } from '../chapterIds';
 
 export class ChapterDAO {
   constructor(db) {
@@ -50,6 +50,9 @@ export class ChapterDAO {
 
     const transactionOps = [];
     const newIds = new Set();
+    // What was read while the work had one chapter belongs to that one, under the id it has now.
+    const chapter = onceOnly(workId, newChapters);
+    const hadOnly = currentMap.has(onlyChapterId(workId));
 
     for (const newChap of newChapters) {
       newIds.add(newChap.id);
@@ -70,7 +73,8 @@ export class ChapterDAO {
         ]);
 
         const jsonSetting = await getJsonSettings();
-        if (jsonSetting.downloadOnUpdate && downloadOnUpdate) {
+        const isNew = !(hadOnly && newChap.id === chapter?.id);
+        if (jsonSetting.downloadOnUpdate && downloadOnUpdate && isNew) {
           await addToDownloadQueue({
             workId: newChap.workId,
             chapterId: newChap.id,
@@ -79,8 +83,6 @@ export class ChapterDAO {
       }
     }
 
-    // What was read while the work had one chapter belongs to that one, under the id it has now.
-    const chapter = onceOnly(workId, newChapters);
     if (chapter) transactionOps.push(...moveOnly(workId, chapter.id));
 
     for (const oldChap of currentChapters) {
