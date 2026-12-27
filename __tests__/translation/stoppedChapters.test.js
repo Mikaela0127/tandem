@@ -116,79 +116,91 @@ async function startApp() {
       for (let i = 0; i < 40; i++) await new Promise(r => setImmediate(r));
     });
 
-  let hook;
-  let renderer = null;
-  let props;
-  let shown;
-  let paragraphs;
-  const webViewRef = {
-    current: {
-      injectJavaScript: command => {
-        if (command.key !== hook.key) return;
-        if (command.cmd === 'init') shown = new Map();
-        if (command.cmd === 'init') hook.onMessage({ type: 'tr:segments', key: command.key, segments: paragraphs });
-        if (command.cmd === 'apply') command.items.forEach(({ seg, text }) => shown.set(seg, text));
+  const readers = [];
+  const reader = () => {
+    let hook;
+    let renderer = null;
+    let props;
+    let shown;
+    let paragraphs;
+    const webViewRef = {
+      current: {
+        injectJavaScript: command => {
+          if (command.key !== hook.key) return;
+          if (command.cmd === 'init') shown = new Map();
+          if (command.cmd === 'init') hook.onMessage({ type: 'tr:segments', key: command.key, segments: paragraphs });
+          if (command.cmd === 'apply') command.items.forEach(({ seg, text }) => shown.set(seg, text));
+        },
       },
-    },
+    };
+    function Reader(all) {
+      hook = { ...useChapterTranslation(all), key: all.chapterKey };
+      return React.createElement(React.Fragment, null, hook.button, hook.overlay);
+    }
+    const t = key => key;
+    const still = { webViewRef, workId: WORK, workTitle: 'Work', workDAO: {}, theme: {}, t };
+    const render = async more => {
+      props = { ...props, ...more };
+      const element = React.createElement(Reader, { ...still, ...props });
+      await act(async () => {
+        if (renderer) renderer.update(element);
+        else renderer = create(element);
+      });
+      await flush();
+    };
+    const labels = () =>
+      renderer.root.findAll(n => n.type === 'TouchableOpacity' && n.props.hitSlop).flatMap(n =>
+        n.findAll(c => c.type === 'Text').map(c => ({ label: c.props.children, press: n.props.onPress })),
+      );
+    const one = {
+      async open(chapterID, { incognito = false, count = PARAGRAPHS } = {}) {
+        paragraphs = Array.from({ length: count }, (_, seg) => ({ seg, text: `${chapterID}/${seg}.`, kind: 'body' }));
+        await render({ chapterID, chapterKey: `${WORK}:${chapterID}`, isIncognitoMode: incognito });
+        await act(async () => hook.onPageReady());
+        await flush();
+      },
+      // The page is loaded again.
+      async reload() {
+        await act(async () => hook.onPageReady());
+        await flush();
+      },
+      async close() {
+        await act(async () => renderer?.unmount());
+        renderer = null;
+        props = undefined;
+      },
+      async tap(label) {
+        const found = labels().find(l => l.label === label);
+        if (!found) throw new Error(`${label} is not offered, only ${labels().map(l => l.label)}`);
+        await act(async () => found.press());
+        await flush();
+      },
+      async toggle() {
+        await act(async () => hook.keys[0].run());
+        await flush();
+      },
+      async menu(label) {
+        const items = [].concat(hook.menu.props.children).flat();
+        await act(async () => items.find(item => item?.key === label).props.onPress());
+        await flush();
+      },
+      async say(message) {
+        await act(async () => hook.onMessage({ ...message, key: hook.key }));
+        await flush();
+      },
+      line: () => renderer.root.findAll(n => n.type === 'Text' && n.props.numberOfLines === 2).map(n => n.props.children)[0],
+      shown: () => shown,
+    };
+    readers.push(one);
+    return one;
   };
-  function Reader(all) {
-    hook = { ...useChapterTranslation(all), key: all.chapterKey };
-    return React.createElement(React.Fragment, null, hook.button, hook.overlay);
-  }
-  const t = key => key;
-  const still = { webViewRef, workId: WORK, workTitle: 'Work', workDAO: {}, theme: {}, t };
-  const render = async more => {
-    props = { ...props, ...more };
-    const element = React.createElement(Reader, { ...still, ...props });
-    await act(async () => {
-      if (renderer) renderer.update(element);
-      else renderer = create(element);
-    });
-    await flush();
-  };
-  const labels = () =>
-    renderer.root.findAll(n => n.type === 'TouchableOpacity' && n.props.hitSlop).flatMap(n =>
-      n.findAll(c => c.type === 'Text').map(c => ({ label: c.props.children, press: n.props.onPress })),
-    );
 
   app = {
+    ...reader(),
+    // A second one, over the first.
+    reader,
     names: { ...names, only: onlyChapterId(WORK) },
     speak,
-    async open(chapterID, { incognito = false, count = PARAGRAPHS } = {}) {
-      paragraphs = Array.from({ length: count }, (_, seg) => ({ seg, text: `${chapterID}/${seg}.`, kind: 'body' }));
-      await render({ chapterID, chapterKey: `${WORK}:${chapterID}`, isIncognitoMode: incognito });
-      await act(async () => hook.onPageReady());
-      await flush();
-    },
-    // The page is loaded again.
-    async reload() {
-      await act(async () => hook.onPageReady());
-      await flush();
-    },
-    async close() {
-      await act(async () => renderer?.unmount());
-      renderer = null;
-      props = undefined;
-    },
-    async tap(label) {
-      const found = labels().find(l => l.label === label);
-      if (!found) throw new Error(`${label} is not offered, only ${labels().map(l => l.label)}`);
-      await act(async () => found.press());
-      await flush();
-    },
-    async toggle() {
-      await act(async () => hook.keys[0].run());
-      await flush();
-    },
-    async menu(label) {
-      const items = [].concat(hook.menu.props.children).flat();
-      await act(async () => items.find(item => item?.key === label).props.onPress());
-      await flush();
-    },
-    async say(message) {
-      await act(async () => hook.onMessage({ ...message, key: hook.key }));
-      await flush();
-    },
     // The next `n` requests are answered.
     async answer(n = 1) {
       for (let i = 0; i < n && waiting.length; i++) {
@@ -196,10 +208,8 @@ async function startApp() {
         await flush();
       }
     },
-    line: () => renderer.root.findAll(n => n.type === 'Text' && n.props.numberOfLines === 2).map(n => n.props.children)[0],
-    shown: () => shown,
     async end() {
-      await this.close();
+      for (const one of readers) await one.close();
       scheduler.dispose();
       waiting = [];
     },
@@ -451,6 +461,44 @@ describe('a chapter that the reader has stopped', () => {
     expect(isStopped(list(), stopName(WORK, only, 'zh-Hant'))).toBe(false);
     expect(isStopped(list(), stopName(8, -8, 'zh-Hans'))).toBe(false);
     expect(isStopped(list(), stopName(WORK, 72, 'zh-Hans'))).toBe(false);
+  });
+});
+
+// A link can open the work again over the reader, and there the same chapter.
+describe('a chapter that is open twice', () => {
+  it('is stopped in both', async () => {
+    await app.open(11);
+    await app.answer(1);
+    const over = app.reader();
+    await over.open(11);
+    await over.tap('translation_reader_stop');
+    sent = [];
+    await finish();
+    expect(sent).toEqual([]);
+    expect([over.line(), app.line()]).toEqual([STOPPED, STOPPED]);
+    expect(list()).toEqual(['7:11:zh-Hans']);
+  });
+
+  it('is not stopped with another one', async () => {
+    await app.open(11);
+    const over = app.reader();
+    await over.open(12);
+    await over.tap('translation_reader_stop');
+    sent = [];
+    await finish();
+    expect(sent).toHaveLength(PARAGRAPHS - 1);
+    expect(app.line()).toBeUndefined();
+  });
+
+  it('goes on in the one where the reader goes on', async () => {
+    await stopAtTwo(11);
+    const over = app.reader();
+    await over.open(11);
+    await over.tap('translation_reader_resume');
+    await finish();
+    expect(sent.sort()).toEqual(['11/2.', '11/3.', '11/4.', '11/5.']);
+    expect(over.line()).toBeUndefined();
+    expect(list()).toEqual([]);
   });
 });
 

@@ -21,7 +21,7 @@ import { activeRuntime } from '../../translation/runtime';
 import { translationCache } from '../../translation/cacheDb';
 import { chapterKey as cacheChapterKey, recentOutputRatios } from '../../translation/cache';
 import { createReaderSession } from '../../translation/readerSession';
-import { isStopped, loadStopped, setStopped, stopName } from '../../translation/stoppedChapters';
+import { isStopped, loadStopped, onStop, setStopped, stopName } from '../../translation/stoppedChapters';
 import { DEFAULT_COST_THRESHOLD, loadReaderPrefs, updateReaderPrefs } from '../../translation/readerPrefs';
 import { pricingFor } from '../../translation/pricing';
 import { batchOverheadTokens, calibratedOutputRatio, estimateChapter, needsApproval } from '../../translation/estimate';
@@ -125,6 +125,13 @@ export function useChapterTranslation({ webViewRef, workId, chapterID, chapterKe
   const stoppedRef = useRef(false);
   // What the list of stopped chapters says of it, in the language of the running session.
   const markedRef = useRef(false);
+  const nameRef = useRef(null);
+  useEffect(
+    () => onStop(() => {
+      if (sessionRef.current && isStopped([], nameRef.current)) sessionRef.current.stop();
+    }),
+    [],
+  );
   // Translation was switched on in this chapter, and no session has been made since.
   const switchedOnRef = useRef(false);
   // Null while it is not known.
@@ -173,6 +180,7 @@ export function useChapterTranslation({ webViewRef, workId, chapterID, chapterKe
       stopSession();
       sessionSignatureRef.current = settingsSignature(rt.config, rt.target);
       const name = stopName(workId, chapterID, rt.target);
+      nameRef.current = name;
       const mark = stopped => setStopped(name, stopped, incognitoRef.current === false);
       markedRef.current = isStopped(stoppedChapters, name);
       if (switchedOnRef.current && markedRef.current) mark((markedRef.current = false));
