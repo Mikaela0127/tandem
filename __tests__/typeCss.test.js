@@ -1,7 +1,9 @@
 /* eslint-disable no-new-func -- the page's code is a source string; the test loads it as the WebView would */
 // The text settings of the reader as CSS, and their change on an open page.
+import { cascade } from './helpers/cascade';
 import { TRANSLATION_SCRIPT_BODY } from '../main/reader/translationScript';
 import { DEFAULTS } from '../main/reader/readerSettings';
+import { sanitizeStoredHtml } from '../main/web/worksScreen/serializeHtml';
 
 jest.mock('@react-native-async-storage/async-storage', () => ({}));
 
@@ -86,6 +88,81 @@ test("every paragraph follows, but for those with a look of the author's; old we
     `html #workskin, html #workskin .userstuff, ${story} { line-height: 2; }`,
     `${plain} { line-height: 2; }`,
   ]);
+});
+
+// The rules on a chapter as the page has it, each paragraph with its translation and what stands under that while it is
+// on its way (translationScript.js). `work`: the CSS of the work, before the reader's own.
+describe('on a chapter', () => {
+  const chapter = work =>
+    sanitizeStoredHtml(
+      `<div id="workskin">
+        <div class="notes"><h3>Notes:</h3><blockquote class="userstuff"><p id="note">Hello.</p></blockquote><p id="jump">(See the end.)</p></div>
+        <div class="userstuff">
+          <h3 id="heading">One</h3>
+          <p id="plain">The ferry <em>came</em>.</p>
+          <p id="divider">* * *</p>
+          <p id="middle" align="center">Two</p>
+          <p id="spaces">&nbsp; &nbsp; It was late.</p>
+          <p id="arabic">مرحبا <em>you</em></p>
+          <p id="word">She said <em>سلام</em>.</p>
+          <p id="letter" class="letter">Dear you,</p>
+          <p id="arabicLetter" class="letter">سلام</p>
+          <div class="letter"><p id="inLetter">Yours</p></div>
+          <blockquote><p id="quoted">Said long ago.</p><p id="quotedArabic">قديم</p></blockquote>
+          <div><p id="boxed">In a plain box.</p><p id="boxedSpaces">　　它晚了。</p></div>
+          <ul><li id="item">One<p id="listed">Two</p></li></ul>
+          <table><tr><td><p id="cell">Three</p></td></tr></table>
+        </div>
+      </div>`,
+      new Set(work ? ['letter'] : []),
+    ).replace(/<\/p>/g, '<span class="tdm-tr">译文</span><span class="tdm-st"><span class="tdm-chip">重试</span></span></p>');
+  const on = (changes, { work = '', old } = {}) => cascade(chapter(work), `${work} ${css(changes)}`, { old });
+  // The elements among `ids` that have the value `is` of the property.
+  const which = (look, name, is) => ids => ids.split(' ').filter(id => look(id, name) === is).join(' ');
+
+  const PARAGRAPHS =
+    '#note #jump #plain #divider #middle #spaces #arabic #word #letter #inLetter #quoted #boxed #boxedSpaces #listed #cell';
+  const translated = ids => ids.split(' ').map(id => `${id}>.tdm-tr`).join(' ');
+
+  test('the first line of a paragraph is indented, and that of its translation', () => {
+    const work = '#workskin .letter { color: red; }';
+    const indented = which(on({ indent: 2 }, { work }), 'text-indent', '2em');
+    expect(indented(`${PARAGRAPHS} #heading #item`)).toBe('#note #plain #arabic #word #quoted #boxed');
+    // The author's spaces are gone in a translation.
+    expect(indented(translated(PARAGRAPHS))).toBe(translated('#note #plain #spaces #arabic #word #quoted #boxed #boxedSpaces'));
+    // Nothing else in it begins with an indent of its own.
+    expect(indented('#plain>em #plain>.tdm-st #plain>.tdm-st>.tdm-chip #spaces>.tdm-st #quoted>.tdm-st')).toBe('');
+  });
+
+  test('an old web view indents what stands in the text itself, and nothing that should not be', () => {
+    const indented = which(on({ indent: 0.5 }, { old: true }), 'text-indent', '0.5em');
+    expect(indented(`${PARAGRAPHS} #heading #item`)).toBe('#note #plain #arabic #word #letter');
+    expect(indented(translated('#plain #spaces #boxedSpaces #divider'))).toBe(translated('#plain #spaces #boxedSpaces'));
+  });
+
+  test("the work's own indent goes on where the reader has none, and in what has a look of its own", () => {
+    const work = '#workskin .userstuff p { text-indent: 5em; } #workskin .userstuff .letter { text-indent: 3em; }';
+    expect(which(on({}, { work }), 'text-indent', '5em')('#plain #divider #quoted')).toBe('#plain #divider #quoted');
+    const look = on({ indent: 2 }, { work });
+    expect(['#plain', '#quoted', '#divider', '#letter', '#letter>.tdm-tr'].map(id => look(id, 'text-indent'))).toEqual([
+      '2em', '2em', '5em', '3em', '3em',
+    ]);
+  });
+
+  test.each([[undefined], [true]])('the letters of the whole chapter stand further apart, but for those that join (an old web view: %s)', old => {
+    const spaced = which(on({ letters: 5 }, { old }), 'letter-spacing', '0.05em');
+    const others = PARAGRAPHS.replace(' #arabic', '');
+    expect(spaced(`${PARAGRAPHS} #heading #item`)).toBe(`${others} #heading #item`);
+    const joined = '#arabic #arabic>em #word>em #quotedArabic #arabicLetter';
+    expect(which(on({ letters: 5 }, { old }), 'letter-spacing', 'normal')(`${joined} #plain>em`)).toBe(joined);
+    expect(spaced(translated(`${PARAGRAPHS} #quotedArabic`))).toBe(translated(`${PARAGRAPHS} #quotedArabic`));
+  });
+
+  test("the work's own letter spacing: a rule for every paragraph gives way, a look of its own stays", () => {
+    const work = '#workskin .userstuff p { letter-spacing: 3px; } #workskin .userstuff .letter { letter-spacing: 9px; }';
+    const look = on({ letters: 20 }, { work });
+    expect(['#plain', '#quoted', '#letter', '#arabicLetter'].map(id => look(id, 'letter-spacing'))).toEqual(['0.2em', '0.2em', '9px', '9px']);
+  });
 });
 
 test('the margins: the edge of the window, and the longest line, which a tablet has of its own', () => {
