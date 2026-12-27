@@ -9,6 +9,7 @@ import { EDGE_TO_EDGE } from './edgeToEdge';
 import { IS_MAC } from './tablet';
 
 const native = NativeModules.ReadingScreen;
+const IS_ANDROID = Platform.OS === 'android';
 
 /** Not on a Mac: its screens are not the app's to change. */
 export const HAS_BRIGHTNESS = !!native && !IS_MAC;
@@ -22,18 +23,17 @@ const SETTLED = 300;
 // Android's brightness is an amount of light, of which the eye takes a twelfth for half of all there
 // is. Its own slider goes by the curve called hybrid log-gamma, from the darkest that the device
 // allows, and so does the one here. What iOS takes is the place of its slider.
-const CURVED = Platform.OS === 'android';
 let darkest = 0.01;
 const A = 0.17883277;
 const B = 0.28466892;
 const C = 0.55991073;
 const toLight = place => {
-  if (!CURVED) return place;
+  if (!IS_ANDROID) return place;
   const twelfths = place <= 0.5 ? (2 * place) ** 2 : Math.exp((place - C) / A) + B;
   return darkest + ((1 - darkest) * twelfths) / 12;
 };
 const toPlace = light => {
-  if (!CURVED) return light;
+  if (!IS_ANDROID) return light;
   const twelfths = (12 * Math.max(0, light - darkest)) / (1 - darkest);
   return Math.min(1, twelfths <= 1 ? Math.sqrt(twelfths) / 2 : A * Math.log(twelfths - B) + C);
 };
@@ -91,10 +91,13 @@ export function useReadingScreen(focused, keepOn) {
     if (!native || !focused) return undefined;
     let current = true;
     let resting = false;
+    // Another app is in use. It can be the other half of a split screen: this half is still seen then,
+    // and up to Android 9 no timer runs in it that would let the screen go off.
+    let away = false;
     let timer;
     const send = () => {
       const { own } = brightness;
-      native.set(keepOn && !resting, HAS_BRIGHTNESS && own !== null ? toLight(own) : -1);
+      native.set(keepOn && !resting && !away, HAS_BRIGHTNESS && own !== null ? toLight(own) : -1);
     };
     const rest = value => {
       resting = value;
@@ -114,10 +117,12 @@ export function useReadingScreen(focused, keepOn) {
     let settling;
     const appState = AppState.addEventListener('change', state => {
       clearTimeout(settling);
-      if (state === 'active') settling = setTimeout(comeBack, SETTLED);
+      away = IS_ANDROID && state !== 'active';
+      if (away) send();
+      else if (state === 'active') settling = setTimeout(comeBack, SETTLED);
     });
     // Android's notifications only take the focus from the app, and have the brightness in them too.
-    const focus = CURVED ? AppState.addEventListener('focus', lookAtBrightness) : null;
+    const focus = IS_ANDROID ? AppState.addEventListener('focus', lookAtBrightness) : null;
     const unsubscribe = subscribe(send);
     awake.current();
     send();
