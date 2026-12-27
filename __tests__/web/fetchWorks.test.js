@@ -10,6 +10,7 @@ jest.mock('../../main/web/requestManager', () => ({ __esModule: true, default: j
 jest.mock('../../main/web/pacedFetch', () => ({}));
 jest.mock('../../main/web/userAgent', () => ({}));
 jest.mock('../../main/storage/Credentials', () => ({ getUsername: async () => 'reader' }));
+jest.mock('i18next', () => ({ t: key => key }));
 
 const blurb = stats =>
   '<li id="work_7" class="work blurb group" role="article"><h4 class="heading"><a href="/works/7">Tea</a></h4>' +
@@ -69,6 +70,49 @@ test.each([
   expect(parseWorkElements([doc.getElementById('bookmark_5')])[0].id).toBe(id);
 });
 
+const LISTS = [
+  ['a search', 'work', () => fetchFilteredWorks({ 'work_search[query]': 'tea' })],
+  ["a tag's works", 'work', () => fetchTagWorks('Winter')],
+  ['the bookmarks', 'bookmark', () => fetchBookmarks(1)],
+  ['marked for later', 'work', () => fetchMarkedLater(1)],
+  ["a reader's works", 'work', () => fetchUserWorks(1)],
+];
+
+describe('a page without an entry', () => {
+  const quiet = () => jest.spyOn(console, 'error').mockImplementation(() => {});
+  afterEach(() => console.error.mockRestore?.());
+  const inMain = inside => `<html><body><div id="main">${inside}</div></body></html>`;
+
+  test.each(LISTS)('is an empty list: %s', async (_name, kind, load) => {
+    for (const empty of [`<ol class="${kind} index group"></ol>`, '<p>No results found.</p>']) {
+      getUrl.mockResolvedValueOnce(inMain(`<h2 class="heading">0 Works by reader</h2>${empty}`));
+      expect(await load()).toMatchObject({ works: [], hasMore: false });
+    }
+  });
+
+  // The network of a hotel answers with a page of its own.
+  test.each(LISTS)('is an error when it is not of AO3: %s', async (_name, _kind, load) => {
+    quiet();
+    for (const page of ['<html><body><h1>Welcome</h1><ul><li>Accept</li></ul></body></html>', '<html></html>', 'OK']) {
+      getUrl.mockResolvedValueOnce(page);
+      await expect(load()).rejects.toThrow('ao3_page_unknown');
+    }
+  });
+
+  test.each(LISTS)('that AO3 does not send is an error: %s', async (_name, _kind, load) => {
+    quiet();
+    getUrl.mockRejectedValueOnce(new Error('offline'));
+    await expect(load()).rejects.toThrow('offline');
+  });
+
+  // AO3 then sends another page of its own, with the way to log in at its top.
+  test('is no empty list of the works marked for later when the login has ended', async () => {
+    const page = inMain('<form action="/users/login"></form>');
+    getUrl.mockResolvedValueOnce(page.replace('<body>', '<body><a href="/users/login">Log In</a>'));
+    await expect(fetchMarkedLater(1)).rejects.toThrow('screen_read_later_error_not_logged_in');
+  });
+});
+
 // How AO3 writes the entries that are no work any more, or not yet, is not known here: these have
 // what the app looks for left out.
 describe('an entry that is no work', () => {
@@ -81,13 +125,6 @@ describe('an entry that is no work', () => {
     '<dl class="stats"><dd class="chapters">1/1</dd></dl>';
   const DELETED = '<p class="message">Gone</p><h5 class="byline heading">Bookmarked by <a href="/users/reader">reader</a></h5>';
   const HIDDEN = '<h4 class="heading">Mystery Work</h4><h5 class="fandoms heading"><a href="/tags/Winter/works">Winter</a></h5>';
-  const LISTS = [
-    ['a search', 'work', () => fetchFilteredWorks({ 'work_search[query]': 'tea' })],
-    ["a tag's works", 'work', () => fetchTagWorks('Winter')],
-    ['the bookmarks', 'bookmark', () => fetchBookmarks(1)],
-    ['marked for later', 'work', () => fetchMarkedLater(1)],
-    ["a reader's works", 'work', () => fetchUserWorks(1)],
-  ];
   const answer = (kind, ...insides) =>
     getUrl.mockResolvedValueOnce(
       `<html><body><div id="main"><ol class="index group">${insides.map((inside, i) => entry(kind, i + 1, inside)).join('')}</ol></div></body></html>`,

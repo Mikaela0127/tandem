@@ -1113,5 +1113,6 @@
   "keys_search": "搜尋",
   "keys_page_down": "向下翻頁",
   "keys_page_up": "向上翻頁",
-  "whole_work_reason_changed": "這項翻譯所用的服務或模型已更改或刪除。點「繼續」改用當前的服務。"
+  "whole_work_reason_changed": "這項翻譯所用的服務或模型已更改或刪除。點「繼續」改用當前的服務。",
+  "ao3_page_unknown": "收到的頁面不是 AO3 的。有些 Wi-Fi 要先登入才能上網，登入前會顯示自己的頁面。"
 }

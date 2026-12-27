@@ -1,3 +1,4 @@
+import i18n from 'i18next';
 import { Work } from '../../storage/models/work';
 import getUrl from '../requestManager';
 import { parseListDate } from '../../utils/dates';
@@ -153,8 +154,20 @@ export function parseWorkElements(workElements) {
 // AO3 puts this many entries on a page.
 const PAGE_SIZE = 20;
 
-/** The works on a page of a list, and whether a page may follow. An entry that is no work fills it, too. */
-export const worksOnPage = entries => ({ works: parseWorkElements(entries), hasMore: entries.length >= PAGE_SIZE });
+// The works on a page of a list, and whether a page may follow. An entry that is no work fills it, too.
+const worksOnPage = entries => ({ works: parseWorkElements(entries), hasMore: entries.length >= PAGE_SIZE });
+
+/**
+ * A list of AO3, which can be empty, and its page. `kind`: what the class of an entry has in it. Throws for a
+ * page that is none of AO3's: all that AO3 says stands in one element, the network of a hotel does not know that.
+ */
+export function listOnPage(html, kind = 'work blurb') {
+  const doc = new DomParser().parseFromString(html, 'text/html');
+  const entries = Array.from(doc?.getElementsByTagName('li') ?? []).filter(li => li.getAttribute('class')?.includes(kind));
+  // Of a text without any markup the parser makes a document without a root.
+  if (!entries.length && !(doc?.documentElement && doc.getElementById('main'))) throw new Error(i18n.t('ao3_page_unknown'));
+  return { ...worksOnPage(entries), doc };
+}
 
 function parseWorkElement(workElement) {
     let workId = workElement.getAttribute("id")?.replace("work_", "") || null;
@@ -287,12 +300,7 @@ export async function fetchFilteredWorks(filters = {}, page = 1) {
           throw "Failed to load works";
         }
 
-        const doc = new DomParser().parseFromString(response, "text/html");
-
-        const workElements = Array.from(doc.getElementsByTagName("li"))
-            .filter(li => li.getAttribute("class")?.includes("work blurb"));
-
-        const { works, hasMore } = worksOnPage(workElements);
+        const { works, hasMore, doc } = listOnPage(response);
         const paginationInfo = extractPaginationInfo(doc);
 
         console.log(`Found ${works.length} works on page ${paginationInfo.currentPage} of ${paginationInfo.maxPages}`);

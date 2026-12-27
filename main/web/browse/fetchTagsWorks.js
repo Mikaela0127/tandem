@@ -1,7 +1,6 @@
-import { extractPaginationInfo, worksOnPage } from './fetchWorks';
+import { extractPaginationInfo, listOnPage } from './fetchWorks';
 import getUrl from '../requestManager';
 
-let DomParser = require('react-native-html-parser').DOMParser;
 
 function buildTagSearchParams(filters = {}, page = 1) {
   const params = new URLSearchParams();
@@ -188,12 +187,7 @@ export async function fetchTagWorks(tagName, filters = {}, page = 1) {
     const response = await getUrl(url);
     console.log(response);
 
-    const doc = new DomParser().parseFromString(response, 'text/html');
-
-    const workElements = Array.from(doc.getElementsByTagName('li'))
-      .filter(li => li.getAttribute('class')?.includes('work blurb'));
-
-    const { works, hasMore } = worksOnPage(workElements);
+    const { works, hasMore, doc } = listOnPage(response);
     const paginationInfo = extractPaginationInfo(doc);
 
     console.log(

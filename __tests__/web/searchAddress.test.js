@@ -7,7 +7,7 @@ import { OLD_FORMS, SEARCH_FORMS } from '../helpers/searchForms';
 
 jest.mock('../../main/web/requestManager', () => ({
   __esModule: true,
-  default: jest.fn(async () => '<html><body><ol></ol></body></html>'),
+  default: jest.fn(async () => '<html><body><div id="main"><ol></ol></div></body></html>'),
 }));
 
 beforeEach(() => jest.spyOn(console, 'log').mockImplementation(() => {}));
