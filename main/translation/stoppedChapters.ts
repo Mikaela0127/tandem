@@ -3,7 +3,7 @@
 // A chapter is named by its work, its id and the language it is translated into.
 
 import AsyncStorage from '@react-native-async-storage/async-storage';
-import { idNow } from '../storage/chapterIds';
+import { idNow, onlyChapterId } from '../storage/chapterIds';
 import { STOPPED_CHAPTERS_KEY } from './deviceOnlyKeys';
 import type { TargetLang } from './providers/types';
 
@@ -21,6 +21,15 @@ export const stopName = (workId: number | string, chapterId: number | string, ta
 function nameNow(name: string): string {
   const [workId, chapterId, target] = name.split(':');
   return stopName(workId, idNow(chapterId), target as TargetLang);
+}
+
+// Tells whether a name means this chapter. The only chapter of a work can have its first id again, from
+// an older library that is restored: then it is any of its work, as in lookupChapter (cache.ts).
+function meaning(name: string): (one: string) => boolean {
+  const now = nameNow(name);
+  const [workId, chapterId, target] = now.split(':');
+  if (Number(chapterId) !== onlyChapterId(workId)) return one => nameNow(one) === now;
+  return one => one.startsWith(`${workId}:`) && one.endsWith(`:${target}`);
 }
 
 // Throws when the storage cannot be read.
@@ -51,20 +60,20 @@ function change(edit: (list: string[]) => string[]): Promise<void> {
 export const loadStopped = (): Promise<string[]> => stored().catch(() => []);
 
 export function isStopped(list: string[], name: string): boolean {
-  const wanted = nameNow(name);
-  for (const [one, stopped] of said) if (nameNow(one) === wanted) return stopped;
-  return list.some(one => nameNow(one) === wanted);
+  const isIt = meaning(name);
+  const told = [...said].filter(([one]) => isIt(one));
+  return told.length ? told.some(([, stopped]) => stopped) : list.some(isIt);
 }
 
 /** Counts at once. `keep`: also after the next start of the app. */
 export function setStopped(name: string, stopped: boolean, keep: boolean): Promise<void> {
-  for (const one of [...said.keys()]) if (nameNow(one) === nameNow(name)) said.delete(one);
+  [...said.keys()].filter(meaning(name)).forEach(one => said.delete(one));
   said.set(name, stopped);
   if (!keep) return Promise.resolve();
-  return change(list => [
-    ...list.filter(one => nameNow(one) !== nameNow(name)),
-    ...(stopped ? [nameNow(name)] : []),
-  ]);
+  return change(list => {
+    const isIt = meaning(name);
+    return [...list.filter(one => !isIt(one)), ...(stopped ? [nameNow(name)] : [])];
+  });
 }
 
 /** For the only chapter of a work, whose old id nobody knows after the next start (onlyChapter.js). */

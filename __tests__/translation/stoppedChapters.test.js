@@ -422,6 +422,36 @@ describe('a chapter that the reader has stopped', () => {
     expect(sent).toEqual([]);
     expect(app.line()).toBe(STOPPED);
   });
+
+  // As its translation is (lookupChapter in cache.ts).
+  it('is known when the library has it as the only chapter again, restored from an older backup', async () => {
+    const { only } = app.names;
+    await app.close();
+    const { moveChapter } = require('../../main/translation/cache');
+    const { renameStopped } = require('../../main/translation/stoppedChapters');
+    await stopAtTwo(only);
+    await app.close();
+    await moveChapter(mockDb, WORK, only, 71);
+    await renameStopped(WORK, only, 71);
+    await startApp();
+    await app.open(only);
+    await expectStopped();
+
+    // And the stop ends under both ids.
+    await app.tap('translation_reader_resume');
+    await finish();
+    expect(list()).toEqual([]);
+  });
+
+  it('does not stop the only chapter of another work, nor another language', async () => {
+    const { isStopped, setStopped, stopName } = require('../../main/translation/stoppedChapters');
+    await setStopped(stopName(WORK, 71, 'zh-Hans'), true, true);
+    const { only } = app.names;
+    expect(isStopped(list(), stopName(WORK, only, 'zh-Hans'))).toBe(true);
+    expect(isStopped(list(), stopName(WORK, only, 'zh-Hant'))).toBe(false);
+    expect(isStopped(list(), stopName(8, -8, 'zh-Hans'))).toBe(false);
+    expect(isStopped(list(), stopName(WORK, 72, 'zh-Hans'))).toBe(false);
+  });
 });
 
 describe('a stop that is not stored', () => {
