@@ -2,7 +2,19 @@ import { fetchKudoAuthenticityToken } from '../account/fetchAuthenticityToken';
 import { getCredsToken } from '../../storage/Credentials';
 import { AO3_USER_AGENT } from '../userAgent';
 import { pacedFetch } from '../pacedFetch';
+import { Ao3Refusal, errorOn, noticeIn } from './ao3Answer';
 
+// AO3 says what has become of kudos under the text, at the anchor it leads to (kudos_controller.rb). Only the part
+// from there on is AO3's: the text above it can be long, and hold such words and boxes as well.
+const atKudos = html => {
+  const start = html.lastIndexOf('id="kudos_message"');
+  return start < 0 ? '' : html.slice(start);
+};
+
+/**
+ * @returns {Promise<'sent'|'before'|false>} `'before'` if this reader has left kudos on the work already, false if
+ *   the answer is no page of the work. AO3's other refusals are thrown (Ao3Refusal).
+ */
 export default async function sendKudo(workId) {
   try {
     // Get the authenticity token
@@ -39,26 +51,22 @@ export default async function sendKudo(workId) {
       );
     }
 
-    // Check if kudos was successful by examining the response
-    // AO3 typically redirects back to the work page after successful kudos
-    if (response.url.includes(`/works/${workId}`)) {
+    const html = await response.text();
+    const answer = atKudos(html);
+    const thanked = noticeIn(answer, 'kudos_notice') !== '';
+    const against = thanked ? '' : noticeIn(answer, 'kudos_error') || errorOn(html);
+    if (/already left kudos/i.test(against)) return 'before';
+    if (against) throw new Ao3Refusal(against);
+    // Some pages of the work have no room for the notice, such as the one that asks before a work for adults.
+    if (thanked || response.url.includes(`/works/${workId}`)) {
       console.log('Kudos sent successfully!');
-      return true;
-    }
-
-    const responseText = await response.text();
-    if (
-      responseText.includes('Thank you for leaving kudos!') ||
-      responseText.includes('already left kudos')
-    ) {
-      console.log('Kudos processed (may have already been given)');
-      return true;
+      return 'sent';
     }
 
     console.warn('Kudos request completed but success unclear', response.status);
     return false;
   } catch (error) {
-    console.error('Error sending kudos:', error);
+    if (!(error instanceof Ao3Refusal)) console.error('Error sending kudos:', error);
     throw error;
   }
 }
