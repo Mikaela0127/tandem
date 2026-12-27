@@ -89,7 +89,7 @@ test('the check in the background first finishes a logout that was cut off', asy
   }));
   require('react-native-notify-kit').default.registerForegroundService = () => {};
   jest.doMock('../../main/web/account/logout', () => ({
-    finishInterruptedLogout: () => Promise.resolve().then(() => steps.push('the logout')),
+    finishInterruptedLogout: () => new Promise(done => setImmediate(done)).then(() => steps.push('the logout')),
   }));
   jest.doMock('../../main/storage/jsonSettings', () => ({
     getJsonSettings: async () => { steps.push('the check'); throw new Error('that is enough'); },

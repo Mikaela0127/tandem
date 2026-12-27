@@ -97,6 +97,8 @@ const getAll = jest.fn(async () => []);
 jest.doMock('../../main/storage/dao/WorkDAO', () => ({ WorkDAO: class { getAll = getAll; } }));
 jest.doMock('../../main/storage/jsonSearches', () => ({ setTempPreset: () => {} }));
 jest.doMock('../../main/storage/jsonSettings', () => ({ getJsonSettings: async () => ({ finishedOnboarding: true }) }));
+const finishInterruptedLogout = jest.fn();
+jest.doMock('../../main/web/account/logout', () => ({ finishInterruptedLogout }));
 jest.doMock('../../main/translation/configStore', () => ({ initTranslationKeys: async () => {} }));
 jest.doMock('../../main/utils/accessibility', () => ({ hiddenFromScreenReader: () => ({}), silenceIcons: () => {} }));
 jest.doMock('../../main/utils/shell', () => ({
@@ -250,6 +252,10 @@ test('the app starts without the search of its last run, though its modules may 
 });
 
 // The files and translations of chapters that have another id since the library was opened.
+test('the rest of a logout that was cut off is done when the app starts', () => {
+  expect(finishInterruptedLogout).toHaveBeenCalled();
+});
+
 test('what belongs to the library has followed before a page or a download looks for it', async () => {
   act(() => tree.unmount());
   processQueue.mockClear();
