@@ -1,6 +1,7 @@
 // The whole reader on a phone, with the store, the sheets and the pages that the app has: what is
 // chosen reaches the open page, what stands around it, and the next chapter.
 import React from 'react';
+import { Platform } from 'react-native';
 import { act, create } from 'react-test-renderer';
 import { DEFAULTS, loadReaderSettings, patchReaderSettings } from '../../main/reader/readerSettings';
 import { ReaderWrapper } from '../../main/screens/readerScreen';
@@ -14,6 +15,7 @@ const mockNavigationBar = [];
 const mockDialogs = [];
 const mockFocused = [];
 const mockAppState = new Set();
+let mockInFront = true;
 let mockBack = [];
 let mockScreenReader = false;
 jest.mock('react-native', () => ({
@@ -26,8 +28,8 @@ jest.mock('react-native', () => ({
   ActivityIndicator: 'ActivityIndicator',
   Animated: { Value: class {}, View: 'Animated.View', timing: () => ({ start: () => {} }) },
   AppState: {
-    addEventListener: (_name, listener) => {
-      mockAppState.add(listener);
+    addEventListener: (event, listener) => {
+      if (event === 'change') mockAppState.add(listener);
       return { remove: () => mockAppState.delete(listener) };
     },
   },
@@ -85,7 +87,7 @@ jest.mock('react-native-fs', () => ({ DocumentDirectoryPath: '/d', CachesDirecto
 jest.mock('@react-native-async-storage/async-storage', () => ({ getItem: async () => null, mergeItem: async () => {} }));
 jest.mock('@react-native-community/slider', () => 'Slider');
 jest.mock('@react-native-documents/picker', () => ({}));
-jest.mock('@react-navigation/native', () => ({ useIsFocused: () => true, useNavigation: () => ({ goBack: () => {} }) }));
+jest.mock('@react-navigation/native', () => ({ useIsFocused: () => mockInFront, useNavigation: () => ({ goBack: () => {} }) }));
 jest.mock('react-i18next', () => {
   const t = key => key;
   return { useTranslation: () => ({ t, i18n: { language: 'en' } }) };
@@ -130,6 +132,11 @@ const wear = appTheme => {
     if (tree) tree.update(reader);
     else tree = create(reader, { createNodeMock: element => element });
   });
+};
+// Another page comes over the reader, or goes again.
+const cover = covered => {
+  mockInFront = !covered;
+  return wear(themes.light);
 };
 const page = () => tree.root.findByType('Page').props;
 const say = data => act(async () => page().onMessage({ nativeEvent: { data: JSON.stringify(data) } }));
@@ -278,9 +285,28 @@ test("Android's buttons under the comments go by the paper, also when the app co
   expect(given()).toBe(true);
   await appState('active');
   expect(given()).toBe(true);
+  // Under a page that was opened from the comments.
+  await cover(true);
+  await appState('active');
+  expect(given()).toBeUndefined();
+  await cover(false);
+  expect(given()).toBe(true);
   act(() => tree.root.findByType('Modal').props.onRequestClose());
   await appState('active');
   expect(given()).toBeUndefined();
+});
+
+test('a page opened from the comments shows, and they are there again after it', async () => {
+  const comments = () => tree.root.findByType('Modal').props.visible;
+  await press('component_comments_title');
+  await cover(true);
+  // Android has taken them away with the reader.
+  expect(comments()).toBe(true);
+  jest.replaceProperty(Platform, 'OS', 'ios');
+  await cover(true);
+  expect(comments()).toBe(false);
+  await cover(false);
+  expect(comments()).toBe(true);
 });
 
 describe('a screen reader', () => {

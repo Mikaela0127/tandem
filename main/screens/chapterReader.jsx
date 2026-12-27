@@ -478,14 +478,16 @@ const ChapterReader = ({
 
   // On a phone the comments cover everything. Android's buttons under them are dressed as they show,
   // again for another paper, and whenever the app comes back: React Native then goes by its theme.
+  // A page opened from the comments has the buttons for itself.
+  const focused = useIsFocused();
   useEffect(() => {
-    if (!commentsVisible) return undefined;
+    if (!commentsVisible || !focused) return undefined;
     dressDialog(currentTheme);
     const appState = AppState.addEventListener('change', state => {
       if (state === 'active') dressDialog(currentTheme);
     });
     return () => appState.remove();
-  }, [commentsVisible, currentTheme]);
+  }, [commentsVisible, focused, currentTheme]);
 
   const handleForwardButton = useCallback(async () => {
     if (!hasNextChapter) return;
@@ -645,7 +647,6 @@ const ChapterReader = ({
     ]
   );
 
-  const focused = useIsFocused();
   useBack(closeTool, focused && tool !== null);
   // Else Android spends the first arrow or space on finding a view for the focus.
   useEffect(() => {
@@ -1047,10 +1048,12 @@ const ChapterReader = ({
         ) : null}
         {translation.overlay}
 
+        {/* Android takes a dialog away with the page under it. On iOS it would hide a page that is
+            opened from it, as that of a comment's author. */}
         {IS_TABLET ? null : (
           <Modal
             transparent={false}
-            visible={commentsVisible}
+            visible={commentsVisible && (focused || Platform.OS === 'android')}
             statusBarTranslucent={EDGE_TO_EDGE}
             navigationBarTranslucent={EDGE_TO_EDGE}
             onShow={() => dressDialog(currentTheme)}
