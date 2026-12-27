@@ -283,6 +283,51 @@ describe('reader session', () => {
     expect(t.requests.flatMap(r => r.segments.map(s => s.text))).toEqual(['Paragraph 3.', 'Paragraph 4.', 'Paragraph 5.']);
   });
 
+  test('what is tried again looks like it at once, and is asked about as the chapter was', async () => {
+    let useless = true;
+    const asks: number[] = [];
+    const t = await setup(req => (useless ? { ...translateAll(req), translations: new Map() } : translateAll(req)), undefined, {
+      approve: ({ segments }) => asks.push(segments) > 5,
+    });
+    await t.session.onSegments(segsOf(4));
+    t.session.approve();
+    await settle();
+    expect(t.last()).toMatchObject({ failed: 4, running: false });
+    useless = false;
+    const sent = t.requests.length;
+    t.sent.length = 0;
+    t.session.retryFailed();
+    await settle();
+    expect(t.states('none')).toEqual([0, 1, 2, 3]);
+    expect(asks).toEqual([4, 4]);
+    expect(t.requests).toHaveLength(sent);
+    t.session.approve();
+    await settle();
+    expect(t.last()).toMatchObject({ done: 4, failed: 0, running: false });
+  });
+
+  test('a long paragraph of which one part was declined goes on saying so', async () => {
+    let many = true;
+    const t = await setup(
+      req => {
+        if (req.segments.some(s => s.text.startsWith('Sentence 0.'))) throw new TranslationError('refusal');
+        if (many) throw new TranslationError('rate_limit');
+        return translateAll(req);
+      },
+      { concurrency: 1, batchSegments: 1, batchChars: 2500 },
+    );
+    const text = Array.from({ length: 400 }, (_, i) => `Sentence ${i}.`).join(' ');
+    await t.session.onSegments([{ seg: 0, text, kind: 'body' }]);
+    await settle();
+    expect(t.last().error?.kind).toBe('rate_limit');
+    many = false;
+    t.session.resume();
+    await settle();
+    expect(t.last()).toMatchObject({ total: 1, declined: 1, running: false, error: null });
+    const states = t.sent.flatMap(c => (c.cmd === 'state' ? (c.items as { state: string }[]).map(i => i.state) : []));
+    expect(states[states.length - 1]).toBe('declined');
+  });
+
   test('stop cancels the chapter; resume finishes it', async () => {
     let release: () => void = () => undefined;
     const gate = new Promise<void>(r => (release = r));

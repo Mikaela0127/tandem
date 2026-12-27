@@ -440,13 +440,15 @@ export function createReaderSession(input: SessionInput, deps: SessionDeps): Rea
   }
 
   // 'failed' and 'declined' change the segment's state; 'waiting' and 'none' only
-  // change what the page shows.
+  // change what the page shows, and not for a paragraph that has failed: another part
+  // of it may still be on its way.
   function setStates(list: number[], state: WireState) {
     const items: { seg: number; state: WireState }[] = [];
     for (const seg of list) {
       const s = segs.get(seg);
       if (!s) continue;
       if (state === 'failed' || state === 'declined') s.state = state;
+      else if (s.state === 'failed' || s.state === 'declined') continue;
       items.push({ seg, state });
     }
     if (items.length) send({ cmd: 'state', items });
@@ -975,14 +977,18 @@ export function createReaderSession(input: SessionInput, deps: SessionDeps): Rea
       const s = n == null ? null : segs.get(n);
       if (s && (s.state === 'failed' || s.state === 'declined')) requeueSegment(n!, false);
     },
-    // Not by hand, as retry(): what a job has out for them meanwhile is waited for.
+    // Not by hand, as retry(): what a job has out for them meanwhile is waited for, and as they can be
+    // the whole chapter, the reader is asked about the cost again.
     retryFailed() {
-      for (const s of segs.values()) {
-        if (s.state !== 'failed') continue;
+      const failed = [...segs.values()].filter(s => s.state === 'failed');
+      if (!failed.length) return;
+      for (const s of failed) {
         s.byHand = false;
         enqueue(s);
       }
-      pump();
+      setStates(failed.map(s => s.seg), 'none');
+      approved = false;
+      proceed();
     },
     retranslate(seg) {
       const n = asSeg(seg);
