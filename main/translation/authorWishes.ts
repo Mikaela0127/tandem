@@ -244,9 +244,9 @@ const WANT_NOT = "\\b(?:i|we) (?:\\w+ )?(?:do not|don'?t) want";
 const RULES_OF_OTHERS =
   '\\boriginal (?:author|writer|creator|poster|artist|work|fic|story)|\\b(?:rules?|guidelines|participants?|submissions?|entries)\\b(?=.*\\b(?:no|not|don\'?t|never)\\b)';
 
-// "AI art", "AI comments": not about what is done with the work.
+// "AI art", "AI comments", "AI supporters": not about what is done with the work.
 const AI_MADE =
-  '(?!(?:[- ](?:generated|written|made|assisted))?[- ](?:comments?|art|artworks?|images?|pictures?|covers?|reviews?|slop|fics?|stories|writing|works|characters?|au|trolls?|detect(?:ors?|ion)|checkers?|bros?|users?|fans?)\\b)';
+  '(?!(?:[- ](?:generated|written|made|assisted))?[- ](?:comments?|art|artworks?|images?|pictures?|covers?|reviews?|slop|fics?|stories|writing|works|characters?|au|trolls?|detect(?:ors?|ion)|checkers?|bros?|users?|fans?|lovers?|haters?|supporters?|enthusiasts?|apologists?|artists?|authors?|writers?)\\b)';
 const AI = `(?<![\\w'])(?:(?:any|an?|your|generative|gen) )*(?:ai|a\\.i\\.?|artificial intelligences?|chat ?gpt|gpt|llms?|(?:large )?language models?|machine learning|chat ?bots?|character\\.ai|notebooklm|deepseek)(?![\\w']|-(?:chan|kun|san|sama))${AI_MADE}`;
 const AI_USE = '(?:training|scraping|scrapers?|learning|data ?mining|mining|datasets?)';
 const TO_AI = `(?:to|into|in|through|for|with|by|on|onto|via|using|as|train|training|teach|teaching) (?:(?!the )\\w+ ){0,3}?${AI}`;
@@ -283,7 +283,7 @@ const ENGLISH: Subject[] = [
       rule(`(?:^|[^\\w '] ?|${MY_WORK} |\\b(?:fics?|works|stor(?:y|ies)|this|mine) )(?:(?:may|must|shall|is|are) )?not (?:to )?be\\b${en(12)}[ ,/&+-]+translated(?=$|[^\\w ]| (?:or|and|nor|without|into|to|in${NOT_HOW}|by|for|on|anywhere|elsewhere|at all)\\b)`),
       rule(`\\b(?:can ?not|can't|should not|shouldn't) be ${REUSE}(?:e?d|ed)?\\b${en(10)}[ ,/&+-]+translated\\b`),
       rule(`${NOT}(?: \\w+){0,4} (?:consent|agree(?! with)|allow(?! (?:me|us)\\b)|permit|authori[sz]e|approve(?: of)?|(?:give|grant)(?: \\w+){0,4} (?:permission|consent|authori[sz]ation|rights?))\\b${en(24)}[ ,/&+-]+translat(?:ed|ions?|ing|e)\\b`, {
-        about: new RegExp(`${MY_WORK}|\\b(?:author|writer|creator)\\b|(?:^|[^\\w '] ?|\\b(?:i|we) (?:\\w+ )?)(?:do not|don'?t|will not|won'?t|cannot|can'?t|never|no longer)\\b`),
+        about: new RegExp(`${MY_WORK}|\\b(?:author|writer|creator)\\b(?! who\\b)|(?:^|[^\\w '] ?|\\b(?:i|we) (?:\\w+ )?)(?:do not|don'?t|will not|won'?t|cannot|can'?t|never|no longer)\\b`),
       }),
       rule(`\\byou (?:(?:may|must|shall) not|are not (?:allowed|permitted|authori[sz]ed) to|(?:do not|don'?t) have (?:\\w+ ){0,2}permission to)\\b${en(10)}[ ,/&+-]+translate\\b${NOT_ALL}${ALL}`),
       rule(`\\b(?:permission|consent) (?:is |has )?not (?:been )?(?:granted|given)\\b${en(8)}[ ,/&+-]+translat(?:e|ions?|ing)\\b`),
@@ -302,8 +302,8 @@ const ENGLISH: Subject[] = [
   {
     not: new RegExp(RULES_OF_OTHERS),
     rules: [
-      rule(`${INNER}${DONT} (?:${REUSE}|enter|insert|submit|give|paste|plug|run|send|add|expose|subject|process|hand|throw|dump|translate|store|make|turn)(?= (?:${THE_WORK}|any (?:part|portion)s? of|to|in|into|through|for|or|and|nor|anything|everything)\\b|[,/&])${en(16)}[ ,/&+-]+${TO_AI}`),
-      rule(`${INNER}${DONT} use ${AI}(?! (?:to|for) (?:writ|mak|creat|generat|draw|comment|leav|repl))(?:[ ,/]+[\\w'-]+){0,8}? (?:on|with|for|to|\\w+e?|or|and) (?:(?:any|parts?|all) of )?(?:my|this|these) (?:\\w+ )?(?:works?|fics?|fanfics?|fan ?fictions?|stor(?:y|ies)|writings?|texts?|chapters?|series|content)\\b`),
+      rule(`${INNER}${DONT} (?:${REUSE}|enter|insert|submit|give(?! in\\b)|paste|plug|run|send|add|expose|subject|process|hand|throw|dump|translate|store|make|turn)(?= (?:${THE_WORK}|any (?:part|portion)s? of|to|in|into|through|for|or|and|nor|anything|everything)\\b|[,/&])${en(16)}[ ,/&+-]+${TO_AI}`),
+      rule(`${INNER}${DONT} use ${AI}(?! (?:to|for) (?:writ|mak|creat|generat|draw|comment|leav|repl|(?:fan ?)?art\\b|covers?\\b|illustrat|images?\\b|pictures?\\b))(?:[ ,/]+[\\w'-]+){0,8}? (?:on|with|for|to|\\w+e?|or|and) (?:(?:any|parts?|all) of )?(?:my|this|these) (?:\\w+ )?(?:works?|fics?|fanfics?|fan ?fictions?|stor(?:y|ies)|writings?|texts?|chapters?|series|content)\\b`),
       rule(`${INNER}${DONT} (?:train|teach) ${AI} (?:\\w+ ){0,3}(?:on|with|using|from|off) (?:any of )?(?:my|this|these)\\b`),
       rule(`${NOT}(?: \\w+){0,4} ${CONSENT}\\b${en(16)}[ ,/&+-]+${USED}\\b${en(16)} ${TO_AI}`, { about: new RegExp(MY_WORK) }),
       rule(`${NOT}(?: \\w+){0,4} ${CONSENT}(?: \\w+){0,2} ${AI}(?! to be)${en(4)}[ ,/&+-]+${USED}\\b${en(8)}[ ,/&+-]+${MY_WORK}`),
@@ -316,7 +316,8 @@ const ENGLISH: Subject[] = [
       rule(`(?:^|[^\\w '] ?|\\b(?:and|or) )no (?:\\w+[ ,/]+){0,4}?${AI}[- ]${AI_USE}\\b(?! (?:data|was|were|has|have|is|could|can|will|would|arc|montage|used|involved|needed)\\b)`),
       rule(`(?:^|[^\\w '] ?|\\b(?:and|or) )no ${FEEDING}\\b${en(12)}[ ,/&+-]+${AI}`, { before: new RegExp(MY) }),
       rule(`(?:^|[^\\w '] ?|\\b(?:is|are) )not (?:to be used )?(?:for|to train|for training|for use (?:in|by|with))(?: \\w+)? ${AI}`),
-      rule(`${NOT_WHERE}${AI}(?:[- ]${AI_USE}\\b)?${AND_OTHERS}${en(10, PLAIN)}${IS_REFUSED}(?! in\\b)`, { about: new RegExp(`${MY_WORK}|${AI}[- ]${AI_USE}\\b`) }),
+      // "In this story AI is forbidden" is about the world of the story.
+      rule(`${NOT_WHERE}${AI}(?:[- ]${AI_USE}\\b)?${AND_OTHERS}${en(10, PLAIN)}${IS_REFUSED}(?! in\\b)`, { about: new RegExp(`(?<!\\bin )${MY_WORK}|${AI}[- ]${AI_USE}\\b`) }),
       rule(`${AI} (?:may|must|shall|should|can) ?not be (?:trained|used) (?:on|with|for) (?:any of )?(?:my|this|these)\\b`),
       rule(`${NOT} (?:give|grant) ${AI} (?:any )?(?:permission|consent|rights?|access) to\\b${en(6)}[ ,/&+-]+${MY_WORK}`),
       rule(`\\bkeep (?:my|this|these)\\b${en(5)} (?:out of|away from|off) ${AI}`),
