@@ -344,8 +344,9 @@ const zh = (pattern: string) =>
     const at = PAIRS.indexOf(c);
     return at >= 0 && at % 2 === 0 ? `[${c}${PAIRS[at + 1]}]` : c;
   });
+// "他拒绝翻译这句话" is part of a story, and so is "翻译这封信" (ZH_OBJECT).
 const ZH_NO = zh(
-  '(?:请勿|切勿|勿|(?<!不|没|没有|未)(?:禁止|严禁|谢绝|拒绝)|(?<!巴|恨|舍|怪)不得|(?<!可)不可(?!能|思|避|或|爱|不|否|言|说|用)|(?<!他|她|它|我|你|要)不要|不允许|不准|不许|不授权|不接受|不开放|不同意|(?<!特|分|个|区|性|类|识|鉴|辨)别(?!的|人|处|名|称)|杜绝|(?<!不|自|监|囚|软|拘)禁)',
+  '(?:请勿|切勿|勿|(?<!不|没|没有|未)(?:禁止|严禁|谢绝)|(?<=^|[^\\u3400-\\u9fff]|文|品|篇|作者|本人|我|决|決|律|并|且|也|均|概|皆|都)拒绝|(?<!巴|恨|舍|怪)不得|(?<!可)不可(?!能|思|避|或|爱|不|否|言|说|用)|(?<!他|她|它|我|你|要)不要|不允许|不准|不许|不授权|不接受|不开放|不同意|(?<!特|分|个|区|性|类|识|鉴|辨)别(?!的|人|处|名|称)|杜绝|(?<!不|自|监|囚|软|拘)禁)',
 );
 const ZH_LIST = new RegExp(
   zh(
@@ -359,7 +360,7 @@ const ZH_TRANSLATE = zh('(?:翻译|机翻|汉化)');
 const ZH_AI = zh('(?:生成式)?(?:ai|人工智能|人工智慧|大(?:语言)?模型|chatgpt|gpt|deepseek|机器学习)');
 const ZH_AI_USE = zh('(?:训练|学习|投喂|喂养|抓取|爬取|翻译|机翻|续写|改写|仿写|模仿|洗稿|扩写|总结|二创|二改)');
 const ZH_OBJECT = zh(
-  '(?=$|[^\\w:\\u3400-\\u9fff]|或|和|与|及|以及|并|到|成|至|为|我|本|此|这|该|全文|文章|他人|任何|二|转|搬|改|等|行为|的行|用途|数据|模型)',
+  '(?=$|[^\\w:\\u3400-\\u9fff]|或|和|与|及|以及|并|到|成|至|为|我(?!的(?:话|信|诗|歌|日记))|本|此|这(?!一?(?:封|句|段|页|首|张|行|个词|个字|本))|该|全文|文章|他人|任何|二|转|搬|改|等|行为|的行|用途|数据|模型)',
 );
 
 const CHINESE: Subject[] = [
@@ -385,17 +386,18 @@ const CHINESE: Subject[] = [
   },
 ];
 
-// Japanese and Korean say it the other way round: first what, then that it is not to be done.
+// Japanese and Korean say it the other way round: first what, then that it is not to be done. In the past it is
+// somebody in the story who has refused.
 
 const JA_NO =
-  '(?:禁止(?!された|の(?:国|世界|街|町|村|星|時代)|(?:では|じゃ)(?:ありませ|な)|(?:し|され)(?:ては?(?:い|おり)?)?(?:ませ|な))|厳禁|禁じ(?!(?:ては?(?:い|おり)?)?(?:ませ|な))|お断り|遠慮|おやめ|お止め|お控え|不可(?!能|欠|解|思|避)|(?:し|なさら|させ|ませ|せ)ない(?:で|よう)|やめて|ダメ|だめ|ng(?!\\w)|許可(?:し|いたし|致し|して(?:い|おり)?)?(?:ま)?せん|認め(?:て(?:い|おり)?)?ません)';
+  '(?:禁止(?!(?:し|され)た|の(?:国|世界|街|町|村|星|時代)|(?:では|じゃ)(?:ありませ|な)|(?:し|され)(?:ては?(?:い|おり)?)?(?:ませ|な))|厳禁|禁じ(?!た|られた|(?:ては?(?:い|おり)?)?(?:ませ|な))|お断り|遠慮|おやめ|お止め|お控え|不可(?!能|欠|解|思|避)|(?:し|なさら|させ|ませ|せ)ない(?:で|よう)|やめて|ダメ|だめ|ng(?!\\w)|許可(?:し|いたし|致し|して(?:い|おり)?)?(?:ま)?せん|認め(?:て(?:い|おり)?)?ません)';
 const JA_LIST =
   /転載|無断|自作発言|複製|複写|転用|転売|使用|利用|二次|再配布|配布|改変|加工|引用|保存|スクショ|スクリーンショット|学習|生成|機械|自動|行為|目的|一切|全て|すべて|固く|堅く|厳に|絶対|含む|その他|他|言語|サイト|による|における|または|又は|もしくは|および|及び|ならびに|並びに|する|こと|して|読み込ませる?|読み込み?|読ませる?|読み取り|入力|要約|朗読|商用|販売|投稿|掲載|公開|アップロード|トレーニング|訓練|モデル|データ|素材|収集|スクレイピング|させる|させ|使う|など|等|翻訳|ai|[のをはもがやとにでへごお・、,/&+|()[\] ]/g;
 const JA_AI = '(?:ai|人工知能|chatgpt|機械学習|llm)(?![a-z])';
 const JA_AI_USE = '(?:への(?:使用|利用)|学習|入力|読み込|読ませ|翻訳|要約|データ|素材|トレーニング|訓練|収集|スクレイピング)';
 
 const KO_NO =
-  '(?:금지(?!된|[는가를]? ?아[님니닙]|[는가를]? ?[하되][지진] ?(?:는 ?)?[않안])|금합니다|금함|금해|엄금|불가(?!능|피)|불허|삼가|하지 ?(?:마|말)|(?:허용|허락|허가|원)하지|(?:허용|허락)되지|사절|거부)';
+  '(?:금지(?!된|했|하였|[는가를]? ?아[님니닙]|[는가를]? ?[하되][지진] ?(?:는 ?)?[않안])|금합니다|금함|금해|엄금|불가(?!능|피)|불허|삼가|하지 ?(?:마|말)|(?:허용|허락|허가|원)하지(?! ?않았)|(?:허용|허락)되지|사절|거부(?!했|하였|한|하는|당))';
 const KO_LIST =
   /무단으로|무단|전재|재업로드|재배포|배포|복제|복사|불펌|펌|캡처|캡쳐|스크랩|업로드|공유|수정|도용|가공|[12이]차|창작|사용|이용|활용|학습|입력|데이터|훈련|용|모델|생성형|상업적|목적|게시|타|사이트|커뮤니티|행위|일체|모든|모두|전부|절대|엄격히|하는|하시는|하거나|하고|하며|시키|것|기계|자동|및|또는|혹은|그리고|이나|에게|에서|으로|번역|ai|제발|글|작품|소설|팬픽|[이제내본나과와을를은는도의에로등 ,/·&+|()]/g;
 const KO_AI = '(?:ai|인공지능|챗 ?gpt|챗봇|chatgpt|기계 ?학습|llm)(?![a-z])';
@@ -427,6 +429,8 @@ const FR_MY = new RegExp(`\\b(?:mes|mon|ma|cette?|ces) (?:\\w+ )?${FR_WORK}\\b`)
 const FR_OBJECT = `(?=$|[^\\w ']| (?:(?:mes?|mon|ma|cette?|ces|la|les?) (?:\\w+ )?${FR_WORK}|l'histoire|ceci|cela|sans|ni|ou|et|svp|merci|s'il)\\b)`;
 const FR_NO =
   "(?:n'autorise|n'accepte|ne (?:permets|consens|veux|souhaite)|(?<!ne )(?:refuse(?! d[e'])|m'oppose)|(?<!n')interdis)";
+// "Il refuse que ses poèmes soient traduits" is part of a story.
+const FR_AUTHOR = /^\W*(?:refuse|n'a|ne )|\b(?:je|j|nous|on|mes|mon|ma|nos|notre|auteure?s?|autrice)\b/;
 const FR_FORBIDDEN = '(?<!\\b(?:pas|jamais|plus) )interdite?s?';
 
 const es = (n: number, between?: string) =>
@@ -445,6 +449,7 @@ const de = (n: number, between?: string) =>
 const DE_HEAD = "(?:^|[^\\w '] ?|\\bbitte (?:\\w+ ){0,8}?|\\bund )";
 const DE_AI = '(?<!\\w)(?:kis?(?:-\\w+)?|kunstliche[nr]? intelligenz(?:en)?|chatgpt|sprachmodelle?n?)(?!\\w)';
 const DE_MY = /\b(?:mein|diese)\w* (?:\w+ )?(?:geschicht|werk|text|fic|fanfi|arbeit|kapitel|stor)/;
+const DE_AUTHOR = /^\W*(?:erlaube|gestatte|genehmige|mochte|will|wunsche)\b|\b(?:ich|wir|mein\w*|unser\w*|autor\w*|verfasser\w*)\b/;
 const DE_REFUSED = '(?:nicht (?:erlaubt|gestattet|erwunscht|gewunscht)|(?<!\\b(?:nicht|nie|keineswegs) )(?:verboten|untersagt|unerwunscht))';
 
 const FRENCH: Subject[] = [
@@ -455,9 +460,9 @@ const FRENCH: Subject[] = [
       rule(`\\bne (?:l[ae]s? )?traduisez (?:pas|jamais)${FR_OBJECT}`),
       rule(`\\btraductions?\\b${withOthers('(?:la |les |toute )?(?:reproduction|(?:re)?publication|copie|adaptation|diffusion|distribution|utilisation|modification|(?:re-?)?post)s?', 'et|ou|ni')}${fr(8, PLAIN)} (?:${FR_FORBIDDEN}|non autorisees?|pas autorisees?|prohibees?)\\b(?! aux | a etre)`),
       rule('\\bpas de (?:\\w+(?:,| ni| ou| et)(?: de)? ){0,3}traductions?(?=,? (?:sans|svp|s\'il|merci|ni)\\b)'),
-      rule(`\\b${FR_NO}\\b${fr(10)} tradu(?:ctions?|ites?|its?|isiez|ise)\\b`),
-      rule(`\\bne donne (?:pas|aucune)\\b${fr(5)}[ '](?:autorisation|permission|accord)\\b${fr(5)}[ ']tradu(?:ire|ctions?)\\b`),
-      rule(`\\bn'autorise personne a\\b${fr(6)} traduire\\b`),
+      rule(`\\b${FR_NO}\\b${fr(10)} tradu(?:ctions?|ites?|its?|isiez|ise)\\b`, { about: FR_AUTHOR }),
+      rule(`\\bne donne (?:pas|aucune)\\b${fr(5)}[ '](?:autorisation|permission|accord)\\b${fr(5)}[ ']tradu(?:ire|ctions?)\\b`, { about: FR_AUTHOR }),
+      rule(`\\bn'autorise personne a\\b${fr(6)} traduire\\b`, { about: FR_AUTHOR }),
       rule(`\\b(?:${FR_FORBIDDEN}|interdiction(?: formelle| stricte| absolue)?|defense) de\\b${fr(6)} traduire${FR_OBJECT}`),
     ],
   },
@@ -506,8 +511,8 @@ const GERMAN: Subject[] = [
       rule(`\\bbitte (?:\\w+ ){0,3}?ubersetz(?:t|e|en sie)\\b${de(6)} nicht\\b`),
       rule('(?:^|[^\\w \'] ?|\\bbitte )keine (?:\\w+(?:,| und| oder|/) ?(?:keine )?){0,4}ubersetzung(?:en)?(?= (?:ohne|erlaubt|gestattet|bitte|meiner)\\b|, bitte)'),
       rule(`\\bubersetz(?:ung|ungen|en)\\b${withOthers('(?:das |die )?(?:kopieren|kopien?|\\w*verbreit\\w*|hochladen|repost\\w*|vervielfaltig\\w*|veroffentlich\\w*)', 'und|oder')}${de(8, PLAIN)} ${DE_REFUSED}\\b`),
-      rule(`\\b(?:erlaube|gestatte|genehmige|mochte|will|wunsche)\\b${de(3)} keine\\b${de(4)} ubersetzung(?:en)?\\b`),
-      rule(`\\b(?:erlaube|gestatte|genehmige|mochte|will|wunsche)\\b${de(3)} nicht\\b${de(10)} ubersetzt\\b`),
+      rule(`\\b(?:erlaube|gestatte|genehmige|mochte|will|wunsche)\\b${de(3)} keine\\b${de(4)} ubersetzung(?:en)?\\b`, { about: DE_AUTHOR }),
+      rule(`\\b(?:erlaube|gestatte|genehmige|mochte|will|wunsche)\\b${de(3)} nicht\\b${de(10)} ubersetzt\\b`, { about: DE_AUTHOR }),
       rule(`\\b(?:durfen|darf)\\b${de(6)} nicht\\b${de(8)} ubersetzt\\b`),
     ],
   },
