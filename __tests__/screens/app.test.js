@@ -91,8 +91,10 @@ let following;
 jest.doMock('../../main/storage/onlyChapter', () => ({ keepOnlyChapters: async ([moved]) => moved === 'work 7' && following }));
 const processQueue = jest.fn();
 jest.doMock('../../main/downloads/DownloadManager', () => ({ processQueue }));
-jest.doMock('../../main/storage/dao/SettingsDAO', () => ({ SettingsDAO: class { getSettings = async () => ({}); } }));
-jest.doMock('../../main/storage/dao/WorkDAO', () => ({ WorkDAO: class { getAll = async () => []; } }));
+let settings = {};
+jest.doMock('../../main/storage/dao/SettingsDAO', () => ({ SettingsDAO: class { getSettings = async () => settings; } }));
+const getAll = jest.fn(async () => []);
+jest.doMock('../../main/storage/dao/WorkDAO', () => ({ WorkDAO: class { getAll = getAll; } }));
 jest.doMock('../../main/storage/jsonSearches', () => ({ setTempPreset: () => {} }));
 jest.doMock('../../main/storage/jsonSettings', () => ({ getJsonSettings: async () => ({ finishedOnboarding: true }) }));
 jest.doMock('../../main/translation/configStore', () => ({ initTranslationKeys: async () => {} }));
@@ -120,6 +122,7 @@ const start = () =>
   });
 beforeEach(() => {
   over = [];
+  settings = {};
   return start();
 });
 afterEach(() => act(() => tree.unmount()));
@@ -258,6 +261,22 @@ test('what belongs to the library has followed before a page or a download looks
   await act(async () => followed());
   expect(place().type).toBe('Library');
   expect(processQueue).toHaveBeenCalledTimes(1);
+});
+
+// There can be thousands of them, each read by itself. The library reads its own page.
+test('the library and the waiting downloads wait for the settings, but not for a read of all stored works', async () => {
+  act(() => tree.unmount());
+  processQueue.mockClear();
+  getAll.mockClear();
+  let read;
+  settings = new Promise(resolve => (read = resolve));
+  await start();
+  expect(tree.root.findAll(({ type: view }) => PLACES.includes(view)).length).toBe(0);
+  expect(processQueue).not.toHaveBeenCalled();
+  await act(async () => read({ viewMode: 'small' }));
+  expect([place().type, place().props.viewMode]).toEqual(['Library', 'small']);
+  expect(processQueue).toHaveBeenCalledTimes(1);
+  expect(getAll).not.toHaveBeenCalled();
 });
 
 describe('a tap on a notification', () => {

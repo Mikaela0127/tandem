@@ -200,7 +200,6 @@ const AppWrapper = () => {
   const systemScheme = useColorScheme();
   const [isIncognitoMode, setIsIncognitoMode] = useState(false);
   const [viewMode, setViewMode] = useState('full');
-  const [books, setBooks] = useState([]);
   const [loading, setLoading] = useState(true);
   const [activeScreen, setActiveScreen] = useState('library');
   // AO3's bot check lies over the whole app until the reader has answered it.
@@ -223,17 +222,6 @@ const AppWrapper = () => {
   const [screens, setScreens] = useState([]);
 
   const [selectedCollection, setSelectedCollection] = useState(null);
-
-  const loadBooks = async () => {
-    try {
-      if (workDAO) {
-        const booksData = await workDAO.getAll();
-        setBooks(booksData);
-      }
-    } catch (error) {
-      console.error('Error loading books:', error);
-    }
-  };
 
   useEffect(forgetSearch, []);
   // The words that lead to a list opened now: those of the search page, if it is on show.
@@ -293,9 +281,7 @@ const AppWrapper = () => {
           setSearchTerm,
           libraryWords,
           setLibraryWords,
-          books,
           viewMode,
-          loadBooks,
           workDAO,
           historyDAO,
           progressDAO,
@@ -338,7 +324,6 @@ const AppWrapper = () => {
           setIsIncognitoMode,
           linkingUrl,
           setLinkingUrl,
-          setBooks,
           goTo,
           challengeShown,
           t,
@@ -656,9 +641,7 @@ const App = () => {
     setSearchTerm,
     libraryWords,
     setLibraryWords,
-    books,
     viewMode,
-    loadBooks,
     workDAO,
     historyDAO,
     progressDAO,
@@ -700,7 +683,6 @@ const App = () => {
     setIsIncognitoMode,
     linkingUrl,
     setLinkingUrl,
-    setBooks,
     goTo,
     readerOpen,
     challengeShown,
@@ -971,8 +953,6 @@ const App = () => {
       setIsIncognitoMode(loadedSettings.isIncognitoMode);
       setViewMode(loadedSettings.viewMode);
 
-      const booksData = await newWorkDAO.getAll();
-      setBooks(booksData);
       // Chapters that were still waiting when the app was ended show as being downloaded.
       processQueue();
     } catch (error) {
@@ -982,12 +962,6 @@ const App = () => {
       setLoading(false);
     }
   };
-
-  useEffect(() => {
-    if (workDAO) {
-      loadBooks();
-    }
-  }, [workDAO]);
 
   useEffect(() => {
     const navBarColor =
@@ -1008,9 +982,7 @@ const App = () => {
     currentTheme: currentTheme,
     searchTerm,
     setSearchTerm,
-    books,
     viewMode,
-    loadBooks,
     workDAO,
     historyDAO,
     progressDAO,
