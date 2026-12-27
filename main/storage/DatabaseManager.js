@@ -246,7 +246,10 @@ class DatabaseManager {
     await this.initializeSchema();
     await this.runMigrations();
     await mergeLinkedWorks(this.db).catch(error => console.error('Error merging works of links:', error));
-    await moveAllOnly(this.db).catch(error => console.error('Error moving what belongs to only chapters:', error));
+    this.onlyMoved = await moveAllOnly(this.db).catch(error => {
+      console.error('Error moving what belongs to only chapters:', error);
+      return [];
+    });
 
     return this.db;
   }

@@ -40,6 +40,7 @@ const { database } = require('../../main/storage/DatabaseManager');
 const { ChapterDAO } = require('../../main/storage/dao/ChapterDAO');
 const { ProgressDAO, onChapterOpened, onProgressSaved } = require('../../main/storage/dao/ProgressDAO');
 const { WorkDAO } = require('../../main/storage/dao/WorkDAO');
+const { keepOnlyChapters } = require('../../main/storage/onlyChapter');
 const { chapterKey, lookupChapter, writeTranslations } = require('../../main/translation/cache');
 const { translationCache } = require('../../main/translation/cacheDb');
 const { default: getUrl } = require('../../main/web/requestManager');
@@ -415,4 +416,24 @@ test('what 0.1.7 has left behind has its chapter at the next start, and nothing 
   expect(of('updates')).toEqual([['5', 51], ['8', -8]]);
   expect(of('last_read')).toEqual([['6', 61], ['8', -8]]);
   expect(mockLibrary.raw.prepare('SELECT id FROM chapters ORDER BY id').all().map(({ id }) => id)).toEqual([-8, 41, 51, 61, 62, 71, 72]);
+});
+
+// The pages look for it under the new id from the start on: an entry on the page of updates showed a
+// downloaded chapter as one that is not.
+test('its text, its translation and its waiting download follow at that start', async () => {
+  await read([71, 72]);
+  mockLibrary.raw.exec("INSERT INTO updates (workId, chapterNumber, chapterID, date) VALUES ('7', 1, -7, 1)");
+  translate(-7, 'h1', 'Tea');
+  FILES.forEach(type => mockFiles.set(`/doc/CO3/downloads/7/-7.${type}`, type));
+  await AsyncStorage.setItem('downloadQueue', JSON.stringify([{ workId: '7', chapterId: -7 }]));
+  await database.close();
+  await database.open();
+  await keepOnlyChapters(database.onlyMoved);
+  expect(files(71)).toEqual(FILES);
+  expect(await translated(71)).toEqual(['Tea']);
+  expect(JSON.parse(await AsyncStorage.getItem('downloadQueue'))).toEqual([{ workId: '7', chapterId: 71 }]);
+  // Once is enough.
+  await database.close();
+  await database.open();
+  expect(database.onlyMoved).toEqual([]);
 });

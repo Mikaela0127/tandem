@@ -85,8 +85,12 @@ jest.doMock('../../main/storage/Backups', () => ({ finishInterruptedRestore: asy
 // What the database waits for before it opens.
 let opening;
 jest.doMock('../../main/storage/DatabaseManager', () => ({
-  database: { open: async () => (await opening, {}), takeRestoreFinished: () => false },
+  database: { open: async () => (await opening, {}), takeRestoreFinished: () => false, onlyMoved: ['work 7'] },
 }));
+let following;
+jest.doMock('../../main/storage/onlyChapter', () => ({ keepOnlyChapters: async ([moved]) => moved === 'work 7' && following }));
+const processQueue = jest.fn();
+jest.doMock('../../main/downloads/DownloadManager', () => ({ processQueue }));
 jest.doMock('../../main/storage/dao/SettingsDAO', () => ({ SettingsDAO: class { getSettings = async () => ({}); } }));
 jest.doMock('../../main/storage/dao/WorkDAO', () => ({ WorkDAO: class { getAll = async () => []; } }));
 jest.doMock('../../main/storage/jsonSearches', () => ({ setTempPreset: () => {} }));
@@ -240,6 +244,20 @@ test('the app starts without the search of its last run, though its modules may 
   act(() => browse.props.onPress());
   expect(shown()).toEqual(['Browse', '']);
   expect(takeFirstPage()).toBeUndefined();
+});
+
+// The files and translations of chapters that have another id since the library was opened.
+test('what belongs to the library has followed before a page or a download looks for it', async () => {
+  act(() => tree.unmount());
+  processQueue.mockClear();
+  let followed;
+  following = new Promise(resolve => (followed = resolve));
+  await start();
+  expect(tree.root.findAll(({ type: view }) => PLACES.includes(view)).length).toBe(0);
+  expect(processQueue).not.toHaveBeenCalled();
+  await act(async () => followed());
+  expect(place().type).toBe('Library');
+  expect(processQueue).toHaveBeenCalledTimes(1);
 });
 
 describe('a tap on a notification', () => {

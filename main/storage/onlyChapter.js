@@ -33,3 +33,8 @@ export async function keepOnlyChapter(workId, chapters) {
   }
   DeviceEventEmitter.emit('chapters_named', { workId });
 }
+
+/** The same at the start, for the works whose places have moved when the library was opened. */
+export async function keepOnlyChapters(moved) {
+  for (const { workId, id } of moved) await keepOnlyChapter(workId, [{ id }]);
+}

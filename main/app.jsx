@@ -76,6 +76,7 @@ import { finishOnboarding, getJsonSettings } from './storage/jsonSettings';
 import { UpdateDAO } from './storage/dao/UpdateDAO';
 import RNRestart from 'react-native-restart';
 import { ChapterDAO } from './storage/dao/ChapterDAO';
+import { keepOnlyChapters } from './storage/onlyChapter';
 import GlobalSearchScreen from './screens/GlobalSearchScreen';
 import { Host } from 'react-native-portalize';
 import WebviewFetcher from './web/WebviewFetcher';
@@ -941,6 +942,8 @@ const App = () => {
       const db = await database.open();
       // The restore was finished only now, after the settings were read.
       if (database.takeRestoreFinished()) RNRestart.restart();
+      // Before a page or a download looks for any of it.
+      await keepOnlyChapters(database.onlyMoved);
       const newWorkDAO = new WorkDAO(db);
       const newHistoryDAO = new HistoryDAO(db);
       const newSettingsDAO = new SettingsDAO(db);
