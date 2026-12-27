@@ -33,19 +33,24 @@ export function nameOnly(workId, id) {
 /** For another library, a restored one. */
 export const forgetNames = () => named.clear();
 
-/** The statements that move what a work's tables hold of its only chapter to the id it has now. */
+// Of two places the later one stays.
+const HAS_LATER = `EXISTS (SELECT 1 FROM progress_entries AS own WHERE own.workId = progress_entries.workId
+  AND own.chapterID = ? AND own.rowid > progress_entries.rowid)`;
+
+/**
+ * The statements that move what a work's tables hold of its only chapter to the id it has now. None may
+ * count on the one before: when a phone gets full, SQLite takes the transaction back, and the plugin
+ * still runs the statements after it, each for itself.
+ */
 export function moveOnly(workId, id) {
   const only = onlyChapterId(workId);
   const moved = [id, workId, only];
   return [
-    // Of two places the later one stays.
     [
-      `DELETE FROM progress_entries WHERE chapterID = ? AND workId = ? AND rowid <
-         (SELECT rowid FROM progress_entries WHERE chapterID = ? AND workId = ?)`,
-      [id, workId, only, workId],
+      `UPDATE OR REPLACE progress_entries SET chapterID = ? WHERE workId = ? AND chapterID = ? AND NOT ${HAS_LATER}`,
+      [...moved, id],
     ],
-    ['UPDATE OR IGNORE progress_entries SET chapterID = ? WHERE workId = ? AND chapterID = ?', moved],
-    ['DELETE FROM progress_entries WHERE workId = ? AND chapterID = ?', [workId, only]],
+    [`DELETE FROM progress_entries WHERE workId = ? AND chapterID = ? AND ${HAS_LATER}`, [workId, only, id]],
     ['UPDATE last_read SET chapterID = ? WHERE workId = ? AND chapterID = ?', moved],
     ['UPDATE updates SET chapterID = ? WHERE workId = ? AND chapterID = ?', moved],
   ];

@@ -62,7 +62,6 @@ const index = ids => `<html><body><ol class="chapter index group">${ids
 let daos;
 // Opened once, like the app does.
 const translations = phoneDb();
-translations.sqlBatch = async list => { for (const [sql, params] of list) await translations.executeSql(sql, params); };
 mockTranslations = translations;
 const read = (ids, downloadOnUpdate = false) => {
   getUrl.mockImplementation(async url => (url.includes('/navigate') ? index(ids) : page(ids)));
@@ -563,6 +562,92 @@ test.each([
   expect(await stored()).toEqual([71, 72]);
   expect(await places()).toEqual([[71, 0.9]]);
   expect(await daos.progress.getReadOrder('7')).toEqual([71]);
+});
+
+// Each statement may be the one that finds the phone full.
+describe('a phone that gets full in the middle loses nothing', () => {
+  const TABLES = ['works', 'library', 'history', 'kudo_history', 'last_read', 'progress_entries', 'updates', 'chapters', 'work_tags', 'glossary'];
+  const all = () => TABLES.map(table => [table, mockLibrary.raw.prepare(`SELECT * FROM ${table} ORDER BY 1, 2`).all().map(row => ({ ...row }))]);
+  const reopen = async () => {
+    await database.close();
+    await database.open();
+  };
+
+  // One work is stored under the id of the link only, one under both, one has left its place behind.
+  const library = `INSERT INTO works (id, title, author, currentChapter, chapterCount) VALUES
+      ('7?view_adult=true', 'A', 'B', 2, 2), ('8', 'C', 'D', 1, 1), ('8#comments', 'C', 'D', 2, 3), ('9', 'E', 'F', 2, 2);
+    INSERT INTO library (workId, dateAdded) VALUES ('7?view_adult=true', 5), ('8', 6), ('8#comments', 7), ('9', 8);
+    INSERT INTO history (workId, date, chapter) VALUES ('7?view_adult=true', 1, 0), ('8', 2, 0), ('8#comments', 3, 1);
+    INSERT INTO kudo_history (workId, date) VALUES ('7?view_adult=true', 1), ('8#comments', 1);
+    INSERT INTO last_read (workId, chapterID) VALUES ('7?view_adult=true', 72), ('8', -8), ('8#comments', 82), ('9', -9);
+    INSERT INTO progress_entries (workId, chapterID, progress) VALUES
+      ('7?view_adult=true', 71, 1), ('7?view_adult=true', 72, 0.4), ('8#comments', 81, 0.1), ('8', -8, 0.8), ('8#comments', 82, 0.2), ('9', -9, 0.9);
+    INSERT INTO updates (workId, chapterNumber, chapterID, date) VALUES ('7?view_adult=true', 2, 72, 1), ('9', 1, -9, 1);
+    INSERT INTO chapters (id, workId, number) VALUES
+      (71, '7?view_adult=true', 1), (72, '7?view_adult=true', 2), (-8, '8', 1), (81, '8#comments', 1), (82, '8#comments', 2), (91, '9', 1), (92, '9', 2);
+    INSERT INTO tags (id, name) VALUES (1, 'Tea');
+    INSERT INTO work_tags (workId, tagId) VALUES ('7?view_adult=true', 1), ('8', 1), ('8#comments', 1);
+    INSERT INTO glossary (name, scope, scope_key, updated_at) VALUES ('Names', 'work', '7?view_adult=true', 1);`;
+
+  test('at the start: the next one with room ends as if there had been room at once', async () => {
+    mockLibrary.raw.exec(library);
+    await reopen();
+    const right = all();
+    expect(await places()).toEqual([[71, 1], [72, 0.4]]);
+    expect(right[0][1].map(({ id, currentChapter }) => `${id}: ${currentChapter}`)).toEqual(['7: 2', '8: 2', '9: 2']);
+    let failed;
+    for (let at = 0; failed !== false; at++) {
+      await database.close();
+      mockLibrary = phoneDb();
+      await database.open();
+      mockLibrary.raw.exec(library);
+      console.error.mockClear();
+      mockLibrary.fullAt = at;
+      await reopen();
+      failed = console.error.mock.calls.length > 0;
+      mockLibrary.fullAt = undefined;
+      await reopen();
+      expect([at, all()]).toEqual([at, right]);
+    }
+  });
+
+  test('when the second chapter comes', async () => {
+    let work;
+    for (let at = 0; !work; at++) {
+      await database.close();
+      forgetNames();
+      mockLibrary = phoneDb();
+      const db = await database.open();
+      daos = { work: new WorkDAO(db), chapter: new ChapterDAO(db), progress: new ProgressDAO(db) };
+      await read([71]);
+      // An older version has saved a place under its new id as well.
+      await daos.progress.set('7', 71, 0.2);
+      await daos.progress.set('7', -7, 0.6);
+      mockLibrary.fullAt = at;
+      work = await read([71, 72]);
+      expect([at, (await stored()).length > 0]).toEqual([at, true]);
+      mockLibrary.fullAt = undefined;
+      await read([71, 72]);
+      expect([at, await stored(), await places()]).toEqual([at, [71, 72], [[71, 0.6]]]);
+    }
+  });
+
+  test('when the translations move', async () => {
+    await read([71, 72]);
+    for (let at = 0; at < 3; at++) {
+      translations.raw.exec('DELETE FROM translation_segment');
+      translate(-7, 'h1', 'only there');
+      translate(-7, 'h2', 'later', 2);
+      translate(71, 'h2', 'older', 1);
+      translate(-7, 'h3', 'older', 1);
+      translate(71, 'h3', 'later', 2);
+      translations.fullAt = at;
+      await read([71, 72]);
+      translations.fullAt = undefined;
+      await read([71, 72]);
+      expect([at, (await translated(71)).sort(), await translated(-7)]).toEqual([at, ['later', 'later', 'only there'], []]);
+    }
+  });
 });
 
 test('what 0.1.7 has left behind has its chapter at the next start, and nothing else is touched', async () => {

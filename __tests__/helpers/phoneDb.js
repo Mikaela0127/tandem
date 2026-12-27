@@ -19,19 +19,37 @@ export function phoneDb() {
       insertId: Number(r.lastInsertRowid),
     };
   };
-  return {
+  // As the plugin on both systems: it runs the statements after one that has failed too. If that one found
+  // the phone full, SQLite has ended the transaction, and each of them counts for itself.
+  const runAll = statements => {
+    raw.exec('BEGIN');
+    let failure;
+    statements.forEach(([sql, params], i) => {
+      try {
+        if (i === db.fullAt) {
+          raw.exec('ROLLBACK');
+          throw new Error('database or disk is full');
+        }
+        exec(sql, params);
+      } catch (e) {
+        failure ??= e;
+      }
+    });
+    if (raw.isTransaction) raw.exec(failure ? 'ROLLBACK' : 'COMMIT');
+    if (failure) throw failure;
+  };
+  const db = {
     raw,
+    // The statement of each transaction, counted from 0, that finds the phone full.
+    fullAt: undefined,
     executeSql: async (sql, params) => [exec(sql, params)],
     transaction: async fn => {
-      raw.exec('BEGIN');
-      try {
-        fn({ executeSql: exec });
-        raw.exec('COMMIT');
-      } catch (e) {
-        raw.exec('ROLLBACK');
-        throw e;
-      }
+      const statements = [];
+      fn({ executeSql: (...statement) => statements.push(statement) });
+      runAll(statements);
     },
+    sqlBatch: async statements => runAll(statements),
     close: async () => {},
   };
+  return db;
 }

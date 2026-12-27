@@ -87,9 +87,10 @@ export class ChapterDAO {
 
     for (const oldChap of currentChapters) {
       if (!newIds.has(oldChap.id)) {
+        // Not if the new ones could not be stored (moveOnly).
         transactionOps.push([
-          'DELETE FROM chapters WHERE id = ?',
-          [oldChap.id],
+          'DELETE FROM chapters WHERE id = ? AND EXISTS (SELECT 1 FROM chapters WHERE id = ?)',
+          [oldChap.id, newChapters[0]?.id],
         ]);
       }
     }
