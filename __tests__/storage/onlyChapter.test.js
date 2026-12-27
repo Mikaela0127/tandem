@@ -413,6 +413,28 @@ test('the only chapter keeps its own id when the dates of the chapters are switc
   expect(await daos.progress.get('7', 73)).toBe(0);
 });
 
+// The dates are switched off while a refresh with them is under way, or the second chapter comes.
+test.each([[[71]], [[71, 72]]])('an older answer without ids does not take them away again (%j)', async ids => {
+  await read([71]);
+  await daos.progress.set('7', -7, 0.6);
+  let answerFirst;
+  getUrl.mockImplementationOnce(() => new Promise(resolve => { answerFirst = () => resolve(page([71])); }));
+  const first = fetchWorkFromWorkID('7', daos.work, daos.chapter, true);
+  for (let i = 0; !answerFirst && i < 100; i++) await null;
+  mockSettings = { showChapterDate: true };
+  await read(ids);
+  mockSettings = {};
+  // It has looked for ids before there were any.
+  const { hadOwnIds } = daos.chapter;
+  daos.chapter.hadOwnIds = async () => false;
+  answerFirst();
+  await first;
+  daos.chapter.hadOwnIds = hadOwnIds;
+  expect(await stored()).toEqual(ids);
+  await daos.progress.set('7', -7, 0.7);
+  expect(await places()).toEqual([[71, 0.7]]);
+});
+
 test('a place that an older version hid when the dates were switched off is there again', async () => {
   await read([71]);
   mockLibrary.raw.exec("INSERT INTO progress_entries (workId, chapterID, progress) VALUES ('7', 71, 0.6)");

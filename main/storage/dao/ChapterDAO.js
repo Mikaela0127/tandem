@@ -44,6 +44,8 @@ export class ChapterDAO {
 
   async syncChaptersForWork(workId, newChapters, downloadOnUpdate) {
     const currentChapters = await this.getChaptersForWork(workId);
+    // AO3 was asked for these before the chapters had ids of their own: from then on fetchWork asks for them.
+    if (newChapters.some(({ id }) => id < 0) && currentChapters.some(({ id }) => id > 0)) return;
 
     const currentMap = new Map();
     currentChapters.forEach(c => currentMap.set(c.id, c));
