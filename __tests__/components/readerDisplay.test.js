@@ -299,6 +299,15 @@ describe('the sheet', () => {
     jest.useRealTimers();
   });
 
+  // iOS gives a touch to what lies under a view that is still transparent, so not to the sheet itself.
+  test('is held by a view that is there at once, and keeps the second of two quick taps', () => {
+    const { tree } = sheet('text');
+    const [keeper, ...others] = tree.root.findAll(({ type, props }) => type === 'View' && props.onStartShouldSetResponderCapture);
+    expect(others).toEqual([]);
+    expect(keeper.props.entering).toBeUndefined();
+    expect(keeper.props.children.props.entering).toBeDefined();
+  });
+
   test('its title is not cut, and has a line of its own where the text is very large', () => {
     const heading = () => {
       const [title] = sheet('text').all({ accessibilityRole: 'header' });
