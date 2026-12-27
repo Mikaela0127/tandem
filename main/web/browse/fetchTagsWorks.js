@@ -35,6 +35,12 @@ function buildTagSearchParams(filters = {}, page = 1) {
     if (filters['work_search[revised_at]']) {
       params.append('work_search[revised_at]', filters['work_search[revised_at]']);
     }
+    if (filters['work_search[date_from]']) {
+      params.append('work_search[date_from]', filters['work_search[date_from]']);
+    }
+    if (filters['work_search[date_to]']) {
+      params.append('work_search[date_to]', filters['work_search[date_to]']);
+    }
     if (filters['work_search[title]']) {
       params.append('work_search[title]', filters['work_search[title]']);
     }

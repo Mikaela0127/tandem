@@ -88,6 +88,31 @@ export function typedAfter(before, after) {
   return searchesFor(after) && (!brought || kept.includes(brought)) ? typed : '';
 }
 
+/** Whether a text names a day that exists, as in 2023-01-31. */
+const isDay = text => {
+  const [, year, month, day] = text.match(/^(\d{4})-(\d\d)-(\d\d)$/) ?? [];
+  // 2023-02-30 becomes a day in March.
+  return !!year && new Date(Date.UTC(year, month - 1, day)).toISOString().startsWith(text);
+};
+
+/**
+ * What the date of the form asks AO3 for. "Date Updated" there is for how long ago ("< 2 weeks
+ * ago"). Days, as in ">2023-01-01" or "2023-01-01 - 2023-06-30", have two fields of their own,
+ * which count the day itself too. A day alone is that day, and a range the wrong way round is the
+ * same range. All else goes out as typed, also a day that does not exist: as a day, AO3 would
+ * leave out the condition without a word.
+ */
+function dateConditions(date) {
+  const [sign] = date.match(/^[<>]?/);
+  const days = sign ? [date.slice(1).trim()] : date.split(/\s*-\s*(?=\d{4}-\d\d-\d\d$)/);
+  if (!days.every(isDay)) return { 'work_search[revised_at]': date };
+  days.sort();
+  return {
+    'work_search[date_from]': sign === '<' ? '' : days[0],
+    'work_search[date_to]': sign === '>' ? '' : days[days.length - 1],
+  };
+}
+
 /**
  * What AO3 is asked for: the conditions in the order they are sent, and the canonical tag whose
  * page they are for, or null for a search. An empty form has no conditions, not even an order:
@@ -100,7 +125,7 @@ export function toSearch(stored, page = 1) {
     'work_search[query]': form.anyField,
     'work_search[title]': form.title,
     'work_search[creators]': form.creator,
-    'work_search[revised_at]': form.date,
+    ...dateConditions(form.date),
     'work_search[complete]': form.completionStatus,
     'work_search[crossover]': form.crossoverStatus,
     'work_search[single_chapter]': form.singleChapter ? '1' : '',

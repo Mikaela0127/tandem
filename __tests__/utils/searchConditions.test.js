@@ -23,11 +23,12 @@ describe.each([...SEARCH_FORMS, ...OLD_FORMS])('%s', (_name, stored) => {
   });
 });
 
-test('the conditions in words, in the order of the form', () => {
+test('the conditions in words as they were typed, in the order of the form', () => {
   expect(
     texts({
       canonicalTagName: '斗罗大陆 | Douluo Dalu',
       anyField: 'tea',
+      date: '2023-06-30 - 2023-01-01',
       completionStatus: 'T',
       crossoverStatus: 'F',
       singleChapter: true,
@@ -46,6 +47,7 @@ test('the conditions in words, in the order of the form', () => {
   ).toEqual([
     '斗罗大陆 | Douluo Dalu',
     'Any Field: tea',
+    'Date: 2023-06-30 - 2023-01-01',
     'Complete works only',
     'Exclude crossovers',
     'Single Chapter',

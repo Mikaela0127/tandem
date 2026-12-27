@@ -28,6 +28,37 @@ test.each([...SEARCH_FORMS, ...OLD_FORMS])('%s', (_name, form, tagName, filters)
   expect(toSearch(JSON.parse(JSON.stringify(normalizeForm(form))))).toEqual(search);
 });
 
+describe('a date', () => {
+  const asked = date => {
+    const { filters } = toSearch({ date });
+    return ['revised_at', 'date_from', 'date_to'].map(field => filters[`work_search[${field}]`]);
+  };
+
+  test.each([
+    ['>2023-01-01', '2023-01-01', undefined],
+    ['>  2023-01-01', '2023-01-01', undefined],
+    ['< 2024-02-29', undefined, '2024-02-29'],
+    // That day alone, as a number alone is that number in the other fields.
+    ['2023-01-01', '2023-01-01', '2023-01-01'],
+    ['2023-01-01 - 2023-06-30', '2023-01-01', '2023-06-30'],
+    ['2023-01-01-2023-06-30', '2023-01-01', '2023-06-30'],
+    // The days between them are the same either way.
+    ['2023-06-30 - 2023-01-01', '2023-01-01', '2023-06-30'],
+  ])('that names days goes into the fields AO3 has for them: %s', (date, from, to) => {
+    expect(asked(date)).toEqual([undefined, from, to]);
+    expect(normalizeForm({ date }).date).toBe(date);
+  });
+
+  test.each([
+    '7 days ago', '< 2 weeks ago', '1-3 months ago', '2023', '>',
+    // These days do not exist: AO3 would leave out the condition, with the good end of a range.
+    '>2023-02-30', '2023-02-29', '2023-13-01', '2023-06-01 - 2023-06-31',
+    '>2023-01-01 - 2023-06-30', '2023-01-01 - 2023-02-01 - 2023-03-01', '2023-01-01 -',
+  ])('that does not goes out as it was typed: %s', date => {
+    expect(asked(date)).toEqual([date, undefined, undefined]);
+  });
+});
+
 test('the newest works are one page; those after it come from a search for all works', () => {
   expect(toSearch(EMPTY_FORM, 2)).toEqual({
     tagName: null,
