@@ -1739,6 +1739,16 @@ describe('approval gate (design 10)', () => {
       expect(t.last()).toMatchObject({ stopped: false, approval: { segments: 3 } });
     });
 
+    test('does not wait for ever when the answer is no in the moment of an error', async () => {
+      const t = await asking(async () => { throw new TranslationError('auth'); });
+      t.session.retranslate(0);
+      await settle();
+      expect(t.last()).toMatchObject({ error: { kind: 'auth' } });
+      t.session.stop();
+      await settle();
+      expect(t.last()).toMatchObject({ stopped: true, running: false, error: null });
+    });
+
     test('and what is asked for by hand is not what is asked for later with others', async () => {
       const t = await asking();
       t.session.retranslate(0);

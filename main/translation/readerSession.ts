@@ -1064,11 +1064,12 @@ export function createReaderSession(input: SessionInput, deps: SessionDeps): Rea
     stop() {
       if (stopped && !asked.size) return;
       stopped = true;
-      halt = null;
-      // As the answer to the question about the cost it is not about what was asked for by hand.
-      const stay = awaiting ? [...asked].filter(seg => alone(seg) && segs.get(seg)!.state === 'pending') : [];
+      // As the answer to the question about the cost it is not about what was asked for by hand, unless
+      // that has met an error.
+      const stay = awaiting && !halt ? [...asked].filter(seg => alone(seg) && segs.get(seg)!.state === 'pending') : [];
       asked.clear();
       for (const seg of stay) asked.add(seg);
+      halt = null;
       if (awaiting) approved = false; // what it was about is in the queue with the rest
       awaiting = null;
       cancel(stay.length ? [cancelTag] : [cancelTag, handTag]);
