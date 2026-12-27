@@ -35,6 +35,7 @@ import Popover from '../components/common/Popover';
 import { confirmRemoval } from '../components/WorkScreen/confirmRemoval';
 import { markForLater } from '../web/other/markedLater';
 import Toast from 'react-native-toast-message';
+import { Ao3Refusal } from '../web/other/ao3Answer';
 import { bookmark } from '../web/other/bookmarks';
 import { askBookmarkVisibility } from '../web/other/bookmarkVisibility';
 import { normalizeWorkData } from '../storage/dao/WorkDAO';
@@ -1028,7 +1029,7 @@ const ChapterInfoScreen = ({ route }) => {
       .catch(error => {
         // The notice of the pause is on show, and says when to try again.
         if (error instanceof RateLimitedError) return;
-        showToast(t('component_quick_actions_toast_bookmark_failed_title'));
+        showToast(error instanceof Ao3Refusal ? error.message : t('component_quick_actions_toast_bookmark_failed_title'));
       });
   };
 
@@ -1040,7 +1041,7 @@ const ChapterInfoScreen = ({ route }) => {
       })
       .catch(error => {
         if (error instanceof RateLimitedError) return;
-        showToast(t('component_quick_actions_toast_mark_later_failed_title'));
+        showToast(error instanceof Ao3Refusal ? error.message : t('component_quick_actions_toast_mark_later_failed_title'));
       });
   };
 

@@ -1,8 +1,10 @@
+import i18n from 'i18next';
 import { ownName } from '../account/ownName';
 import { listOnPage } from '../browse/fetchWorks';
 import getUrl from '../requestManager';
 import { AO3_USER_AGENT } from '../userAgent';
 import { pacedFetch } from '../pacedFetch';
+import { Ao3Refusal, refusalOn, wordsOf } from './ao3Answer';
 
 let DomParser = require('react-native-html-parser').DOMParser;
 
@@ -48,6 +50,19 @@ function bookmarkForm(html) {
   return null;
 }
 
+// Why there is no bookmark, from the page that came instead of it. AO3 shows the form again, with its reasons in a box
+// above it (bookmarks_controller.rb), or leads elsewhere. A page without a reason is no success either.
+function whyNot(html) {
+  const doc = new DomParser().parseFromString(html, 'text/html');
+  const reasons = Array.from(doc?.getElementById('error')?.getElementsByTagName('li') ?? [], wordsOf).filter(Boolean);
+  if (reasons.some(reason => /already bookmarked/i.test(reason))) {
+    return new Ao3Refusal(i18n.t('component_quick_actions_toast_bookmark_exists'));
+  }
+  if (reasons.length > 0) return new Ao3Refusal(reasons.join('\n'));
+  const fromAo3 = doc?.getElementById('main');
+  return refusalOn(html) ?? new Error(i18n.t(fromAo3 ? 'component_quick_actions_toast_bookmark_failed_sub' : 'ao3_page_unknown'));
+}
+
 // The reader chooses public or private before this is called
 // (askBookmarkVisibility); a caller that does not say gets a private bookmark.
 export async function bookmark(work, { isPrivate = true } = {}) {
@@ -61,8 +76,10 @@ export async function bookmark(work, { isPrivate = true } = {}) {
       headers: { 'User-Agent': userAgent }
     });
 
-    const form = bookmarkForm(await pageResponse.text());
-    if (!form) throw new Error(`No form for a bookmark, status: ${pageResponse.status}`);
+    if (!pageResponse.ok) throw new Error(`No form for a bookmark, status: ${pageResponse.status}`);
+    const html = await pageResponse.text();
+    const form = bookmarkForm(html);
+    if (!form) throw whyNot(html);
 
     const formData = new FormData();
     for (const [name, value] of bookmarkFormFields(form.token, form.pseudId, { isPrivate })) {
@@ -80,15 +97,16 @@ export async function bookmark(work, { isPrivate = true } = {}) {
       }
     });
 
-    if (postResponse.ok || postResponse.status === 302) {
+    // AO3 goes on to the bookmark that it has made.
+    if (/\/bookmarks\/\d+(?:[?#]|$)/.test(postResponse.url)) {
       console.log('Bookmarked successfully!');
       return true;
     }
-
-    throw new Error(`Post failed with status: ${postResponse.status}`);
+    if (!postResponse.ok) throw new Error(`Post failed with status: ${postResponse.status}`);
+    throw whyNot(await postResponse.text());
 
   } catch (error) {
-    console.error('Error bookmarking:', error);
+    if (!(error instanceof Ao3Refusal)) console.error('Error bookmarking:', error);
     throw error;
   }
 }

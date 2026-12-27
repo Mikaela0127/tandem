@@ -9,6 +9,7 @@ import { useWholeWork } from '../../main/screens/translation/WholeWorkPanel';
 import { ProgressDAO } from '../../main/storage/dao/ProgressDAO';
 import { database } from '../../main/storage/DatabaseManager';
 import { RateLimitedError } from '../../main/web/ao3Pace';
+import { Ao3Refusal } from '../../main/web/other/ao3Answer';
 import { noticeUnlessShown } from '../../main/web/pauseNotice';
 import { phoneDb } from '../helpers/phoneDb';
 
@@ -481,6 +482,14 @@ describe.each([
     mockAnswer = async () => { throw new Error('Authenticity token tag not found'); };
     await choose();
     expect(Toast.show.mock.calls.map(([{ type, text1, text2 }]) => [type, text1, text2])).toEqual([['error', 'Error', failed]]);
+  });
+
+  test('says why AO3 refuses, where it does', async () => {
+    mockAnswer = async () => { throw new Ao3Refusal('Your account has been suspended.'); };
+    await choose();
+    expect(Toast.show.mock.calls.map(([{ type, text1, text2 }]) => [type, text1, text2])).toEqual([
+      ['error', 'Error', 'Your account has been suspended.'],
+    ]);
   });
 
   test('leaves the notice of a pause of AO3 alone, which says when to try again', async () => {
