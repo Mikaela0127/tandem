@@ -322,6 +322,15 @@ test('the only chapter keeps its own id when the dates of the chapters are switc
   expect(await daos.progress.get('7', 73)).toBe(0);
 });
 
+test('a place that an older version hid when the dates were switched off is there again', async () => {
+  await read([71]);
+  mockLibrary.raw.exec("INSERT INTO progress_entries (workId, chapterID, progress) VALUES ('7', 71, 0.6)");
+  FILES.forEach(type => mockFiles.set(`/doc/CO3/downloads/7/71.${type}`, type));
+  await read([71]);
+  expect(await stored()).toEqual([71]);
+  expect(await daos.progress.get('7', 71)).toBe(0.6);
+});
+
 test('the chapter that is left when an author takes the others away keeps its place', async () => {
   await read([71, 72]);
   await daos.progress.set('7', 71, 0.6);

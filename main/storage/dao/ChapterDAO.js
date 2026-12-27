@@ -110,6 +110,17 @@ export class ChapterDAO {
     }
   }
 
+  // Whether a chapter of the work is stored, or was read, under an id that AO3 gave it. Up to 0.1.7 the
+  // chapter lost it when the dates were switched off, and the place stayed behind.
+  async hadOwnIds(workId) {
+    const [{ rows }] = await this.db.executeSql(
+      `SELECT id FROM chapters WHERE workId = ? AND id > 0
+       UNION SELECT chapterID FROM progress_entries WHERE workId = ? AND chapterID > 0`,
+      [workId, workId],
+    );
+    return rows.length > 0;
+  }
+
   // How many chapters each library work has stored: work id -> count. A work
   // without any is not in the map.
   async countByLibraryWork() {

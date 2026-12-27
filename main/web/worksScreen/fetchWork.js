@@ -299,11 +299,10 @@ export async function fetchWorkFromWorkID(workId, workDAO, chapterDAO, force = f
 
     // Tandem: AO3's whole-work view (an account preference) has no chapter menu, nor has the page of
     // a work of one chapter; the index still lists the chapters. That one chapter is asked for only if
-    // the work has chapters with ids of their own (from the index, or because the author took others
-    // away): what was read and saved is under those.
+    // the work has, or had when it was read, chapters with ids of their own (from the index, or because
+    // the author took others away): what was read and saved is under those.
     if (!useIndex && !rawChapters.length &&
-        (workPageProblem({ ...page, chaptersFound: 0 }) ||
-          (await chapterDAO.getChaptersForWork(workId)).some(({ id }) => id !== onlyChapterId(workId)))) {
+        (workPageProblem({ ...page, chaptersFound: 0 }) || (await chapterDAO.hadOwnIds(workId)))) {
       rawChapters = await fetchChapters(workId, noWebview);
     }
 
