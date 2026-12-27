@@ -6,6 +6,7 @@ import { translationCache } from '../../translation/cacheDb';
 import { providerIdFor } from '../../translation/cache';
 import { loadTranslationSettings } from '../../translation/configStore';
 import { activeRuntime, runtimeFor } from '../../translation/runtime';
+import { cannotRead } from '../../translation/tags/translator';
 import { loadGlossary, workContext } from './glossaryShared';
 
 let host = null; // { segments(workId, chapterId, signal), workDAO }
@@ -39,6 +40,7 @@ export const wholeWorkJobs = createJobController({
     // Read a second time for the runtime: it can have been saved with another model in between.
     if (rt.providerId !== job.providerId || rt.config.model !== job.model) return 'changed';
     const { tags, language, ...work } = await workContext(host?.workDAO, job.workId, '');
+    if (cannotRead(rt.adapter.kind, language)) return 'language';
     const glossary = await loadGlossary(job.workId, tags);
     return {
       providerId: rt.providerId,

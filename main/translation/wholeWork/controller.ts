@@ -23,8 +23,8 @@ export interface ControllerDeps {
   // The provider in use, null when there is none.
   asked(): Promise<{ providerId: string; model: string } | null>;
   // What to translate a job with, which is what its row names: null when no provider is set up,
-  // 'changed' when it is not that one any more.
-  prepare(job: TranslationJob): Promise<Prepared | 'changed' | null>;
+  // 'changed' when it is not that one any more, 'language' when it cannot read the work.
+  prepare(job: TranslationJob): Promise<Prepared | 'changed' | 'language' | null>;
   segments(workId: number, chapterId: string, signal?: AbortSignal): Promise<unknown>;
 }
 
@@ -114,7 +114,7 @@ export function createJobController(deps: ControllerDeps) {
       try {
         const prepared = await deps.prepare(job).catch(() => null);
         if (run.aborted) continue;
-        if (!prepared || prepared === 'changed') {
+        if (!prepared || typeof prepared === 'string') {
           const only = { createdAt: job.createdAt };
           const error = prepared ?? 'provider';
           await updateJob(db, job.workId, job.target, { state: 'paused', error }, deps.now(), only);

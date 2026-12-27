@@ -42,6 +42,7 @@ const OWN_REASONS = {
   fetch: 'whole_work_reason_fetch',
   provider: 'whole_work_reason_provider',
   changed: 'whole_work_reason_changed',
+  language: 'translation_ask_language',
   failed: 'whole_work_reason_failed',
   segments: 'whole_work_reason_segments',
 };

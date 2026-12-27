@@ -8,7 +8,7 @@ jest.mock('../../main/translation/appDeps', () => ({ appAdapterDeps: () => ({}) 
 jest.mock('../../main/translation/providers/registry', () => ({
   ...jest.requireActual('../../main/translation/providers/registry'),
   createAdapter: config => ({
-    kind: 'openai-compatible',
+    kind: config.kind ?? 'openai-compatible',
     model: config.model,
     translateBatch: async req => {
       mockEngine.sent.push(`${config.id} ${req.segments.map(s => s.text).join(' ')}`);
@@ -28,7 +28,7 @@ jest.mock('../../main/translation/scheduler', () => {
 });
 jest.mock('../../main/screens/translation/glossaryShared', () => ({
   loadGlossary: async () => ({ entries: [], rev: 0 }),
-  workContext: async () => ({ tags: [], title: 'W', fandoms: [], relationships: [], characters: [] }),
+  workContext: async () => ({ tags: [], title: 'W', fandoms: [], relationships: [], characters: [], language: mockLanguage }),
 }));
 
 import { nodeDb } from './helpers/nodeDb';
@@ -43,6 +43,8 @@ import { attachWholeWorkHost, wholeWorkJobs } from '../../main/screens/translati
 const mockEngine = { sent: [], answer: async () => undefined };
 const CHEAP = { id: 'cheap', presetId: 'deepseek', model: 'deepseek-flash', instructions: '' };
 const DEAR = { id: 'dear', presetId: 'openai', model: 'big', instructions: '' };
+const DEEPL = { id: 'deepl', presetId: 'deepl', kind: 'deepl', model: 'default', instructions: '' };
+let mockLanguage;
 let db;
 let work = 0;
 
@@ -73,7 +75,8 @@ beforeEach(() => {
   work += 1;
   mockEngine.sent = [];
   mockEngine.answer = async () => undefined;
-  for (const c of [CHEAP, DEAR]) forgetRuntime(c.id);
+  mockLanguage = 'English';
+  for (const c of [CHEAP, DEAR, DEEPL]) forgetRuntime(c.id);
   use('cheap', CHEAP, DEAR);
 });
 
@@ -186,6 +189,22 @@ describe('the provider of a job', () => {
     await resume();
     await reaches('done');
     expect((await job()).model).not.toBe('deepseek-flash');
+  });
+
+  // Started in an older version, or resumed with this one after another had no balance.
+  it('gets nothing of a work that it cannot read, and the reader can go on with another', async () => {
+    mockLanguage = 'Русский';
+    use('deepl', DEEPL, CHEAP);
+    await start(DEEPL, ['1', '2']);
+    await reaches('paused');
+    expect((await job()).error).toBe('language');
+    await resume();
+    await reaches('paused');
+    expect(mockEngine.sent).toEqual([]);
+    use('cheap', DEEPL, CHEAP);
+    await resume();
+    await reaches('done');
+    expect(new Set(engines())).toEqual(new Set(['cheap']));
   });
 
   it('is asked for when none is in use any more', async () => {

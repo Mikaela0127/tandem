@@ -1,7 +1,7 @@
 // "Translate whole work" for a work that the engine cannot read.
 import React from 'react';
 import { act, create } from 'react-test-renderer';
-import { WholeWorkDialog } from '../../main/screens/translation/WholeWorkPanel';
+import { WholeWorkDialog, WholeWorkStrip } from '../../main/screens/translation/WholeWorkPanel';
 import { activeRuntime } from '../../main/translation/runtime';
 import { workContext } from '../../main/screens/translation/glossaryShared';
 
@@ -35,6 +35,13 @@ jest.mock('../../main/screens/translation/glossaryShared', () => ({ workContext:
 const t = key => key;
 const IDS = ['1', '2'];
 
+let tree;
+const textsOf = async element => {
+  await act(async () => { tree = create(element); });
+  return tree.root.findAllByType('Text').map(({ props }) => props.children);
+};
+afterEach(() => act(() => tree.unmount()));
+
 // The texts of the dialog for a work in `language`, stored or only on the page of the work.
 const shown = async (kind, { stored, listed }) => {
   activeRuntime.mockResolvedValue({
@@ -46,15 +53,9 @@ const shown = async (kind, { stored, listed }) => {
     target: 'zh-Hans',
   });
   workContext.mockResolvedValue({ tags: [], title: 'W', fandoms: [], relationships: [], characters: [], language: stored });
-  let tree;
-  await act(async () => {
-    tree = create(
-      <WholeWorkDialog visible onClose={() => {}} workId="7" chapterIds={IDS} words="1,200" language={listed} state={{}} theme={{}} t={t} />,
-    );
-  });
-  const texts = tree.root.findAllByType('Text').map(({ props }) => props.children);
-  act(() => tree.unmount());
-  return texts;
+  return textsOf(
+    <WholeWorkDialog visible onClose={() => {}} workId="7" chapterIds={IDS} words="1,200" language={listed} state={{}} theme={{}} t={t} />,
+  );
 };
 
 test.each([
@@ -74,4 +75,9 @@ test.each([
   const texts = await shown(kind, { listed: language });
   expect(texts).toContain('whole_work_start');
   expect(texts).not.toContain('translation_ask_language');
+});
+
+test('a translation that is paused for that says so', async () => {
+  const job = { workId: 7, target: 'zh-Hans', state: 'paused', error: 'language', chapters: IDS, nextIndex: 0 };
+  expect(await textsOf(<WholeWorkStrip workId="7" state={{ job }} theme={{}} t={t} />)).toContain('translation_ask_language');
 });
