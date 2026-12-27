@@ -116,11 +116,13 @@ jest.mock('../../main/screens/translation/WholeWorkPanel', () => {
   return { WholeWorkDialog: 'WholeWorkDialog', WholeWorkStrip: 'WholeWorkStrip', useWholeWork: () => state };
 });
 let mockSummary;
+let mockTitle;
+let mockLanguage;
 jest.mock('../../main/screens/translation/resultTranslation', () => ({
   ResultTitle: 'ResultTitle',
   showsResult: (original, translation) => Boolean(translation),
-  useResultTranslation: () => ({ madeBy: [], summary: mockSummary }),
-  workLanguage: () => 'en',
+  useResultTranslation: () => ({ madeBy: [], summary: mockSummary, title: mockTitle }),
+  workLanguage: () => mockLanguage,
 }));
 jest.mock('../../main/screens/translation/tagTranslation', () => {
   const translations = new Map();
@@ -230,6 +232,8 @@ beforeEach(async () => {
   mockWork = WORK;
   mockAsk.mockReset().mockImplementation(async () => mockWork);
   mockSummary = undefined;
+  mockTitle = undefined;
+  mockLanguage = 'en';
   mockDrawn = undefined;
   mockPages = [{ name: 'Main' }, mockPage];
   jest.spyOn(console, 'log').mockImplementation(() => {});
@@ -649,6 +653,26 @@ describe('what takes long to load', () => {
       expect(texts(tree.root)).toContain('Letters from the Fog');
       expect(mockAsk).toHaveBeenCalledTimes(1);
     });
+  });
+
+  test('the reader is told how to translate the titles, as from the page of the work', async () => {
+    const { currentTitles } = jest.requireActual('../../main/components/WorkScreen/useChapterTitle');
+    const titles = () => mockPages.at(-1).params.chapterTitles;
+    await openAt(1);
+    expect(currentTitles(titles(), { on: true, revision: 'zh|a' })).toEqual({
+      language: 'English', asked: 0, revision: 'zh|a', numbered: false,
+    });
+    // Not without the setting.
+    expect(currentTitles(titles(), { on: false, revision: 'zh|a' })).toBeNull();
+    mockPages = [{ name: 'Main' }, mockPage];
+    // AO3's own "Chapter 2" goes with the title of the work.
+    mockTitle = '雾中来信';
+    await openAt(1);
+    expect(titles().numbered).toBe(true);
+    mockPages = [{ name: 'Main' }, mockPage];
+    mockLanguage = 'zh';
+    await openAt(1);
+    expect(titles()).toBeNull();
   });
 
   test('a work that was left asks for no chapter', async () => {

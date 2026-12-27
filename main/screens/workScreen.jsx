@@ -574,6 +574,8 @@ const ChapterInfoScreen = ({ route }) => {
   };
   // AO3's own "Chapter N" follows the rest of the page: not where nothing can be sent.
   const numbered = asked > 0 || titleDone;
+  const numberedRef = useRef();
+  numberedRef.current = numbered;
   const chapterTranslate = useMemo(
     () =>
       translating
@@ -906,6 +908,13 @@ const ChapterInfoScreen = ({ route }) => {
                 chapterDAO,
                 kudoHistoryDAO,
                 workDAO,
+                // For the setting, which the reader reads itself (useCurrentTitles).
+                chapterTitles: workLanguage(workData) === 'zh' ? null : {
+                  language: workData.language,
+                  asked: 0,
+                  revision: '',
+                  numbered: numberedRef.current,
+                },
               }),
             );
 
