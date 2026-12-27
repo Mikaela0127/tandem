@@ -51,6 +51,8 @@ export function useKudos(workId, kudoHistoryDAO, { remembered = false, toast } =
       else setSending(news === 'sending');
     };
     hearts.add(hear);
+    // The answer can have come since this was drawn.
+    setSending(underWay.has(id));
     return () => {
       hearts.delete(hear);
     };

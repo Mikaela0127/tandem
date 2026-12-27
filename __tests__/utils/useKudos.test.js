@@ -1,5 +1,5 @@
 // One heart for a work, on its page and at the end of its chapters. No request goes to AO3.
-import React from 'react';
+import React, { useLayoutEffect } from 'react';
 import { act, create } from 'react-test-renderer';
 import Toast from 'react-native-toast-message';
 import { KudoHistoryDAO } from '../../main/storage/dao/KudosHistoryDAO';
@@ -55,6 +55,7 @@ beforeEach(() => {
   opened = [];
 });
 afterEach(() => {
+  global.IS_REACT_ACT_ENVIRONMENT = true;
   opened.forEach(page => page.close());
   jest.useRealTimers();
   jest.restoreAllMocks();
@@ -135,6 +136,24 @@ test('two pages of one work share it: only one sends, and both fill', async () =
   expect(sendKudo).toHaveBeenCalledTimes(1);
   expect([workPage, next, another].map(page => page.look())).toEqual([GIVEN, GIVEN, EMPTY]);
   expect(said()).toHaveLength(1);
+});
+
+test('one that is drawn just as the answer comes is not left busy', async () => {
+  let arrive;
+  sendKudo.mockReturnValueOnce(new Promise(resolve => { arrive = resolve; }));
+  await open('7').tap();
+  const looks = [];
+  const Page = () => {
+    looks.push(useKudos('7', kudos).sending);
+    // It is on the screen, and its effects are still to come: outside of act() they have a turn of their own.
+    useLayoutEffect(() => arrive('sent'), []);
+    return null;
+  };
+  global.IS_REACT_ACT_ENVIRONMENT = false;
+  const tree = create(<Page />);
+  for (let turn = 0; turn < 50; turn += 1) await new Promise(setImmediate);
+  tree.unmount();
+  expect(looks).toEqual([true, false]);
 });
 
 test('an answer that never comes does not keep it busy for ever', async () => {
