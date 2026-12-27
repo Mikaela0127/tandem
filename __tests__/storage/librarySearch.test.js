@@ -23,18 +23,18 @@ beforeEach(async () => {
   const db = await database.open();
   library = new LibraryDAO(db);
   const works = [
-    ["Howl's Moving Castle", ["It's Complicated"]],
-    ['Howl’s Other Castle', ['It’s Always Sunny']],
-    ['Howls in the Castle', ['Its Own Tag']],
+    ["Howl's Moving Castle", ["It's Complicated"], 'He knows that she’s gone.'],
+    ['Howl’s Other Castle', ['It’s Always Sunny'], "He knows that she's gone."],
+    ['Howls in the Castle', ['Its Own Tag'], 'She said no.'],
   ];
-  for (const [i, [title, tags]] of works.entries()) {
-    await new WorkDAO(db).add({ id: String(i), title, author: 'someone', tags, warnings: [] });
+  for (const [i, [title, tags, description]] of works.entries()) {
+    await new WorkDAO(db).add({ id: String(i), title, author: 'someone', description, tags, warnings: [] });
     await library.add(String(i));
   }
 });
 afterEach(() => jest.restoreAllMocks());
 
-test.each(["howl's", 'howl’s', 'howl‘s', "it's", 'it’s'])(
+test.each(["howl's", 'howl’s', 'howl‘s', "it's", 'it’s', "she's", 'she’s'])(
   '%s finds works with either apostrophe, and counts them',
   async words => {
     const found = await library.search(words, 1, 20, 'alphabetical');

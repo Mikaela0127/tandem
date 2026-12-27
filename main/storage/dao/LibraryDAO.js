@@ -17,8 +17,9 @@ export function onLibraryChanged(listener) {
 
 const changed = () => changeListeners.forEach(listener => listener());
 
-// A title or a keyboard may have ' or ’ for an apostrophe: `_`, any one character, finds both.
-const patternFor = searchTerm => `%${searchTerm.replace(/['‘’]/g, '_')}%`;
+// A title or a keyboard may have ’ or ‘ for an apostrophe. They count as the straight one.
+const patternFor = searchTerm => `%${searchTerm.replace(/[‘’]/g, "'")}%`;
+const straight = column => `REPLACE(REPLACE(${column}, '’', ''''), '‘', '''')`;
 
 export class LibraryDAO {
   constructor(db) {
@@ -240,13 +241,13 @@ export class LibraryDAO {
 
     const searchPattern = patternFor(searchTerm);
     whereClause += ` AND (
-      w.title LIKE ? OR 
-      w.author LIKE ? OR 
-      w.description LIKE ? OR
+      ${straight('w.title')} LIKE ? OR
+      ${straight('w.author')} LIKE ? OR
+      ${straight('w.description')} LIKE ? OR
       w.category LIKE ? OR
       w.rating LIKE ? OR
       w.id LIKE ? OR
-      EXISTS (SELECT 1 FROM work_tags wt JOIN tags t ON wt.tagId = t.id WHERE wt.workId = w.id AND t.name LIKE ?) OR
+      EXISTS (SELECT 1 FROM work_tags wt JOIN tags t ON wt.tagId = t.id WHERE wt.workId = w.id AND ${straight('t.name')} LIKE ?) OR
       EXISTS (SELECT 1 FROM work_warnings ww JOIN warnings wr ON ww.warningId = wr.id WHERE ww.workId = w.id AND wr.name LIKE ?)
     )`;
     whereParams.push(
@@ -324,13 +325,13 @@ export class LibraryDAO {
 
     const searchPattern = patternFor(searchTerm);
     whereClause += ` AND (
-      w.title LIKE ? OR 
-      w.author LIKE ? OR 
-      w.description LIKE ? OR
+      ${straight('w.title')} LIKE ? OR
+      ${straight('w.author')} LIKE ? OR
+      ${straight('w.description')} LIKE ? OR
       w.category LIKE ? OR
       w.rating LIKE ? OR
       w.id LIKE ? OR
-      EXISTS (SELECT 1 FROM work_tags wt JOIN tags t ON wt.tagId = t.id WHERE wt.workId = w.id AND t.name LIKE ?) OR
+      EXISTS (SELECT 1 FROM work_tags wt JOIN tags t ON wt.tagId = t.id WHERE wt.workId = w.id AND ${straight('t.name')} LIKE ?) OR
       EXISTS (SELECT 1 FROM work_warnings ww JOIN warnings wr ON ww.warningId = wr.id WHERE ww.workId = w.id AND wr.name LIKE ?)
     )`;
     whereParams.push(
