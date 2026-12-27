@@ -234,6 +234,12 @@ const THE_WORK = `(?:(?:my|our|the|any)(?: of my)? (?:\\w+ ){0,2}${WORK}|mine|th
 const WITHOUT = `(?:unless|without (?:my|me|(?:\\w+ ){1,3}me|(?:\\w+ ){0,3}${ASKED}))`;
 // After "translate": the work, or nothing of its own. "You may not translate his curses" is part of a story.
 const ALL = `(?=$|[^\\w ]| [^\\w]| (?:${THE_WORK}|${WITHOUT}|or|and|nor|into|anywhere|elsewhere|here|either|please|thanks?|at all|(?:for|on|to|in|via|using|with|through) (?:any|other|another|your|ai|google|machine|deepl|chat ?gpt))\\b)`;
+const TRANSLATOR =
+  '(?:google translate|deepl|machine translat\\w+|(?:auto |online )?translators?|translation (?:apps?|software|tools?|sites?|programs?|engines?))';
+// What is not to go through one of these: "this Latin", "this fic's Irish" and "these lines" are phrases of the story.
+const NOT_THROUGH_ONE = `(?:any of )?(?!\\w+ \\w+ texts?\\b)${MY_WORK}(?!')`;
+// "This may not be translated in the best way."
+const NOT_HOW = '(?! (?:the|an?)\\b(?! (?:\\w+ ){0,2}languages?\\b))';
 const WANT_NOT = "\\b(?:i|we) (?:\\w+ )?(?:do not|don'?t) want";
 const RULES_OF_OTHERS =
   '\\boriginal (?:author|writer|creator|poster|artist|work|fic|story)|\\b(?:rules?|guidelines|participants?|submissions?|entries)\\b(?=.*\\b(?:no|not|don\'?t|never)\\b)';
@@ -274,7 +280,7 @@ const ENGLISH: Subject[] = [
       rule('\\bplease,? no (?:\\w+(?:,|/| or| and) ?){0,3}translat(?:ions?|ing)\\b'),
       rule(`${NOT_WHERE}\\btranslat(?:ions?|ing)\\b(?! (?:of )?the (?!work|story|fic|text))${AND_OTHERS}${en(10, PLAIN)}${IS_REFUSED}`),
       rule(`\\btranslating (?:my|these|any)\\b${en(12)}${IS_REFUSED}`),
-      rule(`(?:^|[^\\w '] ?|${MY_WORK} |\\b(?:fics?|works|stor(?:y|ies)|this|mine) )(?:(?:may|must|shall|is|are) )?not (?:to )?be\\b${en(12)}[ ,/&+-]+translated(?=$|[^\\w ]| (?:or|and|nor|without|into|to|in|by|for|on|anywhere|elsewhere|at all)\\b)`),
+      rule(`(?:^|[^\\w '] ?|${MY_WORK} |\\b(?:fics?|works|stor(?:y|ies)|this|mine) )(?:(?:may|must|shall|is|are) )?not (?:to )?be\\b${en(12)}[ ,/&+-]+translated(?=$|[^\\w ]| (?:or|and|nor|without|into|to|in${NOT_HOW}|by|for|on|anywhere|elsewhere|at all)\\b)`),
       rule(`\\b(?:can ?not|can't|should not|shouldn't) be ${REUSE}(?:e?d|ed)?\\b${en(10)}[ ,/&+-]+translated\\b`),
       rule(`${NOT}(?: \\w+){0,4} (?:consent|agree(?! with)|allow(?! (?:me|us)\\b)|permit|authori[sz]e|approve(?: of)?|(?:give|grant)(?: \\w+){0,4} (?:permission|consent|authori[sz]ation|rights?))\\b${en(24)}[ ,/&+-]+translat(?:ed|ions?|ing|e)\\b`, {
         about: new RegExp(`${MY_WORK}|\\b(?:author|writer|creator)\\b|(?:^|[^\\w '] ?|\\b(?:i|we) (?:\\w+ )?)(?:do not|don'?t|will not|won'?t|cannot|can'?t|never|no longer)\\b`),
@@ -289,8 +295,8 @@ const ENGLISH: Subject[] = [
       rule(`\\b(?:i|we) (?:(?:hereby|also|do|therefore|strictly|explicitly|expressly|absolutely|completely|specifically) ){0,2}(?:forbid|prohibit|refuse(?! to)|object to|disallow)\\b${en(16)}[ ,/&+-]+translat(?:ions?|ing|ed|e)\\b`),
       rule(`\\b(?:please|kindly) (?:(?!never|not)\\w+ )?(?:refrain from|abstain from|stop|avoid)\\b${en(10)}[ ,/&+-]+translating\\b${NOT_ALL}${ALL}`),
       rule(`\\bask(?: that)? (?:you|people|everyone|readers|all)\\b(?: to)?(?: please)? (?:do not|don'?t|not|never)\\b${en(10)}[ ,/&+-]+translate\\b${NOT_ALL}${ALL}`),
-      rule(`${INNER}${DONT} (?:put|run|throw|feed|read|paste) (?:my|this|these|it|any of)\\b${en(8)} (?:google translate|deepl|machine translat\\w+|(?:auto |online )?translators?|translation (?:apps?|software|tools?|sites?|programs?|engines?))\\b`),
-      rule(`${INNER}${DONT} use (?:\\w+ )?(?:google translate|deepl|machine translat\\w+|translators?|translation (?:apps?|software|tools?|sites?|programs?|engines?)) (?:on|for|with|to read) (?:any of )?(?:my|this|these) (?!words?|line|phrase|name)`),
+      rule(`${INNER}${DONT} (?:put|run|throw|feed|read|paste) (?:${NOT_THROUGH_ONE}|(?:it|(?:any of )?(?:this|these))(?= (?:through|into|in|to|with)\\b))${en(8)} ${TRANSLATOR}\\b`),
+      rule(`${INNER}${DONT} use (?:\\w+ )?${TRANSLATOR} (?:on|for|with|to read) ${NOT_THROUGH_ONE}`),
     ],
   },
   {
