@@ -66,6 +66,11 @@ test('plurals use the forms i18next knows', () => {
   }
 });
 
+// English has the noun after the total. French would need its singular after 0 and 1.
+test('in French no plural stands behind the first number of "1 of 3"', () => {
+  expect(Object.values(strings.fr).filter(text => /\}\} \S+s sur \{\{/.test(text))).toEqual([]);
+});
+
 // A screen for developers, and what the parsers store for a page without a title.
 const NOT_TRANSLATED =
   /^(screens\/more\/DebugScreen\.jsx|web\/browse\/fetchWorks\.js|web\/worksScreen\/fetchWork\.js)$/;
