@@ -181,7 +181,9 @@ export function adviceFor(e: unknown, secrets: (string | undefined | null)[] = [
   const onDevice = isOnDeviceError(e) ? lookup(ON_DEVICE_ADVICE, e.code) : undefined;
   if (onDevice) return { key: onDevice };
   if (e.kind === 'auth' && e.providerMessage === 'No API key') return { key: 'translation_advice_no_key' };
-  const key = lookup(KIND_ADVICE, e.kind) ?? 'translation_advice_unknown';
+  // OpenAI's code, and what Gemini says: neither the key nor the account is at fault.
+  const region = e.code === 'unsupported_country_region_territory' || /location is not supported/i.test(e.providerMessage ?? '');
+  const key = region ? 'translation_advice_region' : lookup(KIND_ADVICE, e.kind) ?? 'translation_advice_unknown';
   const detail = e.providerMessage ? redact(e.providerMessage, secrets) : undefined;
   return detail ? { key, detail } : { key };
 }

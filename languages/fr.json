@@ -817,5 +817,6 @@
   "whole_work_reason_changed": "Le service ou le modèle de cette traduction a été modifié ou supprimé. Reprenez-la pour continuer avec celui qui est utilisé actuellement.",
   "ao3_page_unknown": "Cette page ne vient pas d'AO3. Certains réseaux Wi-Fi affichent leur propre page tant que vous n'y êtes pas connecté.",
   "screen_storage_msg_clear_unused_cache": "Les œuvres en cache absentes de votre bibliothèque, de votre historique de lecture et de votre historique des likes seront supprimées de cet appareil, avec votre progression dans ces œuvres et leur part dans les statistiques.",
-  "screen_work_msg_delete_all": "Tous les chapitres téléchargés de cette œuvre seront supprimés de cet appareil. Votre progression est conservée."
+  "screen_work_msg_delete_all": "Tous les chapitres téléchargés de cette œuvre seront supprimés de cet appareil. Votre progression est conservée.",
+  "translation_advice_region": "Ce service n'est pas proposé dans la région d'où provient votre connexion. Si vous utilisez un VPN, choisissez une autre région, ou utilisez un autre service."
 }
