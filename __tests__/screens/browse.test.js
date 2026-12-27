@@ -8,7 +8,8 @@ import BrowseScreen from '../../main/screens/Browse';
 import { fetchFilteredWorks } from '../../main/web/browse/fetchWorks';
 import { fetchTagWorks } from '../../main/web/browse/fetchTagsWorks';
 import { getJsonSettings } from '../../main/storage/jsonSettings';
-import { forgetSearch, loadDraft, runSearch } from '../../main/utils/currentSearch';
+import { checkTagCanonical } from '../../main/web/other/tagUtils';
+import { forgetSearch, loadDraft, runSearch, runTagSearch } from '../../main/utils/currentSearch';
 import { t } from '../helpers/english';
 import { OLD_FORMS, SEARCH_FORMS } from '../helpers/searchForms';
 
@@ -370,6 +371,17 @@ describe('the conditions under the search box', () => {
     expect(last()).toMatchObject({ tagName: null, page: 1 });
     expect(last().filters[0]).toEqual(['work_search[complete]', 'T']);
     expect(list().refreshControl.props.refreshing).toBe(false);
+  });
+
+  test('have the main tag of a tapped synonym, whose works are asked for at once', async () => {
+    checkTagCanonical.mockResolvedValueOnce({ isCanonical: false, canonicalFor: 'A | B' });
+    await open();
+    const before = asked();
+    await act(async () => { await runTagSearch('B'); });
+    await settle();
+    expect(pills()).toEqual(['A | B']);
+    expect(asked()).toBe(before + 1);
+    expect(last()).toMatchObject({ tagName: 'A | B', page: 1 });
   });
 
   test('that do not fit on two lines are counted, and open the form', async () => {

@@ -74,15 +74,18 @@ export function runSearch(stored, { number = takeNumber(), firstPage } = {}) {
 }
 
 /**
- * Searches for a tag: its own page of works where AO3 has one, which it is asked for first. If it
- * cannot be asked, the reader stays and is told, and the next tap asks again.
+ * Searches for a tag: its own page of works where AO3 has one, which it is asked for first. That of
+ * a synonym is the page of its main tag, as on AO3: a search for the synonym finds only the works
+ * with this very wording. If AO3 cannot be asked, the reader stays and is told, and the next tap
+ * asks again.
  * `wanted`: whether the reader still waits for the works once AO3 has answered.
  */
 export async function runTagSearch(tag, { typed, wanted = () => true, number = takeNumber() } = {}) {
-  let canonical = false;
+  let page;
   let failure;
   try {
-    canonical = !!(await checkTagCanonical(tag))?.isCanonical;
+    const { isCanonical, canonicalFor } = (await checkTagCanonical(tag)) ?? {};
+    page = isCanonical ? tag : canonicalFor;
   } catch (error) {
     // A 404 is an answer: AO3 has no such tag. No other failure says anything about the tag.
     if (error?.response?.status !== 404) failure = error;
@@ -90,7 +93,7 @@ export async function runTagSearch(tag, { typed, wanted = () => true, number = t
   if (number !== newest) return false;
   const waitedFor = wanted();
   if (waitedFor && !failure) {
-    return runSearch({ ...tagForm(canonical ? { page: tag } : { included: [tag] }), typed }, { number });
+    return runSearch({ ...tagForm(page ? { page } : { included: [tag] }), typed }, { number });
   }
   // A condition was taken away just before: its search has still to come.
   if (search.waiting) show(search.form, number, draft);
