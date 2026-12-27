@@ -34,30 +34,59 @@ jest.mock('../../main/components/Library/WorkList', () => 'WorkList');
 jest.mock('../../main/components/History/Spinner', () => 'LoadingSpinner');
 jest.mock('../../main/components/History/Empty', () => 'EmptyState');
 
-test.each([
+const LISTS = [
   ['Bookmarks', BookmarksScreen, fetchBookmarks],
   ['Read later', ReadLaterScreen, fetchMarkedLater],
-])('%s: Retry shows the list once it loads', async (_name, Screen, fetchList) => {
+  ["An author's works", UserWorkScreen, fetchUserWorks],
+];
+const retryIn = root =>
+  root.findAllByType('TouchableOpacity').find(button => button.findAllByProps({ children: 'general_retry' }).length);
+
+test.each(LISTS)('%s: Retry shows the list once it loads', async (_name, Screen, fetchList) => {
   const quiet = jest.spyOn(console, 'error').mockImplementation(() => {});
   fetchList.mockRejectedValueOnce(new Error('offline')).mockResolvedValueOnce({ works: [{ id: '7' }], hasMore: false });
   let tree;
   await act(async () => { tree = create(<Screen route={{ params: { currentTheme: {} } }} />); });
   expect(tree.root.findAllByProps({ children: 'offline' }).length).toBeGreaterThan(0);
-  const retry = tree.root
-    .findAllByType('TouchableOpacity')
-    .find(button => button.findAllByProps({ children: 'general_retry' }).length);
-  await act(async () => retry.props.onPress());
+  expect(tree.root.findAllByType('EmptyState')).toHaveLength(0);
+  await act(async () => retryIn(tree.root).props.onPress());
   expect(tree.root.findAllByProps({ children: 'offline' })).toHaveLength(0);
   expect(tree.root.findByType('WorkList').props.data).toEqual([{ id: '7' }]);
   act(() => tree.unmount());
   quiet.mockRestore();
 });
 
-test.each([
-  ['Bookmarks', BookmarksScreen, fetchBookmarks],
-  ['Read later', ReadLaterScreen, fetchMarkedLater],
-  ["An author's works", UserWorkScreen, fetchUserWorks],
-])('%s: go on while there are more, and stop then', async (_name, Screen, fetchList) => {
+test.each(LISTS)('%s: one request that fails takes nothing away, and the next page can be asked for again', async (_name, Screen, fetchList) => {
+  const quiet = jest.spyOn(console, 'error').mockImplementation(() => {});
+  fetchList.mockReset();
+  fetchList
+    .mockResolvedValueOnce({ works: [{ id: '1' }], hasMore: true })
+    .mockRejectedValueOnce(new Error('offline'))
+    .mockResolvedValueOnce({ works: [{ id: '2' }], hasMore: false });
+  let tree;
+  await act(async () => { tree = create(<Screen route={{ params: { currentTheme: {} } }} />); });
+  const list = () => tree.root.findByType('WorkList').props;
+  const ids = () => list().data.map(({ id }) => id);
+  const foot = () => {
+    let under;
+    act(() => { under = create(list().ListFooterComponent()); });
+    return under;
+  };
+  // Not asked again by every movement of the list.
+  for (let i = 0; i < 3; i += 1) await act(async () => list().onEndReached());
+  expect(ids()).toEqual(['1']);
+  expect(fetchList).toHaveBeenCalledTimes(2);
+  const failed = foot();
+  expect(JSON.stringify(failed.toJSON())).toContain('offline');
+  await act(async () => retryIn(failed.root).props.onPress());
+  expect(ids()).toEqual(['1', '2']);
+  expect(foot().toJSON()).toBeNull();
+  expect(fetchList.mock.calls.map(([page]) => page)).toEqual([1, 2, 2]);
+  act(() => tree.unmount());
+  quiet.mockRestore();
+});
+
+test.each(LISTS)('%s: go on while there are more, and stop then', async (_name, Screen, fetchList) => {
   fetchList.mockReset();
   // Entries that are no works fill a page as well: how many came does not say.
   for (const [id, hasMore] of [['1', true], ['2', true], ['3', false]]) fetchList.mockResolvedValueOnce({ works: [{ id }], hasMore });

@@ -15,6 +15,7 @@ import LoadingSpinner from '../../components/History/Spinner';
 import { getUsername } from '../../storage/Credentials';
 import { fetchUserWorks } from '../../web/user/userWorks';
 import EmptyState from '../../components/History/Empty';
+import LoadFailed from '../../components/common/LoadFailed';
 import { useTranslation } from 'react-i18next';
 import { formatAO3Date } from '../../utils/dates';
 import { useNavigation } from '@react-navigation/native';
@@ -29,6 +30,8 @@ export default function UserWorkScreen({ route }) {
   const [hasMore, setHasMore] = useState(true);
   const [currentPage, setCurrentPage] = useState(1);
   const [viewMode, setViewMode] = useState('med');
+  const [error, setError] = useState(null);
+  const [moreError, setMoreError] = useState(null);
 
   const { t } = useTranslation();
 
@@ -83,6 +86,8 @@ export default function UserWorkScreen({ route }) {
   const loadInitialUserWork = async () => {
     try {
       setLoading(true);
+      setError(null);
+      setMoreError(null);
       setCurrentPage(1);
       const res = pseud
         ? await fetchUserWorks(1, username, pseud)
@@ -92,18 +97,21 @@ export default function UserWorkScreen({ route }) {
       setBookmarks(res?.works ?? []);
       setHasMore(!!res?.hasMore);
     } catch (error) {
-      console.error('Error loading bookmarks:', error);
+      console.error('Error loading works:', error);
       setBookmarks([]);
+      setError(error);
     } finally {
       setLoading(false);
     }
   };
 
-  const loadMoreWorks = async () => {
-    if (loadingMore || !hasMore) return;
+  const loadMoreWorks = async (retry = false) => {
+    // One that failed is asked for again when the reader says so, not at every movement of the list.
+    if (loadingMore || !hasMore || (moreError && retry !== true)) return;
 
     try {
       setLoadingMore(true);
+      setMoreError(null);
       const nextPage = currentPage + 1;
       const res = pseud
         ? await fetchUserWorks(nextPage, username, pseud)
@@ -115,7 +123,8 @@ export default function UserWorkScreen({ route }) {
       setCurrentPage(nextPage);
       setHasMore(!!res?.hasMore);
     } catch (error) {
-      console.error('Error loading more bookmarks:', error);
+      console.error('Error loading more works:', error);
+      setMoreError(error);
     } finally {
       setLoadingMore(false);
     }
@@ -212,6 +221,17 @@ export default function UserWorkScreen({ route }) {
   );
 
   const renderFooter = () => {
+    if (moreError) {
+      return (
+        <LoadFailed
+          theme={currentTheme}
+          title={t('screen_browse_error')}
+          error={moreError}
+          onRetry={() => loadMoreWorks(true)}
+          more
+        />
+      );
+    }
     if (!loadingMore) return null;
     return (
       <View style={styles.loadingMore}>
@@ -239,7 +259,9 @@ export default function UserWorkScreen({ route }) {
       <View style={styles.container}>
         {renderHeader()}
 
-        {bookmarks.length === 0 ? (
+        {error ? (
+          <LoadFailed theme={currentTheme} title={t('screen_browse_error')} error={error} onRetry={loadInitialUserWork} />
+        ) : bookmarks.length === 0 ? (
           <EmptyState
             currentTheme={currentTheme}
             textLine1={t('screen_user_works_empty')}
