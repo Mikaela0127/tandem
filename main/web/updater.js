@@ -238,7 +238,10 @@ const runUpdate = async (useCompactNotification, settings) => {
     const chapterDAO = new ChapterDAO(db);
     const libraryDAO = new LibraryDAO(db);
 
-    // The works in the library are checked also when this fails, unless AO3 failed as a whole.
+    // AO3 failing several times in a row (down, overloaded, or a pause it asked for) ends the run: the
+    // rest would fail too, and each try is another request.
+    let failuresInARow = 0;
+    // The works in the library are checked also when the bookmarks fail.
     let stoppedEarly = false;
     try {
       // getUsername gives null when nobody is logged in.
@@ -246,7 +249,9 @@ const runUpdate = async (useCompactNotification, settings) => {
     } catch (error) {
       if (error instanceof LibraryReplacedError) throw error;
       console.log('[LibraryScheduler] Bookmarks not added:', error);
-      stoppedEarly = !isAboutWork(error, failureKind(error, isPause));
+      const kind = failureKind(error, isPause);
+      stoppedEarly = kind === 'pause';
+      if (!isAboutWork(error, kind)) failuresInARow = 1;
     }
 
     const works = await workDAO.getAll();
@@ -287,9 +292,6 @@ const runUpdate = async (useCompactNotification, settings) => {
 
     const updatedWorks = [];
     const errorWork = stoppedEarly ? [...toUpdate] : [];
-    // AO3 failing several works in a row (down, overloaded, or a pause it asked for)
-    // ends the run: the rest would fail too, and each try is another request.
-    let failuresInARow = 0;
 
     for (let i = 0; i < toUpdate.length && !stoppedEarly; i++) {
       const uwork = toUpdate[i];

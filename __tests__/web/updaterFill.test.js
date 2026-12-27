@@ -256,16 +256,38 @@ describe('the bookmarks that are put into the library', () => {
   });
 
   // The works would fail too, and each is another request.
-  it.each([
-    ['has asked for a pause', new RateLimitedError(0)],
-    ['is down', Object.assign(new Error('Bad gateway'), { response: { status: 502 } })],
-    ['cannot be reached', new TypeError('Network request failed')],
-  ])('end the check, and it says so, when AO3 %s', async (_, error) => {
-    fetchBookmarks.mockRejectedValue(error);
+  it('end the check, and it says so, when AO3 has asked for a pause', async () => {
+    fetchBookmarks.mockRejectedValue(new RateLimitedError(0));
     await run();
     expect(fetchWorkFromWorkID).not.toHaveBeenCalled();
     expect(shown().at(-1)).toBe('updateError');
     expect(notifee.cancelNotification).toHaveBeenCalledWith('scanning_progress');
+  });
+
+  describe.each([
+    ['is down', Object.assign(new Error('Bad gateway'), { response: { status: 502 } })],
+    ['cannot be reached', new TypeError('Network request failed')],
+    ['is too slow', Object.assign(new Error('Timed out'), { name: 'TimeoutError' })],
+  ])('when AO3 %s', (_, error) => {
+    beforeEach(async () => {
+      fetchBookmarks.mockRejectedValue(error);
+      for (let id = 11; id <= 19; id++) {
+        await new WorkDAO(db).add({ ...work(3, 5), id: String(id) });
+        await new LibraryDAO(db).add(String(id), 'Mine');
+      }
+    });
+
+    it('do not end the check: it can have been this one page', async () => {
+      await run();
+      expect(fetchWorkFromWorkID).toHaveBeenCalledTimes(10);
+    });
+
+    it('are the first of the five failures in a row that end it', async () => {
+      fetchWorkFromWorkID.mockRejectedValue(error);
+      await run();
+      expect(fetchWorkFromWorkID).toHaveBeenCalledTimes(4);
+      expect(shown().at(-1)).toBe('updateError');
+    });
   });
 
   it('are found also on a page with one of a deleted work', async () => {
