@@ -64,7 +64,8 @@ export async function fetchWorkQuietly(workId, stored, read) {
 }
 
 // What AO3 writes in place of the tags that an account hides.
-const HIDDEN = { warnings: 'Show warnings', tags: 'Show additional tags' };
+const HIDDEN_WARNINGS = 'Show warnings';
+const HIDDEN_FREEFORMS = 'Show additional tags';
 const DAY = 24 * 60 * 60 * 1000;
 
 const ENTITIES = { '&': '&amp;', '<': '&lt;', '>': '&gt;' };
@@ -86,7 +87,8 @@ function inMenu(name) {
 export function asReaderSees({ metadata, posted, chapters }, stored) {
   const { work } = stored;
   const kept = {};
-  for (const [field, words] of Object.entries(HIDDEN)) if (work?.[field]?.includes(words)) kept[field] = work[field];
+  if (work?.warnings?.includes(HIDDEN_WARNINGS)) kept.warnings = [HIDDEN_WARNINGS];
+  if (work?.tags?.includes(HIDDEN_FREEFORMS) && metadata.freeforms.length) kept.freeforms = [HIDDEN_FREEFORMS];
   // The day of the last update is that of the account's time zone.
   if (posted === work?.currentChapter && Math.abs(metadata.updated - work.updated) <= DAY) kept.updated = work.updated;
 

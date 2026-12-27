@@ -54,6 +54,7 @@ function extractWorkMetadata(doc) {
     category: null,
     language: null,
     tags: [],
+    freeforms: [],
     published: null,
     completed: null,
     words: null,
@@ -107,11 +108,13 @@ function extractWorkMetadata(doc) {
       dtClass === 'character tags' ||
       dtClass === 'freeform tags'
     ) {
+      // The additional tags apart: an account can hide them (quietWork.js).
+      const tags = dtClass === 'freeform tags' ? result.freeforms : result.tags;
       const tagLinks = ddElement.getElementsByTagName('a');
       for (let j = 0; j < tagLinks.length; j++) {
         const tagText = getElementText(tagLinks[j]);
         if (tagText) {
-          result.tags.push(tagText);
+          tags.push(tagText);
         }
       }
     } else if (dtClass === 'stats') {
@@ -377,7 +380,7 @@ export async function fetchWorkFromWorkID(workId, workDAO, chapterDAO, force = f
       updated: metadata.updated || metadata.published || Date.now(),
       bookmarks: metadata.bookmarks || 0,
       words: metadata.words || "?",
-      tags: metadata.tags || [],
+      tags: [...metadata.tags, ...metadata.freeforms],
       warnings: metadata.warnings || [],
       description: content.summary || '',
       descriptionHTML: content.summaryHTML || '',

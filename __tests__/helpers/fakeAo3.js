@@ -15,8 +15,8 @@ export const refused = (status, html = '', headers = {}) =>
 
 /**
  * `work`: { id, title, chapters: [{ id, title, text, draft }], planned, adult, membersOnly, unrevealed, anonymous,
- * warnings, tags, updated }. `account`: null while nobody is logged in, else what the reader has set there: { wholeWork,
- * hidesWarnings, hidesTags, isAuthor, updated }.
+ * warnings, fandoms, tags, updated }. `account`: null while nobody is logged in, else what the reader has set there:
+ * { wholeWork, hidesWarnings, hidesTags, isAuthor, updated }.
  */
 export function fakeAo3({ work, account = null, platform = 'android' }) {
   const ao3 = {
@@ -155,7 +155,7 @@ function workPage(it, shown, chapter, reader) {
 <dl class="work meta group">
 ${tagRow('rating', [it.adult ? 'Explicit' : 'General Audiences'])}
 ${reader?.hidesWarnings ? hiddenRow('warning', 'Show warnings') : tagRow('warning', it.warnings ?? ['No Archive Warnings Apply'])}
-${tagRow('fandom', ['Some Fandom'])}
+${tagRow('fandom', it.fandoms ?? ['Some Fandom'])}
 ${reader?.hidesTags ? hiddenRow('freeform', 'Show additional tags') : tagRow('freeform', it.tags ?? ['Fluff'])}
 <dt class="language">Language:</dt><dd class="language">English</dd>
 <dt class="stats">Stats:</dt><dd class="stats"><dl class="stats">${stat('published', '2026-01-02')}${

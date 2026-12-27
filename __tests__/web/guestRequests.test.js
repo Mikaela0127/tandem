@@ -174,6 +174,17 @@ describe.each(['android', 'ios'])('on %s', platform => {
     expect(ao3.sinceThen()).toEqual({ asked: [FIRST], visits: 0 });
   });
 
+  test('of a work whose additional tags the account hides, the others are kept up to date', async () => {
+    await start({ work: WORK, account: { hidesTags: true, hidesWarnings: true } });
+    await openWork();
+    ao3.work = { ...WORK, fandoms: ['Some Fandom', 'Another'], tags: ['Fluff', 'Tea'], warnings: ['Major Character Death'] };
+    expect(await update()).toMatchObject({ tags: ['Some Fandom', 'Another', 'Show additional tags'], warnings: ['Show warnings'] });
+    // Without any there are none to hide.
+    ao3.work = { ...ao3.work, tags: [] };
+    expect(await update()).toMatchObject({ tags: ['Some Fandom', 'Another'], warnings: ['Show warnings'] });
+    expect(ao3.sinceThen()).toEqual({ asked: [FIRST, FIRST], visits: 0 });
+  });
+
   // Three dots at its end do not make it a name that the menu has cut.
   test.each([['Home again', 'Home...'], [undefined, '...'], [LONG, 'A name...'], ['Home...', 'Home']])(
     'a chapter called %s that is called %s from now on has its new name',
