@@ -2,11 +2,13 @@
 import React from 'react';
 import { act, create } from 'react-test-renderer';
 import { Alert } from 'react-native';
+import Toast from 'react-native-toast-message';
 import ChapterInfoScreen from '../../main/screens/workScreen';
 import { useTagTranslations } from '../../main/screens/translation/tagTranslation';
 import { useWholeWork } from '../../main/screens/translation/WholeWorkPanel';
 import { ProgressDAO } from '../../main/storage/dao/ProgressDAO';
 import { database } from '../../main/storage/DatabaseManager';
+import { RateLimitedError } from '../../main/web/ao3Pace';
 import { phoneDb } from '../helpers/phoneDb';
 
 global.IS_REACT_ACT_ENVIRONMENT = true;
@@ -20,10 +22,10 @@ jest.mock('react-native', () => {
   const React = require('react');
   return {
     ActivityIndicator: 'ActivityIndicator',
+    Alert: { alert: jest.fn() },
     DeviceEventEmitter: {
       addListener: (name, run) => {
         mockHeard[name] = run;
-    Alert: { alert: jest.fn() },
         return { remove: () => {} };
       },
     },
@@ -144,10 +146,12 @@ jest.mock('../../main/utils/shell', () => ({ useContentWidth: () => 390 }));
 let mockDetails = 0;
 jest.mock('../../main/utils/wideLayout', () => ({ PAGE_PADDING: 24, useWideLayout: () => ({ workDetails: mockDetails }) }));
 jest.mock('../../main/web/download/exportWork', () => ({}));
-jest.mock('../../main/web/other/bookmarks', () => ({}));
-jest.mock('../../main/web/other/bookmarkVisibility', () => ({}));
+// AO3's answer to a bookmark or a mark for later.
+let mockAnswer;
+jest.mock('../../main/web/other/bookmarks', () => ({ bookmark: () => mockAnswer() }));
+jest.mock('../../main/web/other/bookmarkVisibility', () => ({ askBookmarkVisibility: async () => 'public' }));
 jest.mock('../../main/web/other/kudoRequest', () => jest.fn());
-jest.mock('../../main/web/other/markedLater', () => ({}));
+jest.mock('../../main/web/other/markedLater', () => ({ markForLater: () => mockAnswer() }));
 jest.mock('../../main/web/pauseNotice', () => ({}));
 const mockFetchChapter = jest.fn(async () => '<p>Dear M.</p>');
 jest.mock('../../main/web/worksScreen/fetchChapter', () => ({ fetchChapterWithTheme: (...given) => mockFetchChapter(...given) }));
@@ -413,11 +417,6 @@ test('"Delete all" asks first, and also takes back the ones that failed and woul
   await act(async () => button('Download').props.onPress());
   expect(menu().visible).toBe(true);
   await act(async () => button('Delete all').props.onPress());
-  expect(mockForgetAll.mock.calls).toEqual([[1], [2], [3]]);
-});
-
-// A chapter opened from the history, an update or a link lies on this page before the page is
-// drawn: a StatusBar here would come after the reader's, and win.
   expect(mockForgetAll).not.toHaveBeenCalled();
   // iOS drops a question that comes while a menu closes.
   expect(menu().visible).toBe(true);
@@ -426,6 +425,30 @@ test('"Delete all" asks first, and also takes back the ones that failed and woul
   expect(cancel).toEqual({ text: 'Cancel', style: 'cancel' });
   await act(async () => confirm.onPress());
   expect(menu().visible).toBe(false);
+  expect(mockForgetAll.mock.calls).toEqual([[1], [2], [3]]);
+});
+
+describe.each([
+  ['Bookmark', 'Failed to Bookmark'],
+  ['Mark for later', 'Failed to Mark for Later'],
+])('"%s" in the menu', (entry, failed) => {
+  const choose = () => act(async () => button(entry).props.onPress());
+
+  test('says what has failed', async () => {
+    mockAnswer = async () => { throw new Error('Authenticity token tag not found'); };
+    await choose();
+    expect(Toast.show.mock.calls.map(([{ type, text1, text2 }]) => [type, text1, text2])).toEqual([['error', 'Error', failed]]);
+  });
+
+  test('leaves the notice of a pause of AO3 alone, which says when to try again', async () => {
+    mockAnswer = async () => { throw new RateLimitedError(1); };
+    await choose();
+    expect(Toast.show).not.toHaveBeenCalled();
+  });
+});
+
+// A chapter opened from the history, an update or a link lies on this page before the page is
+// drawn: a StatusBar here would come after the reader's, and win.
 test('the status bar is left to the app, and to the reader on top', () => {
   expect(tree.root.findAllByType('StatusBar').length).toBe(0);
 });

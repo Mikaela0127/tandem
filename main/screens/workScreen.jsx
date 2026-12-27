@@ -1009,7 +1009,9 @@ const ChapterInfoScreen = ({ route }) => {
         showToast(t('screen_work_toast_added_to_bookmarks'), 'success');
       })
       .catch(error => {
-        showToast(error, 'error');
+        // The notice of the pause is on show, and says when to try again.
+        if (error instanceof RateLimitedError) return;
+        showToast(t('component_quick_actions_toast_bookmark_failed_title'));
       });
   };
 
@@ -1020,7 +1022,8 @@ const ChapterInfoScreen = ({ route }) => {
         showToast(t('screen_work_toast_marked_for_later'), 'success');
       })
       .catch(error => {
-        showToast(error, 'error');
+        if (error instanceof RateLimitedError) return;
+        showToast(t('component_quick_actions_toast_mark_later_failed_title'));
       });
   };
 
@@ -1831,9 +1834,6 @@ const ChapterInfoScreen = ({ route }) => {
     setDownloadMenuVisible(false);
   }
 
-  async function deleteAllChapters() {
-    setDownloadMenuVisible(false);
-    for (const chapter of chapters) {
   // Asked while the menu is open: iOS drops an alert shown while one is closing.
   function askDeleteAll() {
     Alert.alert(t('screen_work_delete_all'), t('screen_work_msg_delete_all'), [
@@ -1842,6 +1842,9 @@ const ChapterInfoScreen = ({ route }) => {
     ]);
   }
 
+  async function deleteAllChapters() {
+    setDownloadMenuVisible(false);
+    for (const chapter of chapters) {
       if (await isDownloaded(workId, chapter.id)) {
         await deleteDownloaded(workId, chapter.id);
       } else {
