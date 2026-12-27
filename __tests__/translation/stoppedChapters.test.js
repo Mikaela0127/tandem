@@ -239,6 +239,17 @@ async function expectStopped(done = 2) {
 
 const finish = () => app.answer(100);
 
+// The translation of the whole work, which is a decision of its own, has done the chapter.
+async function wholeWork(chapterID) {
+  const { chapterKey, segmentHash, writeTranslations } = require('../../main/translation/cache');
+  await writeTranslations(
+    mockDb,
+    chapterKey(WORK, chapterID, 'zh-Hans'),
+    Array.from({ length: PARAGRAPHS }, (_, seg) => ({ segIndex: seg, hash: segmentHash(`${chapterID}/${seg}.`), translation: 'x' })),
+    { providerId: 'p', model: 'm1', promptVersion: 1, now: 1 },
+  );
+}
+
 beforeAll(() => {
   global.IS_REACT_ACT_ENVIRONMENT = true;
   global.IS_REACT_NATIVE_TEST_ENVIRONMENT = true;
@@ -376,14 +387,7 @@ describe('a chapter that the reader has stopped', () => {
   it('is forgotten when all of it is translated', async () => {
     await stopAtTwo(11);
     await app.close();
-    const { chapterKey, segmentHash, writeTranslations } = require('../../main/translation/cache');
-    // By the translation of the whole work, which is a decision of its own.
-    await writeTranslations(
-      mockDb,
-      chapterKey(WORK, 11, 'zh-Hans'),
-      Array.from({ length: PARAGRAPHS }, (_, seg) => ({ segIndex: seg, hash: segmentHash(`11/${seg}.`), translation: 'x' })),
-      { providerId: 'p', model: 'm1', promptVersion: 1, now: 1 },
-    );
+    await wholeWork(11);
     await app.open(11);
     expect(app.line()).toBeUndefined();
     expect(list()).toEqual([]);
@@ -391,6 +395,18 @@ describe('a chapter that the reader has stopped', () => {
     app.speak('zh-Hant');
     await app.reload();
     expect(app.line()).toBe('translation_reader_progress');
+    expect(list()).toEqual([]);
+  });
+
+  it('has a paragraph translated again when the rest came with the whole work', async () => {
+    await stopAtTwo(11);
+    await app.close();
+    await wholeWork(11);
+    await app.open(11);
+    await app.say({ type: 'tr:stale', seg: 0 });
+    await finish();
+    expect(sent).toEqual(['11/0.']);
+    expect(app.line()).toBeUndefined();
     expect(list()).toEqual([]);
   });
 
@@ -539,6 +555,34 @@ describe('a chapter that is open twice', () => {
     await finish();
     expect(sent).toHaveLength(PARAGRAPHS - 1);
     expect(app.line()).toBeUndefined();
+  });
+
+  it('goes on with a paragraph that was asked for while another stopped one is opened over it', async () => {
+    await stopAtTwo(12);
+    await stopAtTwo(11);
+    await app.say({ type: 'tr:stale', seg: 0 });
+    await app.reader().open(12);
+    expect(app.line()).toBe('translation_reader_progress');
+  });
+
+  it('stays stopped by a "Not now" in the lower one, also when the upper one has gone on before', async () => {
+    mockAsksFrom = 5;
+    await app.open(11);
+    await app.tap('translation_estimate_not_now');
+    const over = app.reader();
+    await over.open(11);
+    await over.tap('translation_reader_resume');
+    await over.tap('translation_estimate_translate');
+    await app.answer(2);
+    await over.close();
+    await finish();
+    await app.tap('translation_reader_resume');
+    await app.tap('translation_estimate_not_now');
+    expect(list()).toEqual(['7:11:zh-Hans']);
+    await app.close();
+    sent = [];
+    await app.open(11);
+    await expectStopped(3);
   });
 
   it('goes on in the one where the reader goes on', async () => {

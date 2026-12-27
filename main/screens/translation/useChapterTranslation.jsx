@@ -137,10 +137,17 @@ export function useChapterTranslation({ webViewRef, workId, chapterID, chapterKe
   const nameRef = useRef(null);
   useEffect(
     () => onStop(() => {
-      if (sessionRef.current && isStopped([], nameRef.current)) sessionRef.current.stop();
+      const session = sessionRef.current;
+      // One that is stopped already goes on with the paragraphs that the reader has asked for since.
+      if (session && !session.progress().stopped && isStopped([], nameRef.current)) session.stop();
     }),
     [],
   );
+  const stop = () => {
+    sessionRef.current?.stop();
+    // Another reader of the chapter can have gone on since this one was stopped the last time.
+    if (!isStopped([], nameRef.current)) setStopped(nameRef.current, true, incognitoRef.current === false);
+  };
   // Translation was switched on in this chapter, and no session has been made since.
   const switchedOnRef = useRef(false);
   // Null while it is not known.
@@ -658,7 +665,7 @@ export function useChapterTranslation({ webViewRef, workId, chapterID, chapterKe
             ))}
           </ScrollView>
           <View style={styles.lineActions}>
-            <TouchableOpacity hitSlop={ACTION_HIT_SLOP} accessibilityRole="button" onPress={() => sessionRef.current?.stop()}>
+            <TouchableOpacity hitSlop={ACTION_HIT_SLOP} accessibilityRole="button" onPress={stop}>
               <Text style={[styles.lineAction, styles.lineActionInPair, { color: theme.secondaryTextColor }]}>{t('translation_estimate_not_now')}</Text>
             </TouchableOpacity>
             <TouchableOpacity hitSlop={ACTION_HIT_SLOP} accessibilityRole="button" onPress={() => sessionRef.current?.approve()}>
@@ -672,7 +679,7 @@ export function useChapterTranslation({ webViewRef, workId, chapterID, chapterKe
             {line.text}
           </Text>
           {line.action === 'stop' ? (
-            <TouchableOpacity hitSlop={ACTION_HIT_SLOP} accessibilityRole="button" onPress={() => sessionRef.current?.stop()}>
+            <TouchableOpacity hitSlop={ACTION_HIT_SLOP} accessibilityRole="button" onPress={stop}>
               <Text style={[styles.lineAction, { color: theme.primaryColor }]}>{t('translation_reader_stop')}</Text>
             </TouchableOpacity>
           ) : null}
