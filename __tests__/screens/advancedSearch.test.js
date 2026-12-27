@@ -5,6 +5,7 @@ import { act, create } from 'react-test-renderer';
 import Toast from 'react-native-toast-message';
 import AdvancedSearchScreen from '../../main/screens/advancedSearch';
 import { forgetSearch } from '../../main/utils/currentSearch';
+import { ao3Pacer } from '../../main/web/ao3Pace';
 
 global.IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -119,6 +120,14 @@ test('asks AO3 for nothing while it wants a pause, says so once, and goes on aft
   await wait(60 * 1000);
   await typeAndWait('harry po');
   expect(asked()).toEqual(['har', 'harry po']);
+});
+
+test('says so too when the pause has begun elsewhere', async () => {
+  ao3Pacer.noteRateLimited(60);
+  await typeAndWait('har');
+  expect(asked()).toEqual([]);
+  expect(wheel()).toBe(false);
+  expect(Toast.show.mock.calls).toMatchObject([[{ type: 'info', text1: 'ao3_rate_limited_title' }]]);
 });
 
 test('an answer that comes late takes nothing away from the one for newer words', async () => {

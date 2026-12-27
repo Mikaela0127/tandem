@@ -45,6 +45,8 @@ import {
   useDraft,
   useSearch,
 } from '../utils/currentSearch';
+import { RateLimitedError } from '../web/ao3Pace';
+import { noticeUnlessShown } from '../web/pauseNotice';
 
 // Kept above a field for its label.
 const LABEL_ROOM = 48;
@@ -93,8 +95,11 @@ const AutocompleteInput = ({
     let live = true;
     const timer = setTimeout(async () => {
       setLoading(true);
-      // None after an error: the form works without them, and a pause has its own notice.
-      const found = await fetchSuggestions(inputValue).catch(() => []);
+      // None after an error: the form works without them.
+      const found = await fetchSuggestions(inputValue).catch(error => {
+        if (error instanceof RateLimitedError) noticeUnlessShown(error);
+        return [];
+      });
       if (!live) return;
       setSuggestions(found);
       setLoading(false);
