@@ -4,7 +4,14 @@ jest.mock('@react-native-async-storage/async-storage', () =>
 );
 
 import AsyncStorage from '@react-native-async-storage/async-storage';
-import { addToDownloadQueue, getDownloadQueue, isQueued, removeDownload } from '../../main/downloads/DownloadQueue';
+import {
+  addFailedDownload,
+  addToDownloadQueue,
+  getDownloadQueue,
+  isQueued,
+  removeDownload,
+  removeFailedDownload,
+} from '../../main/downloads/DownloadQueue';
 
 const item = (workId, chapterId) => ({ workId, chapterId });
 
@@ -18,4 +25,21 @@ test('a finished download takes only itself off a queue that was replaced meanwh
   expect(await isQueued(item('2', 'c'))).toBe(true);
   await removeDownload(item('1', 'b'));
   expect(await getDownloadQueue()).toEqual([item('2', 'c')]);
+});
+
+test('changes that are made at the same time are all kept', async () => {
+  await AsyncStorage.setItem('downloadQueue', JSON.stringify([item('1', 1), item('1', 2)]));
+  await Promise.all([
+    addToDownloadQueue(item('2', 21)),
+    removeDownload(item('1', 1)),
+    addToDownloadQueue([item('2', 22), item('2', 21)]),
+    removeDownload(item('1', 2)),
+  ]);
+  expect(await getDownloadQueue()).toEqual([item('2', 21), item('2', 22)]);
+
+  // One failed chapter is tried again while others fail.
+  await addFailedDownload(item('1', 1), 'gone');
+  await Promise.all([addFailedDownload(item('1', 2), 'gone'), removeFailedDownload(1), addFailedDownload(item('1', 3), 'gone')]);
+  const failed = JSON.parse(await AsyncStorage.getItem('failedDownloads'));
+  expect(failed.map(({ chapterId }) => chapterId)).toEqual([2, 3]);
 });

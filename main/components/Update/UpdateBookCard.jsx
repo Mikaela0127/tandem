@@ -11,6 +11,7 @@ import Icon from 'react-native-vector-icons/MaterialIcons';
 import {
   addToDownloadQueue,
   getDownloadQueue,
+  removeFailedDownload,
 } from '../../downloads/DownloadQueue';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { deleteDownloaded, isDownloaded } from '../../downloads/Downloader';
@@ -129,12 +130,8 @@ const UpdateBookCard = ({ update, workDAO, theme, onPress, style }) => {
     }
 
     if (hasFailed) {
-      const failedJson = await AsyncStorage.getItem('failedDownloads');
-      const failedList = failedJson ? JSON.parse(failedJson) : [];
-      const newList = failedList.filter(f => String(f.chapterId) !== String(update.chapterID));
-      await AsyncStorage.setItem('failedDownloads', JSON.stringify(newList));
+      await removeFailedDownload(update.chapterID);
       setHasFailed(false);
-      DeviceEventEmitter.emit('failures_updated', newList);
     }
 
     setIsInQueue(true);

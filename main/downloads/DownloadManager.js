@@ -1,12 +1,10 @@
 import notifee, { AndroidImportance } from 'react-native-notify-kit';
-import { getDownloadQueue, isQueued, removeDownload } from './DownloadQueue';
-import AsyncStorage from '@react-native-async-storage/async-storage';
+import { addFailedDownload, getDownloadQueue, isQueued, removeDownload } from './DownloadQueue';
 import { DeviceEventEmitter } from 'react-native';
 import i18n from 'i18next';
 import { downloadChapter, isDownloaded } from './Downloader';
 import { notify } from '../utils/notify';
 
-const FAILED_LIST_KEY = 'failedDownloads';
 const CHANNEL_ID = 'download_channel';
 const NOTIFICATION_ID = 'download_progress';
 
@@ -106,7 +104,7 @@ export async function processQueue() {
         console.error(`Download failed:`, error);
         failedCount++;
         // A backup restored meanwhile brought its own queue and failures.
-        if (await isQueued(item)) await handleDownloadFailure(item, error.message);
+        if (await isQueued(item)) await addFailedDownload(item, error.message);
       } finally {
         await removeDownload(item);
         processed++;
@@ -128,19 +126,5 @@ export async function processQueue() {
         android: { channelId: CHANNEL_ID },
       });
     }
-  }
-}
-
-async function handleDownloadFailure(item, reason) {
-  try {
-    const failedJson = await AsyncStorage.getItem(FAILED_LIST_KEY);
-    const failedList = failedJson ? JSON.parse(failedJson) : [];
-
-    failedList.push({ ...item, failedAt: Date.now(), reason });
-    await AsyncStorage.setItem(FAILED_LIST_KEY, JSON.stringify(failedList));
-
-    DeviceEventEmitter.emit('failures_updated', failedList);
-  } catch (e) {
-    console.warn("Storage Error", e);
   }
 }

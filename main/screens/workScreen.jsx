@@ -43,6 +43,7 @@ import { processQueue } from '../downloads/DownloadManager';
 import {
   addToDownloadQueue,
   getDownloadQueue,
+  removeFailedDownload,
 } from '../downloads/DownloadQueue';
 import { deleteDownloaded, isDownloaded } from '../downloads/Downloader';
 import { WorkDescription } from '../components/WorkScreen/DescriptionComponent';
@@ -238,14 +239,8 @@ const ChapterItem = React.memo(
       }
 
       if (hasFailed) {
-        const failedJson = await AsyncStorage.getItem('failedDownloads');
-        const failedList = failedJson ? JSON.parse(failedJson) : [];
-        const newList = failedList.filter(
-          f => String(f.chapterId) !== String(chapter.id),
-        );
-        await AsyncStorage.setItem('failedDownloads', JSON.stringify(newList));
+        await removeFailedDownload(chapter.id);
         setHasFailed(false);
-        DeviceEventEmitter.emit('failures_updated', newList);
       }
 
       setIsInQueue(true);
