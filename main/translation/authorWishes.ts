@@ -182,9 +182,9 @@ function askIn(sentence: string): [number, number] | null {
   return null;
 }
 
-// Nothing is sent to the rules without one of these.
+// Nothing is sent to the rules without one of these: what they call a translation or an AI has to be here too.
 const SUBJECT =
-  /translat|tradu|перев|ubersetz|翻|译|譯|汉化|漢化|번역|\bai\b|a\.i|\bi\.?a\b|\bki\b|gpt|llm|intell?igen|language model|machine learning|sprachmodell|人工|模型|知能|机器学习|機器學習|機械学習|인공|нейро|(?:^|[^а-я])ии(?![а-я])|интеллект|машинн/;
+  /translat|deepl|tradu|перев|ubersetz|翻|译|譯|汉化|漢化|번역|\bais?\b|a\.i|\bi\.?as?\b|\bkis?\b|gpt|llm|deepseek|notebooklm|chat ?bot|intell?igen|language model|machine learning|sprachmodell|人工|模型|知能|机器学习|機器學習|機械学習|인공|챗봇|기계 ?학습|нейро|чатгпт|(?:^|[^а-я])ии(?![а-я])|интеллект|машинн/;
 
 const rule = (ask: string, more: Omit<Rule, 'ask'> = {}): Rule => ({ ask: new RegExp(ask, 'g'), ...more });
 
@@ -247,7 +247,7 @@ const RULES_OF_OTHERS =
 // "AI art", "AI comments", "AI supporters": not about what is done with the work.
 const AI_MADE =
   '(?!(?:[- ](?:generated|written|made|assisted))?[- ](?:comments?|art|artworks?|images?|pictures?|covers?|reviews?|slop|fics?|stories|writing|works|characters?|au|trolls?|detect(?:ors?|ion)|checkers?|bros?|users?|fans?|lovers?|haters?|supporters?|enthusiasts?|apologists?|artists?|authors?|writers?)\\b)';
-const AI = `(?<![\\w'])(?:(?:any|an?|your|generative|gen) )*(?:ai|a\\.i\\.?|artificial intelligences?|chat ?gpt|gpt|llms?|(?:large )?language models?|machine learning|chat ?bots?|character\\.ai|notebooklm|deepseek)(?![\\w']|-(?:chan|kun|san|sama))${AI_MADE}`;
+const AI = `(?<![\\w'])(?:(?:any|an?|your|generative|gen) )*(?:ais?|a\\.i\\.?|artificial intelligences?|chat ?gpt|gpt|llms?|(?:large )?language models?|machine learning|chat ?bots?|character\\.ai|notebooklm|deepseek)(?![\\w']|-(?:chan|kun|san|sama))${AI_MADE}`;
 const AI_USE = '(?:training|scraping|scrapers?|learning|data ?mining|mining|datasets?)';
 const TO_AI = `(?:to|into|in|through|for|with|by|on|onto|via|using|as|train|training|teach|teaching) (?:(?!the )\\w+ ){0,3}?${AI}`;
 const USED =
