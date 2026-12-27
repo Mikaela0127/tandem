@@ -54,12 +54,13 @@ const HAS_LATER = `EXISTS (SELECT 1 FROM progress_entries AS own WHERE own.workI
 /**
  * The statements that move what a work's tables hold of its only chapter to the id it has now. None may
  * count on the one before: when a phone gets full, SQLite takes the transaction back, and the plugin
- * still runs the statements after it, each for itself.
+ * still runs the statements after it, each for itself. So they ask whether the chapter is stored under
+ * that id, unless it need not be (moveAllOnly).
  */
-export function moveOnly(workId, id) {
+export function moveOnly(workId, id, storedOnly = true) {
   const only = onlyChapterId(workId);
   const moved = [id, workId, only];
-  return [
+  const statements = [
     [
       `UPDATE OR REPLACE progress_entries SET chapterID = ? WHERE workId = ? AND chapterID = ? AND NOT ${HAS_LATER}`,
       [...moved, id],
@@ -68,6 +69,8 @@ export function moveOnly(workId, id) {
     ['UPDATE last_read SET chapterID = ? WHERE workId = ? AND chapterID = ?', moved],
     ['UPDATE updates SET chapterID = ? WHERE workId = ? AND chapterID = ?', moved],
   ];
+  if (!storedOnly) return statements;
+  return statements.map(([sql, params]) => [`${sql} AND EXISTS (SELECT 1 FROM chapters WHERE id = ?)`, [...params, id]]);
 }
 
 /**
@@ -93,7 +96,7 @@ export async function moveAllOnly(db) {
   await db.transaction(tx => {
     for (const { workId, id } of works) {
       tx.executeSql('DELETE FROM chapters WHERE id = ?', [onlyChapterId(workId)]);
-      moveOnly(workId, id).forEach(([sql, params]) => tx.executeSql(sql, params));
+      moveOnly(workId, id, false).forEach(([sql, params]) => tx.executeSql(sql, params));
     }
   });
   return works;

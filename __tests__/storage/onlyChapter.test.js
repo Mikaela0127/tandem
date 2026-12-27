@@ -706,6 +706,28 @@ describe('a phone that gets full in the middle loses nothing', () => {
     }
   });
 
+  // Else the reader finds it at its start, and that is the later place then.
+  test.each([[[71, 72]], [[99, 71]]])('when the second chapter comes, and the place stays with the chapter that is stored (%j)', async ids => {
+    let work;
+    for (let at = 0; !work; at++) {
+      await database.close();
+      forgetNames();
+      mockLibrary = phoneDb();
+      const db = await database.open();
+      daos = { work: new WorkDAO(db), chapter: new ChapterDAO(db), progress: new ProgressDAO(db) };
+      await read([71]);
+      await daos.progress.set('7', -7, 0.6);
+      await daos.progress.setLastRead('7', -7);
+      mockLibrary.fullAt = at;
+      work = await read(ids);
+      mockLibrary.fullAt = undefined;
+      const chapters = await stored();
+      const chapter = chapters.includes(-7) ? -7 : 71;
+      expect([at, chapters.includes(chapter), await places()]).toEqual([at, true, [[chapter, 0.6]]]);
+      expect([at, await daos.progress.getReadOrder('7')]).toEqual([at, [chapter]]);
+    }
+  });
+
   test('when the translations move', async () => {
     await read([71, 72]);
     for (let at = 0; at < 3; at++) {
