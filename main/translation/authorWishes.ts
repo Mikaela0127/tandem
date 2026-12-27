@@ -354,7 +354,7 @@ const ZH_TRANSLATE = zh('(?:翻译|机翻|汉化)');
 const ZH_AI = zh('(?:生成式)?(?:ai|人工智能|人工智慧|大(?:语言)?模型|chatgpt|gpt|deepseek|机器学习)');
 const ZH_AI_USE = zh('(?:训练|学习|投喂|喂养|抓取|爬取|翻译|机翻|续写|改写|仿写|模仿|洗稿|扩写|总结|二创|二改)');
 const ZH_OBJECT = zh(
-  '(?=$|[^\\w:\\u3400-\\u9fff]|或|和|与|及|以及|并|到|成|至|为|授权|我|本|此|这|该|全文|文章|他人|任何|二|转|搬|改|等|行为|的行|用途|数据|模型)',
+  '(?=$|[^\\w:\\u3400-\\u9fff]|或|和|与|及|以及|并|到|成|至|为|我|本|此|这|该|全文|文章|他人|任何|二|转|搬|改|等|行为|的行|用途|数据|模型)',
 );
 
 const CHINESE: Subject[] = [
@@ -364,6 +364,8 @@ const CHINESE: Subject[] = [
       rule(`${ZH_NO}([^。!?;:]{0,30}?)${zh('(?<!我的|(?<!文)本|此|这篇|该|拙|原|个人|中文|自己的?|上传|发布|盗用|使用|复制|抄袭|引用)')}${ZH_TRANSLATE}${ZH_OBJECT}`, { only: ZH_LIST }),
       rule(`${zh('(?<!不|自|监|囚|软|拘)禁(?:二|机)?(?:译|翻译|翻)')}(?=$|[^\\w\\u3400-\\u9fff]|禁)`),
       rule(`${ZH_TRANSLATE}([^。!?;:]{0,20}?)${ZH_ALL}${ZH_NO}${ZH_STOP}`, { only: ZH_LIST }),
+      // Leave to translate can be refused, but "禁止转载，翻译授权图见评论" is the label of a translation.
+      rule(`${zh('(?:不接受|不开放|不给|不提供|拒绝|谢绝)')}([^。!?;:,]{0,30}?)${zh('翻译授权')}`, { only: ZH_LIST }),
       rule(`${zh('不(?:希望|想|愿意?)')}[^。!?;]{0,12}被[^。!?;]{0,8}${ZH_TRANSLATE}${ZH_OBJECT}`),
     ],
   },
