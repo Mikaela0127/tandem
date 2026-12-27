@@ -208,6 +208,14 @@ test('so does who goes to another place of the app', async () => {
   expect(shown()).toEqual(['Library', '']);
 });
 
+test('and who goes on typing', async () => {
+  await type('tea');
+  act(() => void place().props.openTagSearch('Fluff'));
+  await type('teapot');
+  await act(async () => answer());
+  expect(shown()).toEqual(['Search', 'teapot']);
+});
+
 test('the library shows only what matches a search when the search page leads to it, and else all', async () => {
   const filter = () => [place().type, place().props.searchTerm, box().value];
   const tab = name => {

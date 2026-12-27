@@ -242,10 +242,12 @@ const AppWrapper = () => {
   };
   // Uses only setters, refs and the navigation ref, so one function serves every render.
   const openTagSearch = useCallback(async tag => {
-    // AO3 can take a while: who has gone on to a chapter or another place by then stays there.
+    // AO3 can take a while: who has gone on to a chapter or another place by then, or types on,
+    // stays there.
     const page = pageOnTop();
-    const place = onShow.current.activeScreen;
-    const wanted = () => pageOnTop() === page && onShow.current.activeScreen === place;
+    const { activeScreen: place, searchTerm: words } = onShow.current;
+    const wanted = () =>
+      pageOnTop() === page && onShow.current.activeScreen === place && onShow.current.searchTerm === words;
     if (await runTagSearch(tag, { typed: leadingWords(), wanted })) showResults();
   }, []);
 
