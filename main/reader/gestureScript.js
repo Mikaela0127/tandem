@@ -29,7 +29,6 @@ export const gestureScript = `
 
     // --- Scrolling: by the app, and by a finger ---
 
-    let tdmTarget = null; // where the app's own scrolling goes, until it is there
     let tdmScrolledAt = Date.now();
     let tdmFlungAt = 0; // the last scroll by a finger, or by what the finger has left moving
     let tdmFingerDown = false;
@@ -42,7 +41,6 @@ export const gestureScript = `
       }
       tdmScrolledAt = now;
     }, { passive: true });
-    window.addEventListener('wheel', function () { tdmTarget = null; }, { passive: true });
     tdmAppScrolls = function () { return tdmTarget !== null && Date.now() - tdmScrolledAt < 600; };
 
     // By parts of the window, or to one end of the chapter. What comes while the page is still on

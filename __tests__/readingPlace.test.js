@@ -449,6 +449,116 @@ test('larger text from the system keeps the sentence at the top', () => {
   expect(page.report().anchor.seg).toBe(8);
 });
 
+describe('the text changes', () => {
+  const paragraphs = height => () => { TEXT = height; };
+  // A finger has left the page moving: 50 more every 40 ms.
+  const glide = (page, from, to) => {
+    for (let y = from; y <= to; y += 50) {
+      page.glide(y);
+      jest.advanceTimersByTime(40);
+    }
+  };
+
+  test('while the page glides: what is at the top stays there, and the page glides on from it', () => {
+    const page = open();
+    page.scroll(200);
+    glide(page, 250, 1050);
+    page.win.tdmChangeText(paragraphs(200));
+    expect(page.win.scrollY).toBeCloseTo(2100, -1);
+    page.glide(2300);
+    page.win.tdmTextResized([]); // The font is there: it has been so all the time.
+    expect(page.win.scrollY).toBe(2300);
+    jest.advanceTimersByTime(40);
+    // A second step of the slider, and a third before the page has gone on.
+    page.win.tdmChangeText(paragraphs(100));
+    page.win.tdmChangeText(paragraphs(300));
+    expect(page.win.scrollY).toBeCloseTo(3450, -1);
+    page.glide(3750);
+    expect(page.report()).toMatchObject({ anchor: { seg: 12 }, moved: true });
+    jest.runAllTimers();
+    expect(page.win.scrollY).toBe(3750);
+  });
+
+  test('again, while the place is still being put back: also where the browser has moved the page', () => {
+    const page = open();
+    page.scroll(1050);
+    page.win.tdmChangeText(paragraphs(200));
+    page.win.scrollTo(0, 500);
+    page.win.tdmChangeText(paragraphs(150));
+    expect(page.win.scrollY).toBeCloseTo(1575, -1);
+  });
+
+  test('and the page stops there, as an iPhone does: it is the place of the reader', () => {
+    const page = open();
+    page.scroll(200);
+    glide(page, 250, 1050);
+    page.win.tdmChangeText(paragraphs(200));
+    page.glide(page.win.scrollY); // the scroll that this was
+    expect(page.report()).toMatchObject({ anchor: { seg: 10 }, moved: true });
+  });
+
+  test('right after a finger has begun to move the page', () => {
+    const page = open();
+    page.scroll(200);
+    page.glide(1050);
+    page.win.tdmChangeText(paragraphs(200));
+    jest.advanceTimersByTime(700);
+    expect(page.win.scrollY).toBeCloseTo(2100, -1);
+    expect(page.report()).toMatchObject({ anchor: { seg: 10 }, moved: true });
+  });
+
+  test.each([
+    ['the text changes', page => page.win.tdmChangeText(paragraphs(300))],
+    ['the device is turned', page => { page.win.innerWidth = 700; page.touch('resize'); }],
+    ['a wheel turns', page => { page.touch('wheel'); page.glide(1250); }],
+  ])('on the way to the next screen, %s: the one after it counts from there', (_what, change) => {
+    const page = open();
+    page.init('bilingual');
+    page.translate();
+    page.scroll(1000);
+    page.turn({ pages: 1 });
+    jest.advanceTimersByTime(20);
+    page.glide(1200);
+    change(page);
+    const goes = jest.spyOn(page.win, 'scrollTo');
+    page.turn({ pages: 1 });
+    expect(goes).toHaveBeenLastCalledWith({ top: page.win.scrollY + 300, behavior: 'smooth' });
+  });
+
+  describe('in a chapter that fits in the window', () => {
+    // Three paragraphs and 120 under them in a window of 300, and a sheet over the page.
+    const read = () => {
+      const page = open({ count: 3 });
+      page.win.tdmSetRoom(120, 200);
+      expect(page.scroll(120)).toMatchObject({ progress: 1, moved: true });
+      return page;
+    };
+
+    test('once its text is smaller, nobody has moved: it stays read', () => {
+      const page = read();
+      page.win.tdmChangeText(paragraphs(50));
+      jest.runAllTimers();
+      expect(page.report()).toMatchObject({ progress: 1, moved: false });
+      page.win.tdmSetRoom(120, 0);
+      page.glide(0); // by the browser
+      expect(page.report()).toMatchObject({ progress: 0, moved: false });
+      // In larger text there is something to read on.
+      page.win.tdmChangeText(paragraphs(100));
+      jest.runAllTimers();
+      expect(page.scroll(60)).toMatchObject({ progress: 0.5, moved: true });
+    });
+
+    test('the page stays where it is under the sheet', () => {
+      const page = read();
+      page.win.tdmChangeText(paragraphs(50));
+      jest.runAllTimers();
+      page.scroll(110);
+      page.win.tdmChangeText(paragraphs(40));
+      expect(page.win.scrollY).toBeCloseTo(88, 0);
+    });
+  });
+});
+
 describe('a sheet over the page', () => {
   // 20 paragraphs of 100 in a window of 300, and 120 under them: the end is at 1820.
   const opened = () => {
@@ -466,6 +576,20 @@ describe('a sheet over the page', () => {
     expect(page.scroll(5000).progress).toBe(1);
     expect(page.win.scrollY).toBe(2020);
     expect(page.scroll(910).progress).toBe(0.5);
+  });
+
+  test('leaves the last lines where they are when the text changes, and a translation comes right after', () => {
+    const page = opened();
+    page.init('bilingual');
+    page.win.tdmSetRoom(120, 200);
+    expect(page.scroll(1950)).toMatchObject({ progress: 1, anchor: { seg: 19 } });
+    page.win.tdmChangeText(() => { TEXT = 150; });
+    jest.advanceTimersByTime(200);
+    page.translate(0, 3);
+    const { scrollY } = page.win;
+    expect(scrollY).toBeCloseTo(19 * 150 + 75.5 + 3 * TRANSLATION, 0);
+    jest.runAllTimers();
+    expect(page.win.scrollY).toBeCloseTo(scrollY, 0);
   });
 
   test('leaves the saved place at the same spot', () => {

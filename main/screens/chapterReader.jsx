@@ -552,11 +552,13 @@ const ChapterReader = ({
             // in another size or with its translations: a chapter that was read stays read.
             if (data.moved === false) break;
             onProgressUpdate?.(progress);
+            // So it does at the same letter of a high paragraph, whose place is another in new text.
+            const read = data.moved === 'text' ? currentProgressRef.current : progress;
             anchorRef.current = anchor;
-            currentProgressRef.current = progress;
+            currentProgressRef.current = read;
             movedInRef.current = chapterKey;
             if (isIncognitoMode) break;
-            waitingSaveRef.current = () => progressDAO.set(workId, chapterID, progress, anchor);
+            waitingSaveRef.current = () => progressDAO.set(workId, chapterID, read, anchor);
             clearTimeout(saveTimerRef.current);
             saveTimerRef.current = setTimeout(saveNow, PROGRESS_SAVE_DEBOUNCE);
             break;

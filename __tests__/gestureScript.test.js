@@ -73,9 +73,10 @@ function page({ height = 3000, scrollY = 0, width = WIDTH, calm = false, gesture
     'tdmReaderScrolls',
     'tdmMaxScroll',
     'tdmAppScrolls',
+    'tdmTarget',
     'tdmTr',
     `${gestureScript}; return { scrollBy: tdmScrollBy, appScrolls: tdmAppScrolls };`,
-  )(window, document, took.over, took.scrolls, () => Math.max(0, height - HEIGHT), null, translation);
+  )(window, document, took.over, took.scrolls, () => Math.max(0, height - HEIGHT), null, null, translation);
   // Hands the script an event and returns whether the page's own answer to it was held back.
   const send = (name, event = {}) => {
     const preventDefault = jest.fn();
@@ -327,18 +328,15 @@ describe('scrolling by a screen', () => {
     expect(tops(scrolls)).toEqual([800, 2000]);
   });
 
-  test('so it does after a finger or a wheel has moved the page', () => {
-    const { scrollBy, scrolls, scrolled, down, move, send } = page();
+  test('so it does after a finger has moved the page', () => {
+    const { scrollBy, scrolls, scrolled, down, move } = page();
     scrollBy({ pages: 1 });
     scrolled(300);
     down([[200, 500]]);
     move([[200, 450]]);
     scrolled(350);
     scrollBy({ pages: 1 });
-    scrolled(400);
-    send('wheel');
-    scrollBy({ pages: 1 });
-    expect(tops(scrolls)).toEqual([800, 1150, 1200]);
+    expect(tops(scrolls)).toEqual([800, 1150]);
   });
 
   test('the text is told to wait meanwhile', () => {

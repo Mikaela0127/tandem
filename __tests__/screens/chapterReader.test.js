@@ -207,6 +207,17 @@ describe('the place in a chapter', () => {
     expect(inject.mock.calls.flat().join()).toContain(JSON.stringify({ key: '7:1', ...end }));
   });
 
+  test('is another share of its paragraph in new text, but no more is read, or less', async () => {
+    await again({ progress: 1, anchor: { seg: 0, offset: 0.9 } });
+    // One paragraph is the whole chapter, and its text is larger now.
+    await say('scroll', { progress: 0.84, anchor: { seg: 0, offset: 0.87 }, moved: 'text' });
+    expect(shown()).toBe(0.84);
+    await second();
+    await mockQuit();
+    const place = ['7', 1, 1, { seg: 0, offset: 0.87 }];
+    expect(dao.set.mock.calls).toEqual([place, place]);
+  });
+
   test('who goes on from the end has read the chapter, also where the end came into sight by itself', async () => {
     const near = { progress: 0.95, anchor: HALF.anchor };
     await again(near);
