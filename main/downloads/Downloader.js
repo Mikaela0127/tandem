@@ -7,7 +7,7 @@ export function buildPath(workId, chapterId) {
 }
 
 // `signal` (optional): cancels the download while it waits for its turn at AO3; the
-// rejection propagates and nothing is saved.
+// rejection propagates and nothing is saved. It rejects as well when the files cannot be written.
 export async function downloadChapter(workId, chapterId, signal) {
   const [html, css] = await fetchChapter(workId, chapterId, true, signal);
   await saveFile(html, css, workId, chapterId);
@@ -15,18 +15,16 @@ export async function downloadChapter(workId, chapterId, signal) {
 
 const saveFile = async (html, css, workId, chapterId) => {
   const path = buildPath(workId, chapterId);
+  const folder = `${RNFS.DocumentDirectoryPath}/CO3/downloads/${workId}`;
 
-  try {
-    await RNFS.mkdir(`${RNFS.DocumentDirectoryPath}/CO3/`);
-    await RNFS.mkdir(`${RNFS.DocumentDirectoryPath}/CO3/downloads/`);
-    await RNFS.mkdir(`${RNFS.DocumentDirectoryPath}/CO3/downloads/${workId}/`);
+  // Up to 0.1.7 Android wrote every chapter of the work "7?view_adult=true" to a file "7": a path ends at
+  // the "?" there. No folder can be made in its place, and mkdir does not say so.
+  if ((await RNFS.exists(folder)) && (await RNFS.stat(folder)).isFile()) await RNFS.unlink(folder);
+  await RNFS.mkdir(`${folder}/`);
 
-    await RNFS.writeFile(path + ".html", html, 'utf8');
-    await RNFS.writeFile(path + ".css", css, 'utf8');
-    console.log(`Download successful ${chapterId} from work ${workId} to ${path}.html and .css`);
-  } catch (err) {
-    console.log(err.message);
-  }
+  await RNFS.writeFile(path + ".html", html, 'utf8');
+  await RNFS.writeFile(path + ".css", css, 'utf8');
+  console.log(`Download successful ${chapterId} from work ${workId} to ${path}.html and .css`);
 };
 
 export async function isDownloaded(workId, chapterId) {

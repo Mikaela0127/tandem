@@ -58,8 +58,6 @@ export default function WholeWorkHost({ workDAO, settingsDAO, theme }) {
       if (!(await isDownloaded(workId, chapterId))) {
         stopIfCancelled();
         await downloadChapter(workId, chapterId, signal);
-        // CO3's save swallows its errors.
-        if (!(await isDownloaded(workId, chapterId))) throw new Error('Chapter was not saved');
         // The work page's chapter list shows it as downloaded, as for CO3's own queue.
         DeviceEventEmitter.emit('download_completed', { chapterId: String(chapterId), success: true });
       }
