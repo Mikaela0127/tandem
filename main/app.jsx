@@ -72,7 +72,7 @@ import {
 import SystemNavigationBar from 'react-native-system-navigation-bar';
 import { setup } from './web/updater';
 import { onNotificationTap } from './utils/notificationTaps';
-import { getJsonSettings, saveJsonSettings } from './storage/jsonSettings';
+import { finishOnboarding, getJsonSettings } from './storage/jsonSettings';
 import { UpdateDAO } from './storage/dao/UpdateDAO';
 import RNRestart from 'react-native-restart';
 import { ChapterDAO } from './storage/dao/ChapterDAO';
@@ -112,6 +112,7 @@ import TranslationUsageScreen from './screens/translation/TranslationUsageScreen
 import GlossaryListScreen from './screens/translation/GlossaryListScreen';
 import GlossaryEditScreen from './screens/translation/GlossaryEditScreen';
 import { initTranslationKeys } from './translation/configStore';
+import { loadReaderSettings } from './reader/readerSettings';
 import {JSErrorScreen} from "./screens/JSErrorScreen";
 import { deleteOldTemporaryBackups, finishInterruptedRestore } from './storage/Backups';
 
@@ -356,7 +357,13 @@ const AppWrapper = () => {
                         listeners={{ transitionEnd: onHomeShown }}
                       />
                       <Stack.Screen name={'Work'} component={themed.Work} />
-                      <Stack.Screen name={'Reader'} component={themed.Reader} />
+                      {/* From iOS 26 on a swipe to the right goes back from anywhere: here it opens the
+                          previous chapter, and only one from the edge goes back. */}
+                      <Stack.Screen
+                        name={'Reader'}
+                        component={themed.Reader}
+                        options={{ fullScreenGestureEnabled: false }}
+                      />
                       <Stack.Screen name={'User'} component={themed.User} />
                       <Stack.Screen
                         name={'UserWork'}
@@ -935,6 +942,7 @@ const App = () => {
       setupdateDAO(newUpdateDAO);
       setChapterDAO(newChapterDAO);
 
+      loadReaderSettings(newSettingsDAO);
       const loadedSettings = await newSettingsDAO.getSettings();
       setTheme(loadedSettings.theme);
       setIsIncognitoMode(loadedSettings.isIncognitoMode);
@@ -1061,12 +1069,7 @@ const App = () => {
             theme={theme}
             setTheme={settings.setTheme}
             currentTheme={currentTheme}
-            onFinish={() => {
-              jsonSettings.finishedOnboarding = true;
-              saveJsonSettings(jsonSettings).then(
-                getJsonSettings().then(setJsonSettings),
-              );
-            }}
+            onFinish={() => finishOnboarding().then(setJsonSettings)}
           />
         </View>
       </>

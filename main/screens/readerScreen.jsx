@@ -1,4 +1,4 @@
-import React, { useCallback, useState } from 'react';
+import React, { useCallback, useEffect, useState } from 'react';
 import {
   ActivityIndicator,
   StatusBar,
@@ -9,12 +9,17 @@ import {
 } from 'react-native';
 import Icon from 'react-native-vector-icons/MaterialIcons';
 import { SafeAreaView } from 'react-native-safe-area-context';
+import SystemNavigationBar from 'react-native-system-navigation-bar';
+import { useIsFocused } from '@react-navigation/native';
 import { useTranslation } from 'react-i18next';
 import ChapterReader from './chapterReader';
+import { setToastTheme } from '../components/common/CustomToast';
 import ReaderChapters from '../components/Reader/ReaderChapters';
 import ReaderPanel from '../components/Reader/ReaderPanel';
 import { processQueue } from '../downloads/DownloadManager';
 import { addToDownloadQueue } from '../downloads/DownloadQueue';
+import { readerTheme } from '../reader/papers';
+import { useReaderSettings } from '../reader/readerSettings';
 import { getJsonSettings } from '../storage/jsonSettings';
 import {
   navigateToChapter,
@@ -22,14 +27,23 @@ import {
   navigateToPreviousChapter,
 } from '../utils/ChapterNavigationHelpers';
 import { useReaderPanels } from '../utils/readerPanels';
+import { useReadingScreen } from '../utils/readingScreen';
 import { IS_TABLET } from '../utils/tablet';
 import { radius } from '../utils/tokens';
+
+const paintNavigationBar = theme =>
+  SystemNavigationBar.setNavigationColor(
+    theme.backgroundColor,
+    theme.name === 'light' ? 'dark' : 'light',
+    'navigation',
+  );
 
 // The route "Reader": one chapter at a time, and what stays while the chapters change.
 export const ReaderWrapper = ({ route }) => {
   const {
     initialChapterData,
-    currentTheme,
+    // Also what a chapter is asked for with: its page finds the paper by itself.
+    currentTheme: appTheme,
     setScreens,
     screens,
     chapterList,
@@ -45,10 +59,27 @@ export const ReaderWrapper = ({ route }) => {
   } = route.params;
 
   const { t } = useTranslation();
+  const focused = useIsFocused();
   const panels = useReaderPanels();
+  const settings = useReaderSettings();
+  // The colours of everything here, from the paper that was chosen.
+  const currentTheme = readerTheme(appTheme, settings);
+  const stayAwake = useReadingScreen(focused, settings.keepOn);
   const [chapterData, setChapterData] = useState(initialChapterData);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState(undefined);
+
+  // Android's buttons stand on the page, and toasts over it. Both are the app's again when the
+  // reader is left.
+  useEffect(() => {
+    if (!focused || currentTheme === appTheme) return undefined;
+    paintNavigationBar(currentTheme);
+    setToastTheme(currentTheme);
+    return () => {
+      paintNavigationBar(appTheme);
+      setToastTheme(null);
+    };
+  }, [focused, currentTheme, appTheme]);
 
   const handleChapterChange = newChapterData => {
     setError(false);
@@ -70,7 +101,7 @@ export const ReaderWrapper = ({ route }) => {
         workId: chapterData.workId,
         chapterList: chapterList,
         currentChapterIndex: chapterData.chapterIndex,
-        currentTheme: currentTheme,
+        currentTheme: appTheme,
         onChapterChange: handleChapterChange,
         historyDAO,
         settingsDAO,
@@ -101,7 +132,7 @@ export const ReaderWrapper = ({ route }) => {
     loading,
     chapterData,
     chapterList,
-    currentTheme,
+    appTheme,
     historyDAO,
     settingsDAO,
     jsonSettings,
@@ -116,7 +147,7 @@ export const ReaderWrapper = ({ route }) => {
         workId: chapterData.workId,
         chapterList: chapterList,
         currentChapterIndex: chapterData.chapterIndex,
-        currentTheme: currentTheme,
+        currentTheme: appTheme,
         onChapterChange: handleChapterChange,
         historyDAO,
         settingsDAO,
@@ -129,7 +160,7 @@ export const ReaderWrapper = ({ route }) => {
     loading,
     chapterData,
     chapterList,
-    currentTheme,
+    appTheme,
     historyDAO,
     settingsDAO,
   ]);
@@ -144,7 +175,7 @@ export const ReaderWrapper = ({ route }) => {
         workId: chapterData.workId,
         chapterList,
         index,
-        currentTheme,
+        currentTheme: appTheme,
         onChapterChange: handleChapterChange,
         historyDAO,
         settingsDAO,
@@ -155,6 +186,13 @@ export const ReaderWrapper = ({ route }) => {
     }
   };
 
+  const statusBar = focused ? (
+    <StatusBar
+      barStyle={currentTheme.name === 'light' ? 'dark-content' : 'light-content'}
+      backgroundColor={currentTheme.headerBackground}
+    />
+  ) : null;
+
   if (error) {
     return (
       <SafeAreaView
@@ -163,6 +201,7 @@ export const ReaderWrapper = ({ route }) => {
           { backgroundColor: currentTheme.backgroundColor },
         ]}
       >
+        {statusBar}
         <View style={styles.errorContainer}>
           <Icon name="error-outline" size={48} color={currentTheme.iconColor} />
           <Text style={[styles.errorText, { color: currentTheme.textColor }]}>
@@ -193,23 +232,23 @@ export const ReaderWrapper = ({ route }) => {
         { backgroundColor: currentTheme.backgroundColor },
         IS_TABLET && styles.withPanels,
       ]}
+      // Every touch, also one in a dialog that the reader has opened.
+      onTouchStartCapture={stayAwake}
     >
-      <StatusBar backgroundColor={currentTheme.headerBackground} />
-      {IS_TABLET ? (
-        <ReaderPanel side="left" panel={panels.left} onClose={() => panels.close('left')} theme={currentTheme}>
-          <ReaderChapters
-            workId={chapterData.workId}
-            chapters={chapterList}
-            current={chapterData.chapterIndex}
-            shown={panels.left.where !== 'away'}
-            titles={chapterTitles}
-            progressDAO={progressDAO}
-            onOpen={openChapter}
-            onClose={() => panels.close('left')}
-            theme={currentTheme}
-          />
-        </ReaderPanel>
-      ) : null}
+      {statusBar}
+      <ReaderPanel side="left" panel={panels.left} onClose={() => panels.close('left')} theme={currentTheme}>
+        <ReaderChapters
+          workId={chapterData.workId}
+          chapters={chapterList}
+          current={chapterData.chapterIndex}
+          shown={panels.left.where !== 'away'}
+          titles={chapterTitles}
+          progressDAO={progressDAO}
+          onOpen={openChapter}
+          onClose={() => panels.close('left')}
+          theme={currentTheme}
+        />
+      </ReaderPanel>
       {loading ? (
         <>
           <View style={styles.loadingContainer}>
@@ -222,6 +261,7 @@ export const ReaderWrapper = ({ route }) => {
         <ChapterReader
           panels={panels}
           currentTheme={currentTheme}
+          appTheme={appTheme}
           workId={chapterData.workId}
           workTitle={chapterData.workTitle}
           chapterTitle={chapterData.chapterTitle}
@@ -233,6 +273,10 @@ export const ReaderWrapper = ({ route }) => {
           hasPreviousChapter={chapterData.hasPreviousChapter}
           onNextChapter={handleNextChapter}
           onPreviousChapter={handlePreviousChapter}
+          nextTitle={chapterList[chapterData.chapterIndex + 1]?.title}
+          previousTitle={chapterList[chapterData.chapterIndex - 1]?.title}
+          chapterTitles={chapterTitles}
+          onProgressUpdate={stayAwake}
           settingsDAO={settingsDAO}
           progressDAO={progressDAO}
           historyDAO={historyDAO}

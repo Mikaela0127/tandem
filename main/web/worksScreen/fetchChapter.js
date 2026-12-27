@@ -1,4 +1,8 @@
+import { PixelRatio } from 'react-native';
 import { pageVariables } from '../../reader/pageTheme';
+import { readerTheme } from '../../reader/papers';
+import { loadedReaderSettings } from '../../reader/readerSettings';
+import { fontWait, OWN_LOOK, pageTypeCss, typeStyles } from '../../reader/typeCss';
 import { getDownloaded, isDownloaded } from '../../downloads/Downloader';
 import getUrl from '../requestManager';
 import { escapeStyleText, sanitizeStoredHtml, serializeElement } from './serializeHtml';
@@ -59,7 +63,7 @@ export async function fetchChapter(workId, chapterId, noWebview = false, signal)
   return [serializeElement(chapterDiv), cssStyles ];
 }
 
-export async function fetchChapterWithTheme(workId, chapterId, currentTheme = null, settingsDAO) {
+export async function fetchChapterWithTheme(workId, chapterId, currentTheme = null) {
 
   const isDL = await isDownloaded(workId, chapterId);
 
@@ -76,7 +80,7 @@ export async function fetchChapterWithTheme(workId, chapterId, currentTheme = nu
   const [rawHtml, cssStyles] = content;
   const chapterHtml = isDL ? sanitizeStoredHtml(rawHtml) : rawHtml;
 
-  const completeHtml = await createCompleteHtml(chapterHtml, cssStyles, currentTheme, settingsDAO);
+  const completeHtml = await createCompleteHtml(chapterHtml, cssStyles, currentTheme);
 
   console.log(`Successfully fetched content for work ${workId}`);
 
@@ -136,58 +140,36 @@ function getElementText(element) {
 export const READER_PAGE_POLICY =
   '<meta http-equiv="Content-Security-Policy" content="script-src \'none\'; object-src \'none\'">';
 
-const DEFAULT_FONT_STACK = "-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif";
-// What Preferences makes of a font file's name; anything else gets a fixed name, which
-// only links the @font-face rule to the body.
-const FONT_FAMILY_NAME = /^[A-Za-z0-9_-]+$/;
-const CUSTOM_FONT_ALIAS = 'tdm-custom-font';
-
-// Settings come from the database, which an imported backup replaces wholesale, so
-// nothing from it reaches the <style> element unchecked.
-function fontStyles(settings) {
-  const s = settings || {};
-  const size = Number(s.fontSize);
-  // The same range as the Preferences slider.
-  const fontSize =
-    s.useCustomSize && Number.isFinite(size) && size > 0 ? `${Math.min(Math.max(size, 0.5), 3)}em` : '1em';
-  if (!s.useCustomFont) return { fontFace: '', fontFamily: DEFAULT_FONT_STACK, fontSize };
-  const name = FONT_FAMILY_NAME.test(String(s.fontFamily ?? '')) ? String(s.fontFamily) : CUSTOM_FONT_ALIAS;
-  return {
-    fontFace: `@font-face {font-family: '${name}'; src: url('${fontUrl(s.font)}')}`,
-    fontFamily: `'${name}'`,
-    fontSize,
-  };
-}
-
-// The picker's local copy: a file: URI (content: also accepted). Characters that could
-// end the CSS string or the <style> element are percent-encoded, which names the same
-// file. Anything else loads nothing.
-function fontUrl(value) {
-  const url = String(value ?? '');
-  if (!/^(file|content):/i.test(url)) return '';
-  return url.replace(/['"\\<>()\s\u0000-\u001f\u007f]/g, c =>
-    c.charCodeAt(0) < 0x80 ? `%${c.charCodeAt(0).toString(16).toUpperCase().padStart(2, '0')}` : encodeURIComponent(c),
+// Marks what has a class that the work's CSS names, for the reader's text settings to leave alone. In
+// such HTML a "<" opens a tag and nothing else (serializeHtml.js).
+function markOwnLooks(html, css) {
+  const named = new Set(Array.from(css.matchAll(/\.(-?[_a-z][\w-]*)/gi), ([, name]) => name));
+  if (named.size === 0) return html;
+  return html.replace(/<[a-z][^<>]*? class="([^"]*)"/gi, (tag, classes) =>
+    classes.split(/\s+/).some(name => named.has(name)) ? `${tag} ${OWN_LOOK}=""` : tag,
   );
 }
 
-export async function createCompleteHtml(chapterHtml, cssStyles, currentTheme, settingsDAO) {
-  const themeCSS = currentTheme ? generateThemeCSS(currentTheme) : '';
+// Without a smallest scale, Android gives the page's window the size of the whole page zoomed out, as
+// soon as a table or a line in it is too wide: a screen, a side and the end are not where they show then.
+const VIEWPORT = 'width=device-width, initial-scale=1.0, minimum-scale=1.0';
 
-  const settings = await settingsDAO.getSettings();
-  const font = fontStyles(settings);
+/** The page of a chapter. `appTheme` is the app's: which paper goes with it, the settings say. */
+export async function createCompleteHtml(chapterHtml, cssStyles, appTheme) {
+  const settings = await loadedReaderSettings();
+  const themeCSS = appTheme ? generateThemeCSS(readerTheme(appTheme, settings)) : '';
 
   return `<!DOCTYPE html>
 <html lang="en">
 <head>
   ${READER_PAGE_POLICY}
   <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="viewport" content="${VIEWPORT}">
   <title>Chapter</title>
   <base href="https://archiveofourown.org" />
   <style>
     /* Theme variables */
     ${themeCSS}
-    ${font.fontFace}
     
     .landmark {
         visibility: hidden;
@@ -204,15 +186,10 @@ export async function createCompleteHtml(chapterHtml, cssStyles, currentTheme, s
 
     /* Base styles for better readability with theme integration */
     body {
-      font-family: ${font.fontFamily};
-      line-height: 1.6;
-      max-width: 800px;
       margin: 0 auto;
-      padding: 20px;
       background-color: var(--bg-color, #fff);
       color: var(--text-color, #333);
       transition: background-color 0.3s ease, color 0.3s ease;
-      font-size: ${font.fontSize};
       overflow-wrap: break-word;
     }
     
@@ -281,10 +258,12 @@ export async function createCompleteHtml(chapterHtml, cssStyles, currentTheme, s
     /* AO3 extracted styles (will override theme styles where specifically defined) */
     ${escapeStyleText(cssStyles || '')}
   </style>
+  ${typeStyles(pageTypeCss(settings, PixelRatio.getFontScale()))}
+  ${fontWait(settings)}
 </head>
 <body>
   <div id="workskin">
-    ${chapterHtml}
+    ${markOwnLooks(chapterHtml, cssStyles || '')}
   </div>
 </body>
 </html>`;

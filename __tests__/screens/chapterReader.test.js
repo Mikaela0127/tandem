@@ -1,26 +1,33 @@
-// Where the reader is in a chapter: what is saved of it, and what of it when the Mac app ends.
-import React from 'react';
+// Where the reader is in a chapter: what is saved of it, and what of it when the Mac app ends. And what
+// comes of taps, swipes and two fingers on the page.
+import React, { cloneElement } from 'react';
 import { act, create } from 'react-test-renderer';
+import Toast from 'react-native-toast-message';
+import { DEFAULTS, getReaderSettings, patchReaderSettings } from '../../main/reader/readerSettings';
 import ChapterReader from '../../main/screens/chapterReader';
 
 global.IS_REACT_ACT_ENVIRONMENT = true;
 
 let mockQuit;
+const mockShow = jest.fn();
 jest.mock('react-native', () => ({
   Animated: { Value: class {}, View: 'Animated.View', timing: () => ({ start: () => {} }) },
   Linking: {},
+  NativeModules: {},
   Platform: { OS: 'ios', isPad: true, isMacCatalyst: true, select: options => options.ios },
   ScrollView: 'ScrollView',
   StatusBar: 'StatusBar',
   StyleSheet: { create: styles => styles, absoluteFill: {}, hairlineWidth: 1 },
   Text: 'Text',
   TouchableOpacity: 'TouchableOpacity',
+  useWindowDimensions: () => ({ width: 1024, height: 768 }),
   View: 'View',
 }));
 jest.mock('react-native-webview', () => ({ WebView: 'WebView' }));
 jest.mock('react-native-gesture-handler', () => ({ GestureHandlerRootView: 'GestureHandlerRootView' }));
-jest.mock('react-native-safe-area-context', () => ({ useSafeAreaInsets: () => ({ top: 0, right: 0, bottom: 0, left: 0 }) }));
+jest.mock('react-native-safe-area-context', () => ({ useSafeAreaInsets: () => ({ top: 24, right: 0, bottom: 0, left: 0 }) }));
 jest.mock('react-native-vector-icons/MaterialIcons', () => 'Icon');
+jest.mock('react-native-vector-icons/MaterialCommunityIcons', () => 'Icon');
 jest.mock('react-native-svg', () => ({ __esModule: true, default: 'Svg', Circle: 'Circle' }));
 jest.mock('react-native-toast-message', () => ({ show: jest.fn() }));
 jest.mock('react-i18next', () => {
@@ -31,13 +38,32 @@ jest.mock('@react-navigation/native', () => ({ useIsFocused: () => true, useNavi
 jest.mock('../../main/components/common/AppModal', () => 'Modal');
 jest.mock('../../main/components/common/AccessibleSlider', () => 'Slider');
 jest.mock('../../main/components/Reader/commentsScreen', () => ({ CommentsScreen: 'CommentsScreen' }));
+jest.mock('../../main/components/Reader/GestureIndicator', () => {
+  const { useImperativeHandle } = jest.requireActual('react');
+  return ({ ref }) => {
+    useImperativeHandle(ref, () => ({ show: mockShow }), []);
+    return null;
+  };
+});
+jest.mock('../../main/components/Reader/ReaderDisplay', () => ({ ReaderDisplay: 'ReaderDisplay', ReaderSheet: 'ReaderSheet' }));
 jest.mock('../../main/components/Reader/ReaderPanel', () => ({ __esModule: true, default: 'ReaderPanel', PanelHeader: 'PanelHeader' }));
 jest.mock('../../main/screens/translation/useChapterTranslation', () => ({
   useChapterTranslation: () => ({ onMessage: () => false, onPageReady: () => {}, script: '', keys: [] }),
 }));
+jest.mock('../../main/reader/usePageType', () => ({ usePageType: () => 'body{}' }));
 jest.mock('../../main/reader/wordRules', () => ({ applyWordReplaceRules: async html => html }));
-jest.mock('../../main/storage/jsonSettings', () => ({ getJsonSettings: async () => ({ allowSelectingText: true }) }));
-jest.mock('../../main/utils/accessibility', () => ({ hiddenFromScreenReader: () => ({}), useScreenReader: () => false }));
+jest.mock('../../main/storage/jsonSettings', () => ({
+  getJsonSettings: async () => ({ allowSelectingText: true }),
+  updateJsonSettings: jest.fn(async () => {}),
+}));
+let mockScreenReader = false;
+const mockFocus = jest.fn();
+jest.mock('../../main/utils/accessibility', () => ({
+  focusScreenReader: view => mockFocus(view),
+  hiddenFromScreenReader: () => ({}),
+  useScreenReader: () => mockScreenReader,
+}));
+jest.mock('../../main/utils/useBack', () => ({ useBack: () => {} }));
 jest.mock('../../main/utils/inAppBrowser', () => ({}));
 jest.mock('../../main/utils/keyCommands', () => ({ useKeyCommands: () => {} }));
 jest.mock('../../main/utils/windowSize', () => ({ useTextScale: () => 1 }));
@@ -51,8 +77,11 @@ let tree;
 let dao;
 const history = { getLatestEntry: async () => null, add: jest.fn(async () => {}) };
 const library = { updateReadIndex: jest.fn(async () => {}) };
+const inject = jest.fn();
+const onNext = jest.fn();
+const onPrevious = jest.fn();
 // The chapter `chapterID`, whose place in the library is `read`: a place, or an error.
-const open = async (read, { chapterID = 1, isIncognitoMode = false } = {}) => {
+const open = async (read, { chapterID = 1, isIncognitoMode = false, ...props } = {}) => {
   dao = {
     getPosition: jest.fn(async () => {
       if (read instanceof Error) throw read;
@@ -75,10 +104,18 @@ const open = async (read, { chapterID = 1, isIncognitoMode = false } = {}) => {
       libraryDAO={library}
       settingsDAO={SETTINGS[isIncognitoMode]}
       panels={PANELS}
+      onNextChapter={onNext}
+      onPreviousChapter={onPrevious}
+      {...props}
     />
   );
-  await act(async () => { tree = create(page(chapterID)); });
-  return { turnTo: id => act(async () => tree.update(page(id))) };
+  // Each view knows its name.
+  const createNodeMock = ({ props: { accessibilityLabel } }) => ({ injectJavaScript: inject, accessibilityLabel });
+  await act(async () => { tree = create(page(chapterID), { createNodeMock }); });
+  return {
+    turnTo: id => act(async () => tree.update(page(id))),
+    change: changes => act(async () => tree.update(cloneElement(page(chapterID), changes))),
+  };
 };
 const SETTINGS = {
   true: { getSettings: async () => ({ isIncognitoMode: true, fontSize: 1 }) },
@@ -99,8 +136,9 @@ const restored = async chapterID => {
 const NOTHING = { progress: 0, anchor: null };
 
 beforeEach(() => {
-  jest.clearAllMocks();
   jest.useFakeTimers();
+  jest.clearAllMocks();
+  mockScreenReader = false;
   jest.spyOn(console, 'log').mockImplementation(() => {});
   jest.spyOn(console, 'error').mockImplementation(() => {});
 });
@@ -111,13 +149,93 @@ afterEach(() => {
   console.error.mockRestore();
 });
 
-test('a place is saved a second after the reader has come there', async () => {
-  await open(NOTHING);
-  await say('webview-ready');
-  await say('scroll', HALF);
-  expect(dao.set).not.toHaveBeenCalled();
-  await act(async () => { jest.advanceTimersByTime(1000); });
-  expect(dao.set.mock.calls).toEqual([['7', 1, HALF.progress, HALF.anchor]]);
+const second = () => act(async () => { jest.advanceTimersByTime(1000); });
+
+describe('the place in a chapter', () => {
+  const shown = () => tree.root.findByType('Slider').props.value;
+  const again = async (place, props) => {
+    await open(place, { hasPreviousChapter: true, ...props });
+    await restored();
+  };
+
+  test('is saved a second after the reader has come there', async () => {
+    await open(NOTHING);
+    await say('webview-ready');
+    await say('scroll', HALF);
+    expect(dao.set).not.toHaveBeenCalled();
+    await second();
+    expect(dao.set.mock.calls).toEqual([['7', 1, HALF.progress, HALF.anchor]]);
+    // Also a few lines further on in the same long paragraph.
+    await say('scroll', { progress: 0.501, anchor: { seg: 12, offset: 0.27 } });
+    await second();
+    expect(dao.set).toHaveBeenLastCalledWith('7', 1, 0.501, { seg: 12, offset: 0.27 });
+    // Going on writes nothing again.
+    await say('swipeEnd', { next: true, distance: 200 });
+    expect(dao.set).toHaveBeenCalledTimes(2);
+  });
+
+  test('is saved at once when the chapter is left, by whatever way', async () => {
+    await open(NOTHING);
+    await say('webview-ready');
+    await say('scroll', HALF);
+    act(() => { jest.advanceTimersByTime(400); });
+    await act(async () => tree.unmount());
+    expect(dao.set.mock.calls).toEqual([['7', 1, HALF.progress, HALF.anchor]]);
+    await second();
+    expect(dao.set).toHaveBeenCalledTimes(1);
+    await open(NOTHING);
+  });
+
+  test.each([['next', 1], ['previous', -1]])('is saved for the %s chapter, also at the start', async (_name, way) => {
+    await again(HALF);
+    await say('scroll', { progress: 0, anchor: { seg: 0, offset: 0 } });
+    await say('swipeEnd', { next: way > 0, distance: 200 });
+    expect(way > 0 ? onNext : onPrevious).toHaveBeenCalledTimes(1);
+    expect(dao.set.mock.calls).toEqual([['7', 1, 0, { seg: 0, offset: 0 }]]);
+  });
+
+  test('stays as it is saved when only the page moves: a read chapter stays read', async () => {
+    const end = { progress: 1, anchor: { seg: 38, offset: 0.4 } };
+    await again(end);
+    // Its translations have come, or its text is larger now.
+    await say('scroll', { progress: 0.84, anchor: { seg: 36, offset: 0 }, moved: false });
+    expect(shown()).toBe(0.84);
+    await second();
+    await mockQuit();
+    await say('swipeEnd', { next: true, distance: 200 });
+    await say('swipeEnd', { next: false, distance: 200 });
+    expect(onNext).toHaveBeenCalledTimes(1);
+    expect(onPrevious).toHaveBeenCalledTimes(1);
+    expect(dao.set).not.toHaveBeenCalled();
+    // A page that loads anew goes there too.
+    inject.mockClear();
+    await say('webview-ready');
+    expect(inject.mock.calls.flat().join()).toContain(JSON.stringify({ key: '7:1', ...end }));
+  });
+
+  test('is another share of its paragraph in new text, but no more is read, or less', async () => {
+    await again({ progress: 1, anchor: { seg: 0, offset: 0.9 } });
+    // One paragraph is the whole chapter, and its text is larger now.
+    await say('scroll', { progress: 0.84, anchor: { seg: 0, offset: 0.87 }, moved: 'text' });
+    expect(shown()).toBe(0.84);
+    await second();
+    await mockQuit();
+    const place = ['7', 1, 1, { seg: 0, offset: 0.87 }];
+    expect(dao.set.mock.calls).toEqual([place, place]);
+  });
+
+  test('who goes on from the end has read the chapter, also where the end came into sight by itself', async () => {
+    const near = { progress: 0.95, anchor: HALF.anchor };
+    await again(near);
+    await say('scroll', { progress: 0.96, anchor: { seg: 11, offset: 0 }, moved: false });
+    await say('swipeEnd', { next: true, distance: 200 });
+    await say('scroll', { progress: 0.9998, anchor: { seg: 11, offset: 0 }, moved: false });
+    await second();
+    await say('swipeEnd', { next: false, distance: 200 });
+    expect(dao.set).not.toHaveBeenCalled();
+    await say('swipeEnd', { next: true, distance: 200 });
+    expect(dao.set.mock.calls).toEqual([['7', 1, 0.9998, HALF.anchor]]);
+  });
 });
 
 describe('a chapter that is opened', () => {
@@ -188,6 +306,7 @@ describe('at the end of the Mac app', () => {
     await open(HALF);
     await restored();
     await act(async () => tree.root.findByType('Slider').props.onSlidingComplete(0.75));
+    expect(dao.set.mock.calls).toEqual([['7', 1, 0.75, null]]);
     dao.set.mockClear();
     await mockQuit();
     expect(dao.set.mock.calls).toEqual([['7', 1, 0.75, null]]);
@@ -228,6 +347,167 @@ describe('at the end of the Mac app', () => {
     await say('scroll', HALF);
     await act(async () => tree.root.findByType('Slider').props.onSlidingComplete(0.75));
     await mockQuit();
+    await say('scroll', { progress: 1, anchor: HALF.anchor });
+    await second();
+    await say('swipeEnd', { next: true, distance: 200 });
+    expect(onNext).toHaveBeenCalledTimes(1);
     expect(dao.set).not.toHaveBeenCalled();
+  });
+});
+
+describe('a panel over the text, with a screen reader', () => {
+  const over = { ...PANELS, right: { ...PANEL, what: 'comments', where: 'over' } };
+
+  test('gives the focus back to its button when it closes', async () => {
+    mockScreenReader = true;
+    const { change } = await open(NOTHING, { panels: over });
+    await change({ panels: { ...over, right: { ...over.right, where: 'closed' } } });
+    act(() => { jest.advanceTimersByTime(100); });
+    expect(mockFocus.mock.calls).toEqual([[expect.objectContaining({ accessibilityLabel: 'component_comments_title' })]]);
+  });
+
+  test('keeps it where another one takes its place, or without a screen reader', async () => {
+    mockScreenReader = true;
+    const { change } = await open(NOTHING, { panels: over });
+    await change({ panels: { ...over, right: { ...over.right, what: 'display' } } });
+    await second();
+    mockScreenReader = false;
+    await change({ panels: PANELS });
+    await second();
+    expect(mockFocus).not.toHaveBeenCalled();
+  });
+
+  test('keeps it where the window has become wide enough for both', async () => {
+    mockScreenReader = true;
+    const { change } = await open(NOTHING, { panels: over });
+    await change({ panels: { ...over, right: { ...over.right, where: 'beside' } } });
+    await second();
+    expect(mockFocus).not.toHaveBeenCalled();
+  });
+});
+
+describe('fingers on the page', () => {
+  beforeEach(() => patchReaderSettings(DEFAULTS));
+
+  const RESTED = { atStart: false, atEnd: false, rested: true };
+  const tap = (zone, at) => say('tap', { ...RESTED, zone, ...at });
+  const barsShown = () => tree.root.findAllByType('Animated.View')[0].props.pointerEvents === 'auto';
+  // What the page was told to do since the last look: `scrollBy` with its parts of the window.
+  const moves = () => {
+    const found = inject.mock.calls.flatMap(([js]) => [...js.matchAll(/"action":"scrollBy","payload":(\{.*?\})/g)]);
+    inject.mockClear();
+    return found.map(([, payload]) => JSON.parse(payload).pages);
+  };
+  const options = () => JSON.parse(tree.root.findByType('WebView').props.injectedJavaScript.match(/window\.tdmGestures = (\{.*?\});/)[1]);
+  const start = async (place = HALF, props) => {
+    await open(place, { hasPreviousChapter: true, ...props });
+    await restored();
+    inject.mockClear();
+  };
+
+  test('a tap at a side moves the text by a screen, one in the middle shows the bars', async () => {
+    await start();
+    await tap('right');
+    await tap('left');
+    expect(moves()).toEqual([0.88, -0.88]);
+    expect(barsShown()).toBe(false);
+    await tap('middle');
+    expect(barsShown()).toBe(true);
+    // The bars go first, wherever the tap is.
+    await tap('right');
+    expect(barsShown()).toBe(false);
+    expect(moves()).toEqual([]);
+    await tap('right');
+    expect(moves()).toEqual([0.88]);
+  });
+
+  test('a tap at the end opens the next chapter, once the page has rested there', async () => {
+    await start();
+    await say('scroll', { progress: 1, anchor: HALF.anchor });
+    await tap('right', { atEnd: true, rested: false });
+    expect(onNext).not.toHaveBeenCalled();
+    await tap('right', { atEnd: true });
+    expect(onNext).toHaveBeenCalledTimes(1);
+    expect(dao.set.mock.calls).toEqual([['7', 1, 1, HALF.anchor]]);
+    expect(moves()).toEqual([]);
+  });
+
+  test.each([
+    ['the switch is off', () => patchReaderSettings({ sideTaps: false })],
+    ['a screen reader reads', () => { mockScreenReader = true; }],
+  ])('a tap at a side is one like in the middle while %s', async (_name, change) => {
+    change();
+    await start();
+    const before = barsShown();
+    await tap('right');
+    expect(moves()).toEqual([]);
+    // A screen reader keeps the bars anyway.
+    expect(barsShown()).toBe(true);
+    expect(before).toBe(mockScreenReader);
+    expect(Toast.show).not.toHaveBeenCalled();
+  });
+
+  test('what a tap does is said once', async () => {
+    await start();
+    await tap('middle');
+    await tap('right');
+    expect(Toast.show.mock.calls.map(([{ text1 }]) => text1)).toEqual(['reader_tap_hint']);
+    expect(getReaderSettings().hintSeen).toBe(true);
+  });
+
+  test('and stands under the bar that the tap has brought', async () => {
+    await start();
+    const bar = tree.root.findAll(node => node.props.onLayout && [node.props.style].flat(9).some(style => style?.top === 0))[0];
+    await act(async () => bar.props.onLayout({ nativeEvent: { layout: { height: 56 } } }));
+    await tap('middle');
+    expect(Toast.show.mock.calls[0][0].topOffset).toBe(24 + 56 + 8);
+  });
+
+  test('a swipe that went far enough changes the chapter and saves the place', async () => {
+    await start();
+    await say('scroll', { progress: 0.6, anchor: HALF.anchor });
+    await say('swipe', { next: true, distance: 60 });
+    expect(mockShow).toHaveBeenLastCalledWith({ swipe: 60, next: true });
+    for (const distance of [95, undefined, null]) await say('swipeEnd', { next: true, distance });
+    expect(mockShow).toHaveBeenLastCalledWith(null);
+    expect(onNext).not.toHaveBeenCalled();
+    await say('swipeEnd', { next: true, distance: 96 });
+    expect(onNext).toHaveBeenCalledTimes(1);
+    expect(onPrevious).not.toHaveBeenCalled();
+    expect(dao.set).toHaveBeenLastCalledWith('7', 1, 0.6, HALF.anchor);
+    await say('swipeEnd', { next: false, distance: 200 });
+    expect(onPrevious).toHaveBeenCalledTimes(1);
+  });
+
+  test('so does a pull', async () => {
+    await start();
+    await say('pull', { distance: 80 });
+    expect(mockShow).toHaveBeenLastCalledWith({ pull: 80 });
+    await say('pullEnd', { distance: 150 });
+    expect(mockShow).toHaveBeenLastCalledWith(null);
+    expect(onNext).not.toHaveBeenCalled();
+    await say('pullEnd', { distance: 151 });
+    expect(onNext).toHaveBeenCalledTimes(1);
+  });
+
+  test('two fingers change the size, in its steps and only when they let go', async () => {
+    await start();
+    await say('pinch', { scale: 1.33 });
+    expect(mockShow).toHaveBeenLastCalledWith({ size: 1.3 });
+    expect(getReaderSettings().customSize).toBe(false);
+    await say('pinchEnd', { scale: 1.33 });
+    expect(mockShow).toHaveBeenLastCalledWith(null);
+    expect(getReaderSettings()).toMatchObject({ size: 1.3, customSize: true });
+    // From the size that there is now, and not beyond the smallest one.
+    await say('pinch', { scale: -0.5 });
+    expect(mockShow).toHaveBeenLastCalledWith({ size: 0.5 });
+    await say('pinchEnd', { scale: null });
+    expect(getReaderSettings().size).toBe(1.3);
+  });
+
+  test('the page is told which gestures there are', async () => {
+    // On a Mac no finger moves over the page.
+    await start();
+    expect(options()).toEqual({ previous: false, next: false, pinch: true });
   });
 });

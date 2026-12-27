@@ -15,6 +15,7 @@ import { themes } from '../../main/utils/themes';
 global.IS_REACT_ACT_ENVIRONMENT = true;
 
 jest.mock('react-native', () => ({
+  AccessibilityInfo: {},
   ActivityIndicator: 'ActivityIndicator',
   Animated: { Value: class {}, View: 'Animated.View', timing: () => ({ start: () => {} }) },
   Dimensions: { get: () => ({ width: 360, height: 800 }) },
@@ -25,6 +26,7 @@ jest.mock('react-native', () => ({
   StyleSheet: { create: styles => styles, absoluteFill: {}, hairlineWidth: 1 },
   Text: 'Text',
   TouchableOpacity: 'TouchableOpacity',
+  useWindowDimensions: () => ({ width: 360, height: 800 }),
   View: 'View',
 }));
 let mockDb;
@@ -33,6 +35,7 @@ jest.mock('react-native-sqlite-storage', () => ({
   default: { enablePromise: () => {}, openDatabase: async () => mockDb },
 }));
 jest.mock('react-native-fs', () => ({ exists: async () => false }));
+jest.mock('react-native-system-navigation-bar', () => ({ setNavigationColor: () => {} }));
 jest.mock('react-native-webview', () => ({ WebView: 'WebView' }));
 jest.mock('react-native-gesture-handler', () => ({ GestureHandlerRootView: 'GestureHandlerRootView' }));
 jest.mock('react-native-safe-area-context', () => ({
@@ -40,6 +43,7 @@ jest.mock('react-native-safe-area-context', () => ({
   useSafeAreaInsets: () => ({ top: 0, right: 0, bottom: 0, left: 0 }),
 }));
 jest.mock('react-native-vector-icons/MaterialIcons', () => 'Icon');
+jest.mock('react-native-vector-icons/MaterialCommunityIcons', () => 'Icon');
 jest.mock('react-native-svg', () => ({ __esModule: true, default: 'Svg', Circle: 'Circle' }));
 jest.mock('react-native-toast-message', () => ({ show: jest.fn() }));
 jest.mock('react-i18next', () => {
@@ -50,7 +54,9 @@ jest.mock('@react-navigation/native', () => ({ useIsFocused: () => true, useNavi
 jest.mock('@react-native-async-storage/async-storage', () => ({ getItem: async () => null }));
 jest.mock('../../main/components/common/AppModal', () => 'Modal');
 jest.mock('../../main/components/common/AccessibleSlider', () => 'Slider');
+jest.mock('../../main/components/Reader/GestureIndicator', () => 'GestureIndicator');
 jest.mock('../../main/components/Reader/ReaderChapters', () => 'ReaderChapters');
+jest.mock('../../main/components/Reader/ReaderDisplay', () => ({ ReaderDisplay: 'ReaderDisplay', ReaderSheet: 'ReaderSheet' }));
 jest.mock('../../main/components/Reader/commentsScreen', () => ({ CommentsScreen: 'CommentsScreen' }));
 jest.mock('../../main/components/Reader/ReaderPanel', () => ({ __esModule: true, default: 'ReaderPanel', PanelHeader: 'PanelHeader' }));
 jest.mock('../../main/screens/translation/useChapterTranslation', () => ({
@@ -58,6 +64,8 @@ jest.mock('../../main/screens/translation/useChapterTranslation', () => ({
 }));
 jest.mock('../../main/downloads/DownloadManager', () => ({ processQueue: jest.fn() }));
 jest.mock('../../main/downloads/DownloadQueue', () => ({ addToDownloadQueue: jest.fn() }));
+jest.mock('../../main/reader/chineseFonts', () => ({ useChineseFonts: () => [{}, () => false] }));
+jest.mock('../../main/reader/usePageType', () => ({ usePageType: () => 'body{}' }));
 jest.mock('../../main/reader/wordRules', () => ({ applyWordReplaceRules: async html => html }));
 jest.mock('../../main/storage/dbPath', () => ({ databasePath: name => `/db/${name}` }));
 jest.mock('../../main/storage/jsonSettings', () => ({ getJsonSettings: async () => ({}) }));
@@ -68,6 +76,8 @@ jest.mock('../../main/utils/keyCommands', () => ({ useKeyCommands: () => {} }));
 jest.mock('../../main/utils/readerPanels', () => ({
   useReaderPanels: () => ({ left: { where: 'away' }, right: { where: 'away' }, toggle: () => {}, close: () => {} }),
 }));
+jest.mock('../../main/utils/readingScreen', () => ({ dressDialog: () => {}, useReadingScreen: () => () => {} }));
+jest.mock('../../main/utils/useBack', () => ({ useBack: () => {} }));
 jest.mock('../../main/utils/windowSize', () => ({ useTextScale: () => 1 }));
 jest.mock('../../main/web/worksScreen/fetchChapter', () => ({ fetchChapterWithTheme: async () => '<p>Two</p>' }));
 

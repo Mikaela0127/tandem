@@ -17,6 +17,8 @@
 		6A4D2B3C8E9F7A5B6C4D3E61 /* TabletInput.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6A4D2B3C8E9F7A5B6C4D3E62 /* TabletInput.swift */; };
 		6A4D2B3C8E9F7A5B6C4D3E71 /* MacKeychain.m in Sources */ = {isa = PBXBuildFile; fileRef = 6A4D2B3C8E9F7A5B6C4D3E72 /* MacKeychain.m */; };
 		6A4D2B3C8E9F7A5B6C4D3E81 /* MacApp.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6A4D2B3C8E9F7A5B6C4D3E82 /* MacApp.swift */; };
+		6A4D2B3C8E9F7A5B6C4D3E91 /* ReadingScreen.m in Sources */ = {isa = PBXBuildFile; fileRef = 6A4D2B3C8E9F7A5B6C4D3E92 /* ReadingScreen.m */; };
+		6A4D2B3C8E9F7A5B6C4D3EA1 /* ReadingScreen.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6A4D2B3C8E9F7A5B6C4D3EA2 /* ReadingScreen.swift */; };
 		761780ED2CA45674006654EE /* AppDelegate.swift in Sources */ = {isa = PBXBuildFile; fileRef = 761780EC2CA45674006654EE /* AppDelegate.swift */; };
 		77B23499BDDFB7B45617DBBE /* PrivacyInfo.xcprivacy in Resources */ = {isa = PBXBuildFile; fileRef = 13B07FB81A68108700A75B9A /* PrivacyInfo.xcprivacy */; };
 		81AB9BB82411601600AC10FF /* LaunchScreen.storyboard in Resources */ = {isa = PBXBuildFile; fileRef = 81AB9BB72411601600AC10FF /* LaunchScreen.storyboard */; };
@@ -40,6 +42,8 @@
 		6A4D2B3C8E9F7A5B6C4D3E62 /* TabletInput.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; name = TabletInput.swift; path = CO3/TabletInput.swift; sourceTree = "<group>"; };
 		6A4D2B3C8E9F7A5B6C4D3E82 /* MacApp.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; name = MacApp.swift; path = CO3/MacApp.swift; sourceTree = "<group>"; };
 		6A4D2B3C8E9F7A5B6C4D3E72 /* MacKeychain.m */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.c.objc; name = MacKeychain.m; path = CO3/MacKeychain.m; sourceTree = "<group>"; };
+		6A4D2B3C8E9F7A5B6C4D3E92 /* ReadingScreen.m */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.c.objc; name = ReadingScreen.m; path = CO3/ReadingScreen.m; sourceTree = "<group>"; };
+		6A4D2B3C8E9F7A5B6C4D3EA2 /* ReadingScreen.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; name = ReadingScreen.swift; path = CO3/ReadingScreen.swift; sourceTree = "<group>"; };
 		761780EC2CA45674006654EE /* AppDelegate.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = AppDelegate.swift; path = CO3/AppDelegate.swift; sourceTree = "<group>"; };
 		81AB9BB72411601600AC10FF /* LaunchScreen.storyboard */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = file.storyboard; name = LaunchScreen.storyboard; path = CO3/LaunchScreen.storyboard; sourceTree = "<group>"; };
 		ED297162215061F000B7C4FE /* JavaScriptCore.framework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.framework; name = JavaScriptCore.framework; path = System/Library/Frameworks/JavaScriptCore.framework; sourceTree = SDKROOT; };
@@ -74,6 +78,8 @@
 				6A4D2B3C8E9F7A5B6C4D3E62 /* TabletInput.swift */,
 				6A4D2B3C8E9F7A5B6C4D3E72 /* MacKeychain.m */,
 				6A4D2B3C8E9F7A5B6C4D3E82 /* MacApp.swift */,
+				6A4D2B3C8E9F7A5B6C4D3E92 /* ReadingScreen.m */,
+				6A4D2B3C8E9F7A5B6C4D3EA2 /* ReadingScreen.swift */,
 			);
 			name = CO3;
 			sourceTree = "<group>";
@@ -292,6 +298,8 @@
 				6A4D2B3C8E9F7A5B6C4D3E61 /* TabletInput.swift in Sources */,
 				6A4D2B3C8E9F7A5B6C4D3E71 /* MacKeychain.m in Sources */,
 				6A4D2B3C8E9F7A5B6C4D3E81 /* MacApp.swift in Sources */,
+				6A4D2B3C8E9F7A5B6C4D3E91 /* ReadingScreen.m in Sources */,
+				6A4D2B3C8E9F7A5B6C4D3EA1 /* ReadingScreen.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};

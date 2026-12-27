@@ -1,3 +1,4 @@
+import { useSyncExternalStore } from 'react';
 import { AccessibilityInfo, Platform } from 'react-native';
 import { initialWindowMetrics } from 'react-native-safe-area-context';
 import Toast, { BaseToast, ErrorToast } from 'react-native-toast-message';
@@ -31,7 +32,22 @@ const announceOnIos = ({ text1, text2 }) => {
 // Below the status bar and the camera. The toast is outside the SafeAreaProvider.
 const topOffset = Math.max(40, (initialWindowMetrics?.insets.top ?? 0) + 8);
 
-export default function CustomToast({ currentTheme }) {
+// The theme of what is in front, where that has one of its own.
+let ownTheme = null;
+const listeners = new Set();
+const subscribe = listener => {
+  listeners.add(listener);
+  return () => listeners.delete(listener);
+};
+
+/** For the reader, whose paper can be dark in the light app; null when it is left. */
+export const setToastTheme = theme => {
+  ownTheme = theme;
+  listeners.forEach(listener => listener());
+};
+
+export default function CustomToast({ currentTheme: appTheme }) {
+  const currentTheme = useSyncExternalStore(subscribe, () => ownTheme) ?? appTheme;
   return (
     <Toast
       position="top"

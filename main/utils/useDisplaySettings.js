@@ -18,9 +18,7 @@ export function useDisplaySettings() {
   const save = async (name, value, storageKey, show) => {
     try {
       if (settingsDAO) {
-        const currentSettings = await settingsDAO.getSettings();
-        currentSettings[name] = value;
-        await settingsDAO.saveSettings(currentSettings);
+        await settingsDAO.updateSettings({ [name]: value });
       } else {
         console.warn(`SettingsDAO not initialized, cannot save ${name}.`);
         await AsyncStorage.setItem(storageKey, typeof value === 'string' ? value : JSON.stringify(value));

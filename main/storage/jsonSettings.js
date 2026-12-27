@@ -33,12 +33,24 @@ const DEFAULT_SETTINGS = {
   chapterOrder: 'newest',
 };
 
+// What is stored, or null where it is not the text of an object.
+function objectFrom(settingsString) {
+  try {
+    const value = JSON.parse(settingsString);
+    return typeof value === 'object' && !Array.isArray(value) ? value : null;
+  } catch {
+    return null;
+  }
+}
+
 export async function getJsonSettings() {
   try {
     const settingsString = await AsyncStorage.getItem('Settings');
 
     if (settingsString) {
-      const parsedSettings = JSON.parse(settingsString);
+      const parsedSettings = objectFrom(settingsString);
+      // Such a value, as an edited backup can bring, has to go: nothing could be merged into it.
+      if (!parsedSettings) await AsyncStorage.removeItem('Settings');
       const settings = { ...DEFAULT_SETTINGS, ...parsedSettings };
       return { ...settings, bookmarksCategory: categoryName(settings.bookmarksCategory) };
     }
@@ -50,22 +62,21 @@ export async function getJsonSettings() {
   }
 }
 
-export async function saveJsonSettings(jsonSettings) {
-  try {
-    return await AsyncStorage.setItem('Settings', JSON.stringify(jsonSettings));
-  } catch (error) {
-    console.error('Error saving JSON settings:', error);
-  }
-}
-
-// Saves a few settings over the stored ones. AsyncStorage merges them itself, so a
-// change made elsewhere meanwhile is kept, and a failed read cannot reset the rest.
+// Saves a few settings over the stored ones, and is the only way to write them: nothing may write
+// the whole object, which is older than what another part of the app has written since. AsyncStorage
+// merges them itself, so a failed read cannot reset the rest either.
 export async function updateJsonSettings(patch) {
   try {
     await AsyncStorage.mergeItem('Settings', JSON.stringify(patch));
   } catch (error) {
     console.error('Error updating JSON settings:', error);
   }
+}
+
+/** The onboarding is over, the first one or a later one. Resolves to all settings as they are now. */
+export async function finishOnboarding() {
+  await updateJsonSettings({ finishedOnboarding: true });
+  return { ...(await getJsonSettings()), finishedOnboarding: true };
 }
 
 /** A category was renamed or deleted: new bookmarks go where its works went. */

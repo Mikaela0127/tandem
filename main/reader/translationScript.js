@@ -10,6 +10,9 @@
 //   innerHTML; model output is untrusted input to a page that runs JavaScript.
 // - Commands come through window.tdmTrCommand, not CO3's onMessageFromReactNative,
 //   which logs every payload (chapter text and translations must not reach a log).
+// - They are obeyed in their order, and only while the page is at rest. New text would end a
+//   scroll of the app's on its way, and a finger on text that is taken out of the page is not
+//   heard of any more.
 // - A credit line some engines' terms ask for (see main/translation/attribution.ts) sits
 //   above #workskin, outside the block list. Its text is init's optional
 //   labels.attribution; each apply's `credit` says whether the translations shown need
@@ -159,7 +162,7 @@ export const TRANSLATION_SCRIPT_BODY = `
     // place restored within a translation is taken up when that translation arrives.
     function tdmTrKeepPlace(fn) {
       tdmHeightsWillChange();
-      tdmStillAwaited();
+      tdmNoticeMove();
       let ref = null;
       let place = null;
       let before = 0;
@@ -176,7 +179,7 @@ export const TRANSLATION_SCRIPT_BODY = `
         const delta = tdmPlaceTop(ref, place) - before;
         if (delta) window.scrollBy(0, delta);
       }
-      tdmAwaitedAt = window.scrollY;
+      tdmKnownAt = window.scrollY;
       tdmHeightsChanged();
     }
 
@@ -301,6 +304,7 @@ export const TRANSLATION_SCRIPT_BODY = `
       tdmTrSetMode('original', null);
     }
 
+    // Line height and font of a translation follow the reader's settings (typeCss.js).
     function tdmTrInstallStyle() {
       if (tdmTr.styleEl) return;
       const style = document.createElement('style');
@@ -308,9 +312,9 @@ export const TRANSLATION_SCRIPT_BODY = `
       tdmTr.styleEl = style;
       style.textContent = [
         'body { overflow-anchor: none; }',
-        '#workskin .tdm-tr { display: block; margin-top: 0.35em; line-height: 1.75; }',
-        '#workskin .tdm-tr:lang(zh-Hant) { font-family: "PingFang TC", "Noto Sans CJK TC", "Source Han Sans TC", sans-serif; }',
-        '#workskin .tdm-tr:lang(zh-Hans) { font-family: "PingFang SC", "Noto Sans CJK SC", "Source Han Sans SC", sans-serif; }',
+        '#workskin .tdm-tr { display: block; margin-top: 0.35em; line-height: var(--tdm-tr-line, 1.75); }',
+        '#workskin .tdm-tr:lang(zh-Hant) { font-family: var(--tdm-tr-hant, "PingFang TC", "Noto Sans CJK TC", "Source Han Sans TC", sans-serif); }',
+        '#workskin .tdm-tr:lang(zh-Hans) { font-family: var(--tdm-tr-hans, "PingFang SC", "Noto Sans CJK SC", "Source Han Sans SC", sans-serif); }',
         'body.tdm-style-muted #workskin .tdm-tr { color: var(--secondary-text-color, #6b7280); font-size: 95%; }',
         'body.tdm-style-bar #workskin .tdm-tr { border-left: 2px solid var(--primary-color, #3b82f6); padding-left: 0.6em; }',
         'body.tdm-mode-original #workskin .tdm-tr, body.tdm-mode-original #workskin .tdm-st, body.tdm-mode-original .tdm-attr { display: none; }',
@@ -339,6 +343,7 @@ export const TRANSLATION_SCRIPT_BODY = `
       }, 200);
     }
     window.addEventListener('scroll', tdmTrReportVisible, { passive: true });
+    tdmOnTextResized = tdmTrReportVisible;
 
     // Long press on a paragraph opens React Native's sheet; the click that ends it must
     // not toggle the reader bars. Chips handle their own taps. Both run in the capture
@@ -387,8 +392,20 @@ export const TRANSLATION_SCRIPT_BODY = `
       tdmTrPost({ type: 'tr:' + chip.getAttribute('data-tdm-action'), seg: Number(block.getAttribute('data-seg')) });
     }, true);
 
+    const tdmTrWaiting = [];
+    let tdmTrTimer = null;
     window.tdmTrCommand = function (cmd) {
       if (!cmd || cmd.key !== TDM_CHAPTER_KEY) return;
+      tdmTrWaiting.push(cmd);
+      tdmTrObeyWaiting();
+    };
+    function tdmTrObeyWaiting() {
+      clearTimeout(tdmTrTimer);
+      while (tdmTrWaiting.length > 0 && tdmAtRest()) tdmTrObey(tdmTrWaiting.shift());
+      if (tdmTrWaiting.length > 0) tdmTrTimer = setTimeout(tdmTrObeyWaiting, 100);
+    }
+
+    function tdmTrObey(cmd) {
       switch (cmd.cmd) {
         case 'init':
           tdmTrInstallStyle();
@@ -432,7 +449,7 @@ export const TRANSLATION_SCRIPT_BODY = `
           break;
         }
       }
-    };
+    }
 `;
 
 export function translationScript() {
