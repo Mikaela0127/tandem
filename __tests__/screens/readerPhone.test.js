@@ -243,6 +243,54 @@ test('the list lies over the text until it is closed or a chapter is chosen', as
   expect(page().source.html).toContain('<p>Two</p>');
 });
 
+describe('a chapter that was read to its end before', () => {
+  const END = { progress: 1, anchor: { seg: 9, offset: 0.5 } };
+  let places;
+  beforeEach(async () => {
+    places = { 1: END, 2: END, 3: END };
+    jest.spyOn(params.progressDAO, 'getPosition').mockImplementation(async (_work, id) => places[id]);
+    jest.spyOn(params.progressDAO, 'set').mockImplementation(async (_work, id, progress, anchor) => {
+      places[id] = { progress, anchor };
+    });
+    jest.replaceProperty(params, 'chapterList', [...params.chapterList, { id: 3, title: 'Three' }]);
+    await wear(themes.light);
+  });
+  // The place that the page of the open chapter is sent to, once it is there. By itself it stands at its start.
+  const sentTo = async id => {
+    mockInjected.length = 0;
+    await say({ type: 'webview-ready', key: `7:${id}` });
+    const sent = /"restorePosition","payload":(.*)\}\);/.exec(mockInjected.join('\n'));
+    return sent && JSON.parse(sent[1]);
+  };
+
+  test('begins at its start where the reader goes on to it, and at its end on the way back or from the list', async () => {
+    await press('screen_work_next_chapter');
+    expect(await sentTo(2)).toBeNull();
+    await press('reader_previous_chapter');
+    expect(await sentTo(1)).toEqual({ key: '7:1', ...END });
+    await press('reader_tool_contents');
+    await act(async () => tree.root.findByType('ReaderChapters').props.onOpen(1));
+    expect(await sentTo(2)).toEqual({ key: '7:2', ...END });
+    // Nobody has moved in any of them.
+    expect(places).toEqual({ 1: END, 2: END, 3: END });
+  });
+
+  test('stands where the reader was in it when the one after it could not be loaded', async () => {
+    await press('screen_work_next_chapter');
+    jest.spyOn(jest.requireMock('../../main/downloads/Downloader'), 'getDownloaded').mockRejectedValue(new Error('offline'));
+    const goOnAndBack = async () => {
+      await press('screen_work_next_chapter');
+      expect(tree.root.findAllByType('Page')).toHaveLength(0);
+      await act(async () => tree.root.findByType('TouchableOpacity').props.onPress());
+    };
+    await goOnAndBack();
+    expect(await sentTo(2)).toBeNull();
+    await say({ type: 'scroll', key: '7:2', ...END });
+    await goOnAndBack();
+    expect(await sentTo(2)).toEqual({ key: '7:2', ...END });
+  });
+});
+
 test('of two quick taps at one place, the second is not for what the first has opened there or closed', async () => {
   // Whether a touch is kept from it by a view around it.
   const kept = name => {

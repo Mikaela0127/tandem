@@ -92,6 +92,13 @@ export const ReaderWrapper = ({ route }) => {
     setLoading(false);
   };
 
+  // `fromStart` holds until the reader moves: after an error the chapter opens again, at the place
+  // that was reached in it.
+  const handleProgress = () => {
+    stayAwake();
+    if (chapterData.fromStart) setChapterData(data => ({ ...data, fromStart: false }));
+  };
+
   const handleNextChapter = useCallback(async () => {
     try {
       if (loading || !chapterData.hasNextChapter) return;
@@ -102,7 +109,7 @@ export const ReaderWrapper = ({ route }) => {
         chapterList: chapterList,
         currentChapterIndex: chapterData.chapterIndex,
         currentTheme: appTheme,
-        onChapterChange: handleChapterChange,
+        onChapterChange: next => handleChapterChange({ ...next, fromStart: true }),
         historyDAO,
         settingsDAO,
       });
@@ -267,6 +274,7 @@ export const ReaderWrapper = ({ route }) => {
           chapterTitle={chapterData.chapterTitle}
           chapterID={chapterData.chapterId}
           htmlContent={chapterData.htmlContent}
+          fromStart={chapterData.fromStart}
           currentChapterIndex={chapterData.chapterIndex}
           totalChapters={chapterList.length}
           hasNextChapter={chapterData.hasNextChapter}
@@ -276,7 +284,7 @@ export const ReaderWrapper = ({ route }) => {
           nextTitle={chapterList[chapterData.chapterIndex + 1]?.title}
           previousTitle={chapterList[chapterData.chapterIndex - 1]?.title}
           chapterTitles={chapterTitles}
-          onProgressUpdate={stayAwake}
+          onProgressUpdate={handleProgress}
           settingsDAO={settingsDAO}
           progressDAO={progressDAO}
           historyDAO={historyDAO}

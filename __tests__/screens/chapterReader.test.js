@@ -240,6 +240,52 @@ describe('the place in a chapter', () => {
   });
 });
 
+// By "Read again", or by going on to it from the chapter before.
+describe('a chapter that is opened to be read from its start', () => {
+  const END = { progress: 0.97, anchor: { seg: 38, offset: 0.4 } };
+  const again = async (place, props) => {
+    const reader = await open(place, { fromStart: true, ...props });
+    await say('webview-ready');
+    return reader;
+  };
+  // What the page was told. By itself it stands at its start.
+  const told = () => inject.mock.calls.flat().join();
+
+  test('begins there if it was read to its end, and stays read when it is left at once', async () => {
+    await again(END);
+    expect(told()).not.toContain('restorePosition');
+    expect(tree.root.findByType('Slider').props.value).toBe(0);
+    // The device has been turned.
+    await say('scroll', { ...NOTHING, moved: false });
+    await mockQuit();
+    await say('swipeEnd', { next: true, distance: 200 });
+    await act(async () => tree.unmount());
+    expect(dao.set).not.toHaveBeenCalled();
+  });
+
+  test('goes on at the place reached since when its page loads anew', async () => {
+    await again(END);
+    await say('scroll', HALF);
+    await second();
+    expect(dao.set.mock.calls).toEqual([['7', 1, HALF.progress, HALF.anchor]]);
+    await say('webview-ready');
+    expect(told()).toContain(JSON.stringify({ key: '7:1', ...HALF }));
+  });
+
+  test('begins there also where incognito mode is switched off before anything was read', async () => {
+    const { change } = await again(END, { isIncognitoMode: true });
+    await change({ settingsDAO: SETTINGS[false] });
+    expect(dao.getPosition).toHaveBeenCalledTimes(1);
+    expect(told()).not.toContain('restorePosition');
+  });
+
+  test('goes on at its place if it was not read to its end', async () => {
+    const place = { progress: 0.96, anchor: END.anchor };
+    await again(place);
+    expect(told()).toContain(JSON.stringify({ key: '7:1', ...place }));
+  });
+});
+
 describe('a chapter that is opened', () => {
   test('is the one to go on in, without being moved in', async () => {
     const { turnTo } = await open(HALF);

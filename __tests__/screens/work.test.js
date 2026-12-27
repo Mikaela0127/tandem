@@ -361,6 +361,27 @@ describe('the button to read', () => {
     expect(button('Continue chapter 2, 30%')).toBeDefined();
   });
 
+  test('opens a chapter at its start to read it again, a row and "Continue" at its place', async () => {
+    const opened = async label => {
+      await act(async () => button(label).props.onPress());
+      mockPages.pop();
+      const { chapterId, fromStart } = mockPush.mock.lastCall[1].initialChapterData;
+      return [chapterId, fromStart];
+    };
+    await read(3, 1);
+    expect(await opened('Reread last chapter')).toEqual([3, true]);
+    // Left at once: nothing of it was saved.
+    await read(3);
+    expect(button('Reread last chapter')).toBeDefined();
+    expect(await opened('3. Part 3, Read')).toEqual([3, false]);
+    await read(2, 0.4);
+    expect(await opened('Continue chapter 2, 40%')).toEqual([2, false]);
+    await read(1, 1);
+    mockWork = { ...WORK, chapters: WORK.chapters.slice(0, 1) };
+    await act(async () => list().props.refreshControl.props.onRefresh());
+    expect(await opened('Read again')).toEqual([1, true]);
+  });
+
   test('names the next chapter to download; the unread ones are all there are', async () => {
     await read(1, 1);
     await read(3, 0.4);

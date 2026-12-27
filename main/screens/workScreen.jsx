@@ -1026,7 +1026,7 @@ const ChapterInfoScreen = ({ route }) => {
   // Of several chapters tapped while they load, the last one opens, and only once.
   const tappedRef = useRef(null);
   const handleChapterPress = useCallback(
-    async (chapter, originalIndex) => {
+    async (chapter, originalIndex, fromStart = false) => {
       tappedRef.current = chapter.id;
       try {
         const existingWork = await workDAO.get(workId);
@@ -1058,6 +1058,7 @@ const ChapterInfoScreen = ({ route }) => {
           chapterIndex: originalIndex,
           hasNextChapter: originalIndex < chapters.length - 1,
           hasPreviousChapter: originalIndex > 0,
+          fromStart,
         };
 
         const chapterListForNav = chapters.map(c => ({
@@ -1901,7 +1902,7 @@ const ChapterInfoScreen = ({ route }) => {
   async function continueReading() {
     if (!upNext) return;
     setIsLoadingContinue(true);
-    await handleChapterPress(upNext.chapter, upNext.index);
+    await handleChapterPress(upNext.chapter, upNext.index, upNext.finished);
     setIsLoadingContinue(false);
   }
 

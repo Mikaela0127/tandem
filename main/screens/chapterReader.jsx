@@ -92,6 +92,8 @@ const ChapterReader = ({
                          chapterTitle,
                          chapterID,
                          htmlContent,
+                         // If it was read to its end, it is read again from its start.
+                         fromStart,
                          currentChapterIndex,
                          totalChapters,
                          hasNextChapter,
@@ -253,9 +255,12 @@ const ChapterReader = ({
 
       if (progressDAO && chapterID) {
         try {
-          const { progress: savedProgress, anchor } = await progressDAO.getPosition(workId, chapterID);
+          const saved = await progressDAO.getPosition(workId, chapterID);
           // A late answer for a chapter the reader has already left is dropped.
           if (cancelled) return;
+          // The end stays saved until the reader moves: a chapter that is only opened again stays read.
+          const again = fromStart && saved.progress >= READ_AT;
+          const { progress: savedProgress, anchor } = again ? { progress: 0, anchor: null } : saved;
           setScrollProgress(savedProgress);
           currentProgressRef.current = savedProgress;
           anchorRef.current = anchor;
