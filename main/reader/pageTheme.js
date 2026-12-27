@@ -12,6 +12,7 @@ export const pageVariables = theme => ({
   '--primary-color': theme.primaryColor,
   '--icon-color': theme.iconColor,
   '--placeholder-color': theme.placeholderColor,
+  '--liked-color': theme.likedColor,
 });
 
 /**

@@ -49,6 +49,8 @@ describe.each(own)('%s', (_name, theme) => {
       }
     }
     expect(contrast(theme.controlSelected, theme.textColor)).toBeGreaterThanOrEqual(4.5);
+    // The full heart at the end of a chapter.
+    expect(contrast(theme.inputBackground, theme.likedColor)).toBeGreaterThanOrEqual(3);
     expect(contrast(theme.accentFill, theme.onAccent)).toBeGreaterThanOrEqual(4.5);
     for (const under of ['backgroundColor', 'cardBackground']) {
       expect(contrast(theme[under], theme.switchOff)).toBeGreaterThanOrEqual(2.9);
