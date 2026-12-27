@@ -44,6 +44,17 @@ describe('fetchChapters', () => {
     await expect(fetchChapters('7')).rejects.toThrow('No chapter index');
   });
 
+  // The caller would take it for a work of one chapter without an id, and the reader's place in the
+  // chapter that it has would be gone.
+  it.each([
+    ['is cut off before the first chapter', PAGE.slice(0, PAGE.indexOf('<li>') + 2)],
+    ['names no chapter', '<html><body><ol class="chapter index group"></ol></body></html>'],
+    ['gives a chapter no id', PAGE.replace('/works/7/chapters/12', '/works/7')],
+  ])('throws when the index %s', async (_, page) => {
+    getUrl.mockResolvedValue(page);
+    await expect(fetchChapters('7')).rejects.toThrow('No chapter index');
+  });
+
   it('lists the single chapter of a one-shot', async () => {
     getUrl.mockResolvedValue(`<html><body><ol class="chapter index group">
 <li><a href="/works/7/chapters/11">1. Chapter 1</a> <span class="datetime">(2026-01-02)</span></li>

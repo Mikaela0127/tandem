@@ -67,13 +67,11 @@ export async function fetchChapters(workId, noWebview = false) {
   const doc = new DomParser().parseFromString(response, "text/html");
 
   const chapterList = doc?.getElementsByClassName("chapter index group")[0];
-  if (!chapterList) {
+  const chapters = parseChapterElements(Array.from(chapterList?.getElementsByTagName("li") ?? []), workId);
+  // So does an index that was cut off inside its list.
+  if (!chapters.length || chapters.some(({ id }) => !id)) {
     throw new Error(`No chapter index on the page for work ${workId}`);
   }
-
-  const chapterElements = Array.from(chapterList.getElementsByTagName("li"));
-
-  const chapters = parseChapterElements(chapterElements, workId);
 
   console.log(`Found ${chapters.length} chapters for work ${workId}`);
   return chapters;
