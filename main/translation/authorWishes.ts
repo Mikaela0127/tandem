@@ -220,6 +220,7 @@ const COPYING = `(?!edit|download|print)${REUSING}`;
 const HEAD_OF_NO = "(?:^|[^\\w '] ?|\\b(?:please|pls|absolutely|strictly|so|and|but) )";
 const REFUSED = "(?:(?:not|isn't|aren't) (?:allowed|permitted|authori[sz]ed|okay|ok|welcome|wanted)|prohibited|forbidden|banned)";
 const PERMITTED = '(?:allowed|permitted|authori[sz]ed)';
+const NOT_TO_BE = `not (?:(?:${PERMITTED} )?to )?be`;
 // "No copies or translations yet", "… needed"
 const NONE_THERE = '(?![^.!?]{0,40}\\b(?:needed|necessary|required|available|provided|given|included|exists?|yet|so far|i know)\\b)';
 const STRICTLY = '(?:(?:is|are) )?(?:(?:also|strictly|expressly|absolutely|explicitly|completely|hereby) )*';
@@ -249,7 +250,7 @@ const RULES_OF_OTHERS =
 // "AI art", "AI comments", "AI supporters": not about what is done with the work.
 const AI_MADE =
   '(?!(?:[- ](?:generated|written|made|assisted))?[- ](?:comments?|art|artworks?|images?|pictures?|covers?|reviews?|slop|fics?|stories|writing|works|characters?|au|trolls?|detect(?:ors?|ion)|checkers?|bros?|users?|fans?|lovers?|haters?|supporters?|enthusiasts?|apologists?|artists?|authors?|writers?)\\b)';
-const AI = `(?<![\\w'])(?:(?:any|an?|your|generative|gen) )*(?:ais?|a\\.i\\.?|artificial intelligences?|chat ?gpt|gpt|llms?|(?:large )?language models?|machine learning|chat ?bots?|character\\.ai|notebooklm|deepseek)(?![\\w']|-(?:chan|kun|san|sama))${AI_MADE}`;
+const AI = `(?<![\\w'])(?:(?:any|an?|your|generative|gen) )*(?:ais?|a\\.i\\.?|artificial intelligences?|chat ?gpt|gpt|llms?|(?:large )?language models?|machine learning|chat ?bots?|c(?:haracter)?\\.ai|notebooklm|deepseek)(?![\\w']|-(?:chan|kun|san|sama))${AI_MADE}`;
 const AI_USE = '(?:training|scraping|scrapers?|learning|data ?mining|mining|datasets?)';
 // "Works written with AI" is about how they were made.
 const TO_AI = `(?<!\\b(?:written|made|created|generated|produced|drawn|done) )(?:to|into|in|through|for|with|by|on|onto|via|using|as|train|training|teach|teaching) (?:(?!the )\\w+ ){0,3}?${AI}`;
@@ -283,7 +284,7 @@ const ENGLISH: Subject[] = [
       rule('\\bplease,? no (?:\\w+(?:,|/| or| and) ?){0,3}translat(?:ions?|ing)\\b'),
       rule(`${NOT_WHERE}\\btranslat(?:ions?|ing)\\b(?! (?:of )?the (?!work|story|fic|text))${AND_OTHERS}${en(10, PLAIN)}${IS_REFUSED}`),
       rule(`\\btranslating (?:my|these|any)\\b${en(12)}${IS_REFUSED}`),
-      rule(`(?:^|[^\\w '] ?|${MY_WORK} |\\b(?:fics?|works|stor(?:y|ies)|this|mine) )(?:(?:may|must|shall|is|are) )?not (?:to )?be\\b${en(12)}[ ,/&+-]+translated(?=$|[^\\w ]| (?:or|and|nor|without|into|to|in${NOT_HOW}|by|for|on|anywhere|elsewhere|at all)\\b)`),
+      rule(`(?:(?:^|[^\\w '] ?|${MY_WORK} |\\b(?:fics?|works|stor(?:y|ies)|this|mine) )(?:(?:may|must|shall|is|are) )?${NOT_TO_BE}|${MY_WORK} (?:should not|shouldn't) be)\\b${en(12)}[ ,/&+-]+translated(?=$|[^\\w ]| (?:or|and|nor|without|into|to|in${NOT_HOW}|by|for|on|anywhere|elsewhere|at all)\\b)`),
       rule(`\\b(?:can ?not|can't|should not|shouldn't) be ${REUSE}(?:e?d|ed)?\\b${en(10)}[ ,/&+-]+translated\\b`),
       rule(`${NOT}(?: \\w+){0,4} (?:consent|agree(?! with)|allow(?! (?:me|us)\\b)|permit|authori[sz]e|approve(?: of)?|(?:give|grant)(?: \\w+){0,4} (?:permission|consent|authori[sz]ation|rights?))\\b${en(24)}[ ,/&+-]+translat(?:ed|ions?|ing|e)\\b`, {
         about: new RegExp(`${MY_WORK}|\\b(?:author|writer|creator)\\b(?! who\\b)|(?:^|[^\\w '] ?|\\b(?:i|we) (?:\\w+ )?)(?:do not|don'?t|will not|won'?t|cannot|can'?t|never|no longer)\\b`),
@@ -306,22 +307,23 @@ const ENGLISH: Subject[] = [
     not: new RegExp(RULES_OF_OTHERS),
     rules: [
       rule(`(?:${INNER}${DONT}|${YOU_MAY_NOT}) (?:${REUSE}|enter|insert|submit|give(?! in\\b)|paste|plug|run|send|add|expose|subject|process|hand|throw|dump|translate|store|make|turn)(?= (?:${THE_WORK}|any (?:part|portion)s? of|to|in|into|through|for|or|and|nor|anything|everything)\\b|[,/&])${en(16)}[ ,/&+-]+${TO_AI}`),
-      rule(`${INNER}${DONT} use ${AI}(?! (?:to|for) (?:writ|mak|creat|generat|draw|comment|leav|repl|(?:fan ?)?art\\b|covers?\\b|illustrat|images?\\b|pictures?\\b))(?:[ ,/]+[\\w'-]+){0,8}? (?:on|with|for|to|\\w+e?|or|and) (?:(?:any|parts?|all) of )?(?:my|this|these) (?:\\w+ )?(?:works?|fics?|fanfics?|fan ?fictions?|stor(?:y|ies)|writings?|texts?|chapters?|series|content)\\b`),
+      rule(`(?:${INNER}${DONT}|${YOU_MAY_NOT}) use ${AI}(?! (?:to|for) (?:writ|mak|creat|generat|draw|comment|leav|repl|(?:fan ?)?art\\b|covers?\\b|illustrat|images?\\b|pictures?\\b))(?:[ ,/]+[\\w'-]+){0,8}? (?:on|with|for|to|\\w+e?|or|and) (?:(?:any|parts?|all) of )?(?:my|this|these) (?:\\w+ )?(?:works?|fics?|fanfics?|fan ?fictions?|stor(?:y|ies)|writings?|texts?|chapters?|series|content)\\b`),
       rule(`${INNER}${DONT} (?:train|teach) ${AI} (?:\\w+ ){0,3}(?:on|with|using|from|off) (?:any of )?(?:my|this|these)\\b`),
       rule(`${NOT}(?: \\w+){0,4} ${CONSENT}\\b${en(16)}[ ,/&+-]+${USED}\\b${en(16)} ${TO_AI}`, { about: new RegExp(MY_WORK) }),
       rule(`${NOT}(?: \\w+){0,4} ${CONSENT}(?: \\w+){0,2} ${AI}(?! to be)${en(4)}[ ,/&+-]+${USED}\\b${en(8)}[ ,/&+-]+${MY_WORK}`),
       rule(`${NOT}(?: \\w+){0,4} ${CONSENT}\\b${en(10)}[ ,/&+-]+${AI}[- ]${AI_USE}\\b`),
-      rule(`\\b(?:author|writer|creator) (?:\\w+ )?(?:does not|doesn'?t) (?:consent to|allow|permit|give (?:\\w+ )?(?:permission|consent) (?:for|to)) (?:\\w+ ){0,3}${AI}`),
+      rule(`${NOT}(?: \\w+){0,4} ${CONSENT}(?: \\w+){0,3} (?:use|usage|forms?|kinds?) of ${AI}${en(6)} (?:on|with|for|to \\w+) (?:any of )?${MY_WORK}`),
+      rule(`\\b(?:author|writer|creator) (?:\\w+ )?(?:does not|doesn'?t) (?:consent to|allow|permit|give (?:\\w+ )?(?:permission|consent) (?:for|to)) (?:(?:this|it) (?:to be|being) )?(?:\\w+ ){0,3}${AI}`),
       rule(`\\b(?:i|we) (?:(?:hereby|also|do|therefore|strictly|explicitly|expressly|absolutely|completely|specifically) ){0,2}(?:forbid|prohibit|refuse(?! to)|object to|opt out of|disallow)\\b${en(20)}[ ,/&+-]+${AI}`, { before: new RegExp(MY) }),
       rule(`\\b(?:i|we) (?:\\w+ )?(?:forbid|prohibit|disallow)\\b${en(6)} ${AI} (?:from|to)\\b${en(6)} ${MY_WORK}`),
-      rule(`(?:\\b|\\bcan)not (?:to )?be (?:\\w+ )?${USED}\\b${en(20)} ${TO_AI}`, { about: new RegExp(MY_WORK) }),
+      rule(`(?:\\b|\\bcan)${NOT_TO_BE} (?:\\w+ )?${USED}\\b${en(20)} ${TO_AI}`, { about: new RegExp(MY_WORK) }),
       rule(`\\b(?:none|no (?:parts?|portions?)) of (?:my|this|these|the)\\b${en(6)} (?:may|can|shall|should|must|(?:is|are) to) (?:\\w+ )?be\\b${en(16)} ${TO_AI}`),
       rule(`(?:^|[^\\w '] ?|\\b(?:and|or) )no (?:\\w+[ ,/]+){0,4}?${AI}[- ]${AI_USE}\\b(?! (?:data|was|were|has|have|is|could|can|will|would|arc|montage|used|involved|needed)\\b)`),
       rule(`(?:^|[^\\w '] ?|\\b(?:and|or) )no ${FEEDING}\\b${en(12)}[ ,/&+-]+${AI}`, { before: new RegExp(MY) }),
       rule(`(?:^|[^\\w '] ?|\\b(?:is|are) )not (?:to be used )?(?:for|to train|for training|for use (?:in|by|with))(?: \\w+)? ${AI}`),
       // "In this story AI is forbidden" is about the world of the story.
       rule(`${NOT_WHERE}${AI}(?:[- ]${AI_USE}\\b)?${AND_OTHERS}${en(10, PLAIN)}${IS_REFUSED}(?! in\\b)`, { about: new RegExp(`(?<!\\bin )${MY_WORK}|${AI}[- ]${AI_USE}\\b`) }),
-      rule(`${AI} (?:may|must|shall|should|can) ?not be (?:trained|used) (?:on|with|for) (?:any of )?(?:my|this|these)\\b`),
+      rule(`${AI} (?:(?:may|must|shall|should|can) ?not be|(?:is|are) ${NOT_TO_BE}) (?:trained|used) (?:on|with|for) (?:any of )?(?:my|this|these)\\b`),
       rule(`${NOT} (?:give|grant) ${AI} (?:any )?(?:permission|consent|rights?|access) to\\b${en(6)}[ ,/&+-]+${MY_WORK}`),
       rule(`\\bkeep (?:my|this|these)\\b${en(5)} (?:out of|away from|off) ${AI}`),
       rule(`\\bkeep ${AI} (?:\\w+ )?(?:away from|off|out of|far from) (?:of )?(?:my|this|these)\\b`),
