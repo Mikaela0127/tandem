@@ -397,6 +397,27 @@ test("AO3's own headings of the work and the chapter are not sent, text that the
   expect(tdmTr.segs[7].breaks).toEqual([1]);
 });
 
+test('a divider is no text to translate, whatever it is set in; a word in italics is', () => {
+  const blocks = [
+    el('p', el('em', '***')),
+    el('p', el('strong', el('em', '~ & ~'))),
+    el('p', '&'),
+    el('p', '<3 <3 <3'),
+    el('p', el('em', 'No.')),
+    el('p', 'R&D'),
+  ];
+  for (const block of blocks) block.closest = () => null;
+  const { tdmTrCollect: collect } = new Function(
+    'window',
+    'document',
+    `const TDM_CHAPTER_KEY = "1:2";\n${POSITION_SCRIPT_BODY}\n${TRANSLATION_SCRIPT_BODY}\nreturn { tdmTrCollect };`,
+  )({ addEventListener() {} }, { addEventListener() {}, getElementById: () => ({ querySelectorAll: () => blocks }) });
+  expect(collect()).toEqual([
+    { seg: 4, text: '<i1>No.</i1>', kind: 'body' },
+    { seg: 5, text: 'R&amp;D', kind: 'body' },
+  ]);
+});
+
 describe('command delivery', () => {
   test('is a JSON literal call, with line separators escaped', () => {
     const js = translationCommandJs({ key: '1:2', cmd: 'apply', items: [{ seg: 0, text: 'a b</script>' }] });

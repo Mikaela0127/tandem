@@ -93,9 +93,14 @@ export const TRANSLATION_SCRIPT_BODY = `
       return { text: text, markers: markers, breaks: breaks };
     }
 
-    // Share of a text's letters that are Han characters (markers and entities ignored).
+    // What a text says, without the letters of its markers and entities.
+    function tdmTrPlain(text) {
+      return text.replace(/<\\/?i\\d+>/g, '').replace(/&(lt|gt|amp);/g, ' ');
+    }
+
+    // Share of a text's letters that are Han characters.
     function tdmTrHanShare(text) {
-      const plain = text.replace(/<\\/?i\\d+>/g, '').replace(/&(lt|gt|amp);/g, ' ');
+      const plain = tdmTrPlain(text);
       const letters = (plain.match(TDM_TR_LETTERS) || []).length;
       if (!letters) return 0;
       return (plain.match(TDM_TR_HAN) || []).length / letters;
@@ -124,7 +129,7 @@ export const TRANSLATION_SCRIPT_BODY = `
         const el = blocks[i];
         if (el.closest(TDM_TR_EXCLUDE) || tdmTrHeading(el)) continue;
         const src = tdmTrSourceText(el);
-        if (!TDM_TR_LETTER.test(src.text) || tdmTrHanShare(src.text) > 0.5) continue;
+        if (!TDM_TR_LETTER.test(tdmTrPlain(src.text)) || tdmTrHanShare(src.text) > 0.5) continue;
         tdmTr.segs[i] = { el: el, markers: src.markers, breaks: src.breaks, tr: null, st: null, orig: null };
         el.setAttribute('data-seg', String(i));
         out.push({ seg: i, text: src.text, kind: tdmTrKind(el) });
