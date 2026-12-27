@@ -17,6 +17,7 @@ export async function mergeLinkedWorks(db) {
         tx.executeSql(`UPDATE OR IGNORE ${table} SET workId = ? WHERE workId = ?`, both);
         tx.executeSql(`DELETE FROM ${table} WHERE workId = ?`, [id]);
       }
+      tx.executeSql("UPDATE glossary SET scope_key = ? WHERE scope = 'work' AND scope_key = ?", both);
       tx.executeSql('UPDATE OR IGNORE works SET id = ? WHERE id = ?', both);
       tx.executeSql('DELETE FROM works WHERE id = ?', [id]);
     }

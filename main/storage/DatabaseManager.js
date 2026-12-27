@@ -10,7 +10,7 @@ import {
   from7to8,
   from8to9,
 } from './dbMigration';
-import { forgetNames } from './chapterIds';
+import { forgetNames, moveAllOnly } from './chapterIds';
 import { mergeLinkedWorks } from './mergeLinkedWorks';
 import { recoverInterruptedRestore } from './restoreSteps';
 
@@ -246,6 +246,7 @@ class DatabaseManager {
     await this.initializeSchema();
     await this.runMigrations();
     await mergeLinkedWorks(this.db).catch(error => console.error('Error merging works of links:', error));
+    await moveAllOnly(this.db).catch(error => console.error('Error moving what belongs to only chapters:', error));
 
     return this.db;
   }

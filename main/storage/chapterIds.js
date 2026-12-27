@@ -50,3 +50,27 @@ export function moveOnly(workId, id) {
     ['UPDATE updates SET chapterID = ? WHERE workId = ? AND chapterID = ?', moved],
   ];
 }
+
+/**
+ * For the start: the works that have chapters with ids, and something under the id of an only chapter
+ * as well. 0.1.7 left the place behind when the second chapter came, and a work that a link stored a
+ * second time (mergeLinkedWorks.js) can have been stored with one chapter once and with more later.
+ */
+export async function moveAllOnly(db) {
+  const [{ rows }] = await db.executeSql(
+    `SELECT workId, MIN(id) AS id FROM chapters WHERE id > 0 AND workId IN (
+       SELECT workId FROM chapters WHERE id < 0
+       UNION SELECT workId FROM progress_entries WHERE chapterID < 0
+       UNION SELECT workId FROM last_read WHERE chapterID < 0
+       UNION SELECT workId FROM updates WHERE chapterID < 0
+     ) GROUP BY workId`,
+  );
+  if (!rows.length) return;
+  await db.transaction(tx => {
+    for (let i = 0; i < rows.length; i++) {
+      const { workId, id } = rows.item(i);
+      tx.executeSql('DELETE FROM chapters WHERE id = ?', [onlyChapterId(workId)]);
+      moveOnly(workId, id).forEach(([sql, params]) => tx.executeSql(sql, params));
+    }
+  });
+}

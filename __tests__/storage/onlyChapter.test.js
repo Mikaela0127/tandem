@@ -66,6 +66,7 @@ const read = (ids, downloadOnUpdate = false) => {
   return fetchWorkFromWorkID('7', daos.work, daos.chapter, true, downloadOnUpdate);
 };
 const stored = async () => (await daos.chapter.getChaptersForWork('7')).map(({ id }) => id);
+const places = async () => (await daos.progress.getProgressList('7')).map(({ chapterID, progress }) => [chapterID, progress]);
 const translated = async id =>
   translations.raw.prepare('SELECT translation FROM translation_segment WHERE chapter_id = ?').all(id).map(row => row.translation);
 const translate = (id, hash, translation) =>
@@ -131,8 +132,6 @@ test('what an older version left behind comes back, but not over what was read a
 });
 
 describe('a reader that stays open while the second chapter comes', () => {
-  const places = async () => (await daos.progress.getProgressList('7')).map(({ chapterID, progress }) => [chapterID, progress]);
-
   test('goes on in the chapter under its new id', async () => {
     const told = [];
     const quiet = [onProgressSaved(save => told.push(save.chapterID)), onChapterOpened(opened => told.push(opened.chapterID))];
@@ -350,7 +349,8 @@ test.each([['only', false], ['also', true]])('such a work is one again at the ne
     INSERT INTO last_read (workId, chapterID) VALUES ('${LINK}', 71);
     INSERT INTO history (workId, date, chapter) VALUES ('${LINK}', 1, 0);
     INSERT INTO kudo_history (workId, date) VALUES ('${LINK}', 1);
-    INSERT INTO updates (workId, chapterNumber, chapterID, date) VALUES ('${LINK}', 2, 72, 1);`);
+    INSERT INTO updates (workId, chapterNumber, chapterID, date) VALUES ('${LINK}', 2, 72, 1);
+    INSERT INTO glossary (name, scope, scope_key, updated_at) VALUES ('Names', 'work', '${LINK}', 1), ('All', 'global', NULL, 1);`);
   await database.close();
   await database.open();
   const of = (table, column = 'workId') => db.prepare(`SELECT ${column} AS id FROM ${table} ORDER BY 1`).all().map(({ id }) => id);
@@ -358,4 +358,37 @@ test.each([['only', false], ['also', true]])('such a work is one again at the ne
   expect(of('library')).toEqual(['7', '8']);
   expect(of('chapters')).toEqual(['7', '7', '8']);
   for (const table of ['progress_entries', 'last_read', 'history', 'kudo_history', 'updates']) expect([table, of(table)]).toEqual([table, ['7']]);
+  expect(of('glossary', 'scope_key')).toEqual([null, '7']);
+});
+
+// Stored once with its only chapter, and once later, when it had two.
+test.each([
+  ['the link', '7?view_adult=true', '7'],
+  ['the work itself', '7', '7?view_adult=true'],
+])('such a work has no chapter too many (%s was stored first)', async (_, first, later) => {
+  mockLibrary.raw.exec(`INSERT INTO works (id, title, author) VALUES ('${first}', 'A', 'B'), ('${later}', 'A', 'B');
+    INSERT INTO chapters (id, workId, number) VALUES (-7, '${first}', 1), (71, '${later}', 1), (72, '${later}', 2);
+    INSERT INTO progress_entries (workId, chapterID, progress) VALUES ('${later}', 71, 0.2), ('${first}', -7, 0.9);
+    INSERT INTO last_read (workId, chapterID) VALUES ('${first}', -7);`);
+  await database.close();
+  await database.open();
+  expect(await stored()).toEqual([71, 72]);
+  expect(await places()).toEqual([[71, 0.9]]);
+  expect(await daos.progress.getReadOrder('7')).toEqual([71]);
+});
+
+test('what 0.1.7 has left behind has its chapter at the next start, and nothing else is touched', async () => {
+  await read([71, 72]);
+  mockLibrary.raw.exec(`INSERT INTO progress_entries (workId, chapterID, progress) VALUES ('7', -7, 0.8), ('8', -8, 0.3), ('9', -9, 0.4);
+    INSERT INTO updates (workId, chapterNumber, chapterID, date) VALUES ('5', 1, -5, 1), ('8', 1, -8, 1);
+    INSERT INTO last_read (workId, chapterID) VALUES ('6', -6), ('8', -8);
+    INSERT INTO chapters (id, workId, number) VALUES (-4, '4', 1), (41, '4', 1), (51, '5', 1), (62, '6', 1), (61, '6', 2), (-8, '8', 1);`);
+  await database.close();
+  await database.open();
+  const of = table => mockLibrary.raw.prepare(`SELECT workId, chapterID FROM ${table} ORDER BY 1`).all().map(row => [row.workId, row.chapterID]);
+  expect(await places()).toEqual([[71, 0.8]]);
+  expect(of('progress_entries')).toEqual([['7', 71], ['8', -8], ['9', -9]]);
+  expect(of('updates')).toEqual([['5', 51], ['8', -8]]);
+  expect(of('last_read')).toEqual([['6', 61], ['8', -8]]);
+  expect(mockLibrary.raw.prepare('SELECT id FROM chapters ORDER BY id').all().map(({ id }) => id)).toEqual([-8, 41, 51, 61, 62, 71, 72]);
 });
