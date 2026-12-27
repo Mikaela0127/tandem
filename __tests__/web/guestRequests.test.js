@@ -237,6 +237,24 @@ describe.each(['android', 'ios'])('on %s', platform => {
     expect(await library()).toEqual(before);
   });
 
+  // The new chapter would be counted, and announced, without being in the list.
+  test('an index that is older than the page beside it is asked for as the reader', async () => {
+    const now = { ...WORK, chapters: chapters(71, 72, 73) };
+    await start({ work: WORK, settings: { showChapterDate: true } });
+    await openWork();
+    ao3.work = now;
+    ao3.olderForGuests = address => (address.includes('/navigate') ? WORK : null);
+    expect((await update()).chapters.map(({ id }) => id)).toEqual([71, 72, 73]);
+    expect(ao3.sinceThen()).toEqual({ asked: [FIRST, INDEX, INDEX_AS_READER], visits: 0 });
+
+    // A guest who has asked for the index first is not sent there again.
+    await start({ work: now, settings: { showChapterDate: true } });
+    await addFromList(2);
+    ao3.olderForGuests = address => (address.includes('/navigate') ? WORK : null);
+    expect((await update()).chapters.map(({ id }) => id)).toEqual([71, 72, 73]);
+    expect(ao3.sinceThen()).toEqual({ asked: [INDEX, FIRST, INDEX_AS_READER], visits: 0 });
+  });
+
   test('a work that is anonymous from now on loses its author, by the page of the reader, once', async () => {
     await start({ work: WORK });
     await openWork();

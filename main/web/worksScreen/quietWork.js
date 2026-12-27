@@ -8,8 +8,14 @@ const WORKS = 'https://archiveofourown.org/works';
 // What is stored for a work without an author's name (fetchWork.js).
 const ANONYMOUS = 'Anonymous';
 
-/** The ids that AO3 gave the stored chapters. That of a work of one chapter has none (storage/chapterIds.js). */
-export const ownIdsOf = ({ chapters }) => chapters.map(({ id }) => id).filter(id => id > 0);
+// The ids that AO3 gave the stored chapters. That of a work of one chapter has none (storage/chapterIds.js).
+const ownIdsOf = ({ chapters }) => chapters.map(({ id }) => id).filter(id => id > 0);
+
+/**
+ * Whether a guest was shown all chapters, `ids`: as many as the work's page counts, and none of the stored ones is
+ * missing. AO3 keeps pages for guests, each for itself, so one of them can be older than the reader's, or than another.
+ */
+export const areAll = (ids, posted, stored) => ids.length >= posted && ownIdsOf(stored).every(id => ids.includes(id));
 
 /**
  * The page of a work: { html, isGuests, guestIndex }. `isGuests`: it is one for a guest. `guestIndex`: the chapters,
@@ -31,9 +37,8 @@ export async function fetchWorkQuietly(workId, stored, read) {
   // If a work has or will have a second chapter, its own address leads on to the first one and loses "view_adult" on
   // the way: without cookies that ends at the notice before works for adults. The address of a chapter leads nowhere,
   // nor does that of the whole work. That one is only for a work of one chapter: it can be long.
-  const ownIds = ownIdsOf(stored);
   const known = Number(stored.work?.currentChapter) || 0;
-  let [first] = ownIds;
+  let [first] = ownIdsOf(stored);
   let guestIndex;
   if (!first && known !== 1) {
     // Added from a list, which names no chapters.
@@ -45,14 +50,13 @@ export async function fetchWorkQuietly(workId, stored, read) {
     first = guestIndex[0].id;
   }
 
-  // A guest's page can show less than the reader has seen. AO3 keeps pages for guests, so it can be an older one; and
-  // of a work of the reader's own, others do not see the chapters that are not posted yet, nor who wrote it if it is
-  // anonymous. The summary is with the first chapter.
+  // Besides an older page, a guest can be shown less of a work of the reader's own: not the chapters that are not
+  // posted yet, nor who wrote it if it is anonymous. The summary is with the first chapter.
   const isNamed = stored.work && stored.work.author !== ANONYMOUS;
   const showsAll = page => {
     if (!page || page.problem || page.posted < known || (isNamed && !page.content.author)) return false;
     const ids = page.menu.map(({ id }) => id);
-    return !ids.length || (ids[0] === first && ownIds.every(id => ids.includes(id)));
+    return !ids.length || (ids[0] === first && areAll(ids, page.posted, stored));
   };
   const address = first ? `${WORKS}/${workId}/chapters/${first}?view_adult=true` : `${url}&view_full_work=true`;
   const html = await ask(address, page => showsAll(read(page)));

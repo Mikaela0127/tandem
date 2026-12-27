@@ -1,7 +1,7 @@
 import { Work } from '../../storage/models/work';
 import { getJsonSettings } from '../../storage/jsonSettings';
 import { fetchChapters } from './fetchChapters';
-import { asReaderSees, fetchWorkQuietly, ownIdsOf } from './quietWork';
+import { areAll, asReaderSees, fetchWorkQuietly } from './quietWork';
 import { readOnce } from './readOnce';
 import { workPageProblem } from './workPageCheck';
 import { processQueue } from '../../downloads/DownloadManager';
@@ -316,7 +316,9 @@ export async function fetchWorkFromWorkID(workId, workDAO, chapterDAO, force = f
     let { metadata } = page;
 
     const useIndex = (await getJsonSettings()).showChapterDate;
-    const fetchIndex = () => fetchChapters(workId, noWebview, isGuests ? ownIdsOf(stored) : null);
+    // A guest who has been at the index already would get the same one again.
+    const asGuest = isGuests && !guestIndex;
+    const fetchIndex = () => fetchChapters(workId, noWebview, asGuest ? ids => areAll(ids, page.posted, stored) : null);
     let rawChapters = page.menu;
     if (useIndex) rawChapters = guestIndex?.length >= page.posted ? guestIndex : await fetchIndex();
 

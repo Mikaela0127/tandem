@@ -65,19 +65,19 @@ export function readIndex(html, workId) {
   return chapters.some(({ id }) => !id) ? [] : chapters;
 }
 
-// `known`: the ids of the stored chapters, where the work's page has just come as a page for
-// a guest. The index, too, is then asked for without the session (requestManager.js), and
-// with it if one of them is missing.
-export async function fetchChapters(workId, noWebview = false, known = null) {
+// `areAll`: where the work's page has just come as a page for a guest, whether these ids are
+// those of all its chapters. The index, too, is then asked for without the session
+// (requestManager.js), and with it if they are not.
+export async function fetchChapters(workId, noWebview = false, areAll = null) {
   const url = `https://archiveofourown.org/works/${workId}/navigate?view_adult=true`;
 
   console.log(`Fetching chapters from: ${url}`);
   const read = readOnce(html => readIndex(html, workId));
   const isEnough = html => {
     const ids = read(html).map(({ id }) => id);
-    return ids.length > 0 && known.every(id => ids.includes(id));
+    return ids.length > 0 && areAll(ids);
   };
-  const guest = known ? { url, isEnough } : undefined;
+  const guest = areAll ? { url, isEnough } : undefined;
   // Tandem: a failed request, or a page that is not the index (an error or login
   // page), throws. Both used to return [], which the caller reads as "one-shot"
   // and then deletes the work's real chapters. Every work has an index with at
