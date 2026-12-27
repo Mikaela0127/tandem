@@ -43,6 +43,19 @@ describe('reader page (createCompleteHtml)', () => {
     expect(html).toContain('<base href="https://archiveofourown.org" />');
   });
 
+  // A rule of the work for it, as `#workskin { margin: 0 15%; }`, would count once for each.
+  test.each([
+    ['AO3 gives', '<div id="workskin"><div class="userstuff"><p>x</p></div></div>'],
+    ['AO3 gives, with a class of the work', '\n<div class="own" id="workskin"><p>x</p></div>'],
+    ['a chapter without one gets', '<div class="userstuff"><p>x</p></div>'],
+  ])('there is one #workskin, the one that %s', async (_name, chapter) => {
+    const html = await page(chapter);
+    expect(html.split('id="workskin"')).toHaveLength(2);
+    expect(html).toContain(chapter);
+    const body = html.slice(html.indexOf('<body>') + '<body>'.length).trim();
+    expect(body).toMatch(/^<div[^>]* id="workskin"/);
+  });
+
   test('the window keeps the size of the screen, however wide a table of the work is', async () => {
     const html = await page('<table></table>');
     expect(html.match(/<meta name="viewport"[^>]*>/g)).toEqual([

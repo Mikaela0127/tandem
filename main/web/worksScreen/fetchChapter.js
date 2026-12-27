@@ -164,6 +164,8 @@ const VIEWPORT = 'width=device-width, initial-scale=1.0, minimum-scale=1.0';
 export async function createCompleteHtml(chapterHtml, cssStyles, appTheme) {
   const settings = await loadedReaderSettings();
   const themeCSS = appTheme ? generateThemeCSS(readerTheme(appTheme, settings)) : '';
+  // AO3's own, where the chapter has it: the work's rules for it would count twice in one more.
+  const skin = /^\s*<div[^>]* id="workskin"/.test(chapterHtml) ? chapterHtml : `<div id="workskin">${chapterHtml}</div>`;
 
   return `<!DOCTYPE html>
 <html lang="en">
@@ -269,9 +271,7 @@ export async function createCompleteHtml(chapterHtml, cssStyles, appTheme) {
   ${fontWait(settings)}
 </head>
 <body>
-  <div id="workskin">
-    ${chapterHtml}
-  </div>
+  ${skin}
 </body>
 </html>`;
 }
