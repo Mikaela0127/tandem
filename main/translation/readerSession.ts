@@ -64,7 +64,9 @@ export interface SessionProgress {
   done: number; // translated or found in the cache
   failed: number;
   declined: number;
-  running: boolean; // batches queued or in flight; false while waiting for approval
+  // Batches queued or in flight; false while waiting for approval. In a stopped chapter: those for
+  // paragraphs that the reader has asked for since.
+  running: boolean;
   error: TranslationError | null; // a stop: wrong key, no balance, quota used up
   stopped: boolean; // the reader pressed stop
   approval: PendingWork | null; // waiting for approve() before anything is sent
@@ -318,6 +320,7 @@ export function createReaderSession(input: SessionInput, deps: SessionDeps): Rea
   let inFlight = 0;
   let disposed = false;
   let stopped = false;
+  const asked = new Set<number>(); // paragraphs that go although the chapter is stopped
   let halt: TranslationError | null = null;
   let view = { first: 0, last: 0 };
   let force = new Set<number>(); // segments to translate even if cached
@@ -332,6 +335,9 @@ export function createReaderSession(input: SessionInput, deps: SessionDeps): Rea
   let held = new Set<number>(); // paragraphs whose status line says so while they wait for another session
 
   const maxInFlight = Math.max(1, Math.min(8, Math.floor(deps.limits.concurrency) || 1) * 2);
+
+  const goes = (p: Part) => !stopped || asked.has(p.seg);
+  const askedLeft = () => [...asked].some(seg => segs.get(seg)?.state === 'pending');
 
   function progress(): SessionProgress {
     let total = 0;
@@ -354,7 +360,7 @@ export function createReaderSession(input: SessionInput, deps: SessionDeps): Rea
       done,
       failed,
       declined,
-      running: !stopped && !halt && !awaiting && (queue.length > 0 || inFlight > 0),
+      running: !halt && !awaiting && (stopped ? askedLeft() : queue.length > 0 || inFlight > 0),
       error: halt,
       stopped,
       approval: awaiting ? { ...awaiting } : null,
@@ -392,7 +398,7 @@ export function createReaderSession(input: SessionInput, deps: SessionDeps): Rea
     if (disposed) return;
     const { running } = progress();
     const queued = new Set(queue.map(p => p.seg));
-    const waiting = new Set(running ? queue.filter(sentElsewhere).map(p => p.seg) : []);
+    const waiting = new Set(running ? queue.filter(p => goes(p) && sentElsewhere(p)).map(p => p.seg) : []);
     setStates([...waiting].filter(seg => !held.has(seg)), 'waiting');
     setStates([...held].filter(seg => !waiting.has(seg) && queued.has(seg)), 'none');
     held = waiting;
@@ -555,18 +561,18 @@ export function createReaderSession(input: SessionInput, deps: SessionDeps): Rea
   }
 
   function pump() {
-    if (disposed || stopped || halt || awaiting || looking) return;
-    if (queue.some(p => arrived.has(nameOf(p)))) {
+    if (disposed || halt || awaiting || looking || (stopped && !askedLeft())) return;
+    if (queue.some(p => goes(p) && arrived.has(nameOf(p)))) {
       takeArrived();
       return;
     }
-    const given = new Set(queue.filter(p => p.tries >= MAX_TRIES).map(p => p.seg));
+    const given = new Set(queue.filter(p => goes(p) && p.tries >= MAX_TRIES).map(p => p.seg));
     if (given.size) {
       queue = queue.filter(p => !given.has(p.seg));
       setStates([...given], 'failed');
     }
     while (inFlight < maxInFlight) {
-      const ready = queue.filter(p => !sentElsewhere(p));
+      const ready = queue.filter(p => goes(p) && !sentElsewhere(p));
       if (!ready.length) break;
       ready.sort((a, b) => distance(a.seg) - distance(b.seg) || a.seg - b.seg || a.id - b.id);
       // Retried parts travel only with parts of the same round, in smaller batches.
@@ -859,14 +865,16 @@ export function createReaderSession(input: SessionInput, deps: SessionDeps): Rea
   // says no (or throws), nothing is sent until approve().
   function proceed() {
     awaiting = null;
+    const going = queue.filter(goes);
     // Stopped before the list came: nothing is sent, but resume must be offered.
-    if (stopped) {
+    if (stopped && !going.length) {
       report();
       return;
     }
-    if (deps.approve && !approved && !disposed && !stopped && !halt && queue.length) {
-      const pending: PendingWork = { chars: 0, segments: queue.length };
-      for (const p of queue) pending.chars += plainChars(p.text);
+    // In a stopped chapter the answer is for what is asked for now, not for the rest.
+    if (deps.approve && (stopped || !approved) && !disposed && !halt && going.length) {
+      const pending: PendingWork = { chars: 0, segments: going.length };
+      for (const p of going) pending.chars += plainChars(p.text);
       let ok = false;
       try {
         ok = deps.approve({ ...pending }) === true;
@@ -878,7 +886,7 @@ export function createReaderSession(input: SessionInput, deps: SessionDeps): Rea
         report();
         return;
       }
-      approved = true;
+      if (!stopped) approved = true;
     }
     pump();
   }
@@ -941,6 +949,7 @@ export function createReaderSession(input: SessionInput, deps: SessionDeps): Rea
     order.sort((a, b) => a - b);
     arrived.clear();
     held.clear();
+    asked.clear();
     let cached = new Map<string, CachedSegment>();
     try {
       cached = await lookupChapter(deps.db, key);
@@ -1009,15 +1018,17 @@ export function createReaderSession(input: SessionInput, deps: SessionDeps): Rea
       proceed();
     },
     stop() {
-      if (stopped) return;
+      if (stopped && !asked.size) return;
       stopped = true;
+      asked.clear();
       awaiting = null;
       generation += 1;
       deps.scheduler.cancelChapter(cancelTag);
       report();
     },
     resume() {
-      stopped = false;
+      // After an error goes on what was going on: in a stopped chapter only what was asked for since.
+      if (!halt || !askedLeft()) stopped = false;
       halt = null;
       for (const p of partsById.values()) p.tries = 0;
       deps.scheduler.resume();
@@ -1026,7 +1037,7 @@ export function createReaderSession(input: SessionInput, deps: SessionDeps): Rea
     approve() {
       if (disposed || !awaiting) return;
       awaiting = null;
-      approved = true;
+      if (!stopped) approved = true;
       if (halt) report();
       else pump();
     },
@@ -1048,12 +1059,12 @@ export function createReaderSession(input: SessionInput, deps: SessionDeps): Rea
         const s = segs.get(seg)!;
         if (s.state !== 'done' || !staleness(s)) continue;
         force.add(seg);
+        asked.add(seg);
         enqueue(s);
         any = true;
       }
       if (!any) return;
-      stopped = false;
-      approved = false;
+      if (!stopped) approved = false;
       proceed();
     },
     texts(seg) {

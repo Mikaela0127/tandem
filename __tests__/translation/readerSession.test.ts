@@ -1580,6 +1580,83 @@ describe('approval gate (design 10)', () => {
   });
 });
 
+describe('a stopped chapter whose stale paragraphs the reader has updated', () => {
+  const ONE = { concurrency: 1, batchSegments: 1, batchChars: 2500 };
+  // Six paragraphs, of which 1, 3 and 5 are in the cache, made with an older prompt.
+  async function stoppedChapter(reply: Reply = translateAll, extra: Partial<SessionDeps> = {}) {
+    const t = await setup(reply, ONE, extra);
+    await writeTranslations(
+      t.db,
+      KEY,
+      [1, 3, 5].map(seg => ({ segIndex: seg, hash: segmentHash(`Paragraph ${seg}.`), translation: '舊' })),
+      { providerId: 'p1', model: 'm1', promptVersion: PROMPT_VERSION - 1, now: 1 },
+    );
+    t.session.stop();
+    await t.session.onSegments(segsOf(6));
+    await settle();
+    expect([t.requests.length, t.last()]).toEqual([0, expect.objectContaining({ done: 3, stale: 3, stopped: true })]);
+    const went = () => t.requests.flatMap(r => r.segments.map(s => s.text.match(/\d/)![0])).join('');
+    return { ...t, went };
+  }
+
+  test('sends these alone, and stays stopped for the rest', async () => {
+    const t = await stoppedChapter();
+    t.session.retranslateStale();
+    expect(t.last()).toMatchObject({ running: true, stopped: true });
+    await settle();
+    expect(t.went()).toBe('135');
+    expect(t.last()).toMatchObject({ total: 6, done: 3, stale: 0, running: false, stopped: true });
+    t.session.resume();
+    await settle();
+    expect(t.went()).toBe('135024');
+    expect(t.last()).toMatchObject({ done: 6, running: false, stopped: false });
+  });
+
+  test('can be stopped again', async () => {
+    const t = await stoppedChapter(() => new Promise(() => {}));
+    t.session.retranslateStale();
+    await settle();
+    expect(t.went()).toBe('13');
+    t.session.stop();
+    await settle();
+    expect(t.went()).toBe('13');
+    expect(t.last()).toMatchObject({ running: false, stopped: true });
+  });
+
+  test('asks about the cost of these alone, and about the rest when that is to go on', async () => {
+    const asks: PendingWork[] = [];
+    const t = await stoppedChapter(translateAll, { approve: p => { asks.push(p); return false; } });
+    t.session.retranslateStale();
+    await settle();
+    expect(t.last()).toMatchObject({ approval: { chars: 36, segments: 3 }, running: false, stopped: true });
+    t.session.approve();
+    await settle();
+    expect(t.went()).toBe('135');
+    t.session.resume();
+    await settle();
+    expect(asks.map(({ segments }) => segments)).toEqual([3, 3]);
+    expect(t.last()).toMatchObject({ approval: { chars: 36, segments: 3 }, stopped: false });
+    expect(t.went()).toBe('135');
+  });
+
+  test('goes on with these alone after an error', async () => {
+    let wrongKey = true;
+    const t = await stoppedChapter(async req => {
+      if (wrongKey) throw new TranslationError('auth');
+      return translateAll(req);
+    });
+    t.session.retranslateStale();
+    await settle();
+    expect(t.last()).toMatchObject({ error: { kind: 'auth' }, running: false, stopped: true });
+    wrongKey = false;
+    t.requests.length = 0;
+    t.session.resume();
+    await settle();
+    expect(t.went()).toBe('135');
+    expect(t.last()).toMatchObject({ done: 3, error: null, running: false, stopped: true });
+  });
+});
+
 describe('credit line (deps.credit)', () => {
   // Stands in for providerNeedsGoogleAttribution on Android.
   const credit = (providerId: string) => providerId === 'on-device';
