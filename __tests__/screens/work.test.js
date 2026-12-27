@@ -412,6 +412,17 @@ test('a chapter that failed is off that list only when it waits on the other one
   expect(mockForget.mock.invocationCallOrder[0]).toBeGreaterThan(mockQueue.mock.invocationCallOrder[1]);
 });
 
+test.each([
+  ['the profile of the author', 'nightferry', ['User', 'nightferry']],
+  ['nothing where the work is anonymous: AO3 has no profile of that name', 'Anonymous', undefined],
+])('a tap on the author opens %s', async (_name, author, opened) => {
+  mockWork = { ...WORK, author };
+  await act(async () => beside().props.refreshControl.props.onRefresh());
+  expect(texts(tree.root)).toContain(`by ${author}`);
+  await act(async () => button(`by ${author}`)?.props.onPress());
+  expect(mockPush.mock.calls.map(([page, { username }]) => [page, username])).toEqual(opened ? [opened] : []);
+});
+
 test('"Delete all" asks first, and also takes back the ones that failed and would come with the next start', async () => {
   const menu = () => tree.root.findAllByType('Modal').find(node => node.findAllByProps({ children: 'Delete all' }).length).props;
   await act(async () => button('Download').props.onPress());

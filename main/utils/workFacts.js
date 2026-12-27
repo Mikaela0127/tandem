@@ -25,6 +25,10 @@ export const listedBook = (work, t) => ({
   chapterCount: work.chapterCount,
 });
 
+// What a work has for its author where AO3 links none (fetchWorks.js, fetchWork.js).
+const NO_PROFILE = ['Anonymous', 'Unknown author'];
+export const hasProfile = author => !NO_PROFILE.includes(author);
+
 // The numbers of a work as texts to show. AO3 leaves some of them open, and its
 // listings give the words already written out ("48,210").
 const amount = n => (typeof n === 'number' ? n.toLocaleString() : n || '?');

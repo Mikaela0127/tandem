@@ -239,7 +239,9 @@ function parseWorkElement(workElement) {
     return new Work({
       id: workId,
       title: getElementText(titleElement) || "Work not found",
-      author: getElementText(authorElement) || "Unknown author",
+      // Without a link the author of a work is anonymous, as on its own page (fetchWork.js). Of a series or a
+      // work outside AO3, among bookmarks, that is not known.
+      author: getElementText(authorElement) || (workId ? 'Anonymous' : 'Unknown author'),
       kudos: parseNumber(stats.kudos),
       hits: parseNumber(stats.hits),
       language: stats.language || 'Unknown',

@@ -57,7 +57,7 @@ import { RateLimitedError } from '../web/ao3Pace';
 import { noticeUnlessShown, showPauseNotice } from '../web/pauseNotice';
 import { backdropColor, dialogShadow, hairline, mono, radius } from '../utils/tokens';
 import { nextUp, READ_AT } from '../utils/readingProgress';
-import { factLines } from '../utils/workFacts';
+import { factLines, hasProfile } from '../utils/workFacts';
 import { onChapterOpened, onProgressSaved } from '../storage/dao/ProgressDAO';
 import { useTranslation } from 'react-i18next';
 import { formatAO3Date } from '../utils/dates';
@@ -1575,6 +1575,8 @@ const ChapterInfoScreen = ({ route }) => {
     [currentTheme, handleChapterPress, chapterProgress, showDate, workId, wholeWork.translated, chapterTranslate, fontScale],
   );
 
+  const byline = t('screen_work_by_author', { author: work?.author });
+  const bylineStyle = [styles.workAuthor, { color: currentTheme.secondaryTextColor }];
   const titleAndAuthor = (
     <>
       <ResultTitle
@@ -1583,33 +1585,30 @@ const ChapterInfoScreen = ({ route }) => {
         style={[styles.workTitle, { color: currentTheme.textColor }]}
         accessibilityRole="header"
       />
-      <TouchableOpacity
-        onPress={() => {
-          navigation.push('User', {
-            username: work?.author,
-            currentTheme: currentTheme,
-            setScreens: setScreens,
-            onBack: () => navigation.goBack(),
-            settingsDAO: settingsDAO,
-            historyDAO: historyDAO,
-            progressDAO: progressDAO,
-            kudoHistoryDAO: kudoHistoryDAO,
-            libraryDAO: libraryDAO,
-            workDAO: workDAO,
-            chapterDAO: chapterDAO,
-          });
-        }}
-        accessibilityRole="button"
-      >
-        <Text
-          style={[
-            styles.workAuthor,
-            { color: currentTheme.secondaryTextColor },
-          ]}
+      {hasProfile(work?.author) ? (
+        <TouchableOpacity
+          onPress={() => {
+            navigation.push('User', {
+              username: work?.author,
+              currentTheme: currentTheme,
+              setScreens: setScreens,
+              onBack: () => navigation.goBack(),
+              settingsDAO: settingsDAO,
+              historyDAO: historyDAO,
+              progressDAO: progressDAO,
+              kudoHistoryDAO: kudoHistoryDAO,
+              libraryDAO: libraryDAO,
+              workDAO: workDAO,
+              chapterDAO: chapterDAO,
+            });
+          }}
+          accessibilityRole="button"
         >
-          {t('screen_work_by_author', { author: work?.author })}
-        </Text>
-      </TouchableOpacity>
+          <Text style={bylineStyle}>{byline}</Text>
+        </TouchableOpacity>
+      ) : (
+        <Text style={bylineStyle}>{byline}</Text>
+      )}
     </>
   );
   const info = (

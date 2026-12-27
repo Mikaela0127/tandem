@@ -4,11 +4,16 @@ import { fetchFilteredWorks, parseWorkElements } from '../../main/web/browse/fet
 import { fetchBookmarks } from '../../main/web/other/bookmarks';
 import { fetchMarkedLater } from '../../main/web/other/markedLater';
 import { fetchUserWorks } from '../../main/web/user/userWorks';
+import { fetchWorkFromWorkID } from '../../main/web/worksScreen/fetchWork';
 import getUrl from '../../main/web/requestManager';
 
 jest.mock('../../main/web/requestManager', () => ({ __esModule: true, default: jest.fn() }));
 jest.mock('../../main/web/pacedFetch', () => ({}));
 jest.mock('../../main/web/userAgent', () => ({}));
+jest.mock('../../main/web/download/exportWork', () => ({ rememberDownloadLinks: () => {} }));
+jest.mock('../../main/downloads/DownloadManager', () => ({}));
+jest.mock('../../main/storage/onlyChapter', () => ({ keepOnlyChapter: async () => {} }));
+jest.mock('../../main/storage/jsonSettings', () => ({ getJsonSettings: async () => ({}) }));
 jest.mock('../../main/storage/Credentials', () => ({ getUsername: async () => 'reader' }));
 jest.mock('i18next', () => ({ t: key => key }));
 
@@ -70,6 +75,39 @@ test.each([
   expect(parseWorkElements([doc.getElementById('bookmark_5')])[0].id).toBe(id);
 });
 
+describe('the author of a work', () => {
+  const inList = async byline => {
+    getUrl.mockResolvedValueOnce(page('').replace('</h4>', ` by ${byline}</h4>`));
+    return (await fetchFilteredWorks()).works[0].author;
+  };
+  // What the library keeps, once the work is opened.
+  const onItsPage = async byline => {
+    getUrl.mockResolvedValueOnce(
+      `<html><body><div id="workskin"><h2 class="title heading">Tea</h2><h3 class="byline heading">${byline}</h3></div></body></html>`,
+    );
+    const workDAO = { add: jest.fn() };
+    const chapterDAO = { getChaptersForWork: async () => [], hadOwnIds: async () => false, syncChaptersForWork: async () => {} };
+    await fetchWorkFromWorkID('7', workDAO, chapterDAO, true);
+    return workDAO.add.mock.calls[0][0].author;
+  };
+  const link = name => `<a rel="author" href="/users/${name}">${name}</a>`;
+
+  test.each([
+    ['the one AO3 links', link('someone'), 'someone'],
+    ['the first of several', `${link('someone')}, ${link('another')}`, 'someone'],
+    ['"Anonymous" when AO3 links nobody', '', 'Anonymous'],
+  ])('is in a list as on its page %s', async (_name, byline, author) => {
+    expect(await inList(byline)).toBe(author);
+    expect(await onItsPage(byline)).toBe(author);
+  });
+
+  test('outside AO3, among bookmarks, is not called anonymous', async () => {
+    const outside = page('').replace('id="work_7" class="work blurb group"', 'id="bookmark_5" class="bookmark blurb group external-work-12"');
+    getUrl.mockResolvedValueOnce(outside);
+    expect((await fetchBookmarks(1)).works).toMatchObject([{ id: null, author: 'Unknown author' }]);
+  });
+});
+
 const LISTS = [
   ['a search', 'work', () => fetchFilteredWorks({ 'work_search[query]': 'tea' })],
   ["a tag's works", 'work', () => fetchTagWorks('Winter')],
@@ -113,44 +151,6 @@ describe('a page without an entry', () => {
   });
 });
 
-// How AO3 writes the entries that are no work any more, or not yet, is not known here: these have
-// what the app looks for left out.
-describe('an entry that is no work', () => {
-  const entry = (kind, id, inside) =>
-    `<li id="${kind}_${id}" class="${kind} blurb group${kind === 'bookmark' ? ` work-${id}` : ''}">${inside}</li>`;
-  const WORK =
-    '<h4 class="heading"><a href="/works/1">Tea</a> by <a rel="author" href="/users/someone">someone</a></h4>' +
-    '<h5 class="fandoms heading"><a href="/tags/Winter/works">Winter</a></h5>' +
-    '<ul class="tags commas"><li class="freeforms"><a href="/tags/Snow">Snow</a></li></ul>' +
-    '<dl class="stats"><dd class="chapters">1/1</dd></dl>';
-  const DELETED = '<p class="message">Gone</p><h5 class="byline heading">Bookmarked by <a href="/users/reader">reader</a></h5>';
-  const HIDDEN = '<h4 class="heading">Mystery Work</h4><h5 class="fandoms heading"><a href="/tags/Winter/works">Winter</a></h5>';
-  const answer = (kind, ...insides) =>
-    getUrl.mockResolvedValueOnce(
-      `<html><body><div id="main"><ol class="index group">${insides.map((inside, i) => entry(kind, i + 1, inside)).join('')}</ol></div></body></html>`,
-    );
-
-  test.each(LISTS)('does not take the others with it: %s', async (_name, kind, load) => {
-    answer(kind, WORK, DELETED, HIDDEN, WORK);
-    const { works, hasMore } = await load();
-    expect(works.map(({ id, title, tags }) => [id, title, tags])).toEqual([
-      ['1', 'Tea', ['Winter', 'Snow']],
-      ['4', 'Tea', ['Winter', 'Snow']],
-    ]);
-    expect(hasMore).toBe(false);
-  });
-
-  // AO3 puts 20 on a page.
-  test.each(LISTS)('fills the page all the same: %s', async (_name, kind, load) => {
-    answer(kind, DELETED, ...Array(19).fill(WORK));
-    const { works, hasMore } = await load();
-    expect(works).toHaveLength(19);
-    expect(hasMore).toBe(true);
-  });
-
-  test('a work without a list of tags keeps its fandoms', async () => {
-    answer('work', WORK.replace(/<ul.*<\/ul>/, ''));
-    expect((await fetchFilteredWorks()).works).toMatchObject([{ id: '1', title: 'Tea', tags: ['Winter'], warnings: [] }]);
 // Of AO3's links to the other pages of a list only this much is known here: each has the number of
 // its page in its address, and the page on show has a class of its own.
 describe("a list with AO3's links to its pages", () => {
@@ -189,6 +189,44 @@ describe("a list with AO3's links to its pages", () => {
   });
 });
 
+// How AO3 writes the entries that are no work any more, or not yet, is not known here: these have
+// what the app looks for left out.
+describe('an entry that is no work', () => {
+  const entry = (kind, id, inside) =>
+    `<li id="${kind}_${id}" class="${kind} blurb group${kind === 'bookmark' ? ` work-${id}` : ''}">${inside}</li>`;
+  const WORK =
+    '<h4 class="heading"><a href="/works/1">Tea</a> by <a rel="author" href="/users/someone">someone</a></h4>' +
+    '<h5 class="fandoms heading"><a href="/tags/Winter/works">Winter</a></h5>' +
+    '<ul class="tags commas"><li class="freeforms"><a href="/tags/Snow">Snow</a></li></ul>' +
+    '<dl class="stats"><dd class="chapters">1/1</dd></dl>';
+  const DELETED = '<p class="message">Gone</p><h5 class="byline heading">Bookmarked by <a href="/users/reader">reader</a></h5>';
+  const HIDDEN = '<h4 class="heading">Mystery Work</h4><h5 class="fandoms heading"><a href="/tags/Winter/works">Winter</a></h5>';
+  const answer = (kind, ...insides) =>
+    getUrl.mockResolvedValueOnce(
+      `<html><body><div id="main"><ol class="index group">${insides.map((inside, i) => entry(kind, i + 1, inside)).join('')}</ol></div></body></html>`,
+    );
+
+  test.each(LISTS)('does not take the others with it: %s', async (_name, kind, load) => {
+    answer(kind, WORK, DELETED, HIDDEN, WORK);
+    const { works, hasMore } = await load();
+    expect(works.map(({ id, title, tags }) => [id, title, tags])).toEqual([
+      ['1', 'Tea', ['Winter', 'Snow']],
+      ['4', 'Tea', ['Winter', 'Snow']],
+    ]);
+    expect(hasMore).toBe(false);
+  });
+
+  // AO3 puts 20 on a page.
+  test.each(LISTS)('fills the page all the same: %s', async (_name, kind, load) => {
+    answer(kind, DELETED, ...Array(19).fill(WORK));
+    const { works, hasMore } = await load();
+    expect(works).toHaveLength(19);
+    expect(hasMore).toBe(true);
+  });
+
+  test('a work without a list of tags keeps its fandoms', async () => {
+    answer('work', WORK.replace(/<ul.*<\/ul>/, ''));
+    expect((await fetchFilteredWorks()).works).toMatchObject([{ id: '1', title: 'Tea', tags: ['Winter'], warnings: [] }]);
   });
 
   test('a page of which nothing can be read is an error', async () => {
