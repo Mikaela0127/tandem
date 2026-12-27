@@ -59,6 +59,7 @@ export async function processQueue() {
   isProcessing = true;
 
   let failedCount = 0;
+  let hasNews = false;
   let successCount = 0;
   let failuresInARow = 0;
 
@@ -83,7 +84,8 @@ export async function processQueue() {
       queue = await getDownloadQueue();
       if (queue.length === 0) break;
 
-      const item = queue[0];
+      // Those that failed before come last: they can fail each time, and AO3 is not down for that.
+      const item = queue.find(({ waits }) => !waits) ?? queue[0];
 
       const currentTotal = processed + queue.length;
       if (currentTotal > initialTotal) initialTotal = currentTotal;
@@ -108,6 +110,7 @@ export async function processQueue() {
       try {
         if (await downloadTask(item, failuresInARow)) failuresInARow = 0;
         successCount++;
+        hasNews = true;
       } catch (error) {
         console.error(`Download failed:`, error);
         const kind = failureKind(error, e => e instanceof RateLimitedError);
@@ -117,9 +120,17 @@ export async function processQueue() {
         else failuresInARow = waits ? failuresInARow + 1 : 0;
         // A backup restored meanwhile brought its own queue and failures.
         const queued = await isQueued(item);
-        if (queued && failuresInARow >= MAX_FAILURES_IN_A_ROW) done = await getDownloadQueue();
+        if (queued && failuresInARow >= MAX_FAILURES_IN_A_ROW) {
+          done = await getDownloadQueue();
+          if (item.waits && kind !== 'pause') {
+            // What was added during this last try has not been asked for yet.
+            done = done.filter(download => download.waits);
+            failuresInARow = 0;
+          }
+        }
+        failedCount += done.length;
         // Those that were told as failed before, and wait still, are no news.
-        failedCount += done.filter(download => !(waits && download.waits)).length;
+        hasNews = hasNews || done.some(download => !(waits && download.waits));
         // They stay on the queue if the phone is too full for a longer list.
         if (queued && !(await addFailedDownloads(done, error.message, waits))) break;
       }
@@ -135,7 +146,7 @@ export async function processQueue() {
 
     await notifee.cancelNotification(NOTIFICATION_ID);
 
-    if (failedCount > 0 || successCount > 0) {
+    if (hasNews) {
       await notify({
         id: 'download_summary', // Different ID so it doesn't get cancelled
         title: i18n.t(failedCount > 0 ? 'notification_downloads_done_errors' : 'notification_downloads_done'),
