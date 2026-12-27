@@ -74,16 +74,19 @@ export function moveOnly(workId, id) {
  * For the start: the works that have chapters with ids, and something under the id of an only chapter
  * as well. 0.1.7 left the place behind when the second chapter came, and a work that a link stored a
  * second time (mergeLinkedWorks.js) can have been stored with one chapter once and with more later.
+ * The author can have taken that chapter away meanwhile; its id may still be in the other tables.
  * Returns these works with the id that the chapter has now, for keepOnlyChapters (onlyChapter.js).
  */
 export async function moveAllOnly(db) {
   const [{ rows }] = await db.executeSql(
-    `SELECT workId, MIN(id) AS id FROM chapters WHERE id > 0 AND workId IN (
+    `SELECT workId, MIN(id, ${['progress_entries', 'last_read', 'updates'].map(table =>
+      `IFNULL((SELECT MIN(chapterID) FROM ${table} WHERE workId = stored.workId AND chapterID > 0), id)`)}) AS id
+     FROM (SELECT workId, MIN(id) AS id FROM chapters WHERE id > 0 AND workId IN (
        SELECT workId FROM chapters WHERE id < 0
        UNION SELECT workId FROM progress_entries WHERE chapterID < 0
        UNION SELECT workId FROM last_read WHERE chapterID < 0
        UNION SELECT workId FROM updates WHERE chapterID < 0
-     ) GROUP BY workId`,
+     ) GROUP BY workId) AS stored`,
   );
   const works = Array.from({ length: rows.length }, (_, i) => rows.item(i));
   if (!works.length) return works;

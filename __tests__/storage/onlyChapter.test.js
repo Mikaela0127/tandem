@@ -267,6 +267,27 @@ describe('a reader that stays open while the second chapter comes', () => {
     mockLibrary.transaction = transaction;
   });
 
+  // The older answer is stored in the same moment, before the chapters have changed.
+  test('goes on in the chapter while an answer from before is stored as well', async () => {
+    const two = [71, 72].map((id, i) => ({ id, workId: '7', number: i + 1, name: '', date: 1 }));
+    const one = [{ id: -7, workId: '7', number: 1, name: '', date: 1 }];
+    await daos.chapter.syncChaptersForWork('7', one);
+    const { transaction } = mockLibrary;
+    let goOn;
+    mockLibrary.transaction = async run => {
+      await new Promise(resolve => { goOn = resolve; });
+      return transaction(run);
+    };
+    const longer = daos.chapter.syncChaptersForWork('7', two);
+    while (!goOn) await null;
+    mockLibrary.transaction = transaction;
+    await daos.chapter.syncChaptersForWork('7', one);
+    expect(idNow(-7)).toBe(71);
+    goOn();
+    await longer;
+    expect([idNow(-7), await stored()]).toEqual([71, [71, 72]]);
+  });
+
   // Its cache was cleared meanwhile, so the work is stored as if it were new.
   test('is one of the only chapter when the work has one again', async () => {
     await read([71]);
@@ -705,18 +726,36 @@ describe('a phone that gets full in the middle loses nothing', () => {
 
 test('what 0.1.7 has left behind has its chapter at the next start, and nothing else is touched', async () => {
   await read([71, 72]);
-  mockLibrary.raw.exec(`INSERT INTO progress_entries (workId, chapterID, progress) VALUES ('7', -7, 0.8), ('8', -8, 0.3), ('9', -9, 0.4);
+  mockLibrary.raw.exec(`INSERT INTO progress_entries (workId, chapterID, progress) VALUES ('3', 31, 0.1), ('3', -3, 0.2), ('7', -7, 0.8), ('8', -8, 0.3), ('9', -9, 0.4);
     INSERT INTO updates (workId, chapterNumber, chapterID, date) VALUES ('5', 1, -5, 1), ('8', 1, -8, 1);
     INSERT INTO last_read (workId, chapterID) VALUES ('6', -6), ('8', -8);
     INSERT INTO chapters (id, workId, number) VALUES (-4, '4', 1), (41, '4', 1), (51, '5', 1), (62, '6', 1), (61, '6', 2), (-8, '8', 1);`);
   await database.close();
   await database.open();
-  const of = table => mockLibrary.raw.prepare(`SELECT workId, chapterID FROM ${table} ORDER BY 1`).all().map(row => [row.workId, row.chapterID]);
+  const of = table => mockLibrary.raw.prepare(`SELECT workId, chapterID FROM ${table} ORDER BY 1, rowid`).all().map(row => [row.workId, row.chapterID]);
   expect(await places()).toEqual([[71, 0.8]]);
-  expect(of('progress_entries')).toEqual([['7', 71], ['8', -8], ['9', -9]]);
+  expect(of('progress_entries')).toEqual([['3', 31], ['3', -3], ['7', 71], ['8', -8], ['9', -9]]);
   expect(of('updates')).toEqual([['5', 51], ['8', -8]]);
   expect(of('last_read')).toEqual([['6', 61], ['8', -8]]);
   expect(mockLibrary.raw.prepare('SELECT id FROM chapters ORDER BY id').all().map(({ id }) => id)).toEqual([-8, 41, 51, 61, 62, 71, 72]);
+});
+
+// The author took it away while the reader had 0.1.7, but the app had seen it.
+test.each([
+  ["INSERT INTO progress_entries (workId, chapterID, progress) VALUES ('7', 71, 0.1)"],
+  ["INSERT INTO last_read (workId, chapterID) VALUES ('7', 71)"],
+  ["INSERT INTO updates (workId, chapterNumber, chapterID, date) VALUES ('7', 1, 71, 1)"],
+])('nothing of an only chapter that is gone goes to the next one: %s', async seen => {
+  await read([72, 73]);
+  mockLibrary.raw.exec(`${seen}; INSERT INTO progress_entries (workId, chapterID, progress) VALUES ('7', -7, 1)`);
+  translate(-7, 'h1', 'Tea');
+  FILES.forEach(type => mockFiles.set(`/doc/CO3/downloads/7/-7.${type}`, type));
+  await database.close();
+  await database.open();
+  await keepOnlyChapters(database.onlyMoved);
+  await read([72, 73]);
+  expect(await places()).toEqual([[71, 1]]);
+  expect([files(71), files(72), await translated(71), await translated(72)]).toEqual([FILES, [], ['Tea'], []]);
 });
 
 // The pages look for it under the new id from the start on: an entry on the page of updates showed a

@@ -99,7 +99,8 @@ export class ChapterDAO {
 
     if (transactionOps.length > 0) {
       // Right before the transaction: a place that is saved from here on comes too late to be moved.
-      const takeBack = nameOnly(workId, chapter?.id);
+      // None again only for a work that is stored anew: else another refresh is just giving it one.
+      const takeBack = chapter || !currentChapters.length ? nameOnly(workId, chapter?.id) : () => {};
       try {
         await this.db.transaction(tx => {
           transactionOps.forEach(([query, params]) => {
