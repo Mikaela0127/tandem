@@ -119,6 +119,7 @@ function fakeSession() {
     setGlossary: jest.fn(),
     resume: jest.fn(() => {
       error = null;
+      stopped = false;
     }),
     progress: () => ({ total: 3, done: 0, failed: 0, declined: 0, running: !error, error, stopped, approval: null, stale: 0 }),
     texts: () => ({ source: 'Harry ran.', translation: 'x' }),
@@ -153,11 +154,19 @@ function Harness(props) {
   return React.createElement(React.Fragment, null, hook.button, hook.overlay);
 }
 
+const reader = props =>
+  React.createElement(Harness, { webViewRef, workId: 7, chapterID: 11, chapterKey: '7:11', workTitle: 'Work', workDAO, theme, t, ...props });
+
 async function mount() {
   await act(async () => {
-    renderer = create(
-      React.createElement(Harness, { webViewRef, workId: 7, chapterID: 11, chapterKey: '7:11', workTitle: 'Work', workDAO, theme, t }),
-    );
+    renderer = create(reader());
+  });
+  await flush();
+}
+
+async function rerender(props) {
+  await act(async () => {
+    renderer.update(reader(props));
   });
   await flush();
 }
@@ -338,6 +347,77 @@ describe('a new page for the same chapter', () => {
       await act(async () => hook.keys[0].run());
       await flush();
     }
+    expect(sessions).toHaveLength(2);
+    expect(sessions[1].stop).not.toHaveBeenCalled();
+  });
+});
+
+// Going on costs the reader money: only they can say so.
+describe('a translation that the reader has stopped', () => {
+  const useModel = model => {
+    const next = { ...CONFIG, model };
+    loadTranslationSettings.mockResolvedValue(settings(next));
+    activeRuntime.mockImplementation(async () => runtime(next));
+  };
+
+  it('stays stopped after a change of the settings, until they go on', async () => {
+    await mount();
+    await pageReady();
+    await act(async () => sessions[0].stop());
+    useModel('m2');
+    await focus();
+    expect(sessions).toHaveLength(2);
+    expect(sessions[1].stop).toHaveBeenCalledTimes(1);
+
+    await act(async () => sessions[1].resume());
+    useModel('m3');
+    await focus();
+    expect(sessions).toHaveLength(3);
+    expect(sessions[2].stop).not.toHaveBeenCalled();
+  });
+
+  it('stays stopped after a change of the language of the app', async () => {
+    await mount();
+    await pageReady();
+    await act(async () => sessions[0].stop());
+    await rerender({ t: key => key });
+    expect(sessions).toHaveLength(2);
+    expect(sessions[1].stop).toHaveBeenCalledTimes(1);
+  });
+
+  it('stays stopped after a start that failed, or found no configuration', async () => {
+    await mount();
+    await pageReady();
+    await act(async () => sessions[0].stop());
+    useModel('m2');
+    activeRuntime.mockRejectedValueOnce(new Error('bad url')).mockResolvedValueOnce(null);
+    await focus();
+    await focus();
+    expect(sessions).toHaveLength(1);
+    await focus();
+    expect(sessions).toHaveLength(2);
+    expect(sessions[1].stop).toHaveBeenCalledTimes(1);
+  });
+
+  it('starts anew when it is switched off and on faster than the switch is saved', async () => {
+    await mount();
+    await pageReady();
+    await act(async () => sessions[0].stop());
+    const saved = deferred();
+    updateReaderPrefs.mockImplementation(() => saved.promise);
+    for (let i = 0; i < 2; i++) await act(async () => { hook.keys[0].run(); });
+    saved.resolve(prefs(true));
+    await flush();
+    expect(sessions).toHaveLength(2);
+    expect(sessions[1].stop).not.toHaveBeenCalled();
+  });
+
+  it('does not stop the next chapter', async () => {
+    await mount();
+    await pageReady();
+    await act(async () => sessions[0].stop());
+    await rerender({ chapterID: 12, chapterKey: '7:12' });
+    await pageReady();
     expect(sessions).toHaveLength(2);
     expect(sessions[1].stop).not.toHaveBeenCalled();
   });

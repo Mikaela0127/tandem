@@ -111,16 +111,20 @@ export function useChapterTranslation({ webViewRef, workId, chapterID, chapterKe
   // init and ignores any other.
   const awaitingSegmentsRef = useRef(false);
 
+  // Whether the reader has stopped the translation of this chapter. Every later session of the
+  // chapter stays stopped, whatever it was made for: going on could cost them money, so only they
+  // can say so, on the line or by switching translation on again.
+  const stoppedRef = useRef(false);
+
   const stopSession = useCallback(() => {
+    if (sessionRef.current) stoppedRef.current = sessionRef.current.progress().stopped;
     sessionRef.current?.dispose();
     sessionRef.current = null;
     setProgress(null);
     setEstimate(null);
   }, []);
 
-  // samePage: the page was loaded again without the reader asking for a translation. One that they
-  // have stopped stays stopped then: going on could cost them money.
-  const start = useCallback(async (samePage = false) => {
+  const start = useCallback(async () => {
     const gen = ++startGenRef.current;
     const key = keyRef.current;
     const current = () => gen === startGenRef.current && key === keyRef.current && enabledRef.current;
@@ -147,7 +151,6 @@ export function useChapterTranslation({ webViewRef, workId, chapterID, chapterKe
       tagsRef.current = tags;
       glossaryRef.current = glossary;
       if (prefs) prefsRef.current = { ...prefsRef.current, costThreshold: prefs.costThreshold };
-      const stopped = samePage && !!sessionRef.current?.progress().stopped;
       stopSession();
       sessionSignatureRef.current = settingsSignature(rt.config, rt.target);
       const pricing = pricingFor(rt.providerId, rt.config.model);
@@ -186,7 +189,7 @@ export function useChapterTranslation({ webViewRef, workId, chapterID, chapterKe
           },
         },
       );
-      if (stopped) sessionRef.current.stop();
+      if (stoppedRef.current) sessionRef.current.stop();
       awaitingSegmentsRef.current = true;
       sendTo(key, {
         cmd: 'init',
@@ -241,13 +244,14 @@ export function useChapterTranslation({ webViewRef, workId, chapterID, chapterKe
     () => () => {
       startGenRef.current += 1;
       stopSession();
+      stoppedRef.current = false;
     },
     [chapterKey, stopSession],
   );
 
   const onPageReady = useCallback(() => {
     readyKeyRef.current = keyRef.current;
-    if (enabledRef.current) start(true);
+    if (enabledRef.current) start();
   }, [start]);
 
   const onMessage = useCallback(
@@ -301,6 +305,8 @@ export function useChapterTranslation({ webViewRef, workId, chapterID, chapterKe
       // Switched again while the preference was saved: the later call decides.
       if (enabledRef.current !== on) return;
       if (on) {
+        stopSession();
+        stoppedRef.current = false;
         if (readyKeyRef.current === keyRef.current) start();
       } else {
         stopSession();
