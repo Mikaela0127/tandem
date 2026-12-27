@@ -12,6 +12,7 @@ import Icon from 'react-native-vector-icons/MaterialIcons';
 import UpdateBookCard from '../components/Update/UpdateBookCard';
 import DayGroup from '../components/common/DayGroup';
 import { onlyChapterId } from '../storage/chapterIds';
+import { getJsonSettings } from '../storage/jsonSettings';
 import { run } from '../web/updater';
 import { useTranslation } from 'react-i18next';
 import { useNavigation } from '@react-navigation/native';
@@ -42,7 +43,7 @@ const UpdateScreen = ({
   const [updates, setUpdates] = useState([]);
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
-  const [lastUpdate, setLastUpdate] = useState(null);
+  const [lastCheck, setLastCheck] = useState(null);
   const [timesNamed, setTimesNamed] = useState(0);
 
   const navigation = useNavigation();
@@ -62,15 +63,11 @@ const UpdateScreen = ({
   const loadUpdates = async () => {
     try {
       if (updateDAO) {
+        const settings = await getJsonSettings();
         const allUpdates = await updateDAO.getAll();
+        setLastCheck(settings.lastCheck);
         // Sort updates by date descending (newest first)
-        const sortedUpdates = allUpdates.sort((a, b) => b.date - a.date);
-        setUpdates(sortedUpdates);
-
-        if (sortedUpdates.length > 0) {
-          const latest = new Date(sortedUpdates[0].date);
-          setLastUpdate(formatRelativeTime(latest));
-        }
+        setUpdates(allUpdates.sort((a, b) => b.date - a.date));
       }
     } catch (error) {
       console.error('Error loading updates:', error);
@@ -227,14 +224,14 @@ const UpdateScreen = ({
                 {t('navigation_update')}
               </Text>
             )}
-            {lastUpdate && (
+            {!!lastCheck && (
               <Text
                 style={[
                   styles.lastUpdateText,
                   { color: currentTheme.secondaryTextColor },
                 ]}
               >
-                {t('screen_update_last_updated', { last_update: lastUpdate })}
+                {t('screen_update_last_updated', { last_update: formatRelativeTime(new Date(lastCheck)) })}
               </Text>
             )}
           </View>

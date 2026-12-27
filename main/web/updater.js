@@ -11,7 +11,7 @@ import notifee, {
   AndroidStyle,
 } from 'react-native-notify-kit';
 import i18n from 'i18next';
-import { getJsonSettings } from '../storage/jsonSettings';
+import { getJsonSettings, updateJsonSettings } from '../storage/jsonSettings';
 import { ChapterDAO } from '../storage/dao/ChapterDAO';
 import { keepOnlyChapters } from '../storage/onlyChapter';
 import { processQueue } from '../downloads/DownloadManager';
@@ -418,6 +418,8 @@ const runUpdate = async (useCompactNotification, settings) => {
     }
 
     await notifee.cancelNotification('scanning_progress');
+    // Not where AO3 or the network failed at the end: works are left unchecked.
+    if (!stoppedEarly && failuresInARow === 0) await updateJsonSettings({ lastCheck: Date.now() });
 
     if (updatedWorks.length > 0) {
       if (useCompactNotification) {

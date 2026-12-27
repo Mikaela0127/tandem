@@ -34,6 +34,7 @@ jest.mock('../../main/downloads/DownloadQueue', () => ({ addToDownloadQueue: jes
 jest.mock('../../main/downloads/DownloadManager', () => ({ processQueue: jest.fn() }));
 jest.mock('../../main/storage/jsonSettings', () => ({
   getJsonSettings: async () => ({ downloadOnUpdate: true, ...mockSettings }),
+  updateJsonSettings: async change => void Object.assign(mockSettings, change),
 }));
 jest.mock('../../main/storage/Credentials', () => ({ getUsername: async () => (mockSettings.addBookmarksToCategory ? 'reader' : null) }));
 jest.mock('../../main/web/other/bookmarks', () => ({ fetchBookmarks: jest.fn() }));
@@ -235,6 +236,21 @@ it('does not make a work a complete one of one chapter when the reader has opene
   await run();
   expect(all('SELECT id FROM chapters').map(c => c.id)).toEqual([70, 71]);
   expect(all('SELECT currentChapter, chapterCount FROM works')).toEqual([{ currentChapter: 2, chapterCount: '?' }]);
+});
+
+// The Updates page shows it beside the button.
+it.each([
+  ['when nothing is new', () => ao3Has(3), true],
+  ['when the library is empty', () => new LibraryDAO(db).remove('7'), true],
+  ['when AO3 no longer has a work', () => fetchWorkFromWorkID.mockRejectedValue({ response: { status: 404 } }), true],
+  ['not when AO3 asks for a pause', () => fetchWorkFromWorkID.mockRejectedValue(new RateLimitedError(1)), false],
+  ['not without a network', () => fetchWorkFromWorkID.mockRejectedValue(new TypeError('Network request failed')), false],
+])('notes the time of a check that came to its end, %s', async (_, answer, noted) => {
+  await new WorkDAO(db).add(work(3));
+  await answer();
+  const before = Date.now();
+  await run();
+  expect(mockSettings.lastCheck >= before).toBe(noted);
 });
 
 describe('the bookmarks that are put into the library', () => {

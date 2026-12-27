@@ -11,6 +11,8 @@ class updateRestictionType {
 const DEFAULT_SETTINGS = {
   time: 1440,
   updateRestriction: [updateRestictionType.NotRoaming],
+  // When a check of the library for new chapters last came to its end.
+  lastCheck: null,
   compactNotifications: false,
 
   showChapterDate: false,

@@ -25,7 +25,9 @@ jest.mock('react-native', () => ({
   View: 'View',
 }));
 jest.mock('react-native-vector-icons/MaterialIcons', () => 'Icon');
-jest.mock('react-i18next', () => ({ useTranslation: () => ({ t: key => key }) }));
+jest.mock('react-i18next', () => ({
+  useTranslation: () => ({ t: (key, values) => [key, ...Object.values(values ?? {})].join(' ') }),
+}));
 jest.mock('@react-navigation/native', () => ({ useNavigation: () => ({}) }));
 jest.mock('../../main/components/Update/UpdateBookCard', () => 'Card');
 jest.mock('../../main/components/app/SidebarButton', () => 'SidebarButton');
@@ -33,6 +35,8 @@ jest.mock('../../main/components/common/DayGroup', () => ({ children }) => child
 jest.mock('../../main/utils/shell', () => ({ useContentWidth: () => 390, useOwnTitle: () => false }));
 jest.mock('../../main/utils/wideLayout', () => ({ usePageSides: () => null, useWideLayout: () => ({ columns: 1 }) }));
 jest.mock('../../main/web/updater', () => ({ run: jest.fn() }));
+let mockLastCheck = null;
+jest.mock('../../main/storage/jsonSettings', () => ({ getJsonSettings: async () => ({ lastCheck: mockLastCheck }) }));
 
 test('reads its list again and shows it from the top, also while a check goes on', async () => {
   let rows = [];
@@ -68,6 +72,22 @@ test('reads its list again and shows it from the top, also while a check goes on
   await act(async () => finish());
   expect(cards()).toEqual([5, 4, 3]);
   expect(button().accessibilityState).toEqual({ busy: false });
+  act(() => tree.unmount());
+});
+
+test('says when the library was last checked, not when that last found something', async () => {
+  const DAY = 24 * 60 * 60 * 1000;
+  const updateDAO = { getAll: async () => [{ id: 1, workId: '5', chapterNumber: 1, date: Date.now() - 12 * DAY }] };
+  let tree;
+  await act(async () => {
+    tree = create(<UpdateScreen currentTheme={{}} updateDAO={updateDAO} />, { createNodeMock: () => ({}) });
+  });
+  const said = () =>
+    tree.root.findAllByType('Text').map(({ props }) => String(props.children)).filter(text => text.startsWith('screen_update_last'));
+  expect(said()).toEqual([]);
+  run.mockImplementation(async () => { mockLastCheck = Date.now(); });
+  await act(async () => tree.root.findByProps({ accessibilityLabel: 'screen_work_refresh' }).props.onPress());
+  expect(said()).toEqual(['screen_update_last_updated screen_update_time_now']);
   act(() => tree.unmount());
 });
 
