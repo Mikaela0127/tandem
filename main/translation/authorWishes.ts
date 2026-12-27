@@ -203,11 +203,13 @@ const EN_TURNS =
   "but|however|though|although|except|unless|if|when|because|before|after|until|ask|feel|free|welcome|fine|okay|ok|can|could|will|is|are|was|were|isn't|aren't|wasn't|weren't|am|has|had|i|i'm|i'll|we|they|he|she|who";
 const en = (n: number, between?: string) => upTo(n, EN_TURNS, undefined, between);
 // Where a request begins. "The jokes do not translate" is none, nor is "some words, like saudade, do not".
-const HEAD = "(?:^|[^\\w ',] ?|\\b(?:please|pls|plz|kindly) )";
+const HEAD = "(?:^|[^\\w ',] ?|\\b(?:please|pls|plz|kindly),? )";
 // "I write in Spanish and never translate my works" is none either.
 const INNER =
   "(?:^|[^\\w '] ?|\\b(?:please|pls|plz|kindly|everyone|people|guys) |(?<!\\b(?:i|we)\\b[^.!?]{0,120})\\b(?:and|but|or|so|also|just|again|then) )";
 const DONT = "(?:(?:do not|don'?t|donot)(?:,? (?:ever|even|you dare|under any circumstances),?)?|never)";
+const YOU_MAY_NOT =
+  "\\byou (?:(?:may|must|shall) not|are not (?:allowed|permitted|authori[sz]ed) to|(?:do not|don'?t) have (?:\\w+ ){0,2}permission to)";
 const NOT = "\\b(?:not|never|nor|don'?t|won'?t|can'?t|cannot|no longer|no circumstances (?:do|will|shall))";
 const ASKED = '(?:permission|consent|asking|authori[sz]ation|approval|agreement)';
 const REUSE =
@@ -285,7 +287,7 @@ const ENGLISH: Subject[] = [
       rule(`${NOT}(?: \\w+){0,4} (?:consent|agree(?! with)|allow(?! (?:me|us)\\b)|permit|authori[sz]e|approve(?: of)?|(?:give|grant)(?: \\w+){0,4} (?:permission|consent|authori[sz]ation|rights?))\\b${en(24)}[ ,/&+-]+translat(?:ed|ions?|ing|e)\\b`, {
         about: new RegExp(`${MY_WORK}|\\b(?:author|writer|creator)\\b(?! who\\b)|(?:^|[^\\w '] ?|\\b(?:i|we) (?:\\w+ )?)(?:do not|don'?t|will not|won'?t|cannot|can'?t|never|no longer)\\b`),
       }),
-      rule(`\\byou (?:(?:may|must|shall) not|are not (?:allowed|permitted|authori[sz]ed) to|(?:do not|don'?t) have (?:\\w+ ){0,2}permission to)\\b${en(10)}[ ,/&+-]+translate\\b${NOT_ALL}${ALL}`),
+      rule(`${YOU_MAY_NOT}\\b${en(10)}[ ,/&+-]+translate\\b${NOT_ALL}${ALL}`),
       rule(`\\b(?:permission|consent) (?:is |has )?not (?:been )?(?:granted|given)\\b${en(8)}[ ,/&+-]+translat(?:e|ions?|ing)\\b`),
       rule(`\\bunder no circumstances\\b${en(12)}[ ,/&+-]+translat(?:ed?|ing)\\b`),
       rule(`\\b(?:i would|i'd)(?: \\w+){1,3} (?:you|people|readers|others|everyone) (?:did not|didn't|do not|don't|would not|not)\\b${en(4)}[ ,/&+-]+translate\\b${NOT_ALL}${ALL}`),
@@ -302,7 +304,7 @@ const ENGLISH: Subject[] = [
   {
     not: new RegExp(RULES_OF_OTHERS),
     rules: [
-      rule(`${INNER}${DONT} (?:${REUSE}|enter|insert|submit|give(?! in\\b)|paste|plug|run|send|add|expose|subject|process|hand|throw|dump|translate|store|make|turn)(?= (?:${THE_WORK}|any (?:part|portion)s? of|to|in|into|through|for|or|and|nor|anything|everything)\\b|[,/&])${en(16)}[ ,/&+-]+${TO_AI}`),
+      rule(`(?:${INNER}${DONT}|${YOU_MAY_NOT}) (?:${REUSE}|enter|insert|submit|give(?! in\\b)|paste|plug|run|send|add|expose|subject|process|hand|throw|dump|translate|store|make|turn)(?= (?:${THE_WORK}|any (?:part|portion)s? of|to|in|into|through|for|or|and|nor|anything|everything)\\b|[,/&])${en(16)}[ ,/&+-]+${TO_AI}`),
       rule(`${INNER}${DONT} use ${AI}(?! (?:to|for) (?:writ|mak|creat|generat|draw|comment|leav|repl|(?:fan ?)?art\\b|covers?\\b|illustrat|images?\\b|pictures?\\b))(?:[ ,/]+[\\w'-]+){0,8}? (?:on|with|for|to|\\w+e?|or|and) (?:(?:any|parts?|all) of )?(?:my|this|these) (?:\\w+ )?(?:works?|fics?|fanfics?|fan ?fictions?|stor(?:y|ies)|writings?|texts?|chapters?|series|content)\\b`),
       rule(`${INNER}${DONT} (?:train|teach) ${AI} (?:\\w+ ){0,3}(?:on|with|using|from|off) (?:any of )?(?:my|this|these)\\b`),
       rule(`${NOT}(?: \\w+){0,4} ${CONSENT}\\b${en(16)}[ ,/&+-]+${USED}\\b${en(16)} ${TO_AI}`, { about: new RegExp(MY_WORK) }),
