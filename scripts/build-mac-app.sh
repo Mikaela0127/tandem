@@ -72,6 +72,17 @@ plutil -replace CFBundleLocalizations -json '["en", "fr", "ja", "ko", "zh-Hans",
 codesign --force --sign "$identity" --preserve-metadata=entitlements,flags "$app"
 codesign --verify --deep --strict "$app"
 
+# What goes out neither names this machine nor may be debugged.
+if ! node "$root/scripts/find-local-paths.js" "$app" "$HOME" "$root" "$derived"; then
+  echo "error: the app holds paths of this machine" >&2
+  exit 1
+fi
+rights="$(codesign --display --entitlements - --xml "$app" 2>/dev/null)"
+if [[ "$rights" == *get-task-allow* ]]; then
+  echo "error: the app may be debugged" >&2
+  exit 1
+fi
+
 file="$root/dist/Tandem-$(plutil -extract CFBundleShortVersionString raw "$app/Contents/Info.plist")-mac.zip"
 mkdir -p "$root/dist"
 rm -f "$file"
