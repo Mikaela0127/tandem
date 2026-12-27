@@ -10,7 +10,7 @@ import {
   getDownloadQueue,
   isQueued,
   removeDownloads,
-  removeFailedDownload,
+  forgetFailedDownloads,
 } from '../../main/downloads/DownloadQueue';
 
 const item = (workId, chapterId) => ({ workId, chapterId });
@@ -50,7 +50,7 @@ test('changes that are made at the same time are all kept', async () => {
   await addFailedDownloads([item('1', 1)], 'gone');
   await Promise.all([
     addFailedDownloads([item('1', 2)], 'gone'),
-    removeFailedDownload(1),
+    forgetFailedDownloads(1),
     addFailedDownloads([item('1', 3)], 'gone'),
   ]);
   const failed = JSON.parse(await AsyncStorage.getItem('failedDownloads'));

@@ -42,8 +42,8 @@ import { normalizeChapterOrder, orderChapters } from '../utils/chapterOrder';
 import { processQueue } from '../downloads/DownloadManager';
 import {
   addToDownloadQueue,
+  forgetFailedDownloads,
   getDownloadQueue,
-  removeFailedDownload,
 } from '../downloads/DownloadQueue';
 import { deleteDownloaded, isDownloaded } from '../downloads/Downloader';
 import { WorkDescription } from '../components/WorkScreen/DescriptionComponent';
@@ -239,7 +239,7 @@ const ChapterItem = React.memo(
       }
 
       if (hasFailed) {
-        await removeFailedDownload(chapter.id);
+        await forgetFailedDownloads(chapter.id);
         setHasFailed(false);
       }
 
@@ -1818,6 +1818,9 @@ const ChapterInfoScreen = ({ route }) => {
     for (const chapter of chapters) {
       if (await isDownloaded(workId, chapter.id)) {
         await deleteDownloaded(workId, chapter.id);
+      } else {
+        // One that failed would come with the next start.
+        await forgetFailedDownloads(chapter.id);
       }
     }
   }

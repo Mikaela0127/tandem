@@ -93,8 +93,10 @@ jest.mock('../../main/components/WorkScreen/confirmRemoval', () => ({}));
 jest.mock('../../main/components/WorkScreen/useChapterTitle', () => ({ resultsRevision: () => '', useChapterTitle: () => null }));
 jest.mock('../../main/downloads/DownloadManager', () => ({ processQueue: async () => {} }));
 const mockQueue = jest.fn();
+const mockForget = jest.fn();
 jest.mock('../../main/downloads/DownloadQueue', () => ({
   addToDownloadQueue: async added => mockQueue(added.map(({ chapterId }) => chapterId)),
+  forgetFailedDownloads: async chapterId => mockForget(chapterId),
   getDownloadQueue: async () => [],
 }));
 jest.mock('../../main/downloads/Downloader', () => ({ isDownloaded: async () => false }));
@@ -356,6 +358,11 @@ describe('the button to read', () => {
     await act(async () => button('Download, Unread').props.onPress());
     expect(mockQueue).toHaveBeenLastCalledWith([2, 3]);
   });
+});
+
+test('"Delete all" also takes back the ones that failed and would come with the next start', async () => {
+  await act(async () => button('Delete all').props.onPress());
+  expect(mockForget.mock.calls).toEqual([[1], [2], [3]]);
 });
 
 // A chapter opened from the history, an update or a link lies on this page before the page is

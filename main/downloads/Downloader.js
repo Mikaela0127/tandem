@@ -1,7 +1,7 @@
 import { fetchChapter } from '../web/worksScreen/fetchChapter';
 import RNFS from 'react-native-fs';
 import { DeviceEventEmitter } from 'react-native';
-import { isChapter } from './DownloadQueue';
+import { forgetFailedDownloads, isChapter } from './DownloadQueue';
 
 export function buildPath(workId, chapterId) {
   return `${RNFS.DocumentDirectoryPath}/CO3/downloads/${workId}/${chapterId}`;
@@ -59,6 +59,8 @@ export const deleteDownloaded = async (workId, chapterId) => {
     const path = buildPath(workId, chapterId);
     await RNFS.unlink(path + '.html');
     await RNFS.unlink(path + '.css');
+    // It can have failed once and have come in another way since.
+    await forgetFailedDownloads(chapterId);
     DeviceEventEmitter.emit('chapter_deleted', {
       chapterId: String(chapterId),
       success: true,
@@ -91,13 +93,12 @@ export async function countDownloads() {
 
 export async function deleteAllDownloads() {
   const dlPath = `${RNFS.DocumentDirectoryPath}/CO3/downloads/`
-  // Nothing was ever downloaded: that is not an error.
-  if (!(await RNFS.exists(dlPath))) return undefined;
-  return await RNFS.unlink(dlPath)
-    .then(() => {
-      return undefined;
-    })
-    .catch(error => {
-      return error;
-    });
+  try {
+    // Nothing was ever downloaded: that is not an error.
+    if (await RNFS.exists(dlPath)) await RNFS.unlink(dlPath);
+  } catch (error) {
+    return error;
+  }
+  await forgetFailedDownloads();
+  return undefined;
 }

@@ -10,8 +10,8 @@ import {
 import Icon from 'react-native-vector-icons/MaterialIcons';
 import {
   addToDownloadQueue,
+  forgetFailedDownloads,
   getDownloadQueue,
-  removeFailedDownload,
 } from '../../downloads/DownloadQueue';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { deleteDownloaded, isDownloaded } from '../../downloads/Downloader';
@@ -130,7 +130,7 @@ const UpdateBookCard = ({ update, workDAO, theme, onPress, style }) => {
     }
 
     if (hasFailed) {
-      await removeFailedDownload(update.chapterID);
+      await forgetFailedDownloads(update.chapterID);
       setHasFailed(false);
     }
 

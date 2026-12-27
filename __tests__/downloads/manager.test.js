@@ -12,10 +12,11 @@ jest.mock('react-native-notify-kit', () => ({
 jest.mock('../../main/web/worksScreen/fetchChapter', () => ({ fetchChapter: jest.fn() }));
 
 import AsyncStorage from '@react-native-async-storage/async-storage';
+import { DeviceEventEmitter } from 'react-native';
 import RNFS from 'react-native-fs';
 import notifee from 'react-native-notify-kit';
 import { processQueue } from '../../main/downloads/DownloadManager';
-import { downloadChapter, getDownloaded, isDownloaded } from '../../main/downloads/Downloader';
+import { deleteAllDownloads, deleteDownloaded, downloadChapter, getDownloaded, isDownloaded } from '../../main/downloads/Downloader';
 import { addToDownloadQueue, getDownloadQueue, renameDownload } from '../../main/downloads/DownloadQueue';
 import { RateLimitedError } from '../../main/web/ao3Pace';
 import { fetchChapter } from '../../main/web/worksScreen/fetchChapter';
@@ -198,4 +199,52 @@ test('a waiting download of a backup does not reach the files of the app', async
   // Its library can have a work of that name as well.
   await expect(downloadChapter(LIBRARY, 71)).rejects.toThrow('Not a chapter');
   expect(RNFS.disk.get(path)).toBe('the library');
+});
+
+describe('what the reader has deleted does not come back with the next start', () => {
+  const nextStart = async () => {
+    fetchChapter.mockReset();
+    fetchChapter.mockImplementation(async (workId, chapterId) => [`<p>${workId} ${chapterId}</p>`, '']);
+    await processQueue();
+    return fetchChapter.mock.calls.map(([workId, chapterId]) => `${workId} ${chapterId}`);
+  };
+
+  test('a chapter that had failed before it was downloaded', async () => {
+    await addToDownloadQueue([item('7', 71), item('8', 81)]);
+    fetchChapter.mockRejectedValue(OFFLINE);
+    await processQueue();
+    // As the translation of the whole work does it.
+    fetchChapter.mockImplementation(async () => ['<p>7 71</p>', '']);
+    await downloadChapter('7', 71);
+    await deleteDownloaded('7', 71);
+    expect(await nextStart()).toEqual(['8 81']);
+    expect(await isDownloaded('7', 71)).toBe(false);
+  });
+
+  test('all downloads, on a phone that had no room for the rest', async () => {
+    await downloadChapter('7', 71);
+    await addToDownloadQueue([item('7', 72), item('7', 73)]);
+    RNFS.fails = call => {
+      if (call === 'writeFile') throw Object.assign(new Error('ENOSPC'), { code: 'EUNSPECIFIED' });
+    };
+    await processQueue();
+    RNFS.fails = () => {};
+    expect(await deleteAllDownloads()).toBeUndefined();
+    expect(await nextStart()).toEqual([]);
+    // Nothing had been downloaded at all.
+    await addToDownloadQueue([item('7', 72)]);
+    fetchChapter.mockRejectedValue(OFFLINE);
+    await processQueue();
+    expect(await deleteAllDownloads()).toBeUndefined();
+    expect(await nextStart()).toEqual([]);
+  });
+
+  test('a list that cannot be written does not make a deleted chapter one that is still there', async () => {
+    await downloadChapter('7', 71);
+    await AsyncStorage.setItem('failedDownloads', JSON.stringify([{ ...item('7', 71), waits: true }]));
+    AsyncStorage.setItem.mockRejectedValueOnce(new Error('disk'));
+    DeviceEventEmitter.emit.mockClear();
+    await deleteDownloaded('7', 71);
+    expect(DeviceEventEmitter.emit.mock.calls).toEqual([['chapter_deleted', { chapterId: '71', success: true }]]);
+  });
 });

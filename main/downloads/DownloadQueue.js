@@ -110,9 +110,20 @@ export async function renameDownload(workId, from, to) {
   await changeFailures(rename);
 }
 
-// Before the chapter is tried again.
-export const removeFailedDownload = chapterId =>
-  changeFailures(list => list.filter(f => String(f.chapterId) !== String(chapterId)));
+/**
+ * Takes a chapter off the failures, or all of them: it is tried again, or the reader has deleted it, and
+ * with the next start it would come again. That it stays there is no reason to stop anything.
+ */
+export async function forgetFailedDownloads(chapterId) {
+  try {
+    await changeFailures(list => {
+      const left = list.filter(f => chapterId !== undefined && String(f.chapterId) !== String(chapterId));
+      return left.length < list.length ? left : undefined;
+    });
+  } catch (error) {
+    console.error('Error forgetting failed downloads:', error);
+  }
+}
 
 export async function peekNextDownload() {
   const queue = await getDownloadQueue();
