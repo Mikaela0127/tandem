@@ -29,6 +29,7 @@ import {
 import { column, IS_TABLET } from '../../utils/tablet';
 import { hairline, radius, switchColors } from '../../utils/tokens';
 import { useTextScale } from '../../utils/windowSize';
+import { setup } from '../../web/updater';
 import { chooseFont, takeFont } from '../../reader/fontFile';
 import { patchReaderSettings, useReaderSettings } from '../../reader/readerSettings';
 import { typeStyles } from '../../reader/typeCss';
@@ -210,14 +211,20 @@ const PreferencesScreen = ({ route }) => {
     updateJsonSettings({ bookmarksCategory: value });
   };
 
+  // Android goes on by the schedule that it has until it is given another.
+  const reschedule = async change => {
+    await updateJsonSettings(change);
+    await setup((await getJsonSettings()).time);
+  };
+
   const handleUpdateTimeChange = value => {
     setUpdateTime(value);
-    updateJsonSettings({ time: value });
+    reschedule({ time: value });
   };
 
   const handleUpdateRestrictionChange = value => {
     setUpdateRestriction(value);
-    updateJsonSettings({ updateRestriction: [value] });
+    reschedule({ updateRestriction: [value] });
   };
 
   const handleDownloadWhileReadinChange = value => {

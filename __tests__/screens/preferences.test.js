@@ -63,6 +63,11 @@ jest.mock('../../main/storage/categories', () => ({
 }));
 jest.mock('../../main/storage/LanguageManager', () => ({ availableLanguages: [], changeLanguage: async () => {} }));
 jest.mock('../../main/utils/FlagUtils', () => ({ getFlagImage: () => null }));
+// With what is stored at that time: the schedule reads the network from there.
+const mockSchedules = [];
+jest.mock('../../main/web/updater', () => ({
+  setup: async minutes => void mockSchedules.push([minutes, mockStored.updateRestriction]),
+}));
 
 const row = {};
 const dao = { getSettings: async () => ({ ...row }), updateSettings: async changes => void Object.assign(row, changes) };
@@ -81,6 +86,7 @@ beforeEach(async () => {
   jest.clearAllMocks();
   jest.spyOn(console, 'log').mockImplementation(() => {});
   mockInjected.length = 0;
+  mockSchedules.length = 0;
   mockThere = true;
   Object.keys(mockStored).forEach(key => delete mockStored[key]);
   await open();
@@ -101,6 +107,16 @@ test('the size: the sample has it from the start and follows it, and it is store
   await flip('screen_preferences_setting_custom_size', false);
   expect([slider(), row.useCustomSize]).toEqual([undefined, false]);
   expect(mockInjected.at(-1)).toContain('font-size: 1em');
+});
+
+// Android goes on by the schedule that it has until it is given another.
+test('another frequency or network for the library check reaches the system', async () => {
+  const choose = (name, value) =>
+    act(async () => tree.root.findAll(node => node.props.accessibilityLabel === name)[0].props.onValueChange(value));
+  await choose('screen_preferences_label_check_frequency', 720);
+  await choose('screen_preferences_label_network_restriction', 1);
+  await choose('screen_preferences_label_check_frequency', -1);
+  expect(mockSchedules).toEqual([[720, undefined], [720, [1]], [-1, [1]]]);
 });
 
 const IMPORTED = { font: 'file:///x/Library/Caches/mine.ttf', fontFamily: 'Mine' };
