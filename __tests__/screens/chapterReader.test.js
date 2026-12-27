@@ -199,7 +199,7 @@ describe('the place in a chapter', () => {
   // On Android the page can tell nothing until its last picture is there, and the text shows long before.
   // Here it has 40 paragraphs of 100, and its end is at 3360; the reader has scrolled to `at`.
   describe('in a page that was scrolled before it could tell so', () => {
-    const load = async (place, at) => {
+    const load = async (place, at, touch) => {
       await open(place);
       const element = () => ({ style: { setProperty() {} }, setAttribute() {}, appendChild() {}, classList: { toggle() {} } });
       const body = { ...element(), scrollHeight: 4000 };
@@ -209,11 +209,14 @@ describe('the place in a chapter', () => {
         getBoundingClientRect: () => ({ top: i * 100 - page.scrollY, bottom: i * 100 + 100 - page.scrollY, height: 100 }),
       }));
       const told = [];
+      const touched = [];
+      const addEventListener = (type, listener) => { if (type === 'touchstart') touched.push(listener); };
       const page = {
         scrollY: at,
         innerWidth: 360,
         innerHeight: 640,
-        addEventListener() {},
+        addEventListener,
+        getSelection: () => null,
         scrollTo: (_x, y) => { page.scrollY = y; },
         ReactNativeWebView: { postMessage: data => told.push(data) },
       };
@@ -223,7 +226,7 @@ describe('the place in a chapter', () => {
         head: element(),
         documentElement: element(),
         readyState: 'complete',
-        addEventListener() {},
+        addEventListener,
         createElement: element,
         getElementById: id => (id === 'workskin' ? { querySelectorAll: () => paragraphs } : null),
         getElementsByTagName: () => [element()],
@@ -231,6 +234,11 @@ describe('the place in a chapter', () => {
       });
       inject.mockImplementation(js => { if (js.includes('onMessageFromReactNative')) run(js); });
       run(tree.root.findByType('WebView').props.injectedJavaScript);
+      if (touch !== undefined) {
+        const finger = [{ clientX: 180, clientY: 300 }];
+        touched.forEach(listener => listener({ touches: finger, changedTouches: finger, target: null }));
+        page.scrollY += touch;
+      }
       for (let i = 0; i < 25; i += 1) {
         const data = told.shift();
         await act(async () => {
@@ -246,6 +254,17 @@ describe('the place in a chapter', () => {
     test.each([['a few pixels', 3], ['but not as far as the place', 1200]])('the page goes there still: %s', async (_name, at) => {
       expect(await load(SAVED, at)).toBe(2049);
       expect(dao.set).not.toHaveBeenCalled();
+    });
+
+    // Until now a touch has done nothing there.
+    test.each([['a few pixels', 3], ['but not as far as the place', 1200]])('nor does a mere touch hold it back: %s', async (_name, at) => {
+      expect(await load(SAVED, at, 0)).toBe(2049);
+      expect(dao.set).not.toHaveBeenCalled();
+    });
+
+    test('a finger that scrolls does', async () => {
+      expect(await load(SAVED, 1200, 200)).toBe(1400);
+      expect(dao.set).toHaveBeenCalledTimes(1);
     });
 
     test.each([

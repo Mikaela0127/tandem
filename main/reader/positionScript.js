@@ -28,6 +28,7 @@
 export const POSITION_SCRIPT_BODY = `
     const TDM_BLOCK_SELECTOR = 'p, h1, h2, h3, h4, h5, h6, li, pre, dt, dd, tr, figcaption, div, blockquote';
     const TDM_TEXT_CONTAINERS = { DIV: true, BLOCKQUOTE: true };
+    const tdmFoundAt = window.scrollY; // where the page stood when this script came
     let tdmUserMoved = false;
     let tdmRestoredKey = null;
     let tdmAckPending = false;
@@ -437,10 +438,12 @@ export const POSITION_SCRIPT_BODY = `
     // Applies a saved position once per page, never after the reader has moved the page, and
     // acknowledges only when the layout has settled (images loaded). A mere tap moves nothing.
     // On Android this script comes only after the last picture: whoever has read on from the saved
-    // place by then was not heard, and stays there, too. Whoever is before it was on the way.
+    // place by then was not heard, and stays there, too. Whoever is before it was on the way, also
+    // with a finger on the page that has not scrolled it since.
     function tdmRestorePosition(position) {
       if (!position || position.key !== TDM_CHAPTER_KEY) return;
-      const taken = window.scrollY > 0 && (tdmUserMoved || tdmPast(position));
+      const scrolled = tdmUserMoved && Math.abs(window.scrollY - tdmFoundAt) >= 2;
+      const taken = window.scrollY > 0 && (scrolled || tdmPast(position));
       if (tdmRestoredKey === TDM_CHAPTER_KEY || taken) {
         // Already applied (an acknowledgement may still be waiting for images) or the
         // reader has taken over: do not move them.
