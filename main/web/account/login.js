@@ -2,6 +2,7 @@ import { fetchLoginAuthenticityToken } from './fetchAuthenticityToken';
 import Toast from 'react-native-toast-message';
 import {
   deleteCredsPasswd,
+  deleteCredsToken,
   hasStoredPassword,
   setCredsToken,
   setLastLogin,
@@ -62,16 +63,23 @@ export const loginStamp = () => (loginsInProgress > 0 ? null : loginsStarted);
 
 /**
  * Keeps a login that AO3 has accepted. A logout that is not finished ends with it: the next start would
- * take this login for the old one. If that cannot be prevented, the login counts as failed.
+ * take this login for the old one. If that cannot be prevented, the login has failed, and nobody is signed in.
  */
 export async function keepLogin(sessionToken) {
   await setCredsToken(sessionToken);
-  await forgetLogout();
+  try {
+    await forgetLogout();
+  } catch (error) {
+    await deleteCredsToken().catch(() => {});
+    throw error;
+  }
 }
 
 export default async function login(username, password) {
   loginsStarted += 1;
   loginsInProgress += 1;
+  // Whether AO3 may have the reader signed in, though this login does not come through here.
+  let stranded = false;
   try {
     // A cookie sweep left from a recent logout must not clear this login's cookies.
     await cancelCookieSweep();
@@ -84,6 +92,7 @@ export default async function login(username, password) {
     formData.append('commit', 'Log in');
 
     // Send the login request
+    stranded = true;
     const response = await pacedFetch('https://archiveofourown.org/users/login', {
       method: 'POST',
       body: formData,
@@ -99,6 +108,7 @@ export default async function login(username, password) {
     });
 
     if (response.url === 'https://archiveofourown.org/users/login') {
+      stranded = false;
       throw new Error('Wrong username or password');
     }
 
@@ -116,6 +126,7 @@ export default async function login(username, password) {
           // Extract the session value
           const sessionMatch = trimmedCookie.match(/session=([^;]+)/);
           if (sessionMatch) {
+            stranded = false;
             return sessionMatch[1]; // Return the session cookie value
           }
         }
@@ -136,9 +147,12 @@ export default async function login(username, password) {
 
     throw new Error(`Login failed: ${response.status} ${response.statusText}`);
   } catch (error) {
+    if (error === 'already logged in.') stranded = true;
     console.error('Login error:', error);
     throw error;
   } finally {
+    // AO3 shows its form to nobody who is signed in: with its cookies left, every further try would fail.
+    if (stranded) await deleteCredsToken().catch(() => {});
     loginsInProgress -= 1;
   }
 }

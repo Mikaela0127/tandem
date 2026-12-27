@@ -6,7 +6,12 @@ let mockMac = false;
 // What the keychain does when it is asked: 'open', 'refuses' or 'waits' (macOS asks the reader).
 let mockLock = 'open';
 let mockAsked = 0;
+// How long it takes, in milliseconds.
+let mockTime = 0;
 let mockJar = 'open';
+let mockStorage = 'open';
+// What becomes of AO3's answer to a login that it takes.
+let mockAnswer = 'comes';
 
 jest.mock('react-native', () => ({ Platform: { OS: 'android' } }));
 jest.mock('react-native-toast-message', () => ({ show: jest.fn() }));
@@ -16,18 +21,28 @@ jest.mock('../../main/utils/beforeQuit', () => ({ finishBeforeQuit: task => task
 jest.mock('../../main/web/ao3Pace', () => ({ RateLimitedError: class extends Error {} }));
 jest.mock('../../main/web/pauseNotice', () => ({ noticeUnlessShown: jest.fn() }));
 jest.mock('../../main/web/userAgent', () => ({ AO3_USER_AGENT: 'test' }));
-jest.mock('../../main/web/account/fetchAuthenticityToken', () => ({ fetchLoginAuthenticityToken: async () => 'form token' }));
+// Who is signed in is shown no form.
+jest.mock('../../main/web/account/fetchAuthenticityToken', () => ({
+  fetchLoginAuthenticityToken: async () => {
+    if (mockDevice.cookies.size) throw 'already logged in.';
+    return 'form token';
+  },
+}));
 // AO3 takes any password but "wrong", and the system keeps the cookie of its answer.
 jest.mock('../../main/web/pacedFetch', () => ({
   pacedFetch: jest.fn(async (url, { body }) => {
     if (body.get('user[password]') === 'wrong') return { url, headers: { get: () => null } };
     mockDevice.cookies.add('new session');
-    return { ok: true, url: 'https://archiveofourown.org/users/reader', headers: { get: () => 'x_otwarchive_session=new; path=/' } };
+    if (mockAnswer === 'is lost') throw new TypeError('Network request failed');
+    const session = mockAnswer === 'shows no session' ? null : 'x_otwarchive_session=new; path=/';
+    const ok = mockAnswer !== 'is an error';
+    return { ok, url: 'https://archiveofourown.org/users/reader', headers: { get: () => ok && session } };
   }),
 }));
 jest.mock('../../main/storage/keychain', () => {
   const asked = answer => async (...args) => {
     mockAsked += 1;
+    if (mockTime) await new Promise(done => setTimeout(done, mockTime));
     if (mockLock === 'waits') await new Promise(() => {});
     if (mockLock === 'refuses') throw new Error('refused');
     return answer(...args);
@@ -55,7 +70,10 @@ jest.mock('@react-native-async-storage/async-storage', () => ({
   default: {
     getItem: async key => mockDevice.stored.get(key) ?? null,
     setItem: async (key, value) => void mockDevice.stored.set(key, value),
-    removeItem: async key => void mockDevice.stored.delete(key),
+    removeItem: async key => {
+      if (mockStorage === 'refuses') throw new Error('storage');
+      mockDevice.stored.delete(key);
+    },
   },
 }));
 
@@ -74,10 +92,15 @@ const start = async ({ wait = true } = {}) => {
   jest.resetModules();
   mockAsked = 0;
   const { finishInterruptedLogout, logout } = require('../../main/web/account/logout');
-  const { default: login, keepLogin } = require('../../main/web/account/login');
+  const { default: login, handleLogin, keepLogin } = require('../../main/web/account/login');
   finishInterruptedLogout();
   if (wait) await turn();
-  return { logout, signIn: async password => keepLogin(await login('reader', password)), openScreen: finishInterruptedLogout };
+  return {
+    logout,
+    signIn: async password => keepLogin(await login('reader', password)),
+    signInAgain: () => handleLogin('reader', 'right'),
+    openScreen: finishInterruptedLogout,
+  };
 };
 const never = () => new Promise(() => {});
 const answers = async () => 'signed-out';
@@ -88,7 +111,10 @@ beforeEach(() => {
   jest.spyOn(console, 'warn').mockImplementation(() => {});
   for (const store of Object.values(mockDevice)) store.clear();
   mockLock = 'open';
+  mockTime = 0;
   mockJar = 'open';
+  mockStorage = 'open';
+  mockAnswer = 'comes';
   mockMac = false;
 });
 afterEach(() => {
@@ -204,14 +230,50 @@ describe('a login after the logout', () => {
     expect(left()).toEqual([]);
   });
 
-  test('waits for the start that is still taking the old one out', async () => {
+  test.each([['a phone', false], ['a Mac', true]])('waits for the start that is still taking the old one out: %s', async (_name, mac) => {
     signedIn();
     const { logout } = await start();
     logout({ sendLogout: never });
     await turn();
+    mockMac = mac;
+    mockTime = 200;
     const { signIn } = await start({ wait: false });
-    await signIn('right');
+    const login = signIn('right');
     await pass(60);
+    await login;
+    expect(left()).toEqual(['creds_token', 'new session']);
+  });
+
+  test('waits for a logout under way', async () => {
+    signedIn();
+    const { logout, signIn } = await start();
+    const out = logout({ sendLogout: () => new Promise(done => setTimeout(done, 3000, 'signed-out')) });
+    await pass(1);
+    const login = signIn('right');
+    await pass(60);
+    await Promise.all([out, login]);
+    expect(left()).toEqual(['creds_token', 'new session']);
+  });
+
+  test('is kept when it comes from the notice that the old one has ended', async () => {
+    signedIn();
+    const { logout, signInAgain } = await start();
+    await logout({ sendLogout: answers });
+    await signInAgain();
+    await pass(60);
+    await start();
+    expect(mockDevice.keychain.get('creds_token').password).toBe('new');
+  });
+
+  test('counts as failed when the mark of the logout stays: the next start would take it out', async () => {
+    signedIn();
+    const { logout, signIn } = await start();
+    await logout({ sendLogout: answers });
+    mockStorage = 'refuses';
+    await expect(signIn('right')).rejects.toThrow('storage');
+    expect(left()).toEqual([]);
+    mockStorage = 'open';
+    await signIn('right');
     expect(left()).toEqual(['creds_token', 'new session']);
   });
 
@@ -229,4 +291,67 @@ describe('a login after the logout', () => {
     await pass(60);
     expect(left()).toEqual(['creds_token', 'new session']);
   });
+});
+
+// AO3 shows its form to nobody who is signed in: with its cookie left here every further try would fail.
+describe('a login that AO3 takes, but that fails here', () => {
+  test.each([['is lost'], ['is an error'], ['shows no session']])('because its answer %s, leaves nobody signed in', async answer => {
+    const { signIn, signInAgain } = await start();
+    mockAnswer = answer;
+    await expect(signInAgain()).rejects.toBeTruthy();
+    expect(left()).toEqual([]);
+    mockAnswer = 'comes';
+    await signIn('right');
+    expect(left()).toEqual(['creds_token', 'new session']);
+  });
+
+  // An earlier version left the cookie alone. A token is there when the page still shows its form after a
+  // login from the notice.
+  test.each([[[]], [['creds_token']]])('does so also when AO3 has the reader signed in already: %j', async stored => {
+    const { signIn } = await start();
+    mockDevice.cookies.add('new session');
+    for (const service of stored) mockDevice.keychain.set(service, { password: 'new' });
+    await expect(signIn('right')).rejects.toBeTruthy();
+    expect(left()).toEqual([]);
+    await signIn('right');
+    expect(left()).toEqual(['creds_token', 'new session']);
+  });
+
+});
+
+// Cloudflare's, for one, without which AO3 may not answer.
+test('the other cookies stay when AO3 says no to a login, and when it says yes', async () => {
+  const { signIn } = await start();
+  const { pacedFetch } = require('../../main/web/pacedFetch');
+  const answer = pacedFetch.getMockImplementation();
+  pacedFetch.mockImplementation(async (...request) => {
+    mockDevice.cookies.add('clearance');
+    return answer(...request);
+  });
+  await expect(signIn('wrong')).rejects.toThrow('Wrong username or password');
+  expect(left()).toEqual(['clearance']);
+  mockDevice.cookies.clear();
+  await signIn('right');
+  expect(left()).toEqual(['creds_token', 'clearance', 'new session']);
+});
+
+test('on a Mac the cookies go at once, though the reader leaves the question of macOS open', async () => {
+  signedIn();
+  const { logout } = await start();
+  logout({ sendLogout: never });
+  await turn();
+  mockMac = true;
+  mockLock = 'waits';
+  await start();
+  expect([...mockDevice.cookies]).toEqual([]);
+});
+
+test('what waits for the start goes on when the keychain refuses', async () => {
+  signedIn();
+  const { logout } = await start();
+  logout({ sendLogout: never });
+  await turn();
+  mockLock = 'refuses';
+  const { openScreen } = await start({ wait: false });
+  await expect(openScreen()).resolves.toBeUndefined();
 });
