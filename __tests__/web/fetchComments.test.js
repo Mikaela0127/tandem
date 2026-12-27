@@ -7,6 +7,7 @@ import ky from 'ky';
 import { ao3Pacer, RateLimitedError } from '../../main/web/ao3Pace';
 import { noticeUnlessShown } from '../../main/web/pauseNotice';
 import { fetchComments } from '../../main/web/worksScreen/fetchComments';
+import { deviceLog, refusedPage, SESSION } from '../helpers/deviceLog';
 
 const answer = text => ky.get.mockReturnValueOnce({ text: async () => text });
 const fail = error => ky.get.mockReturnValueOnce({ text: async () => { throw error; } });
@@ -62,6 +63,17 @@ test('a failed request throws', async () => {
   fail(new Error('Network request failed'));
   await expect(load()).rejects.toThrow('Network request failed');
   expect(noticeUnlessShown).not.toHaveBeenCalled();
+});
+
+test("refused comments leave their status and address in the device's log, not the login session sent with them", async () => {
+  const { console: device, lines } = deviceLog();
+  console.error.mockImplementation(device.error);
+  const error = refusedPage(404, 'https://archiveofourown.org/comments/show_comments?work_id=5&page=1');
+  fail(error);
+  await expect(load()).rejects.toBe(error);
+  expect(lines).toEqual([expect.stringContaining('status code 404: GET https://archiveofourown.org/comments')]);
+  expect(lines[0]).not.toContain(SESSION);
+  expect(error.response.status).toBe(404);
 });
 
 test.each([

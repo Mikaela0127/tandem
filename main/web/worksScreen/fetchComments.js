@@ -1,5 +1,6 @@
 import ky from 'ky';
 import { ao3Pacer, RateLimitedError } from '../ao3Pace';
+import { hideFromLog } from '../hideFromLog';
 import { noticeUnlessShown, showPauseNotice } from '../pauseNotice';
 import { AO3_USER_AGENT } from '../userAgent';
 import { commentText } from '../../translation/commentText';
@@ -159,6 +160,7 @@ export async function fetchComments(setCannotNext, setStep, preferHTML, singleCh
     setCannotNext(response.includes('$j("#comments_placeholder").html("");') || response.includes('<span class=\\"disabled\\">Next &#8594;<\\/span>'))
     return comments.reverse();
   } catch (error) {
+    hideFromLog(error);
     console.error("Error fetching chapters:", error);
     if (error instanceof RateLimitedError) noticeUnlessShown(error);
     throw error;
