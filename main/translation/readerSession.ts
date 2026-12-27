@@ -188,6 +188,7 @@ export interface ReaderSession {
   stop(): void;
   resume(): void;
   approve(): void;
+  ask(): void; // offers what waits for approve() to deps.approve once more
   dispose(): void;
   texts(seg: unknown): { source: string; translation: string } | null;
   progress(): SessionProgress;
@@ -1103,6 +1104,10 @@ export function createReaderSession(input: SessionInput, deps: SessionDeps): Rea
       if (!stopped) approved = true;
       if (halt) report();
       else pump();
+    },
+    // `approve` can have more than one reason to say no: once the first is settled, it is asked for the next.
+    ask() {
+      if (!disposed && awaiting && !halt) proceed();
     },
     dispose() {
       if (disposed) return;
