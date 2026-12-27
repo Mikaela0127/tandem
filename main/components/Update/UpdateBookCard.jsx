@@ -215,6 +215,7 @@ const UpdateBookCard = ({ update, workDAO, theme, onPress, style }) => {
         <TouchableOpacity
           onPress={handleDownloadPress}
           style={{ right: 8}}
+          hitSlop={12}
           accessibilityRole="button"
           accessibilityLabel={downloadLabel()}
           // iOS adds this label to the card's text: only a state belongs there.

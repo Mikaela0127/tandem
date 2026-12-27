@@ -64,6 +64,11 @@ afterEach(() => {
   jest.restoreAllMocks();
 });
 
+// Around it lies the card, which opens the work.
+test('a finger beside the arrow still meets it', () => {
+  expect(button().hitSlop).toBe(12);
+});
+
 test('a chapter that is tried again is on one of the lists at any time', async () => {
   const states = [];
   AsyncStorage.setItem.mockImplementation(async (...given) => {

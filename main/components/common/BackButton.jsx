@@ -23,6 +23,7 @@ export default function BackButton({ onPress, color, style, page }) {
     <TouchableOpacity
       onPress={onPress}
       style={style}
+      hitSlop={12}
       accessibilityRole="button"
       accessibilityLabel={t('general_back')}
     >
