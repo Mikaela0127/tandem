@@ -50,7 +50,8 @@ jest.mock('react-i18next', () => {
   const t = key => key;
   return { useTranslation: () => ({ t }) };
 });
-jest.mock('@react-navigation/native', () => ({ useIsFocused: () => true, useNavigation: () => ({ goBack: () => {} }) }));
+let mockFocused = true;
+jest.mock('@react-navigation/native', () => ({ useIsFocused: () => mockFocused, useNavigation: () => ({ goBack: () => {} }) }));
 jest.mock('@react-native-async-storage/async-storage', () => ({ getItem: async () => null }));
 jest.mock('../../main/components/common/AppModal', () => 'Modal');
 jest.mock('../../main/components/common/AccessibleSlider', () => 'Slider');
@@ -98,10 +99,8 @@ const everyTable = () => {
   const names = mockDb.raw.prepare("SELECT name FROM sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite_%'").all();
   return Object.fromEntries(names.map(({ name }) => [name, mockDb.raw.prepare(`SELECT * FROM ${name}`).all()]));
 };
-// Reads in one chapter, goes on to the next, reads there and leaves. Tells which tables that changed.
-const read = async isIncognitoMode => {
-  mockDb.raw.exec(`UPDATE settings SET isIncognitoMode = ${Number(isIncognitoMode)}`);
-  const before = everyTable();
+const incognito = on => mockDb.raw.exec(`UPDATE settings SET isIncognitoMode = ${Number(on)}`);
+const open = async () => {
   const db = await database.open();
   const params = {
     initialChapterData: { workId: '7', workTitle: 'Work', chapterIndex: 0, chapterId: 71, htmlContent: '<p>One</p>', hasNextChapter: true },
@@ -113,7 +112,15 @@ const read = async isIncognitoMode => {
     progressDAO: new ProgressDAO(db),
     settingsDAO: new SettingsDAO(db),
   };
-  await act(async () => { tree = create(<ReaderWrapper route={{ params }} />); });
+  const page = () => <ReaderWrapper route={{ params }} />;
+  await act(async () => { tree = create(page()); });
+  return { again: () => act(async () => { tree.update(page()); }) };
+};
+// Reads in one chapter, goes on to the next, reads there and leaves. Tells which tables that changed.
+const read = async isIncognitoMode => {
+  incognito(isIncognitoMode);
+  const before = everyTable();
+  await open();
   await moveIn(71);
   await act(async () => tree.root.findByType(ChapterReader).props.onNextChapter());
   expect(tree.root.findByType(ChapterReader).props.chapterID).toBe(72);
@@ -146,4 +153,42 @@ test('reading is kept: the places, the chapter read last, the history and the or
 test('reading in incognito mode leaves everything as it was', async () => {
   expect(await read(true)).toEqual([]);
   expect(addToDownloadQueue).not.toHaveBeenCalled();
+});
+
+// The sidebar has the switch, beside a page that lies over the reader: Preferences, by its keys.
+const switchOver = async (reader, on) => {
+  mockFocused = false;
+  await reader.again();
+  incognito(on);
+  mockFocused = true;
+  await reader.again();
+};
+const place = () => everyTable().progress_entries;
+
+test('incognito mode counts from the moment it is switched on, in the middle of a chapter', async () => {
+  incognito(false);
+  const reader = await open();
+  await moveIn(71);
+  expect(place()).toMatchObject([{ chapterID: 71, progress: 0.5 }]);
+  await switchOver(reader, true);
+  expect(JSON.stringify(tree.toJSON())).toContain('reader_incognito_mode');
+  await say('scroll', 71, { progress: 0.9, anchor: { seg: 9, offset: 0 } });
+  await act(async () => { jest.advanceTimersByTime(5000); });
+  await act(async () => tree.unmount());
+  expect(place()).toMatchObject([{ chapterID: 71, progress: 0.5 }]);
+});
+
+test('and so does switching it off, which does not move the page', async () => {
+  incognito(true);
+  const reader = await open();
+  await moveIn(71);
+  expect(place()).toEqual([]);
+  mockDb.raw.exec("INSERT INTO progress_entries (workId, chapterID, progress) VALUES ('7', 71, 0.1)");
+  const told = jest.spyOn(tree.root.findByType(ChapterReader).props.progressDAO, 'getPosition');
+  await switchOver(reader, false);
+  expect(told).not.toHaveBeenCalled();
+  await say('scroll', 71, { progress: 0.9, anchor: { seg: 9, offset: 0 } });
+  await act(async () => { jest.advanceTimersByTime(5000); });
+  await act(async () => tree.unmount());
+  expect(place()).toMatchObject([{ chapterID: 71, progress: 0.9 }]);
 });

@@ -201,8 +201,10 @@ const ChapterReader = ({
     };
   }, [htmlContent]);
 
-  // Load settings when component mounts
+  const focused = useIsFocused();
+  // Again when a page that lay over the reader is gone: incognito mode can be switched there.
   useEffect(() => {
+    if (!focused) return;
     const loadSettings = async () => {
       try {
         const settings = await settingsDAO.getSettings();
@@ -215,9 +217,11 @@ const ChapterReader = ({
     };
 
     loadSettings();
-  }, [settingsDAO]);
+  }, [settingsDAO, focused]);
 
-  // Load initial progress when chapterID changes and not in incognito
+  // Load initial progress when chapterID changes and not in incognito. Once for a chapter: the page
+  // stays where it is when incognito mode is switched.
+  const placedRef = useRef(null);
   useEffect(() => {
     let cancelled = false;
     const loadInitialProgress = async () => {
@@ -233,6 +237,7 @@ const ChapterReader = ({
         setScrollProgress(0); // Ensure progress is 0 in incognito
         positionRestoredRef.current = true;
         positionLoadedRef.current = true;
+        placedRef.current = chapterKey;
         return;
       }
 
@@ -245,6 +250,7 @@ const ChapterReader = ({
           currentProgressRef.current = savedProgress;
           anchorRef.current = anchor;
           positionLoadedRef.current = true;
+          placedRef.current = chapterKey;
           if (savedProgress > 0 || anchor) {
             pendingPositionRef.current = { key: `${workId}:${chapterID}`, progress: savedProgress, anchor };
             sendWebViewCommand('restorePosition', pendingPositionRef.current);
@@ -268,7 +274,7 @@ const ChapterReader = ({
     };
 
     // Only load initial progress if incognito mode is determined
-    if (typeof isIncognitoMode === 'boolean') {
+    if (typeof isIncognitoMode === 'boolean' && placedRef.current !== chapterKey) {
       loadInitialProgress();
     }
     return () => {
@@ -488,7 +494,6 @@ const ChapterReader = ({
   // On a phone the comments cover everything. Android's buttons under them are dressed as they show,
   // again for another paper, and whenever the app comes back: React Native then goes by its theme.
   // A page opened from the comments has the buttons for itself.
-  const focused = useIsFocused();
   useEffect(() => {
     if (!commentsVisible || !focused) return undefined;
     dressDialog(currentTheme);
