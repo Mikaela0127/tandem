@@ -1,23 +1,28 @@
 import notifee, { AndroidImportance } from 'react-native-notify-kit';
-import { addFailedDownload, getDownloadQueue, isQueued, removeDownload } from './DownloadQueue';
+import { addFailedDownloads, getDownloadQueue, isQueued, queueWaiting, removeDownloads } from './DownloadQueue';
 import { DeviceEventEmitter } from 'react-native';
 import i18n from 'i18next';
 import { downloadChapter, isDownloaded } from './Downloader';
 import { notify } from '../utils/notify';
+import { RateLimitedError } from '../web/ao3Pace';
+import { failureKind, isAboutWork } from '../web/updateScope';
 
 const CHANNEL_ID = 'download_channel';
 const NOTIFICATION_ID = 'download_progress';
+// AO3 or the network failing so many chapters in a row is down: the rest would fail too.
+const MAX_FAILURES_IN_A_ROW = 5;
 
 let isProcessing = false;
 
 // Helper function for the delay
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
-async function downloadTask(item) {
+// `failures`: how often AO3 or the network has just failed. Each time there is twice as long to wait.
+async function downloadTask(item, failures) {
   try {
     const minDelay = 1500;
     const maxDelay = 4000;
-    const randomDelay = Math.floor(Math.random() * (maxDelay - minDelay + 1) + minDelay);
+    const randomDelay = Math.floor(Math.random() * (maxDelay - minDelay + 1) + minDelay) * 2 ** failures;
 
     if (await isDownloaded(item.workId, item.chapterId)) {
       console.log(`Chapter ${item.chapterId} from work ${item.workId} is already downloaded. Skipping...`);
@@ -55,8 +60,10 @@ export async function processQueue() {
 
   let failedCount = 0;
   let successCount = 0;
+  let failuresInARow = 0;
 
   try {
+    await queueWaiting();
     let queue = await getDownloadQueue();
     let initialTotal = queue.length;
     let processed = 0;
@@ -97,17 +104,24 @@ export async function processQueue() {
         },
       });
 
+      let done = [item];
       try {
-        await downloadTask(item);
+        if (await downloadTask(item, failuresInARow)) failuresInARow = 0;
         successCount++;
       } catch (error) {
         console.error(`Download failed:`, error);
-        failedCount++;
+        const waits = !isAboutWork(error, failureKind(error, e => e instanceof RateLimitedError));
+        failuresInARow = waits ? failuresInARow + 1 : 0;
         // A backup restored meanwhile brought its own queue and failures.
-        if (await isQueued(item)) await addFailedDownload(item, error.message);
+        if (await isQueued(item)) {
+          const failed = failuresInARow < MAX_FAILURES_IN_A_ROW ? done : await getDownloadQueue();
+          if (await addFailedDownloads(failed, error.message, waits)) done = failed;
+        }
+        // Those that were told as failed before, and wait still, are no news.
+        failedCount += done.filter(download => !(waits && download.waits)).length;
       } finally {
-        await removeDownload(item);
-        processed++;
+        await removeDownloads(done);
+        processed += done.length;
       }
     }
 

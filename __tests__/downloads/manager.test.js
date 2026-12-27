@@ -13,19 +13,22 @@ jest.mock('../../main/web/worksScreen/fetchChapter', () => ({ fetchChapter: jest
 
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import RNFS from 'react-native-fs';
+import notifee from 'react-native-notify-kit';
 import { processQueue } from '../../main/downloads/DownloadManager';
-import { getDownloaded } from '../../main/downloads/Downloader';
+import { getDownloaded, isDownloaded } from '../../main/downloads/Downloader';
 import { addToDownloadQueue, getDownloadQueue } from '../../main/downloads/DownloadQueue';
 import { fetchChapter } from '../../main/web/worksScreen/fetchChapter';
 
 const item = (workId, chapterId) => ({ workId, chapterId });
 const failed = async () => JSON.parse((await AsyncStorage.getItem('failedDownloads')) ?? '[]');
 const answer = status => Object.assign(new Error(`Request failed with status code ${status}`), { response: { status } });
+const OFFLINE = new TypeError('Network request failed');
 
 beforeEach(async () => {
   for (const how of ['log', 'warn', 'error']) jest.spyOn(console, how).mockImplementation(() => {});
   jest.spyOn(global, 'setTimeout').mockImplementation(fn => { fn(); });
   await AsyncStorage.clear();
+  notifee.displayNotification.mockClear();
   RNFS.disk.clear();
   RNFS.disk.set('/doc', null);
   RNFS.fails = () => {};
@@ -34,6 +37,84 @@ beforeEach(async () => {
 });
 afterEach(() => jest.restoreAllMocks());
 
+test('a start without a network loses no waiting chapter, and the next start downloads them all', async () => {
+  const waiting = [71, 72, 73, 74, 75, 76, 77, 78].map(id => item('7', id));
+  await addToDownloadQueue(waiting);
+  fetchChapter.mockRejectedValue(OFFLINE);
+  await processQueue();
+  // Not each of them is tried: the rest would fail too.
+  expect(fetchChapter).toHaveBeenCalledTimes(5);
+  // Nothing goes on, and so it shows: the reader can tap on any of them.
+  expect(await getDownloadQueue()).toEqual([]);
+  expect(await failed()).toHaveLength(8);
+
+  fetchChapter.mockImplementation(async (workId, chapterId) => [`<p>${workId} ${chapterId}</p>`, '']);
+  await processQueue();
+  expect(await getDownloadQueue()).toEqual([]);
+  expect(await failed()).toEqual([]);
+  for (const { workId, chapterId } of waiting) {
+    expect(await getDownloaded(workId, chapterId)).toEqual([`<p>${workId} ${chapterId}</p>`, '']);
+  }
+});
+
+test('the other chapters are downloaded when AO3 fails only once, after a longer wait', async () => {
+  await addToDownloadQueue([item('7', 71), item('7', 72), item('7', 73)]);
+  fetchChapter.mockRejectedValueOnce(answer(502));
+  jest.spyOn(Math, 'random').mockReturnValue(0);
+  await processQueue();
+  expect(setTimeout.mock.calls.map(([, ms]) => ms)).toEqual([1500, 3000, 1500]);
+  expect((await failed()).map(({ chapterId }) => chapterId)).toEqual([71]);
+  expect(await getDownloaded('7', 73)).toEqual(['<p>7 73</p>', '']);
+  // With whatever is downloaded next.
+  await addToDownloadQueue([item('8', 81)]);
+  await processQueue();
+  expect(await failed()).toEqual([]);
+  expect(await getDownloaded('7', 71)).toEqual(['<p>7 71</p>', '']);
+});
+
+test('a chapter that AO3 fails again at each start is told once', async () => {
+  const told = () => notifee.displayNotification.mock.calls.filter(([{ id }]) => id === 'download_summary').length;
+  await addToDownloadQueue([item('7', 71)]);
+  fetchChapter.mockRejectedValue(answer(500));
+  await processQueue();
+  expect(told()).toBe(1);
+  await processQueue();
+  await processQueue();
+  expect(fetchChapter).toHaveBeenCalledTimes(3);
+  expect(told()).toBe(1);
+  expect(await failed()).toHaveLength(1);
+});
+
+test('chapters that AO3 fails each time do not keep the others from their turn', async () => {
+  const broken = [71, 72, 73, 74, 75, 76, 77];
+  await addToDownloadQueue([...broken, 81, 82].map(id => item('7', id)));
+  fetchChapter.mockImplementation(async (workId, chapterId) => {
+    if (broken.includes(chapterId)) throw answer(500);
+    return ['<p>text</p>', ''];
+  });
+  await processQueue();
+  await processQueue();
+  expect(await isDownloaded('7', 81)).toBe(true);
+  expect(await isDownloaded('7', 82)).toBe(true);
+  expect((await failed()).map(({ chapterId }) => chapterId).sort()).toEqual(broken);
+});
+
+test('the queue of a backup that is restored during an outage stays as it is', async () => {
+  const restored = [item('2', 21), item('2', 22)];
+  await addToDownloadQueue([71, 72, 73, 74, 75, 76].map(id => item('7', id)));
+  fetchChapter.mockImplementation(async (workId, chapterId) => {
+    if (chapterId !== 75) throw OFFLINE;
+    await AsyncStorage.setItem('downloadQueue', JSON.stringify(restored));
+    await AsyncStorage.setItem('failedDownloads', '[]');
+    fetchChapter.mockResolvedValue(['<p>text</p>', '']);
+    throw OFFLINE;
+  });
+  await processQueue();
+  expect(await failed()).toEqual([]);
+  expect(await getDownloaded('2', 21)).toEqual(['<p>text</p>', '']);
+  expect(await getDownloaded('2', 22)).toEqual(['<p>text</p>', '']);
+});
+
 test('a chapter that is gone fails alone', async () => {
   await addToDownloadQueue([item('7', 71), item('7', 72)]);
   fetchChapter.mockRejectedValueOnce(answer(404));
@@ -41,6 +122,9 @@ test('a chapter that is gone fails alone', async () => {
   expect(await getDownloadQueue()).toEqual([]);
   expect(await failed()).toEqual([expect.objectContaining(item('7', 71))]);
   expect(await getDownloaded('7', 72)).toEqual(['<p>7 72</p>', '']);
+  // Nothing would change at the next try, until the reader asks for it.
+  await processQueue();
+  expect(fetchChapter).toHaveBeenCalledTimes(2);
 });
 
 test('a chapter that cannot be saved has not been downloaded', async () => {

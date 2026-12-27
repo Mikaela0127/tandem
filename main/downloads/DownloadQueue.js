@@ -58,24 +58,37 @@ export async function isQueued(item) {
   return indexIn(await getDownloadQueue(), item) >= 0;
 }
 
-// Takes `item` off the queue. By name: a restored backup can bring another queue meanwhile.
-export async function removeDownload(item) {
+// Takes these off the queue. By name: a restored backup can bring another queue meanwhile.
+export async function removeDownloads(items) {
   try {
     await changeQueue(queue => {
-      const at = indexIn(queue, item);
-      return at < 0 ? undefined : queue.filter((_, i) => i !== at);
+      const left = queue.filter(q => indexIn(items, q) < 0);
+      return left.length < queue.length ? left : undefined;
     });
   } catch (error) {
     console.error('Error popping from queue:', error);
   }
 }
 
-export async function addFailedDownload(item, reason) {
+// `waits`: AO3 or the network failed, not the chapters. They are tried again with the next downloads.
+export async function addFailedDownloads(items, reason, waits) {
+  const failures = items.map(item => ({ ...item, failedAt: Date.now(), reason, waits }));
   try {
-    await changeFailures(list => [...list, { ...item, failedAt: Date.now(), reason }]);
+    // Before the earlier ones: else those that fail each time would always have the first tries.
+    return await changeFailures(list => [...failures, ...list]);
   } catch (error) {
     console.warn('Storage Error', error);
   }
+}
+
+// Puts the failed ones that wait back on the queue.
+export async function queueWaiting() {
+  const waiting = (await read(FAILED_LIST_KEY)).filter(({ waits }) => waits);
+  if (!waiting.length) return;
+  const queued = await addToDownloadQueue(
+    waiting.map(({ workId, chapterId, waits }) => ({ workId, chapterId, waits })),
+  );
+  if (queued) await changeFailures(list => list.filter(({ waits }) => !waits));
 }
 
 // Before the chapter is tried again.
