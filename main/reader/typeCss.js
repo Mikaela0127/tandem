@@ -4,12 +4,10 @@
 import i18n from 'i18next';
 import { Platform } from 'react-native';
 import { IS_TABLET, readerLine } from '../utils/tablet';
-import { escapeStyleText } from '../web/worksScreen/serializeHtml';
+import { escapeStyleText, OWN_LOOK } from '../web/worksScreen/serializeHtml';
 import { textSize } from './readerSettings';
 
 const STYLE_IDS = ['tdm-type-font', 'tdm-type'];
-// On the elements whose class the work's CSS names.
-export const OWN_LOOK = 'data-tdm-own';
 // What the page has under the text without anything that needs more.
 export const PAGE_ROOM = 120;
 

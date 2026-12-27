@@ -108,17 +108,40 @@ describe("a work's own CSS", () => {
     expect(html.indexOf('<script>')).toBeLessThan(html.indexOf('</style>'));
   });
 
-  test('what it gives a look of its own is marked, for the text settings to leave alone', async () => {
+  // The page of a work with this text and this CSS, read from AO3 and as a download.
+  const [fetched, downloaded] = [false, true].map(isFile => async (text, css = '') => {
+    await page('');
+    const style = css && `<style>${css}</style>`;
+    getUrl.mockResolvedValue(`<html><body><div id="workskin">${style}${text}</div></body></html>`);
+    isDownloaded.mockResolvedValueOnce(isFile);
+    if (isFile) getDownloaded.mockResolvedValueOnce(await fetchChapter('7', 71));
+    return fetchChapterWithTheme('7', 71);
+  });
+  const ways = [['read from AO3', fetched], ['downloaded', downloaded]];
+
+  test.each(ways)('what it gives a look of its own is marked, for the text settings to leave alone (%s)', async (_, open) => {
     const css = '#workskin .sms, #workskin p.Letter:first-child { padding: .5em; } #workskin .userstuff p { margin: 1.5em; }';
     const text =
       '<div class="userstuff"><p align="left" class="you sms">.sms class="sms"</p><p class="MsoNormal">a</p>' +
       '<div class="Letter" align="left"><p>b</p></div><p class="letter smsx">c</p><p>d</p></div>';
-    const html = await page(text, css);
-    expect(html).toContain(
+    expect(await open(text, css)).toContain(
       '<div class="userstuff" data-tdm-own=""><p align="left" class="you sms" data-tdm-own="">.sms class="sms"</p><p class="MsoNormal">a</p>' +
         '<div class="Letter" data-tdm-own="" align="left"><p>b</p></div><p class="letter smsx">c</p><p>d</p></div>',
     );
-    expect(await page(text)).toContain(text);
+    expect(await open(text)).toContain(text);
+  });
+
+  test.each(ways)('its text cannot take the marks apart, or set them itself (%s)', async (_, open) => {
+    const css = '#workskin .own { color: red; }';
+    // Written as it is, whatever quotes, brackets and names its values and its text have.
+    const text =
+      '<p title=" class=">one own <img alt="x onerror=go() y"></p><p class="&quot;&gt; own&amp;" id="a">"own"</p>' +
+      '<p title="&quot; class=&quot;own&quot;">class="own"</p>';
+    expect(await open(text, css)).toContain(text);
+    expect(await open('<p class="&quot;&gt; own" align="left">a</p>', css)).toContain(
+      '<p class="&quot;&gt; own" data-tdm-own="" align="left">a</p>',
+    );
+    expect(await open('<p data-tdm-own="" class="a">a</p>', css)).toContain('<p class="a">a</p>');
   });
 });
 

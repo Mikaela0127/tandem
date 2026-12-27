@@ -2,7 +2,7 @@ import { PixelRatio } from 'react-native';
 import { pageVariables } from '../../reader/pageTheme';
 import { readerTheme } from '../../reader/papers';
 import { loadedReaderSettings } from '../../reader/readerSettings';
-import { fontWait, OWN_LOOK, pageTypeCss, typeStyles } from '../../reader/typeCss';
+import { fontWait, pageTypeCss, typeStyles } from '../../reader/typeCss';
 import { getDownloaded, isDownloaded } from '../../downloads/Downloader';
 import getUrl from '../requestManager';
 import { escapeStyleText, sanitizeStoredHtml, serializeElement } from './serializeHtml';
@@ -60,8 +60,10 @@ export async function fetchChapter(workId, chapterId, noWebview = false, signal)
     }
   }
 
-  return [serializeElement(chapterDiv), cssStyles ];
+  return [serializeElement(chapterDiv, classesIn(cssStyles)), cssStyles];
 }
+
+const classesIn = css => new Set(Array.from(css.matchAll(/\.(-?[_a-z][\w-]*)/gi), ([, name]) => name));
 
 export async function fetchChapterWithTheme(workId, chapterId, currentTheme = null) {
 
@@ -78,7 +80,7 @@ export async function fetchChapterWithTheme(workId, chapterId, currentTheme = nu
   const content = await dataSource(workId, chapterId);
   if (!content) throw new Error(`No chapter text for work ${workId}`);
   const [rawHtml, cssStyles] = content;
-  const chapterHtml = isDL ? sanitizeStoredHtml(rawHtml) : rawHtml;
+  const chapterHtml = isDL ? sanitizeStoredHtml(rawHtml, classesIn(cssStyles)) : rawHtml;
 
   const completeHtml = await createCompleteHtml(chapterHtml, cssStyles, currentTheme);
 
@@ -139,16 +141,6 @@ function getElementText(element) {
 // <base> stay unrestricted.
 export const READER_PAGE_POLICY =
   '<meta http-equiv="Content-Security-Policy" content="script-src \'none\'; object-src \'none\'">';
-
-// Marks what has a class that the work's CSS names, for the reader's text settings to leave alone. In
-// such HTML a "<" opens a tag and nothing else (serializeHtml.js).
-function markOwnLooks(html, css) {
-  const named = new Set(Array.from(css.matchAll(/\.(-?[_a-z][\w-]*)/gi), ([, name]) => name));
-  if (named.size === 0) return html;
-  return html.replace(/<[a-z][^<>]*? class="([^"]*)"/gi, (tag, classes) =>
-    classes.split(/\s+/).some(name => named.has(name)) ? `${tag} ${OWN_LOOK}=""` : tag,
-  );
-}
 
 // Without a smallest scale, Android gives the page's window the size of the whole page zoomed out, as
 // soon as a table or a line in it is too wide: a screen, a side and the end are not where they show then.
@@ -263,7 +255,7 @@ export async function createCompleteHtml(chapterHtml, cssStyles, appTheme) {
 </head>
 <body>
   <div id="workskin">
-    ${markOwnLooks(chapterHtml, cssStyles || '')}
+    ${chapterHtml}
   </div>
 </body>
 </html>`;

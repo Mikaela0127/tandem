@@ -7,6 +7,11 @@
 // AO3 wraps around them: headings, notes, landmarks) are written. Anything else is
 // unwrapped: its text and allowed children are kept, the element is not. Work-skin
 // CSS is collected separately by fetchChapter.js, so <style> elements are dropped.
+//
+// `named`: the classes that this CSS names. An element with one of them is marked, for
+// the reader's text settings to leave alone. Here and not in the finished HTML, where a
+// value or a text can look like an attribute.
+export const OWN_LOOK = 'data-tdm-own';
 
 const ALLOWED_ELEMENTS = new Set([
   'a', 'abbr', 'acronym', 'address', 'b', 'big', 'blockquote', 'br', 'caption',
@@ -75,12 +80,12 @@ export function isSafeUrl(value, { allowMailto = true } = {}) {
   return name === 'http' || name === 'https' || (allowMailto && name === 'mailto');
 }
 
-function serializeAttributes(tag, element) {
+function serializeAttributes(tag, element, named) {
   let out = '';
   const attributes = element.attributes || [];
   for (let i = 0; i < attributes.length; i++) {
     const name = String(attributes[i].name);
-    const value = attributes[i].value;
+    let value = attributes[i].value;
     if (!ATTRIBUTE_NAME.test(name)) continue;
     const lower = name.toLowerCase();
     if (!ALLOWED_ATTRIBUTES.has(lower)) continue;
@@ -90,14 +95,14 @@ function serializeAttributes(tag, element) {
     if ((lower === 'id' || lower === 'name') && RESERVED_PREFIX.test(String(value))) continue;
     if (URL_ATTRIBUTES.has(lower) && !isSafeUrl(value, { allowMailto: tag === 'a' })) continue;
     if (lower === 'class' && /(^|\s)tdm-/i.test(String(value))) {
-      const classes = String(value)
+      value = String(value)
         .split(/\s+/)
         .filter(c => c && !RESERVED_PREFIX.test(c))
         .join(' ');
-      if (classes) out += ` class="${escapeAttribute(classes)}"`;
-      continue;
+      if (!value) continue;
     }
     out += ` ${lower}="${escapeAttribute(value)}"`;
+    if (lower === 'class' && String(value).split(/\s+/).some(c => named?.has(c))) out += ` ${OWN_LOOK}=""`;
   }
   return out;
 }
@@ -134,7 +139,7 @@ function serializeMedia(element) {
   return `<span class="embedded-media"><a href="${escapeAttribute(url)}">${escapeText(url)}</a></span>`;
 }
 
-function serializeChildren(element) {
+function serializeChildren(element, named) {
   let html = '';
   const children = element.childNodes || [];
   for (let i = 0; i < children.length; i++) {
@@ -142,13 +147,13 @@ function serializeChildren(element) {
     if (child.nodeType === 3) {
       html += escapeText(child.nodeValue);
     } else if (child.nodeType === 1) {
-      html += serializeElement(child);
+      html += serializeElement(child, named);
     }
   }
   return html;
 }
 
-export function serializeElement(element) {
+export function serializeElement(element, named) {
   if (!element) return null;
   const tag = String(element.tagName || '').toLowerCase();
 
@@ -157,22 +162,22 @@ export function serializeElement(element) {
   if (MEDIA_ELEMENTS.has(tag)) return serializeMedia(element);
 
   if (!TAG_NAME.test(tag) || !ALLOWED_ELEMENTS.has(tag)) {
-    return serializeChildren(element);
+    return serializeChildren(element, named);
   }
 
-  const open = `<${tag}${serializeAttributes(tag, element)}>`;
+  const open = `<${tag}${serializeAttributes(tag, element, named)}>`;
   if (VOID_ELEMENTS.has(tag)) return open;
-  return `${open}${serializeChildren(element)}</${tag}>`;
+  return `${open}${serializeChildren(element, named)}</${tag}>`;
 }
 
 // Re-sanitises chapter HTML stored on the device (downloads, imported backups), which
 // may predate this serialiser or come from a file the reader imported. Idempotent.
-export function sanitizeStoredHtml(html) {
+export function sanitizeStoredHtml(html, named) {
   const { DOMParser } = require('react-native-html-parser');
   const doc = new DOMParser().parseFromString(
     `<html><body>${String(html || '')}</body></html>`,
     'text/html',
   );
   const body = doc.getElementsByTagName('body')[0];
-  return body ? serializeChildren(body) : '';
+  return body ? serializeChildren(body, named) : '';
 }
