@@ -1,6 +1,8 @@
 import { Work } from '../../storage/models/work';
 import { getJsonSettings } from '../../storage/jsonSettings';
 import { fetchChapters } from './fetchChapters';
+import { asReaderSees, fetchWorkQuietly, ownIdsOf } from './quietWork';
+import { readOnce } from './readOnce';
 import { workPageProblem } from './workPageCheck';
 import { processQueue } from '../../downloads/DownloadManager';
 import getUrl from '../requestManager';
@@ -243,6 +245,23 @@ export function extractWorkContent(doc) {
   return result;
 }
 
+// What the page of a work says, or null when it is none that can be read. `problem`: why it must not be saved.
+function readWorkPage(html) {
+  const doc = new DomParser().parseFromString(html, 'text/html');
+  if (!doc) return null;
+  const metadata = extractWorkMetadata(doc);
+  const content = extractWorkContent(doc);
+  const stats = { title: content.title, chapterStat: metadata.chapters };
+  return {
+    metadata,
+    content,
+    menu: extractChapters(doc),
+    posted: parseChapters(metadata.chapters).current,
+    stats,
+    problem: workPageProblem(stats),
+  };
+}
+
 // `rethrow`: a failed request rejects instead of resolving to null, so the library
 // update can tell AO3 failing (stop) from one work that is gone (skip).
 export async function fetchWorkFromWorkID(workId, workDAO, chapterDAO, force = false, downloadOnUpdate = false, noWebview = false, { rethrow = false } = {}) {
@@ -272,47 +291,51 @@ export async function fetchWorkFromWorkID(workId, workDAO, chapterDAO, force = f
     const url = `https://archiveofourown.org/works/${workId}?view_adult=true`;
     console.log(`[Web] Fetching work from: ${url}`);
 
-    const response = await getUrl(url, noWebview);
-    rememberDownloadLinks(workId, response);
-    const doc = new DomParser().parseFromString(response, 'text/html');
+    const read = readOnce(readWorkPage);
+    const stored = noWebview && {
+      work: await workDAO.get(workId),
+      chapters: await chapterDAO.getChaptersForWork(workId),
+    };
+    const { html, isGuests, guestIndex } = stored
+      ? await fetchWorkQuietly(workId, stored, read)
+      : { html: await getUrl(url, noWebview) };
+    rememberDownloadLinks(workId, html);
+    const page = read(html);
 
-    if (!doc) {
+    if (!page) {
       console.error(`Failed to parse HTML for work ${workId}`);
       return null;
     }
 
-    const metadata = extractWorkMetadata(doc);
-    const content = extractWorkContent(doc);
-
     // Tandem: a page that is not this work (workPageCheck.js) is a failed fetch.
-    const page = { title: content.title, chapterStat: metadata.chapters };
-    let problem = workPageProblem(page);
-    if (problem) {
-      console.error(`[Web] Work ${workId} not saved: ${problem}`);
+    if (page.problem) {
+      console.error(`[Web] Work ${workId} not saved: ${page.problem}`);
       return null;
     }
+    const { content } = page;
+    let { metadata } = page;
 
     const useIndex = (await getJsonSettings()).showChapterDate;
-    let rawChapters = useIndex
-      ? await fetchChapters(workId, noWebview)
-      : extractChapters(doc);
+    const fetchIndex = () => fetchChapters(workId, noWebview, isGuests ? ownIdsOf(stored) : null);
+    let rawChapters = page.menu;
+    if (useIndex) rawChapters = guestIndex?.length >= page.posted ? guestIndex : await fetchIndex();
 
     // Tandem: AO3's whole-work view (an account preference) has no chapter menu, nor has the page of
     // a work of one chapter; the index still lists the chapters. That one chapter is asked for only if
     // the work has, or had when it was read, chapters with ids of their own (from the index, or because
     // the author took others away): what was read and saved is under those.
     if (!useIndex && !rawChapters.length &&
-        (workPageProblem({ ...page, chaptersFound: 0 }) || (await chapterDAO.hadOwnIds(workId)))) {
-      rawChapters = await fetchChapters(workId, noWebview);
+        (workPageProblem({ ...page.stats, chaptersFound: 0 }) || (await chapterDAO.hadOwnIds(workId)))) {
+      rawChapters = await fetchIndex();
     }
 
-    problem = workPageProblem({ ...page, chaptersFound: rawChapters ? rawChapters.length : 0 });
+    const problem = workPageProblem({ ...page.stats, chaptersFound: rawChapters.length });
     if (problem) {
       console.error(`[Web] Work ${workId} not saved: ${problem}`);
       return null;
     }
 
-    if (!rawChapters || rawChapters.length === 0) {
+    if (rawChapters.length === 0) {
       console.log('No chapters found in dropdown. Assuming One-Shot.');
       rawChapters = [
         {
@@ -325,6 +348,10 @@ export async function fetchWorkFromWorkID(workId, workDAO, chapterDAO, force = f
             : Date.now(),
         },
       ];
+    }
+
+    if (isGuests) {
+      ({ metadata, chapters: rawChapters } = asReaderSees({ metadata, posted: page.posted, chapters: rawChapters }, stored));
     }
 
     const cleanChapters = rawChapters.map((ch, index) => ({

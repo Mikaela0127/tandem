@@ -1,0 +1,89 @@
+import getUrl from '../requestManager';
+import { readIndex } from './fetchChapters';
+
+// The library update asks for the page of a work without the reader's session where it can (requestManager.js).
+// Here is which page that is, whether it shows all of the work, and what it shows otherwise than the reader's own.
+
+const WORKS = 'https://archiveofourown.org/works';
+// What is stored for a work without an author's name (fetchWork.js).
+const ANONYMOUS = 'Anonymous';
+
+/** The ids that AO3 gave the stored chapters. That of a work of one chapter has none (storage/chapterIds.js). */
+export const ownIdsOf = ({ chapters }) => chapters.map(({ id }) => id).filter(id => id > 0);
+
+/**
+ * The page of a work: { html, isGuests, guestIndex }. `isGuests`: it is one for a guest. `guestIndex`: the chapters,
+ * where a guest had to ask for them first. `stored`: { work, chapters } as the library has them. `read` gives what a
+ * page of a work says, { problem, posted, menu, content }, or null.
+ */
+export async function fetchWorkQuietly(workId, stored, read) {
+  const url = `${WORKS}/${workId}?view_adult=true`;
+  let guestsPage;
+  const ask = (address, isEnough) => {
+    const keepIfEnough = html => {
+      if (!isEnough(html)) return false;
+      guestsPage = html;
+      return true;
+    };
+    return getUrl(url, true, { guest: { url: address, isEnough: keepIfEnough } });
+  };
+
+  // If a work has or will have a second chapter, its own address leads on to the first one and loses "view_adult" on
+  // the way: without cookies that ends at the notice before works for adults. The address of a chapter leads nowhere,
+  // nor does that of the whole work. That one is only for a work of one chapter: it can be long.
+  const ownIds = ownIdsOf(stored);
+  const known = Number(stored.work?.currentChapter) || 0;
+  let [first] = ownIds;
+  let guestIndex;
+  if (!first && known !== 1) {
+    // Added from a list, which names no chapters.
+    const html = await ask(`${WORKS}/${workId}/navigate?view_adult=true`, page => {
+      guestIndex = readIndex(page, workId);
+      return guestIndex.length > 0;
+    });
+    if (html !== guestsPage) return { html };
+    first = guestIndex[0].id;
+  }
+
+  // A guest's page can show less than the reader has seen. AO3 keeps pages for guests, so it can be an older one; and
+  // of a work of the reader's own, others do not see the chapters that are not posted yet, nor who wrote it if it is
+  // anonymous. The summary is with the first chapter.
+  const isNamed = stored.work && stored.work.author !== ANONYMOUS;
+  const showsAll = page => {
+    if (!page || page.problem || page.posted < known || (isNamed && !page.content.author)) return false;
+    const ids = page.menu.map(({ id }) => id);
+    return !ids.length || (ids[0] === first && ownIds.every(id => ids.includes(id)));
+  };
+  const address = first ? `${WORKS}/${workId}/chapters/${first}?view_adult=true` : `${url}&view_full_work=true`;
+  const html = await ask(address, page => showsAll(read(page)));
+  return html === guestsPage ? { html, isGuests: true, guestIndex } : { html };
+}
+
+// What AO3 writes in place of the tags that an account hides.
+const HIDDEN = { warnings: 'Show warnings', tags: 'Show additional tags' };
+const DAY = 24 * 60 * 60 * 1000;
+
+/**
+ * What a guest's page says of a work, as the reader's own would say it: where the two differ although the work is
+ * the same, what is stored stays.
+ */
+export function asReaderSees({ metadata, posted, chapters }, stored) {
+  const { work } = stored;
+  const kept = {};
+  for (const [field, words] of Object.entries(HIDDEN)) if (work?.[field]?.includes(words)) kept[field] = work[field];
+  // The day of the last update is that of the account's time zone.
+  if (posted === work?.currentChapter && Math.abs(metadata.updated - work.updated) <= DAY) kept.updated = work.updated;
+
+  const before = new Map(stored.chapters.map(chapter => [chapter.id, chapter]));
+  return {
+    metadata: { ...metadata, ...kept },
+    chapters: chapters.map(chapter => {
+      const old = before.get(chapter.id);
+      if (!old) return chapter;
+      // The menu cuts a long name and gives no dates. An account that sees whole works has no menu: what is stored
+      // for it came from the index, which has both.
+      const isCut = chapter.name.endsWith('...') && old.name?.startsWith(chapter.name.slice(0, -3));
+      return { ...chapter, name: isCut ? old.name : chapter.name, date: chapter.date ?? old.date };
+    }),
+  };
+}

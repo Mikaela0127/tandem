@@ -14,8 +14,8 @@ export const refused = (status, html = '', headers = {}) =>
   });
 
 /**
- * `work`: { id, title, chapters: [{ id, title, text, draft }], planned, adult, membersOnly, unrevealed, warnings,
- * tags, updated }. `account`: null while nobody is logged in, else what the reader has set there: { wholeWork,
+ * `work`: { id, title, chapters: [{ id, title, text, draft }], planned, adult, membersOnly, unrevealed, anonymous,
+ * warnings, tags, updated }. `account`: null while nobody is logged in, else what the reader has set there: { wholeWork,
  * hidesWarnings, hidesTags, isAuthor, updated }.
  */
 export function fakeAo3({ work, account = null, platform = 'android' }) {
@@ -128,6 +128,13 @@ const hiddenRow = (type, words) =>
   `<dt class="${type} tags">Tags:</dt><dd class="${type} tags"><ul class="commas"><li><strong><a data-remote="true" href="/tags/show_hidden">${words}</a></strong></li></ul></dd>`;
 const stat = (name, text) => `<dt class="${name}">${name}:</dt><dd class="${name}">${text}</dd>`;
 
+// BylineHelper#byline
+function byline({ anonymous }, reader) {
+  const name = '<a rel="author" href="/users/someone">someone</a>';
+  if (!anonymous) return name;
+  return reader?.isAuthor ? `Anonymous [${name}]` : 'Anonymous';
+}
+
 // `chapter`: the one on show, or null for the whole work.
 function workPage(it, shown, chapter, reader) {
   if (it.unrevealed) return layout(reader, '<p class="notice">This work is part of an ongoing challenge and will be revealed soon!</p>');
@@ -157,7 +164,7 @@ ${reader?.hidesTags ? hiddenRow('freeform', 'Show additional tags') : tagRow('fr
 <div id="workskin"><div class="preface group"><h2 class="title heading">
 ${it.membersOnly ? LOCK : ''}
 ${it.title}
-</h2><h3 class="byline heading"><a rel="author" href="/users/someone">someone</a></h3>${
+</h2><h3 class="byline heading">${byline(it, reader)}</h3>${
   !chapter || chapter === it.chapters[0] ? `<div class="summary module"><blockquote class="userstuff"><p>${it.summary ?? 'What it is about.'}</p></blockquote></div>` : ''}</div>
 <div id="chapters">${text}</div></div></div>`);
 }
