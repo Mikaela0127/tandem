@@ -9,6 +9,7 @@ import {
   RequestCancelledError,
   RequestTimeoutError,
   createPacer,
+  followUp,
   retryAfterMs,
 } from '../../main/web/ao3Pace';
 
@@ -279,6 +280,80 @@ describe('bulk requests', () => {
     await expect(pacer.run(async () => 'screen')).resolves.toBe('screen');
     release('bulk');
     await expect(slow).resolves.toBe('bulk');
+  });
+});
+
+// A page that AO3 does not give a guest is asked for again with the session (requestManager.js).
+describe('a bulk request that needs a second one', () => {
+  const guestThen = second => async () => followUp(second);
+
+  it('sends it in the same turn, before the rest of the queue and after the gap', async () => {
+    const c = clock();
+    const pacer = createPacer(c);
+    const sent = [];
+    const task = (name, answer) => async () => {
+      sent.push([name, c.t]);
+      return answer;
+    };
+    const first = pacer.run(task('guest', followUp(task('session', 'page'))), { bulk: true });
+    const next = pacer.run(task('next', 'other page'), { bulk: true });
+    await expect(first).resolves.toBe('page');
+    await expect(next).resolves.toBe('other page');
+    expect(sent.map(([name]) => name)).toEqual(['guest', 'session', 'next']);
+    expect(sent[1][1] - sent[0][1]).toBeGreaterThanOrEqual(BULK_GAP_MS);
+    expect(sent[2][1] - sent[1][1]).toBeGreaterThanOrEqual(BULK_GAP_MS);
+  });
+
+  it('waits out a pause that came between the two', async () => {
+    const c = clock();
+    const pacer = createPacer(c);
+    let sentAt;
+    const waiting = pacer.run(async () => {
+      pacer.noteRateLimited('45');
+      return followUp(async () => {
+        sentAt = c.t;
+        return 'page';
+      });
+    }, { bulk: true });
+    const pauseEnd = c.t + 45_000;
+    await expect(waiting).resolves.toBe('page');
+    expect(sentAt).toBeGreaterThan(pauseEnd);
+  });
+
+  it('tries the second once more after a 429, and the first not again', async () => {
+    const c = clock();
+    const pacer = createPacer(c);
+    const onBlocked = jest.fn();
+    const second = jest.fn(async () => 'page');
+    second.mockRejectedValueOnce(kyError(429, '45'));
+    const first = jest.fn(guestThen(second));
+    await expect(pacer.run(first, { bulk: true, onBlocked })).resolves.toBe('page');
+    expect(first).toHaveBeenCalledTimes(1);
+    expect(second).toHaveBeenCalledTimes(2);
+    expect(onBlocked).toHaveBeenCalledTimes(1);
+  });
+
+  it('gives up on a second that never answers', async () => {
+    const c = clock();
+    const pacer = createPacer(c);
+    const stuck = pacer.run(guestThen(() => new Promise(() => {})), { bulk: true, url: 'u' });
+    await new Promise(r => setImmediate(r));
+    expect([...c.timers.values()].map(timer => timer.ms)).toEqual([BULK_TIMEOUT_MS]);
+    c.fireTimers();
+    await expect(stuck).rejects.toBeInstanceOf(RequestTimeoutError);
+    await expect(pacer.run(async () => 'next', { bulk: true })).resolves.toBe('next');
+  });
+
+  it('does not send it any more once the caller has cancelled', async () => {
+    const pacer = createPacer(clock());
+    const ac = new AbortController();
+    const second = jest.fn();
+    const cancelled = pacer.run(async () => {
+      ac.abort();
+      return followUp(second);
+    }, { bulk: true, signal: ac.signal });
+    await expect(cancelled).rejects.toBeInstanceOf(RequestCancelledError);
+    expect(second).not.toHaveBeenCalled();
   });
 });
 

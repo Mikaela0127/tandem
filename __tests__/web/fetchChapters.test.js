@@ -65,11 +65,10 @@ describe('fetchChapters', () => {
 
   it('asks as an interactive request by default and as a background one when told', async () => {
     getUrl.mockResolvedValue(PAGE);
+    const index = 'https://archiveofourown.org/works/7/navigate?view_adult=true';
     await fetchChapters('7');
-    expect(getUrl).toHaveBeenLastCalledWith(
-      'https://archiveofourown.org/works/7/navigate?view_adult=true', false);
+    expect(getUrl).toHaveBeenLastCalledWith(index, false, expect.anything());
     await fetchChapters('7', true);
-    expect(getUrl).toHaveBeenLastCalledWith(
-      'https://archiveofourown.org/works/7/navigate?view_adult=true', true);
+    expect(getUrl).toHaveBeenLastCalledWith(index, true, expect.anything());
   });
 });

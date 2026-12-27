@@ -1,0 +1,574 @@
+// What the app asks of AO3 for a work by itself, in the library update and for downloads, and what that leaves there:
+// AO3 counts every page of a work that it gives to a logged-in reader as a visit, with its time. Here the requests
+// meet AO3's rules (helpers/fakeAo3.js) and the library is a real SQLite file.
+import { fakeAo3, refused } from '../helpers/fakeAo3';
+import { phoneDb } from '../helpers/phoneDb';
+import { BULK_GAP_MS } from '../../main/web/ao3Pace';
+
+const mockPhone = { platform: 'android', storage: new Map(), settings: {}, sleeps: [] };
+jest.mock('react-native', () => ({
+  Platform: { get OS() { return mockPhone.platform; } },
+  DeviceEventEmitter: { emit: () => {} },
+  Dimensions: { get: () => ({ width: 411, height: 914 }) },
+  PixelRatio: { getFontScale: () => 1 },
+}));
+jest.mock('ky', () => ({ __esModule: true, default: { get: (...args) => mockPhone.ao3.get(...args) } }));
+jest.mock('@react-native-async-storage/async-storage', () => ({
+  __esModule: true,
+  default: {
+    getItem: async key => mockPhone.storage.get(key) ?? null,
+    setItem: async (key, value) => { mockPhone.storage.set(key, value); },
+  },
+}));
+jest.mock('react-native-sqlite-storage', () => ({
+  __esModule: true,
+  default: { enablePromise: () => {}, openDatabase: async () => mockPhone.library },
+}));
+jest.mock('react-native-fs', () => ({ DocumentDirectoryPath: '/doc', exists: async file => file.endsWith('library.db') }));
+jest.mock('react-native-toast-message', () => ({ show: jest.fn(), hide: jest.fn() }));
+jest.mock('i18next', () => ({ t: key => key }));
+jest.mock('../../main/app', () => ({ navigationRef: {} }));
+jest.mock('../../main/storage/dbPath', () => ({ databasePath: name => `/db/${name}` }));
+jest.mock('../../main/storage/jsonSettings', () => ({ getJsonSettings: async () => mockPhone.settings }));
+jest.mock('../../main/storage/onlyChapter', () => ({ keepOnlyChapter: async () => {} }));
+jest.mock('../../main/downloads/DownloadManager', () => ({ processQueue: () => {} }));
+jest.mock('../../main/web/WebviewFetcher', () => ({ fetchViaWebView: async url => mockPhone.webView(url) }));
+jest.mock('../../main/storage/Credentials', () => ({
+  getLastLogin: async () => mockPhone.lastLogin,
+  setLastLogin: async () => { mockPhone.lastLogin = 'renewed'; },
+  hasSavedPassword: async () => false,
+}));
+jest.mock('../../main/web/account/login', () => ({ isLoginInProgress: () => false, loginStamp: () => mockPhone.loginStamp }));
+jest.mock('../../main/web/account/logout', () => ({
+  endLocalSession: async () => { Object.assign(mockPhone, { lastLogin: null, isEnded: true }); },
+}));
+// The real pace, but nobody waits for it.
+jest.mock('../../main/web/ao3Pace', () => {
+  const real = jest.requireActual('../../main/web/ao3Pace');
+  return { ...real, ao3Pacer: real.createPacer({ sleep: async ms => { mockPhone.sleeps.push(ms); } }) };
+});
+
+const HOUR = 60 * 60 * 1000;
+const loggedInAgo = ms => new Date(Date.now() - ms).toISOString();
+const text = id => `Text of chapter ${id}, as its author wrote it.`;
+const chapters = (...ids) => ids.map(id => ({ id, text: text(id) }));
+const WORK = { id: '7', title: 'A Title', chapters: chapters(71, 72), adult: true };
+const ONE = { ...WORK, chapters: chapters(71), planned: 1 };
+
+let app;
+let ao3;
+
+/** A phone with an account on AO3, if any, that was used just now. */
+async function start(state) {
+  jest.resetModules();
+  mockPhone.storage.clear();
+  ao3 = fakeAo3({ account: {}, platform: mockPhone.platform, ...state });
+  Object.assign(mockPhone, {
+    ao3,
+    library: phoneDb(),
+    settings: state.settings ?? {},
+    lastLogin: ao3.account ? loggedInAgo(HOUR) : null,
+    loginStamp: 0,
+    isEnded: false,
+    webView: url => { throw new Error(`No WebView for ${url}`); },
+  });
+  mockPhone.sleeps.length = 0;
+  const { database } = require('../../main/storage/DatabaseManager');
+  const { WorkDAO } = require('../../main/storage/dao/WorkDAO');
+  const { ChapterDAO } = require('../../main/storage/dao/ChapterDAO');
+  const db = await database.open();
+  app = {
+    works: new WorkDAO(db),
+    chapters: new ChapterDAO(db),
+    getUrl: require('../../main/web/requestManager').default,
+    fetchWork: require('../../main/web/worksScreen/fetchWork').fetchWorkFromWorkID,
+    fetchChapter: require('../../main/web/worksScreen/fetchChapter').fetchChapter,
+  };
+}
+
+/** The reader opens the work: it is in the library as the account sees it. */
+async function openWork() {
+  await app.fetchWork('7', app.works, app.chapters);
+  return ao3.sinceThen();
+}
+/** The work is in the library as a list showed it: with the number of its chapters, but none of them. */
+const addFromList = (currentChapter, author = 'someone') =>
+  app.works.add({ id: '7', title: 'A Title', author, currentChapter, chapterCount: '?' });
+/** The library update looks at the work. */
+const update = () => app.fetchWork('7', app.works, app.chapters, true, false, true, { rethrow: true });
+const download = async id => (await app.fetchChapter('7', id, true))?.[0];
+
+const library = async () => ({ ...(await app.works.get('7')), chapters: await app.chapters.getChaptersForWork('7') });
+
+beforeEach(() => {
+  for (const how of ['log', 'warn', 'error']) jest.spyOn(console, how).mockImplementation(() => {});
+  // Where a page has no date for a chapter, it gets the time of the request.
+  jest.spyOn(Date, 'now').mockReturnValue(Date.now());
+});
+afterEach(() => jest.restoreAllMocks());
+
+const AS_READER = 'session /works/7?view_adult=true';
+const FIRST = 'guest /works/7/chapters/71?view_adult=true';
+const WHOLE = 'guest /works/7?view_adult=true&view_full_work=true';
+const INDEX = 'guest /works/7/navigate?view_adult=true';
+const INDEX_AS_READER = 'session /works/7/navigate?view_adult=true';
+const LONG = 'A name so long that the menu of the chapters on the page of a work has no room for it';
+// As AO3 keeps a title. The menu is cut in the middle of the second "&amp;".
+const SIGNS = `Tom &amp; Jerry &lt;3 ${'\u{1F319}'.repeat(23)}&amp; the others, who are too many to name`;
+
+describe.each(['android', 'ios'])('on %s', platform => {
+  beforeEach(() => { mockPhone.platform = platform; });
+
+  test.each([
+    ['of several chapters', { work: WORK }, [FIRST], 0],
+    ['of one chapter', { work: ONE }, [WHOLE], 0],
+    ['of one chapter, with more to come', { work: { ...ONE, planned: '?' } }, [WHOLE], 0],
+    ['with the dates of the chapters', { work: WORK, settings: { showChapterDate: true } }, [FIRST, INDEX], 0],
+    ['with the date of its one chapter', { work: ONE, settings: { showChapterDate: true } }, [FIRST, INDEX], 0],
+    ['while nobody is logged in', { work: WORK, account: null }, [AS_READER], 0],
+    ['for an account that sees whole works', {
+      work: { ...WORK, chapters: chapters(71, 72).map(ch => ({ ...ch, title: LONG })) }, account: { wholeWork: true },
+    }, [FIRST], 0],
+    ['for that account, with names of which the menu shows even less', {
+      work: { ...WORK, chapters: [{ ...WORK.chapters[0], title: SIGNS }, { ...WORK.chapters[1], title: 'Storm [warning: sad]' }] },
+      account: { wholeWork: true },
+    }, [FIRST], 0],
+    ['for an account that hides tags', { work: WORK, account: { hidesTags: true, hidesWarnings: true } }, [FIRST], 0],
+    ['for an account where it was a day later', { work: WORK, account: { updated: '2026-05-07' } }, [FIRST], 0],
+    ['of the reader, with a chapter that is not posted yet', {
+      work: { ...WORK, chapters: [...chapters(71, 72), { id: 73, text: text(73), draft: true }] }, account: { isAuthor: true },
+    }, [FIRST, AS_READER], 0],
+    ['of the reader, who is not named to others', { work: { ...WORK, anonymous: true }, account: { isAuthor: true } }, [FIRST, AS_READER], 0],
+  ])('nothing is new about a work %s', async (_, state, asked, visits) => {
+    await start(state);
+    await openWork();
+    const before = await library();
+    await expect(update()).resolves.toMatchObject({ title: 'A Title' });
+    expect(ao3.sinceThen()).toEqual({ asked, visits });
+    expect(await library()).toEqual(before);
+  });
+
+  test('what the reader opens is asked for as the reader', async () => {
+    await start({ work: WORK });
+    expect(await openWork()).toEqual({ asked: [AS_READER], visits: 1 });
+    await app.fetchChapter('7', 72);
+    expect(ao3.sinceThen()).toEqual({ asked: ['session /works/7/chapters/72?view_adult=true'], visits: 1 });
+  });
+
+  test('a new chapter is found without a visit', async () => {
+    await start({ work: WORK });
+    await openWork();
+    ao3.work = { ...WORK, chapters: chapters(71, 72, 73), updated: '2026-05-07', tags: ['Tea'] };
+    expect(await update()).toMatchObject({ currentChapter: 3, updated: Date.UTC(2026, 4, 7), tags: ['Some Fandom', 'Tea'] });
+    expect(ao3.sinceThen()).toEqual({ asked: [FIRST], visits: 0 });
+    expect((await library()).chapters.map(({ id }) => id)).toEqual([71, 72, 73]);
+  });
+
+  test('the second chapter of a work is, too', async () => {
+    await start({ work: { ...ONE, planned: '?' } });
+    await openWork();
+    ao3.work = { ...WORK, planned: '?' };
+    expect((await update()).chapters.map(({ id }) => id)).toEqual([71, 72]);
+    expect(ao3.sinceThen()).toEqual({ asked: [WHOLE, INDEX], visits: 0 });
+    await update();
+    expect(ao3.sinceThen()).toEqual({ asked: [FIRST], visits: 0 });
+  });
+
+  test('of a work whose additional tags the account hides, the others are kept up to date', async () => {
+    await start({ work: WORK, account: { hidesTags: true, hidesWarnings: true } });
+    await openWork();
+    ao3.work = { ...WORK, fandoms: ['Some Fandom', 'Another'], tags: ['Fluff', 'Tea'], warnings: ['Major Character Death'] };
+    expect(await update()).toMatchObject({ tags: ['Some Fandom', 'Another', 'Show additional tags'], warnings: ['Show warnings'] });
+    // Without any there are none to hide.
+    ao3.work = { ...ao3.work, tags: [] };
+    expect(await update()).toMatchObject({ tags: ['Some Fandom', 'Another'], warnings: ['Show warnings'] });
+    expect(ao3.sinceThen()).toEqual({ asked: [FIRST, FIRST], visits: 0 });
+  });
+
+  // Three dots at its end do not make it a name that the menu has cut.
+  test.each([['Home again', 'Home...'], [undefined, '...'], [LONG, 'A name...'], ['Home...', 'Home']])(
+    'a chapter called %s that is called %s from now on has its new name',
+    async (before, now) => {
+      const called = title => ({ ...WORK, chapters: chapters(71, 72).map(ch => ({ ...ch, title })) });
+      for (const wholeWork of [false, true]) {
+        for (const showChapterDate of [false, true]) {
+          await start({ work: called(before), account: { wholeWork }, settings: { showChapterDate } });
+          await openWork();
+          ao3.work = called(now);
+          await update();
+          expect((await library()).chapters.map(({ name }) => name)).toEqual([`1. ${now}`, `2. ${now}`]);
+          expect(ao3.sinceThen().visits).toBe(0);
+        }
+      }
+    },
+  );
+
+  test('the only chapter has the new name of its work', async () => {
+    await start({ work: { ...ONE, title: 'What now, my love' } });
+    await openWork();
+    ao3.work = { ...ONE, title: 'What now...' };
+    await update();
+    expect(await library()).toMatchObject({ title: 'What now...', chapters: [{ name: 'What now...' }] });
+  });
+
+  // A list names no chapters. Up to 0.1.7 a bookmark was stored with 0 of them.
+  test.each([[2, WORK, [INDEX, FIRST]], ['?', WORK, [INDEX, FIRST]], [0, ONE, [INDEX, FIRST]], [1, ONE, [WHOLE]]])(
+    'the chapters of a work from a list, which counted %s, are found without a visit',
+    async (currentChapter, work, asked) => {
+      for (const showChapterDate of [false, true]) {
+        await start({ work, settings: { showChapterDate } });
+        await addFromList(currentChapter);
+        const found = await update();
+        // The index is not asked for twice.
+        expect(ao3.sinceThen()).toEqual({ asked: showChapterDate && currentChapter === 1 ? [WHOLE, INDEX] : asked, visits: 0 });
+        expect(found.chapters.map(({ number }) => number)).toEqual(work.chapters.map((__, i) => i + 1));
+        expect(found.chapters.at(-1).id).toBe(work === ONE && !showChapterDate ? -7 : work.chapters.at(-1).id);
+      }
+    },
+  );
+
+  test('the chapters from a list are found as before while nobody is logged in', async () => {
+    await start({ work: WORK, account: null });
+    await addFromList(2);
+    await update();
+    expect(ao3.sinceThen().asked).toEqual([AS_READER]);
+    expect((await library()).chapters).toHaveLength(2);
+  });
+
+  // On iOS AO3 leads the guest's request to its login page, where the session is with it, and from there back.
+  const REFUSED = platform === 'ios' ? [FIRST] : [FIRST, AS_READER];
+
+  test('a work for members is asked for as a guest once, and again when it is open to all', async () => {
+    await start({ work: { ...WORK, membersOnly: true } });
+    await openWork();
+    const before = await library();
+    for (const asked of [REFUSED, [AS_READER], [AS_READER]]) {
+      await expect(update()).resolves.toMatchObject({ title: 'A Title' });
+      expect(ao3.sinceThen()).toEqual({ asked, visits: 1 });
+    }
+    expect(await library()).toEqual(before);
+    ao3.work = WORK;
+    await update();
+    expect(ao3.sinceThen().asked).toEqual([AS_READER]);
+    await update();
+    expect(ao3.sinceThen()).toEqual({ asked: [FIRST], visits: 0 });
+  });
+
+  // On iOS the page is that of a chapter, which has the menu with its cut names for such an account, too.
+  test('a work for members keeps the names of its chapters for an account that sees whole works', async () => {
+    await start({ work: { ...WORK, membersOnly: true, chapters: chapters(71, 72).map(ch => ({ ...ch, title: LONG })) }, account: { wholeWork: true } });
+    await openWork();
+    const before = await library();
+    await update();
+    expect(await library()).toEqual(before);
+  });
+
+  test('a work for members from a list has its chapters after one update', async () => {
+    await start({ work: { ...WORK, membersOnly: true } });
+    await addFromList(2);
+    await update();
+    expect(ao3.sinceThen()).toEqual({ asked: platform === 'ios' ? [INDEX, FIRST] : [INDEX, AS_READER], visits: 1 });
+    expect((await library()).chapters).toHaveLength(2);
+    await update();
+    expect(ao3.sinceThen().asked).toEqual([AS_READER]);
+  });
+
+  // The pages that AO3 keeps for guests can be older than what the reader has seen.
+  test.each([
+    ['page', [FIRST, AS_READER], 1],
+    ['page and index', [FIRST, AS_READER, INDEX_AS_READER], 1],
+    ['index', [FIRST, INDEX, INDEX_AS_READER], 0],
+  ])('an older %s is not taken for the work as it is', async (which, asked, visits) => {
+    await start({ work: WORK, settings: { showChapterDate: which !== 'page' } });
+    await openWork();
+    const before = await library();
+    const older = { ...WORK, chapters: chapters(71) };
+    ao3.olderForGuests = address => (which === 'index' && !address.includes('/navigate') ? null : older);
+    await update();
+    expect(ao3.sinceThen()).toEqual({ asked, visits });
+    expect(await library()).toEqual(before);
+  });
+
+  // The new chapter would be counted, and announced, without being in the list.
+  test('an index that is older than the page beside it is asked for as the reader', async () => {
+    const now = { ...WORK, chapters: chapters(71, 72, 73) };
+    await start({ work: WORK, settings: { showChapterDate: true } });
+    await openWork();
+    ao3.work = now;
+    ao3.olderForGuests = address => (address.includes('/navigate') ? WORK : null);
+    expect((await update()).chapters.map(({ id }) => id)).toEqual([71, 72, 73]);
+    expect(ao3.sinceThen()).toEqual({ asked: [FIRST, INDEX, INDEX_AS_READER], visits: 0 });
+
+    // A guest who has asked for the index first is not sent there again.
+    await start({ work: now, settings: { showChapterDate: true } });
+    await addFromList(2);
+    ao3.olderForGuests = address => (address.includes('/navigate') ? WORK : null);
+    expect((await update()).chapters.map(({ id }) => id)).toEqual([71, 72, 73]);
+    expect(ao3.sinceThen()).toEqual({ asked: [INDEX, FIRST, INDEX_AS_READER], visits: 0 });
+  });
+
+  test('a work that is anonymous from now on loses its author, by the page of the reader, once', async () => {
+    await start({ work: WORK });
+    await openWork();
+    ao3.work = { ...WORK, anonymous: true };
+    await update();
+    expect(ao3.sinceThen().asked).toEqual([FIRST, AS_READER]);
+    expect(await library()).toMatchObject({ author: 'Anonymous' });
+    await update();
+    expect(ao3.sinceThen()).toEqual({ asked: [FIRST], visits: 0 });
+  });
+
+  test('a work that shows nothing for now stays as it is', async () => {
+    await start({ work: WORK });
+    await openWork();
+    const before = await library();
+    ao3.work = { ...WORK, unrevealed: true };
+    await expect(update()).resolves.toBeNull();
+    expect(ao3.sinceThen().asked).toEqual([FIRST, AS_READER]);
+    expect(await library()).toEqual(before);
+
+    // So does one from a list of which nothing is known that a guest's page could lack.
+    await start({ work: ao3.work });
+    await addFromList('?', 'Anonymous');
+    await expect(update()).resolves.toBeNull();
+    expect(ao3.sinceThen().asked).toEqual([INDEX, FIRST, AS_READER]);
+  });
+
+  // From a chapter that is gone AO3 leads to the first one, on iOS with the cookies of the reader: that is the page.
+  test.each([
+    ['has taken the first chapter away', chapters(72, 73), platform === 'ios' ? [FIRST] : [FIRST, AS_READER], []],
+    ['has left one chapter, not the first', chapters(72),
+      platform === 'ios' ? [FIRST, INDEX_AS_READER] : [FIRST, AS_READER, INDEX_AS_READER], [INDEX]],
+    ['has put a chapter before it', chapters(70, 71, 72), [FIRST, AS_READER], []],
+  ])('when the author %s, the page of the reader tells, once', async (_, now, asked, askedAgain) => {
+    await start({ work: WORK });
+    await openWork();
+    ao3.work = { ...WORK, chapters: now };
+    expect(await update()).toMatchObject({ description: 'What it is about.' });
+    expect(ao3.sinceThen()).toEqual({ asked, visits: 1 });
+    expect((await library()).chapters.map(({ id }) => id)).toEqual(now.map(({ id }) => id));
+    await update();
+    expect(ao3.sinceThen()).toEqual({ asked: [`guest /works/7/chapters/${now[0].id}?view_adult=true`, ...askedAgain], visits: 0 });
+  });
+
+  describe('the text of a chapter to download', () => {
+    const SECOND = '/works/7/chapters/72?view_adult=true';
+
+    test('comes without a visit', async () => {
+      await start({ work: WORK });
+      expect(await download(72)).toContain(text(72));
+      expect(ao3.sinceThen()).toEqual({ asked: [`guest ${SECOND}`], visits: 0 });
+    });
+
+    test('comes with the session while nobody is known to be logged in', async () => {
+      await start({ work: WORK, account: null });
+      expect(await download(72)).toContain(text(72));
+      expect(ao3.sinceThen().asked).toEqual([`session ${SECOND}`]);
+    });
+
+    test('of a work for members comes with the session, and the next one at once', async () => {
+      await start({ work: { ...WORK, membersOnly: true } });
+      expect(await download(72)).toContain(text(72));
+      expect(ao3.sinceThen()).toEqual({ asked: platform === 'ios' ? [`guest ${SECOND}`] : [`guest ${SECOND}`, `session ${SECOND}`], visits: 1 });
+      expect(await download(71)).toContain(text(71));
+      expect(ao3.sinceThen().asked).toEqual(['session /works/7/chapters/71?view_adult=true']);
+    });
+
+    test('that is the only one comes without a visit', async () => {
+      for (const planned of [1, '?']) {
+        await start({ work: { ...ONE, planned } });
+        expect(await download(-7)).toContain(text(71));
+        expect(ao3.sinceThen()).toEqual({ asked: [WHOLE], visits: 0 });
+      }
+    });
+
+    // The page for a guest is that of the whole work then.
+    test('that was the only one is not the text of them all', async () => {
+      for (const membersOnly of [false, true]) {
+        await start({ work: { ...WORK, membersOnly } });
+        const saved = await download(-7);
+        expect(saved).toContain(text(71));
+        expect(saved).not.toContain(text(72));
+        expect(ao3.sinceThen().asked).toEqual([WHOLE, AS_READER]);
+      }
+      // The oldest is the one, wherever it stands now.
+      await start({ work: { ...WORK, chapters: chapters(72, 71) } });
+      expect(await download(-7)).toContain(text(71));
+      expect(ao3.sinceThen().asked).toEqual([WHOLE, AS_READER, FIRST]);
+    });
+
+    // AO3 leads on to the first chapter then, without "view_adult": for adults its notice could come in between. On iOS
+    // the cookies of the reader are with the request from there on, "view_adult" too, since a work was opened.
+    test('that the author has taken away is not that of another one', async () => {
+      for (const adult of [false, true]) {
+        await start({ work: { ...WORK, adult } });
+        await openWork();
+        expect(await download(79)).toBeUndefined();
+        expect(ao3.sinceThen()).toEqual({
+          asked: ['guest /works/7/chapters/79?view_adult=true'], visits: platform === 'ios' ? 1 : 0,
+        });
+      }
+    });
+  });
+});
+
+describe('the pause and the bot check', () => {
+  const CHECK = '<script>window._cf_chl_opt={}</script>';
+  const botCheck = () => JSON.parse(mockPhone.storage.get('cf_domains') ?? '{}')['archiveofourown.org'];
+  beforeEach(async () => {
+    mockPhone.platform = 'android';
+    await start({ work: WORK });
+    await openWork();
+  });
+
+  test('while the check is on, requests go out as before', async () => {
+    mockPhone.storage.set('cf_domains', JSON.stringify({ 'archiveofourown.org': Date.now() + HOUR }));
+    await update();
+    expect(ao3.sinceThen()).toEqual({ asked: [AS_READER], visits: 1 });
+    mockPhone.storage.set('cf_domains', 'not to be read');
+    await update();
+    expect(ao3.sinceThen().asked).toEqual([AS_READER]);
+  });
+
+  test.each([
+    ['a check', () => CHECK],
+    ['a check sent as a 403', () => refused(403, CHECK)],
+    ['a check sent as a 503', () => refused(503, CHECK)],
+    ['a status that can be a block', () => refused(525)],
+  ])('%s for guests alone: the reader still gets the page, and for an hour at once', async (_, answer) => {
+    ao3.instead = who => (who === 'guest' ? answer() : undefined);
+    await expect(update()).resolves.toMatchObject({ title: 'A Title' });
+    expect(ao3.sinceThen()).toEqual({ asked: [FIRST, AS_READER], visits: 1 });
+    await update();
+    expect(ao3.sinceThen().asked).toEqual([AS_READER]);
+    // The reader's own requests are not sent through the WebView for this.
+    expect(botCheck()).toBeUndefined();
+    const now = Date.now();
+    jest.spyOn(Date, 'now').mockReturnValue(now + HOUR + 1);
+    ao3.instead = () => undefined;
+    await update();
+    expect(ao3.sinceThen().asked).toEqual([FIRST]);
+  });
+
+  test('a check for the reader, too, fails and is on from then, as before', async () => {
+    ao3.instead = () => refused(403, CHECK);
+    await expect(update()).rejects.toMatchObject({ name: 'CloudflareBlockedError' });
+    expect(ao3.sinceThen().asked).toEqual([FIRST, AS_READER]);
+    expect(botCheck()).toBeGreaterThan(Date.now());
+  });
+
+  test('the second request for a page keeps the distance of any other', async () => {
+    ao3.work = { ...WORK, membersOnly: true };
+    const waited = [];
+    ao3.instead = () => { waited.push(mockPhone.sleeps.reduce((sum, ms) => sum + ms, 0)); };
+    await update();
+    expect(ao3.sinceThen().asked).toEqual([FIRST, AS_READER]);
+    expect(waited[1] - waited[0]).toBe(BULK_GAP_MS);
+  });
+
+  test.each([
+    ['guest', [FIRST, FIRST, AS_READER]],
+    ['session', [FIRST, AS_READER, AS_READER]],
+  ])('a 429 for the %s: the pause holds, and that request is sent once more', async (stopped, asked) => {
+    ao3.work = { ...WORK, membersOnly: true };
+    let refusedAt;
+    const waited = [];
+    ao3.instead = who => {
+      if (refusedAt !== undefined) waited.push(mockPhone.sleeps.slice(refusedAt).reduce((sum, ms) => sum + ms, 0));
+      if (who !== stopped || refusedAt !== undefined) return undefined;
+      refusedAt = mockPhone.sleeps.length;
+      return refused(429, 'Retry later', { 'Retry-After': '40' });
+    };
+    await expect(update()).resolves.toMatchObject({ title: 'A Title' });
+    expect(ao3.sinceThen().asked).toEqual(asked);
+    expect(waited[0]).toBeGreaterThanOrEqual(40 * 1000);
+  });
+
+  test.each([
+    ['a timeout', () => Object.assign(new Error('Request timed out'), { name: 'TimeoutError' })],
+    ['no network', () => new TypeError('Network request failed')],
+    ['a work that is gone', () => refused(404)],
+    ['a page that AO3 itself refuses', () => refused(403, '<h1>Forbidden</h1>')],
+    ['an AO3 that has too much to do', () => refused(503, '<h1>Busy</h1>')],
+  ])('%s is no reason to ask again', async (_, answer) => {
+    const error = answer();
+    ao3.instead = () => error;
+    await expect(update()).rejects.toBe(error);
+    expect(ao3.sinceThen().asked).toEqual([FIRST]);
+  });
+});
+
+describe("the reader's login", () => {
+  const settled = () => new Promise(resolve => setImmediate(resolve));
+  const DAY = 24 * HOUR;
+  beforeEach(() => { mockPhone.platform = 'android'; });
+
+  test('does not end by a page for a guest, however long ago it was, but by one for the reader', async () => {
+    await start({ work: WORK });
+    await openWork();
+    mockPhone.lastLogin = loggedInAgo(15 * DAY);
+    await update();
+    await download(72);
+    await settled();
+    expect(ao3.sinceThen().asked).toEqual([FIRST, 'guest /works/7/chapters/72?view_adult=true']);
+    expect(mockPhone).toMatchObject({ isEnded: false, lastLogin: expect.stringMatching(/^2/) });
+
+    // AO3 has forgotten the session.
+    ao3.account = null;
+    await app.getUrl('https://archiveofourown.org/works/7?view_adult=true');
+    await settled();
+    expect(mockPhone).toMatchObject({ isEnded: true, lastLogin: null });
+  });
+
+  test('that has ended shows at a work for members', async () => {
+    await start({ work: { ...WORK, membersOnly: true } });
+    await openWork();
+    mockPhone.lastLogin = loggedInAgo(15 * DAY);
+    ao3.account = null;
+    await expect(update()).resolves.toBeNull();
+    await settled();
+    expect(mockPhone.isEnded).toBe(true);
+    expect((await library()).chapters).toHaveLength(2);
+  });
+
+  test('is renewed by a page for the reader alone', async () => {
+    await start({ work: { ...WORK, membersOnly: true } });
+    mockPhone.platform = 'ios';
+    ao3 = mockPhone.ao3 = fakeAo3({ work: ao3.work, account: {}, platform: 'ios' });
+    const at = mockPhone.lastLogin;
+    // Signed in, but the cookies that came with it were not stored.
+    await download(71);
+    await settled();
+    expect(ao3.sinceThen().visits).toBe(1);
+    expect(mockPhone.lastLogin).toBe(at);
+    await download(72);
+    await settled();
+    expect(mockPhone.lastLogin).toBe('renewed');
+  });
+
+  test('under way: requests go out as before', async () => {
+    await start({ work: WORK });
+    mockPhone.loginStamp = null;
+    await download(72);
+    expect(ao3.sinceThen().asked).toEqual(['session /works/7/chapters/72?view_adult=true']);
+  });
+
+  test('counts as it is when the request has its turn', async () => {
+    await start({ work: WORK });
+    const first = download(71);
+    const second = download(72);
+    ao3.instead = () => {
+      mockPhone.lastLogin = null;
+      ao3.instead = () => undefined;
+    };
+    expect(await Promise.all([first, second])).toEqual([expect.stringContaining(text(71)), expect.stringContaining(text(72))]);
+    expect(ao3.sinceThen().asked).toEqual([FIRST, 'session /works/7/chapters/72?view_adult=true']);
+  });
+
+  test('goes with the requests that are not for a work, as for the bookmarks', async () => {
+    await start({ work: WORK });
+    ao3.instead = () => '<html></html>';
+    await app.getUrl('https://archiveofourown.org/users/me/bookmarks', true);
+    expect(ao3.sinceThen().asked).toEqual(['session /users/me/bookmarks']);
+  });
+});

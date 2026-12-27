@@ -5,27 +5,38 @@ import { loadedReaderSettings } from '../../reader/readerSettings';
 import { fontWait, pageTypeCss, typeStyles } from '../../reader/typeCss';
 import { getDownloaded, isDownloaded } from '../../downloads/Downloader';
 import getUrl from '../requestManager';
+import { readOnce } from './readOnce';
 import { closeColumns, escapeStyleText, sanitizeStoredHtml, serializeElement } from './serializeHtml';
 
 let DomParser = require('react-native-html-parser').DOMParser;
 
+// The number of chapters on the page of a work that has one: "1/1", "1/?".
+const ONE_POSTED = /<dd class="chapters">\s*1\s*\//;
+
 export async function fetchChapter(workId, chapterId, noWebview = false, signal) {
-  const load = async path => {
-    const url = `https://archiveofourown.org/works/${workId}${path}?view_adult=true`;
+  const read = readOnce(html => new DomParser().parseFromString(closeColumns(html), 'text/html'));
+
+  // Without an id: from the work's own page.
+  const load = async id => {
+    const url = `https://archiveofourown.org/works/${workId}${id ? `/chapters/${id}` : ''}?view_adult=true`;
     console.log(`Fetching chapter from: ${url}`);
-    const page = closeColumns(await getUrl(url, noWebview, { bulk: noWebview, signal }));
-    return new DomParser().parseFromString(page, 'text/html');
+    // Without an id a guest is given the whole work (quietWork.js): with a second chapter that is too much.
+    const guest = {
+      url: id ? url : `${url}&view_full_work=true`,
+      isEnough: html => (!!id || ONE_POSTED.test(html)) && !!read(html)?.getElementById('workskin'),
+    };
+    return read(await getUrl(url, noWebview, { bulk: noWebview, signal, guest }));
   };
 
   // A one-shot has no chapter id: fetchWork gives its chapter the negated work id.
   const isOnly = !chapterId || String(chapterId).replace('-', '') === String(workId);
-  let doc = await load(isOnly ? '' : `/chapters/${chapterId}`);
+  let doc = await load(isOnly ? null : chapterId);
 
   // The work can have more chapters by now, and its own page shows the first one. If the author has put
   // that one before the only one of then, the chapter is the oldest.
   const ids = idsInMenu(doc);
   const oldest = Math.min(...ids);
-  if (isOnly && ids.length && ids[0] !== oldest) doc = await load(`/chapters/${oldest}`);
+  if (isOnly && ids.length && ids[0] !== oldest) doc = await load(oldest);
   // For a chapter that the author has taken away AO3 leads to the first one, too.
   if (!isOnly && ids.length && !ids.includes(Number(chapterId))) return null;
 

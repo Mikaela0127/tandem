@@ -340,17 +340,27 @@ describe('two-week re-login notice', () => {
     expect(m.Credentials.setLastLogin).toHaveBeenCalledTimes(1);
   });
 
-  test('background requests run the check; reader requests do not', async () => {
-    const { getUrl: getUrlFresh, m } = fresh();
-    m.Credentials.getLastLogin.mockResolvedValue(null);
-    require('ky').default.get.mockReturnValue({ text: () => Promise.resolve(OUT) });
-    await getUrlFresh(URL_);
+  test.each([["the reader's own", false], ['a background one', true]])(
+    'a page asked for with the session runs the check: %s',
+    async (_, noWebview) => {
+      const { getUrl: get, m } = fresh();
+      m.Credentials.getLastLogin.mockResolvedValue(staleIso());
+      m.login.isLoginInProgress.mockReturnValue(false);
+      require('ky').default.get.mockReturnValue({ text: () => Promise.resolve(OUT) });
+      await get(URL_, noWebview, { bulk: false });
+      await new Promise(r => setImmediate(r));
+      expect(m.logout.endLocalSession).toHaveBeenCalledTimes(1);
+    },
+  );
+
+  test('one from the WebView, whose cookies can be others, does not', async () => {
+    const { getUrl: get, m } = fresh();
+    m.Credentials.getLastLogin.mockResolvedValue(staleIso());
+    m.login.isLoginInProgress.mockReturnValue(false);
+    require('ky').default.get.mockReturnValue({ text: () => Promise.resolve(CHECK) });
+    require('../../main/web/WebviewFetcher').fetchViaWebView.mockResolvedValue(OUT);
+    await expect(get(URL_)).resolves.toBe(OUT);
     await new Promise(r => setImmediate(r));
-    expect(m.Credentials.getLastLogin).not.toHaveBeenCalled();
-    await getUrlFresh(URL_, true, { bulk: false });
-    await new Promise(r => setImmediate(r));
-    expect(m.Credentials.getLastLogin).toHaveBeenCalledTimes(1);
-    expect(m.Toast.show).not.toHaveBeenCalled();
     expect(m.logout.endLocalSession).not.toHaveBeenCalled();
   });
 });

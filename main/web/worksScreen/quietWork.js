@@ -1,0 +1,114 @@
+import { looksSignedIn } from '../account/staleLogin';
+import getUrl from '../requestManager';
+import { readIndex } from './fetchChapters';
+
+// The library update asks for the page of a work without the reader's session where it can (requestManager.js).
+// Here is which page that is, whether it shows all of the work, and what it shows otherwise than the reader's own.
+
+const WORKS = 'https://archiveofourown.org/works';
+// What is stored for a work without an author's name (fetchWork.js).
+const ANONYMOUS = 'Anonymous';
+
+// The ids that AO3 gave the stored chapters. That of a work of one chapter has none (storage/chapterIds.js).
+const ownIdsOf = ({ chapters }) => chapters.map(({ id }) => id).filter(id => id > 0);
+
+/**
+ * Whether a guest was shown all chapters, `ids`: as many as the work's page counts, and none of the stored ones is
+ * missing. AO3 keeps pages for guests, each for itself, so one of them can be older than the reader's, or than another.
+ */
+export const areAll = (ids, posted, stored) => ids.length >= posted && ownIdsOf(stored).every(id => ids.includes(id));
+
+/**
+ * The page of a work: { html, isGuests, guestIndex }. `isGuests`: it is one for a guest. `guestIndex`: the chapters,
+ * where a guest had to ask for them first. `stored`: { work, chapters } as the library has them. `read` gives what a
+ * page of a work says, { problem, posted, menu, content }, or null.
+ */
+export async function fetchWorkQuietly(workId, stored, read) {
+  const url = `${WORKS}/${workId}?view_adult=true`;
+  let guestsPage;
+  const ask = (address, isEnough) => {
+    const keepIfEnough = html => {
+      if (!isEnough(html)) return false;
+      guestsPage = html;
+      return true;
+    };
+    return getUrl(url, true, { guest: { url: address, isEnough: keepIfEnough } });
+  };
+
+  // If a work has or will have a second chapter, its own address leads on to the first one, and on iOS the cookies of
+  // the reader come along then (requestManager.js). The address of a chapter leads nowhere, nor does that of the whole
+  // work. That one is only for a work of one chapter: it can be long.
+  const known = Number(stored.work?.currentChapter) || 0;
+  let [first] = ownIdsOf(stored);
+  let guestIndex;
+  if (!first && known !== 1) {
+    // Added from a list, which names no chapters.
+    const html = await ask(`${WORKS}/${workId}/navigate?view_adult=true`, page => {
+      guestIndex = readIndex(page, workId);
+      return guestIndex.length > 0;
+    });
+    if (html !== guestsPage) return { html };
+    first = guestIndex[0].id;
+  }
+
+  // Besides an older page, a guest can be shown less of a work of the reader's own: not the chapters that are not
+  // posted yet, nor who wrote it if it is anonymous. The summary is with the first chapter.
+  const isNamed = stored.work && stored.work.author !== ANONYMOUS;
+  const showsAll = page => {
+    if (!page || page.problem || page.posted < known || (isNamed && !page.content.author)) return false;
+    const ids = page.menu.map(({ id }) => id);
+    return !ids.length || (ids[0] === first && areAll(ids, page.posted, stored));
+  };
+  // From a chapter that is gone AO3 leads to the first one, on iOS as the reader (requestManager.js): the second request
+  // would bring the same page again, for one more visit.
+  const isReadersFirst = html => {
+    const page = read(html);
+    return !!first && looksSignedIn(html) && !!page && !page.problem && !page.menu.some(({ id }) => id === first);
+  };
+  const address = first ? `${WORKS}/${workId}/chapters/${first}?view_adult=true` : `${url}&view_full_work=true`;
+  const html = await ask(address, page => showsAll(read(page)) || isReadersFirst(page));
+  return html === guestsPage && !isReadersFirst(html) ? { html, isGuests: true, guestIndex } : { html };
+}
+
+// What AO3 writes in place of the tags that an account hides.
+const HIDDEN_WARNINGS = 'Show warnings';
+const HIDDEN_FREEFORMS = 'Show additional tags';
+const DAY = 24 * 60 * 60 * 1000;
+
+const ENTITIES = { '&': '&amp;', '<': '&lt;', '>': '&gt;' };
+const SIGNS = Object.fromEntries(Object.entries(ENTITIES).map(([sign, entity]) => [entity, sign]));
+
+// The name of a chapter as the menu on the page of a work gives it. One of more than 50 characters is cut after the
+// 51st there (Chapter#abbreviated_display_title), where AO3 counts these signs as the entities it keeps for them. A
+// warning at the end is left out by the app itself (fetchWork.js).
+function inMenu(name) {
+  const html = Array.from(name.replace(/[&<>]/g, sign => ENTITIES[sign]));
+  const shown = html.length > 50 ? `${html.slice(0, 51).join('')}...` : html.join('');
+  return shown.replace(/&(?:amp|lt|gt);/g, entity => SIGNS[entity]).replace(/\s*\[warning:.*\].*$/i, '');
+}
+
+/**
+ * What a guest's page says of a work, as the reader's own would say it: where the two differ although the work is
+ * the same, what is stored stays.
+ */
+export function asReaderSees({ metadata, posted, chapters }, stored) {
+  const { work } = stored;
+  const kept = {};
+  if (work?.warnings?.includes(HIDDEN_WARNINGS)) kept.warnings = [HIDDEN_WARNINGS];
+  if (work?.tags?.includes(HIDDEN_FREEFORMS) && metadata.freeforms.length) kept.freeforms = [HIDDEN_FREEFORMS];
+  // The day of the last update is that of the account's time zone.
+  if (posted === work?.currentChapter && Math.abs(metadata.updated - work.updated) <= DAY) kept.updated = work.updated;
+
+  const before = new Map(stored.chapters.map(chapter => [chapter.id, chapter]));
+  return {
+    metadata: { ...metadata, ...kept },
+    chapters: chapters.map(chapter => {
+      const old = before.get(chapter.id);
+      if (!old) return chapter;
+      // The menu gives less of a name than the index, and no dates. An account that sees whole works has no menu: what
+      // is stored for it came from the index.
+      const isSame = !chapter.date && inMenu(old.name ?? '') === chapter.name;
+      return { ...chapter, name: isSame ? old.name : chapter.name, date: chapter.date ?? old.date };
+    }),
+  };
+}
