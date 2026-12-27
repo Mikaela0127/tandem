@@ -3,6 +3,7 @@
 import { phoneDb } from '../helpers/phoneDb';
 
 const mockFiles = new Map();
+let mockSettings = {};
 let mockLibrary;
 let mockTranslations;
 jest.mock('react-native-sqlite-storage', () => ({
@@ -24,7 +25,7 @@ jest.mock('react-native-fs', () => ({
 jest.mock('../../main/downloads/DownloadManager', () => ({ processQueue: jest.fn() }));
 jest.mock('../../main/downloads/DownloadQueue', () => ({ addToDownloadQueue: jest.fn() }));
 jest.mock('../../main/storage/dbPath', () => ({ databasePath: name => `/db/${name}` }));
-jest.mock('../../main/storage/jsonSettings', () => ({ getJsonSettings: async () => ({}) }));
+jest.mock('../../main/storage/jsonSettings', () => ({ getJsonSettings: async () => mockSettings }));
 jest.mock('../../main/web/download/exportWork', () => ({ rememberDownloadLinks: jest.fn() }));
 jest.mock('../../main/web/requestManager', () => ({ __esModule: true, default: jest.fn() }));
 jest.mock('../../main/web/worksScreen/fetchChapter', () => ({ fetchChapter: jest.fn() }));
@@ -44,6 +45,10 @@ ${ids.length > 1 ? `<select id="selected_id">${ids.map((id, i) => `<option value
 <dl class="work meta group"><dt class="stats">Stats:</dt><dd class="stats"><dl class="stats">
 <dt class="chapters">Chapters:</dt><dd class="chapters">${ids.length}/?</dd></dl></dd></dl>
 <div id="workskin"><h2 class="title heading">A Title</h2></div></body></html>`;
+// Names the chapter also if there is only one.
+const index = ids => `<html><body><ol class="chapter index group">${ids
+  .map((id, i) => `<li><a href="/works/7/chapters/${id}">${i + 1}. Part ${i + 1}</a> <span class="datetime">(2026-01-02)</span></li>`)
+  .join('')}</ol></body></html>`;
 
 let daos;
 // Opened once, like the app does.
@@ -51,9 +56,10 @@ const translations = phoneDb();
 translations.sqlBatch = async list => { for (const [sql, params] of list) await translations.executeSql(sql, params); };
 mockTranslations = translations;
 const read = ids => {
-  getUrl.mockResolvedValue(page(ids));
+  getUrl.mockImplementation(async url => (url.includes('/navigate') ? index(ids) : page(ids)));
   return fetchWorkFromWorkID('7', daos.work, daos.chapter, true);
 };
+const stored = async () => (await daos.chapter.getChaptersForWork('7')).map(({ id }) => id);
 const translated = async id =>
   translations.raw.prepare('SELECT translation FROM translation_segment WHERE chapter_id = ?').all(id).map(row => row.translation);
 const translate = (id, hash, translation) =>
@@ -69,6 +75,8 @@ beforeEach(async () => {
   await database.close();
   mockLibrary = phoneDb();
   mockFiles.clear();
+  mockSettings = {};
+  getUrl.mockReset();
   const db = await database.open();
   daos = { work: new WorkDAO(db), chapter: new ChapterDAO(db), progress: new ProgressDAO(db) };
   await translationCache();
@@ -136,6 +144,47 @@ test('a chapter put before the only one does not get what belongs to that', asyn
   expect(await translated(71)).toEqual(['Tea']);
   expect(files(71)).toEqual(FILES);
   expect(files(99)).toEqual([undefined, undefined]);
+});
+
+test('the only chapter keeps its own id when the dates of the chapters are switched off', async () => {
+  mockSettings = { showChapterDate: true };
+  expect((await read([71])).chapters.map(({ id }) => id)).toEqual([71]);
+  await daos.progress.set('7', 71, 0.6);
+  await daos.progress.setLastRead('7', 71);
+  mockSettings = {};
+  await read([71]);
+  expect(await stored()).toEqual([71]);
+  expect((await daos.progress.readingIn(['7'])).get('7')).toMatchObject({ index: 0, progress: 0.6, started: true });
+  // The author has put another chapter in its place: nothing of the old one belongs to that.
+  await read([73]);
+  expect(await stored()).toEqual([73]);
+  expect(await daos.progress.get('7', 73)).toBe(0);
+});
+
+test('the chapter that is left when an author takes the others away keeps its place', async () => {
+  await read([71, 72]);
+  await daos.progress.set('7', 71, 0.6);
+  await read([71]);
+  expect(await stored()).toEqual([71]);
+  expect(await daos.progress.getPosition('7', 71)).toMatchObject({ progress: 0.6 });
+});
+
+test('a work whose chapters AO3 does not name now keeps those it has', async () => {
+  await read([71, 72]);
+  getUrl.mockImplementation(async url => {
+    if (url.includes('/navigate')) throw Object.assign(new Error('AO3 asked for a pause (HTTP 429)'), { status: 429 });
+    return page([71]);
+  });
+  expect(await fetchWorkFromWorkID('7', daos.work, daos.chapter, true)).toBeNull();
+  await expect(fetchWorkFromWorkID('7', daos.work, daos.chapter, true, false, false, { rethrow: true })).rejects.toThrow('429');
+  expect(await stored()).toEqual([71, 72]);
+});
+
+test('a work of one chapter costs one request', async () => {
+  await read([71]);
+  await read([71]);
+  expect(await stored()).toEqual([-7]);
+  expect(getUrl).toHaveBeenCalledTimes(2);
 });
 
 test('files whose move was cut off are moved the next time', async () => {
