@@ -38,6 +38,7 @@ jest.mock('../../main/storage/jsonSettings', () => ({
 jest.mock('../../main/storage/Credentials', () => ({ getUsername: async () => (mockSettings.addBookmarksToCategory ? 'reader' : null) }));
 jest.mock('../../main/web/other/bookmarks', () => ({ fetchBookmarks: jest.fn() }));
 jest.mock('../../main/web/worksScreen/fetchWork', () => ({ fetchWorkFromWorkID: jest.fn() }));
+jest.mock('../../main/storage/onlyChapter', () => ({ keepOnlyChapters: jest.fn(async () => {}) }));
 let mockDb;
 jest.mock('react-native-sqlite-storage', () => ({
   __esModule: true,
@@ -51,6 +52,7 @@ const { LibraryDAO } = require('../../main/storage/dao/LibraryDAO');
 const { ChapterDAO } = require('../../main/storage/dao/ChapterDAO');
 const { addToDownloadQueue } = require('../../main/downloads/DownloadQueue');
 const { fetchWorkFromWorkID } = require('../../main/web/worksScreen/fetchWork');
+const { keepOnlyChapters } = require('../../main/storage/onlyChapter');
 const { fetchBookmarks } = require('../../main/web/other/bookmarks');
 const { run } = require('../../main/web/updater');
 
@@ -135,6 +137,21 @@ it('fills a work whose later chapters were never saved, and keeps its progress a
   expect(all('SELECT id FROM chapters').map(c => c.id)).toEqual([70, 71, 72]);
   expect(kept()).toEqual(before);
   expect(all('SELECT * FROM updates')).toEqual([]);
+});
+
+// The first start after an update of the app can be a check in the background. The next one finds the ids
+// changed already and would leave the files behind.
+it('lets the text of an only chapter follow the id that it got as the library was opened', async () => {
+  await new WorkDAO(db).add(work(2));
+  await new ChapterDAO(db).syncChaptersForWork('7', chapters(2));
+  db.raw.exec("INSERT INTO progress_entries (workId, chapterID, progress) VALUES ('7', -7, 0.5)");
+  await database.close();
+  const order = [];
+  keepOnlyChapters.mockImplementation(async moved => { order.push(...moved); });
+  fetchWorkFromWorkID.mockImplementation(async () => { order.push('asked'); return null; });
+  await new WorkDAO(await database.open()).add(work(2, 3));
+  await run();
+  expect(order).toEqual([{ workId: '7', id: 70 }, 'asked']);
 });
 
 it('announces only the chapters posted since the work was saved', async () => {

@@ -5,6 +5,7 @@ jest.mock('@react-native-async-storage/async-storage', () => ({ __esModule: true
 jest.mock('../../main/web/worksScreen/fetchWork', () => ({}));
 jest.mock('../../main/downloads/DownloadManager', () => ({}));
 jest.mock('../../main/storage/DatabaseManager', () => ({}));
+jest.mock('../../main/storage/onlyChapter', () => ({}));
 jest.mock('../../main/storage/jsonSettings', () => ({}));
 jest.mock('../../main/web/other/bookmarks', () => ({}));
 jest.mock('../../main/storage/Credentials', () => ({}));

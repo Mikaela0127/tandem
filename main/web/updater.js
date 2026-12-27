@@ -13,6 +13,7 @@ import notifee, {
 import i18n from 'i18next';
 import { getJsonSettings } from '../storage/jsonSettings';
 import { ChapterDAO } from '../storage/dao/ChapterDAO';
+import { keepOnlyChapters } from '../storage/onlyChapter';
 import { processQueue } from '../downloads/DownloadManager';
 import { addToDownloadQueue } from '../downloads/DownloadQueue';
 import { fetchBookmarks } from './other/bookmarks';
@@ -206,6 +207,8 @@ const runUpdate = async (useCompactNotification, settings) => {
     });
 
     const db = await database.open();
+    // This can be the first start with this version, without the app being shown (app.jsx).
+    await keepOnlyChapters(database.onlyMoved);
     const workDAO = new WorkDAO(db);
     const updateDAO = new UpdateDAO(db);
     const chapterDAO = new ChapterDAO(db);
