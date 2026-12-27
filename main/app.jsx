@@ -115,6 +115,7 @@ import { initTranslationKeys } from './translation/configStore';
 import { loadReaderSettings } from './reader/readerSettings';
 import {JSErrorScreen} from "./screens/JSErrorScreen";
 import { deleteOldTemporaryBackups, finishInterruptedRestore } from './storage/Backups';
+import { processQueue } from './downloads/DownloadManager';
 
 export const AppContext = createContext();
 const Stack = createNativeStackNavigator();
@@ -967,6 +968,8 @@ const App = () => {
 
       const booksData = await newWorkDAO.getAll();
       setBooks(booksData);
+      // Chapters that were still waiting when the app was ended show as being downloaded.
+      processQueue();
     } catch (error) {
       console.error('Error initializing app:', error);
       Alert.alert(i18n.t('general_error'), i18n.t('app_init_failed'));

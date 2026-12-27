@@ -34,11 +34,10 @@ test('iOS asks once, does not wait for the answer to go on, and shows what came 
   expect(notifee.requestPermission).not.toHaveBeenCalled();
   await notify(step);
   await notify(step);
-  const told = notify(result);
-  await null;
+  await notify(result);
   expect(shown()).toEqual([]);
   answer();
-  await told;
+  await new Promise(setImmediate);
   expect(shown()).toEqual(['b']);
   expect(notifee.requestPermission).toHaveBeenCalledTimes(1);
 });
