@@ -1,6 +1,7 @@
 import { fetchChapter } from '../web/worksScreen/fetchChapter';
 import RNFS from 'react-native-fs';
 import { DeviceEventEmitter } from 'react-native';
+import { isChapter } from './DownloadQueue';
 
 export function buildPath(workId, chapterId) {
   return `${RNFS.DocumentDirectoryPath}/CO3/downloads/${workId}/${chapterId}`;
@@ -14,6 +15,7 @@ export async function downloadChapter(workId, chapterId, signal) {
 }
 
 const saveFile = async (html, css, workId, chapterId) => {
+  if (!isChapter({ workId, chapterId })) throw new Error(`Not a chapter: ${workId}/${chapterId}`);
   const path = buildPath(workId, chapterId);
   const folder = `${RNFS.DocumentDirectoryPath}/CO3/downloads/${workId}`;
 

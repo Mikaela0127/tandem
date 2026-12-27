@@ -16,15 +16,15 @@ import {
 const item = (workId, chapterId) => ({ workId, chapterId });
 
 test('a finished download takes only itself off a queue that was replaced meanwhile', async () => {
-  await addToDownloadQueue([item('1', 'a'), item('1', 'b')]);
-  await removeDownloads([item('1', 'a')]);
-  expect(await getDownloadQueue()).toEqual([item('1', 'b')]);
-  // A restored backup brings its own queue while `b` downloads.
-  await AsyncStorage.setItem('downloadQueue', JSON.stringify([item('2', 'c')]));
-  expect(await isQueued(item('1', 'b'))).toBe(false);
-  expect(await isQueued(item('2', 'c'))).toBe(true);
-  await removeDownloads([item('1', 'b')]);
-  expect(await getDownloadQueue()).toEqual([item('2', 'c')]);
+  await addToDownloadQueue([item('1', 11), item('1', 12)]);
+  await removeDownloads([item('1', 11)]);
+  expect(await getDownloadQueue()).toEqual([item('1', 12)]);
+  // A restored backup brings its own queue while 12 downloads.
+  await AsyncStorage.setItem('downloadQueue', JSON.stringify([item('2', 21)]));
+  expect(await isQueued(item('1', 12))).toBe(false);
+  expect(await isQueued(item('2', 21))).toBe(true);
+  await removeDownloads([item('1', 12)]);
+  expect(await getDownloadQueue()).toEqual([item('2', 21)]);
 });
 
 test('a chapter waits once, however its ids were written', async () => {

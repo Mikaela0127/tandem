@@ -15,7 +15,7 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import RNFS from 'react-native-fs';
 import notifee from 'react-native-notify-kit';
 import { processQueue } from '../../main/downloads/DownloadManager';
-import { getDownloaded, isDownloaded } from '../../main/downloads/Downloader';
+import { downloadChapter, getDownloaded, isDownloaded } from '../../main/downloads/Downloader';
 import { addToDownloadQueue, getDownloadQueue, renameDownload } from '../../main/downloads/DownloadQueue';
 import { RateLimitedError } from '../../main/web/ao3Pace';
 import { fetchChapter } from '../../main/web/worksScreen/fetchChapter';
@@ -182,4 +182,20 @@ test('a file that lies where the folder of a work belongs is no obstacle', async
   await processQueue();
   expect(await failed()).toEqual([]);
   expect(await getDownloaded('7', 71)).toEqual(['<p>7 71</p>', '']);
+});
+
+// Anybody can make a backup, and the ids in its lists become a folder and a file.
+test('a waiting download of a backup does not reach the files of the app', async () => {
+  const LIBRARY = '../../../databases/library.db';
+  const path = `/doc/CO3/downloads/${LIBRARY}`;
+  RNFS.disk.set('/doc/CO3', null).set('/doc/CO3/downloads', null).set(path, 'the library');
+  await AsyncStorage.setItem('downloadQueue', JSON.stringify([item(LIBRARY, '../../../works/7/chapters/71'), item('7', 72)]));
+  await AsyncStorage.setItem('failedDownloads', JSON.stringify([{ ...item(LIBRARY, 71), waits: true }, { ...item('7', '../../8/81'), waits: true }]));
+  await processQueue();
+  expect(RNFS.disk.get(path)).toBe('the library');
+  expect(fetchChapter.mock.calls.map(([workId, chapterId]) => `${workId} ${chapterId}`)).toEqual(['7 72']);
+  expect(await getDownloaded('7', 72)).toEqual(['<p>7 72</p>', '']);
+  // Its library can have a work of that name as well.
+  await expect(downloadChapter(LIBRARY, 71)).rejects.toThrow('Not a chapter');
+  expect(RNFS.disk.get(path)).toBe('the library');
 });

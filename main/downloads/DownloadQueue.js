@@ -8,10 +8,13 @@ const FAILED_LIST_KEY = 'failedDownloads';
 // chapters can still wait under that one, also in a backup.
 const ofWork = item => ({ ...item, workId: String(item.workId).replace(/^(\d+).*/, '$1') });
 
+/** Anybody can have made a backup, and these two become a folder and a file. */
+export const isChapter = ({ workId, chapterId }) => /^\d+$/.test(workId) && /^-?\d+$/.test(chapterId);
+
 async function read(key) {
   try {
     const list = await AsyncStorage.getItem(key);
-    return list ? JSON.parse(list).map(ofWork) : [];
+    return list ? JSON.parse(list).map(ofWork).filter(isChapter) : [];
   } catch (error) {
     console.error(`Error getting ${key}:`, error);
     return [];
