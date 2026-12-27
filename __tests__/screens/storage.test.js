@@ -7,6 +7,7 @@ import { keepLocalCopy, pick, saveDocuments } from '@react-native-documents/pick
 import Toast from 'react-native-toast-message';
 import StorageScreen from '../../main/screens/more/StorageScreen';
 import { backupNeedsSaveDialog, exportBackup, importBackup } from '../../main/storage/Backups';
+import { clearUnusedCache } from '../../main/storage/Database';
 
 global.IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -64,7 +65,7 @@ jest.mock('@react-native-documents/picker', () => ({
 }));
 jest.mock('../../main/web/requestManager', () => jest.fn());
 jest.mock('../../main/downloads/Downloader', () => ({ countDownloads: async () => ({ chapterCount: 0 }) }));
-jest.mock('../../main/storage/Database', () => ({}));
+jest.mock('../../main/storage/Database', () => ({ clearUnusedCache: jest.fn() }));
 jest.mock('../../main/storage/Backups', () => ({
   backupNeedsSaveDialog: jest.fn(),
   exportBackup: jest.fn(),
@@ -97,6 +98,32 @@ test('cancelling a backup import says so at the bottom', async () => {
   expect(message.bottomOffset).toBeGreaterThan(34);
   act(() => tree.unmount());
   jest.restoreAllMocks();
+});
+
+test('clearing the unused cache says what goes, and deletes only after the answer', async () => {
+  jest.clearAllMocks();
+  jest.spyOn(console, 'log').mockImplementation(() => {});
+  clearUnusedCache.mockResolvedValue(2);
+  const databaseObj = {};
+  let tree;
+  await act(async () => {
+    tree = create(<StorageScreen route={{ params: { currentTheme: {}, databaseObj } }} />);
+  });
+  const button = tree.root
+    .findAllByType('TouchableOpacity')
+    .find(b => b.findAllByProps({ children: 'screen_storage_button_clear_unused_cache' }).length);
+  await act(async () => button.props.onPress());
+  expect(clearUnusedCache).not.toHaveBeenCalled();
+  const [[title, message, choices]] = Alert.alert.mock.calls;
+  expect([title, message]).toEqual(['screen_storage_button_clear_unused_cache', 'screen_storage_msg_clear_unused_cache']);
+  expect(choices.find(({ style }) => style === 'cancel').onPress).toBeUndefined();
+  await act(async () => choices.find(({ style }) => style === 'destructive').onPress());
+  expect(clearUnusedCache.mock.calls).toEqual([[databaseObj]]);
+  expect(Toast.show.mock.calls).toEqual([
+    [expect.objectContaining({ type: 'success', text2: 'screen_storage_button_clear_unused_cache_success_2 2' })],
+  ]);
+  act(() => tree.unmount());
+  console.log.mockRestore();
 });
 
 describe('importing a backup', () => {

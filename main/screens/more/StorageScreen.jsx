@@ -114,6 +114,17 @@ export default function StorageScreen({ route }) {
     getOldFiles();
   }, []);
 
+  function askClearCache() {
+    Alert.alert(
+      t('screen_storage_button_clear_unused_cache'),
+      t('screen_storage_msg_clear_unused_cache'),
+      [
+        { text: t('general_cancel'), style: 'cancel' },
+        { text: t('general_delete'), style: 'destructive', onPress: clearCache },
+      ],
+    );
+  }
+
   async function clearCache() {
     clearUnusedCache(databaseObj)
       .then(count => {
@@ -439,7 +450,7 @@ export default function StorageScreen({ route }) {
               </TouchableOpacity>
             </>
           )}
-          <TouchableOpacity onPress={clearCache} accessibilityRole="button">
+          <TouchableOpacity onPress={askClearCache} accessibilityRole="button">
             <Text
               style={[
                 styles.button,

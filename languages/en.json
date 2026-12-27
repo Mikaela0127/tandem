@@ -1139,5 +1139,6 @@
   "keys_page_down": "Down one page",
   "keys_page_up": "Up one page",
   "whole_work_reason_changed": "The provider or model of this translation was changed or removed. Resume to go on with the one in use.",
-  "ao3_page_unknown": "This page did not come from AO3. Some Wi-Fi networks show a page of their own until you sign in to them."
+  "ao3_page_unknown": "This page did not come from AO3. Some Wi-Fi networks show a page of their own until you sign in to them.",
+  "screen_storage_msg_clear_unused_cache": "Cached works that are not in your library, reading history or kudos history are removed from this device, with your reading progress in them and their share of the statistics."
 }
