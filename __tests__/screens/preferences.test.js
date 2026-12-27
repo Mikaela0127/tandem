@@ -5,6 +5,7 @@ import { pick } from '@react-native-documents/picker';
 import { DEFAULTS, getReaderSettings, loadReaderSettings, patchReaderSettings } from '../../main/reader/readerSettings';
 import PreferencesScreen from '../../main/screens/more/Preferences';
 import { themes } from '../../main/utils/themes';
+import { cascade } from '../helpers/cascade';
 
 global.IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -107,6 +108,17 @@ test('the size: the sample has it from the start and follows it, and it is store
   await flip('screen_preferences_setting_custom_size', false);
   expect([slider(), row.useCustomSize]).toEqual([undefined, false]);
   expect(mockInjected.at(-1)).toContain('font-size: 1em');
+});
+
+test('the sample shows the first-line indent and the letter spacing, in its quotation too', async () => {
+  const sample = tree.root.findByType('Page').props;
+  await act(async () => sample.onLoadEnd());
+  await act(async () => patchReaderSettings({ indent: 2, letters: 10 }));
+  const [, css] = JSON.parse(mockInjected.at(-1).match(/^\s*\}\)\((\[.*\])\);$/m)[1]);
+  const look = cascade(sample.source.html.match(/<body>(.*)<\/body>/s)[1], css);
+  const shown = name => ['h1', 'p', 'blockquote > p'].map(which => look(`#workskin ${which}`, name));
+  expect(shown('text-indent')).toEqual([undefined, '2em', '2em']);
+  expect(shown('letter-spacing')).toEqual(['0.1em', '0.1em', '0.1em']);
 });
 
 // Android goes on by the schedule that it has until it is given another.
