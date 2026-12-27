@@ -2,6 +2,7 @@ import * as Keychain from './keychain';
 import CookieManager from '@react-native-cookies/cookies';
 import { Platform } from 'react-native';
 import i18n from 'i18next';
+import { IS_MAC } from '../utils/tablet';
 
 const TIMESTAMP_SERVICE = 'creds_timestamp';
 
@@ -82,7 +83,9 @@ export async function setCredsPasswd(usrname, passwd) {
   }
 }
 
-export async function getCredsToken() {
+// Null without a login. When the store cannot be read, too, but not for those who ask with `orThrow`:
+// on a Mac the reader can keep the keychain closed while a login goes on in the cookies.
+export async function getCredsToken({ orThrow = false } = {}) {
   try {
     const creds = await Keychain.getGenericPassword({ service: 'creds_token' });
 
@@ -95,6 +98,7 @@ export async function getCredsToken() {
     }
   } catch (error) {
     console.error('Failed to retrieve token credentials:', error);
+    if (orThrow) throw error;
     return null; // Return null on error
   }
 }
@@ -117,6 +121,8 @@ export async function setCredsToken(token) {
     console.log('Token successfully stored');
   } catch (error) {
     console.error('Failed to store token:', error);
+    // The reader has said no to the keychain, and is told that the login failed: then nobody is signed in.
+    if (IS_MAC) await clearAllCookies().catch(e => console.error('Failed to clear the cookies:', e));
     throw error; // Re-throw to allow calling function to handle
   }
 }

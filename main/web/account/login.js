@@ -137,7 +137,8 @@ export default async function login(username, password) {
 /**
  * Whether AO3 still takes this phone's session, read from its front page: a signed-in page
  * has the link to log out, a signed-out one the link to log in. Null when the page shows
- * neither (a Cloudflare check, an error page), so nothing is known.
+ * neither (a Cloudflare check, an error page), so nothing is known. Without a token the page
+ * is asked for with the stored cookies alone.
  */
 export async function validateCookie(sessionToken) {
   const response = await pacedFetch('https://archiveofourown.org/', {
@@ -149,7 +150,7 @@ export async function validateCookie(sessionToken) {
       'Accept-Encoding': 'gzip, deflate',
       'User-Agent': AO3_USER_AGENT,
       // Without user_credentials AO3 answers with a cached signed-out page, or ends the session.
-      'Cookie': `user_credentials=1; _otwarchive_session=${sessionToken}`,
+      ...(sessionToken && { 'Cookie': `user_credentials=1; _otwarchive_session=${sessionToken}` }),
     },
   });
   // AO3's error pages are the same for everyone.

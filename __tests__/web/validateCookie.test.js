@@ -20,6 +20,13 @@ test('a page with the link to log out: signed in', async () => {
   expect(pacedFetch.mock.calls[0][1].headers.Cookie).toBe('user_credentials=1; _otwarchive_session=token');
 });
 
+test('without a token to send, the cookies that the system adds are asked about', async () => {
+  pacedFetch.mockClear();
+  page('<a rel="nofollow" data-method="delete" href="/users/logout">Log Out</a>');
+  expect(await validateCookie(null)).toBe(true);
+  expect(pacedFetch.mock.calls[0][1].headers).not.toHaveProperty('Cookie');
+});
+
 test('a page with the login form: signed out', async () => {
   page('<form id="new_user_session_small" action="/users/login" method="post"></form>');
   expect(await validateCookie('token')).toBe(false);
