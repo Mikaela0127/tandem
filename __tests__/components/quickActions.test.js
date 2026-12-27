@@ -6,6 +6,7 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import Toast from 'react-native-toast-message';
 import QuickActionsModal from '../../main/components/Library/QuickActionsModal';
 import { RateLimitedError } from '../../main/web/ao3Pace';
+import { Ao3Refusal } from '../../main/web/other/ao3Answer';
 import { bookmark } from '../../main/web/other/bookmarks';
 import { markForLater } from '../../main/web/other/markedLater';
 
@@ -69,23 +70,40 @@ test('Remove takes the work out and closes the dialog', async () => {
   expect(onClose).toHaveBeenCalled();
 });
 
+test('a fault of the storage is told in the words of the app', async () => {
+  jest.spyOn(console, 'error').mockImplementation(() => {});
+  libraryDAO.remove.mockRejectedValueOnce(new Error('database is locked (code 5)'));
+  await answer('destructive');
+  expect(Toast.show.mock.calls).toEqual([[{
+    type: 'error',
+    text1: 'component_quick_actions_toast_library_remove_failed_title',
+    text2: 'component_quick_actions_toast_library_remove_failed_sub',
+  }]]);
+  console.error.mockRestore();
+});
+
 test.each([
-  ['Bookmark', bookmark, 'component_quick_actions_button_bookmark', 'component_quick_actions_toast_bookmark_failed_title'],
-  ['Mark for later', markForLater, 'component_quick_actions_button_mark_later', 'component_quick_actions_toast_mark_later_failed_title'],
-])('%s says why it failed, but leaves the notice of a pause where it is', async (_name, request, label, title) => {
-  const press = () =>
-    act(async () =>
+  ['Bookmark', bookmark, 'component_quick_actions_button_bookmark', 'component_quick_actions_toast_bookmark_failed'],
+  ['Mark for later', markForLater, 'component_quick_actions_button_mark_later', 'component_quick_actions_toast_mark_later_failed'],
+])('%s says why it failed, but leaves the notice of a pause where it is', async (_name, request, label, failed) => {
+  const saidAfter = async error => {
+    Toast.show.mockClear();
+    request.mockRejectedValueOnce(error);
+    await act(async () =>
       tree.root
         .findAllByType('TouchableOpacity')
         .find(b => b.findAllByProps({ children: label }).length)
         .props.onPress(),
     );
-  request.mockRejectedValueOnce(new Error('offline'));
-  await press();
-  expect(Toast.show.mock.calls).toEqual([[{ type: 'error', text1: title, text2: 'offline' }]]);
-  request.mockRejectedValueOnce(new RateLimitedError(Date.now() + 60000));
-  await press();
-  expect(Toast.show).toHaveBeenCalledTimes(1);
+    return Toast.show.mock.calls.map(([notice]) => notice);
+  };
+  const notice = text2 => [{ type: 'error', text1: `${failed}_title`, text2 }];
+  // Meant for a developer.
+  expect(await saidAfter(new Error('Post failed with status: 500'))).toEqual(notice(`${failed}_sub`));
+  // Meant for the reader: AO3's words, and that the page was not AO3's.
+  expect(await saidAfter(new Ao3Refusal('Your account has been suspended.'))).toEqual(notice('Your account has been suspended.'));
+  expect(await saidAfter(new Error('ao3_page_unknown'))).toEqual(notice('ao3_page_unknown'));
+  expect(await saidAfter(new RateLimitedError(Date.now() + 60000))).toEqual([]);
 });
 
 test('at a place on an iPad it is a menu that chooses the category itself', async () => {

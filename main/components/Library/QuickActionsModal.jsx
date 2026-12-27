@@ -16,6 +16,7 @@ import Toast from 'react-native-toast-message';
 import CategorySelectionModal from '../WorkScreen/CategorySelectionModal';
 import { confirmRemoval } from '../WorkScreen/confirmRemoval';
 import { RateLimitedError } from '../../web/ao3Pace';
+import { Ao3Refusal } from '../../web/other/ao3Answer';
 import { markForLater } from '../../web/other/markedLater';
 import { bookmark } from '../../web/other/bookmarks';
 import { askBookmarkVisibility } from '../../web/other/bookmarkVisibility';
@@ -109,12 +110,11 @@ const QuickActionsModal = ({
           text2: t('component_quick_actions_toast_library_remove_success_sub'),
         });
       } catch (error) {
+        console.error('Error removing from library:', error);
         Toast.show({
           type: 'error',
           text1: t('component_quick_actions_toast_library_remove_failed_title'),
-          text2:
-            error.message ||
-            t('component_quick_actions_toast_library_remove_failed_sub'),
+          text2: t('component_quick_actions_toast_library_remove_failed_sub'),
         });
       }
     } else if (categories.length === 1) {
@@ -127,13 +127,11 @@ const QuickActionsModal = ({
           text1: t('component_quick_actions_toast_library_add_success_title'),
           text2: t('component_quick_actions_toast_library_add_success_sub'),
         });
-      } catch (error) {
+      } catch {
         Toast.show({
           type: 'error',
           text1: t('component_quick_actions_toast_library_add_failed_title'),
-          text2:
-            error.message ||
-            t('component_quick_actions_toast_library_add_failed_sub'),
+          text2: t('component_quick_actions_toast_library_add_failed_sub'),
         });
       }
     } else {
@@ -141,6 +139,10 @@ const QuickActionsModal = ({
       setShowCategoryModal(true);
     }
   }, [inLibrary, categories, work, workDAO, libraryDAO]);
+
+  // The messages that are meant for the reader; the others are for a developer.
+  const reasonOf = error =>
+    error instanceof Ao3Refusal || error.message === t('ao3_page_unknown') ? error.message : null;
 
   const handleMarkForLater = () => {
     onClose();
@@ -158,9 +160,7 @@ const QuickActionsModal = ({
         Toast.show({
           type: 'error',
           text1: t('component_quick_actions_toast_mark_later_failed_title'),
-          text2:
-            error.message ||
-            t('component_quick_actions_toast_mark_later_failed_sub'),
+          text2: reasonOf(error) ?? t('component_quick_actions_toast_mark_later_failed_sub'),
         });
       });
   };
@@ -175,13 +175,11 @@ const QuickActionsModal = ({
         type: 'success',
         text1: t('component_quick_actions_toast_library_add_success_title'),
       });
-    } catch (error) {
+    } catch {
       Toast.show({
         type: 'error',
         text1: t('component_quick_actions_toast_library_add_failed_title'),
-        text2:
-          error.message ||
-          t('component_quick_actions_toast_library_add_failed_sub'),
+        text2: t('component_quick_actions_toast_library_add_failed_sub'),
       });
     }
   };
@@ -204,9 +202,7 @@ const QuickActionsModal = ({
         Toast.show({
           type: 'error',
           text1: t('component_quick_actions_toast_bookmark_failed_title'),
-          text2:
-            error.message ||
-            t('component_quick_actions_toast_bookmark_failed_sub'),
+          text2: reasonOf(error) ?? t('component_quick_actions_toast_bookmark_failed_sub'),
         });
       });
   };
