@@ -75,7 +75,9 @@ test('the distance of lines, and a little more for a translation', () => {
 
 test("every paragraph follows, but for those with a look of the author's; old web views keep the first of two rules", () => {
   const story = 'html #workskin .userstuff > p:not([data-tdm-own]), html #workskin > p:not([data-tdm-own])';
-  const plain = 'html #workskin p:where(:not(.userstuff [data-tdm-own], .userstuff [data-tdm-own] p))';
+  const where = 'p:where(:not(.userstuff [data-tdm-own], .userstuff [data-tdm-own] p))';
+  // As strong as a work's rule for ".userstuff p", and after it.
+  const plain = `html #workskin ${where}, html #workskin .userstuff ${where}`;
   expect(rules(css({ para: 0.4 })).slice(1)).toEqual([
     `${story} { margin-top: 0.4em; margin-bottom: 0.4em; }`,
     `${plain} { margin-top: 0.4em; margin-bottom: 0.4em; }`,

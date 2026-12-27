@@ -77,8 +77,11 @@ function fontUrl(value) {
 const ROOTS = 'html #workskin, html #workskin .userstuff';
 const STORY_P = `html #workskin .userstuff > p:not([${OWN_LOOK}]), html #workskin > p:not([${OWN_LOOK}])`;
 // Those in a list, a quotation or a plain box. In a rule of its own: web views from before 2021 do not
-// know the selector, and would drop the rule.
-const PLAIN_P = `html #workskin p:where(:not(.userstuff [${OWN_LOOK}], .userstuff [${OWN_LOOK}] p))`;
+// know the selector, and would drop the rule. Named with the class as well: a work can have a rule for
+// ".userstuff p".
+const PLAIN_P = ['html #workskin', 'html #workskin .userstuff']
+  .map(text => `${text} p:where(:not(.userstuff [${OWN_LOOK}], .userstuff [${OWN_LOOK}] p))`)
+  .join(', ');
 
 /**
  * The CSS of `settings` (readerSettings.js). `longest` is the longest line on a tablet, null on a
