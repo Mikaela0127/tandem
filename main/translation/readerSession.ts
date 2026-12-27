@@ -1027,6 +1027,7 @@ export function createReaderSession(input: SessionInput, deps: SessionDeps): Rea
     stop() {
       if (stopped && !asked.size) return;
       stopped = true;
+      halt = null;
       asked.clear();
       awaiting = null;
       generation += 1;
@@ -1034,8 +1035,9 @@ export function createReaderSession(input: SessionInput, deps: SessionDeps): Rea
       report();
     },
     resume() {
-      // After an error goes on what was going on: in a stopped chapter only what was asked for since.
-      if (!halt || !askedLeft()) stopped = false;
+      // After an error goes on what was going on: in a stopped chapter only what was asked for since, if
+      // anything of that is left.
+      if (!halt) stopped = false;
       halt = null;
       for (const p of partsById.values()) p.tries = 0;
       deps.scheduler.resume();

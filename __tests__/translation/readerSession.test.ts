@@ -1705,6 +1705,42 @@ describe('a stopped chapter', () => {
     expect(t.went()).toBe('135');
     expect(t.last()).toMatchObject({ done: 3, error: null, running: false, stopped: true });
   });
+
+  // Coming back from the settings goes on after an error, but not with a chapter that is stopped.
+  test('stays stopped after an error that leaves nothing of what was asked for', async () => {
+    const long = 'This sentence is about forty characters. '.repeat(100).trim();
+    const [first] = splitLongText(long);
+    const t = await setup(async req => {
+      if (req.segments[0].text === first) return { translations: new Map(), finish: 'refused', model: 'm1' };
+      await new Promise(r => setImmediate(r));
+      throw new TranslationError('payment');
+    }, ONE);
+    await writeTranslations(t.db, KEY, [{ segIndex: 0, hash: segmentHash(long), translation: '舊' }], {
+      providerId: 'p1', model: 'm1', promptVersion: PROMPT_VERSION, now: 1,
+    });
+    t.session.stop();
+    await t.session.onSegments([{ seg: 0, text: long, kind: 'body' }, ...segsOf(3, 1)]);
+    t.session.retranslate(0);
+    await settle();
+    expect(t.last()).toMatchObject({ declined: 1, error: { kind: 'payment' }, stopped: true });
+    t.requests.length = 0;
+    t.session.resume();
+    await settle();
+    expect(t.requests).toEqual([]);
+    expect(t.last()).toMatchObject({ error: null, running: false, stopped: true });
+    // The reader goes on.
+    t.session.resume();
+    expect(t.last()).toMatchObject({ running: true, stopped: false });
+  });
+
+  test('stopped in the moment of an error is stopped, not waiting for the settings', async () => {
+    const t = await setup(async () => { throw new TranslationError('payment'); }, ONE);
+    await t.session.onSegments(segsOf(3));
+    await settle();
+    expect(t.last()).toMatchObject({ error: { kind: 'payment' }, stopped: false });
+    t.session.stop();
+    expect(t.last()).toMatchObject({ error: null, running: false, stopped: true });
+  });
 });
 
 describe('credit line (deps.credit)', () => {
