@@ -98,7 +98,7 @@
 
   "screen_history_title": "阅读历史",
   "screen_history_clear_title": "清除历史",
-  "screen_history_clear_text": "确定要清除所有阅读历史吗?",
+  "screen_history_clear_text": "确定要清除所有阅读历史吗？阅读进度和统计会保留。",
   "screen_history_clear_button": "清除",
   "screen_history_loading": "加载历史中...",
 

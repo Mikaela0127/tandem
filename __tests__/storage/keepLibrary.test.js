@@ -26,6 +26,8 @@ const { clearUnusedCache } = require('../../main/storage/Database');
 const { WorkDAO } = require('../../main/storage/dao/WorkDAO');
 const { LibraryDAO } = require('../../main/storage/dao/LibraryDAO');
 const { ChapterDAO } = require('../../main/storage/dao/ChapterDAO');
+const { HistoryDAO } = require('../../main/storage/dao/HistoryDAO');
+const { preferredAuthor, preferredTag, totalChaptersRead, totalWorksStarted } = require('../../main/storage/Stats');
 
 const foreignKeys = db => Object.values(db.raw.prepare('PRAGMA foreign_keys').get())[0];
 const count = (db, table, workId = '7') =>
@@ -127,6 +129,19 @@ it('updates a saved work in place', async () => {
     title: 'A Title', author: 'other', words: 10, isCompleted: true, tags: ['T'], warnings: ['W'],
   });
   expect(counts(db)).toEqual(ALL_KEPT);
+});
+
+// As the question before it says.
+it('keeps the reading places and the statistics when the history is cleared', async () => {
+  await readWork(db);
+  db.raw.exec('UPDATE progress_entries SET progress = 1');
+  const statistics = () =>
+    Promise.all([totalWorksStarted, totalChaptersRead, preferredTag, preferredAuthor].map(figure => figure(db)));
+  const before = await statistics();
+  expect(before).toEqual([1, 1, [expect.anything(), expect.anything()], [{ author: 'someone', author_count: 1 }]]);
+  await new HistoryDAO(db).deleteAll();
+  expect(counts(db)).toEqual({ ...ALL_KEPT, history: 0 });
+  expect(await statistics()).toEqual(before);
 });
 
 describe('clearing the unused cache', () => {

@@ -98,7 +98,7 @@
 
   "screen_history_title": "Historique de lecture",
   "screen_history_clear_title": "Vider l'historique",
-  "screen_history_clear_text": "Êtes-vous sûr(e) que vous voulez supprimer l'intégralité de votre historique de lecture ?",
+  "screen_history_clear_text": "Êtes-vous sûr(e) que vous voulez supprimer l'intégralité de votre historique de lecture ? Votre progression et vos statistiques sont conservées.",
   "screen_history_clear_button": "Vider",
   "screen_history_loading": "Chargement de l'historique...",
 

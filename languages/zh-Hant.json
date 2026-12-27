@@ -89,7 +89,7 @@
   "screen_browse_error": "載入作品失敗",
   "screen_history_title": "閱讀歷史",
   "screen_history_clear_title": "清除歷史",
-  "screen_history_clear_text": "確定要清除所有閱讀歷史嗎?",
+  "screen_history_clear_text": "確定要清除所有閱讀歷史嗎？閱讀進度和統計會保留。",
   "screen_history_clear_button": "清除",
   "screen_history_loading": "載入歷史中...",
   "screen_more_nav_preference": "偏好設定",

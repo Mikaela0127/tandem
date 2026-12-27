@@ -89,7 +89,7 @@
   "screen_browse_error": "作品の読み込みに失敗しました",
   "screen_history_title": "閲覧履歴",
   "screen_history_clear_title": "履歴を消去",
-  "screen_history_clear_text": "閲覧履歴をすべて消去してもよろしいですか？",
+  "screen_history_clear_text": "閲覧履歴をすべて消去してもよろしいですか？読書の進み具合と統計は残ります。",
   "screen_history_clear_button": "消去",
   "screen_history_loading": "履歴を読み込み中...",
   "screen_more_nav_preference": "環境設定",
