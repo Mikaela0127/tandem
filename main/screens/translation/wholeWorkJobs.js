@@ -19,6 +19,12 @@ export const wholeWorkJobs = createJobController({
   db: translationCache,
   now: () => Date.now(),
   sleep: ms => new Promise(resolve => setTimeout(resolve, ms)),
+  // No balance, a refused key, an allowance used up, too many requests: the provider's queue refuses
+  // everything after these until it is told to go on. Not while it only waits as the provider asked.
+  async asked() {
+    const scheduler = (await activeRuntime())?.scheduler;
+    if (['stopped', 'quota'].includes(scheduler?.state().status)) scheduler.resume();
+  },
   // The active provider when the job (re)starts; the job keeps its own target.
   async prepare(job) {
     const rt = await activeRuntime();

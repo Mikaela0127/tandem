@@ -19,6 +19,8 @@ export interface ControllerDeps {
   db(): Promise<SqlDb>;
   now(): number;
   sleep(ms: number): Promise<void>;
+  // The reader has just started or resumed a job: what stopped the provider before is theirs to judge.
+  asked(): Promise<void>;
   // What to translate a job with; null when no provider is set up.
   prepare(job: TranslationJob): Promise<Prepared | null>;
   segments(workId: number, chapterId: string, signal?: AbortSignal): Promise<unknown>;
@@ -201,6 +203,7 @@ export function createJobController(deps: ControllerDeps) {
     async start(input: { workId: number; target: TargetLang; providerId: string; model: string; chapters: string[] }) {
       await init();
       const db = await deps.db();
+      await deps.asked().catch(() => undefined);
       // As pause: take the old job out of the loop's reach first, then stop its run.
       await updateJob(db, input.workId, input.target, { state: 'paused' }, deps.now());
       await stopAndSettle(keyOf(input.workId, input.target));
@@ -227,6 +230,7 @@ export function createJobController(deps: ControllerDeps) {
       const db = await deps.db();
       const job = await getJob(db, workId, target);
       if (!job || job.state === 'done') return;
+      await deps.asked().catch(() => undefined);
       await updateJob(db, workId, target, { state: 'running', error: null }, deps.now());
       emit(workId, target, await getJob(db, workId, target));
       kick();
