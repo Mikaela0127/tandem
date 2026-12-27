@@ -113,9 +113,9 @@ const loginPage = () => layout(null, '<h2 class="heading">Log in</h2><div id="lo
 
 const noticePage = reader => layout(reader, '<p class="caution notice">This work could have adult content.</p><ol class="work index group"><li class="work blurb group"></li></ol>');
 
-// Chapter#display_title, and #abbreviated_display_title in the menu.
+// Chapter#display_title, and #abbreviated_display_title in the menu. Ruby counts an emoji as one.
 const nameOf = ({ title }, i) => `${i + 1}. ${title ?? `Chapter ${i + 1}`}`;
-const cut = name => (name.length > 50 ? `${name.slice(0, 51)}...` : name);
+const cut = name => (Array.from(name).length > 50 ? `${Array.from(name).slice(0, 51).join('')}...` : name);
 
 const indexPage = (it, shown, reader) => layout(reader, `<h2 class="heading">Chapter Index for <a href="/works/${it.id}">${it.title}</a></h2>
 <ol class="chapter index group" role="navigation">${shown

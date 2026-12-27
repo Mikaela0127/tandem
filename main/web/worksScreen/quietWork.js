@@ -67,6 +67,18 @@ export async function fetchWorkQuietly(workId, stored, read) {
 const HIDDEN = { warnings: 'Show warnings', tags: 'Show additional tags' };
 const DAY = 24 * 60 * 60 * 1000;
 
+const ENTITIES = { '&': '&amp;', '<': '&lt;', '>': '&gt;' };
+const SIGNS = Object.fromEntries(Object.entries(ENTITIES).map(([sign, entity]) => [entity, sign]));
+
+// The name of a chapter as the menu on the page of a work gives it. One of more than 50 characters is cut after the
+// 51st there (Chapter#abbreviated_display_title), where AO3 counts these signs as the entities it keeps for them. A
+// warning at the end is left out by the app itself (fetchWork.js).
+function inMenu(name) {
+  const html = Array.from(name.replace(/[&<>]/g, sign => ENTITIES[sign]));
+  const shown = html.length > 50 ? `${html.slice(0, 51).join('')}...` : html.join('');
+  return shown.replace(/&(?:amp|lt|gt);/g, entity => SIGNS[entity]).replace(/\s*\[warning:.*\].*$/i, '');
+}
+
 /**
  * What a guest's page says of a work, as the reader's own would say it: where the two differ although the work is
  * the same, what is stored stays.
@@ -84,10 +96,10 @@ export function asReaderSees({ metadata, posted, chapters }, stored) {
     chapters: chapters.map(chapter => {
       const old = before.get(chapter.id);
       if (!old) return chapter;
-      // The menu cuts a long name and gives no dates. An account that sees whole works has no menu: what is stored
-      // for it came from the index, which has both.
-      const isCut = chapter.name.endsWith('...') && old.name?.startsWith(chapter.name.slice(0, -3));
-      return { ...chapter, name: isCut ? old.name : chapter.name, date: chapter.date ?? old.date };
+      // The menu gives less of a name than the index, and no dates. An account that sees whole works has no menu: what
+      // is stored for it came from the index.
+      const isSame = !chapter.date && inMenu(old.name ?? '') === chapter.name;
+      return { ...chapter, name: isSame ? old.name : chapter.name, date: chapter.date ?? old.date };
     }),
   };
 }

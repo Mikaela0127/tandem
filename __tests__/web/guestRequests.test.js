@@ -113,6 +113,8 @@ const WHOLE = 'guest /works/7?view_adult=true&view_full_work=true';
 const INDEX = 'guest /works/7/navigate?view_adult=true';
 const INDEX_AS_READER = 'session /works/7/navigate?view_adult=true';
 const LONG = 'A name so long that the menu of the chapters on the page of a work has no room for it';
+// As AO3 keeps a title. The menu is cut in the middle of the second "&amp;".
+const SIGNS = `Tom &amp; Jerry &lt;3 ${'\u{1F319}'.repeat(23)}&amp; the others, who are too many to name`;
 
 describe.each(['android', 'ios'])('on %s', platform => {
   beforeEach(() => { mockPhone.platform = platform; });
@@ -126,6 +128,10 @@ describe.each(['android', 'ios'])('on %s', platform => {
     ['while nobody is logged in', { work: WORK, account: null }, [AS_READER], 0],
     ['for an account that sees whole works', {
       work: { ...WORK, chapters: chapters(71, 72).map(ch => ({ ...ch, title: LONG })) }, account: { wholeWork: true },
+    }, [FIRST], 0],
+    ['for that account, with names of which the menu shows even less', {
+      work: { ...WORK, chapters: [{ ...WORK.chapters[0], title: SIGNS }, { ...WORK.chapters[1], title: 'Storm [warning: sad]' }] },
+      account: { wholeWork: true },
     }, [FIRST], 0],
     ['for an account that hides tags', { work: WORK, account: { hidesTags: true, hidesWarnings: true } }, [FIRST], 0],
     ['for an account where it was a day later', { work: WORK, account: { updated: '2026-05-07' } }, [FIRST], 0],
@@ -166,6 +172,32 @@ describe.each(['android', 'ios'])('on %s', platform => {
     expect(ao3.sinceThen()).toEqual({ asked: [WHOLE, INDEX], visits: 0 });
     await update();
     expect(ao3.sinceThen()).toEqual({ asked: [FIRST], visits: 0 });
+  });
+
+  // Three dots at its end do not make it a name that the menu has cut.
+  test.each([['Home again', 'Home...'], [undefined, '...'], [LONG, 'A name...'], ['Home...', 'Home']])(
+    'a chapter called %s that is called %s from now on has its new name',
+    async (before, now) => {
+      const called = title => ({ ...WORK, chapters: chapters(71, 72).map(ch => ({ ...ch, title })) });
+      for (const wholeWork of [false, true]) {
+        for (const showChapterDate of [false, true]) {
+          await start({ work: called(before), account: { wholeWork }, settings: { showChapterDate } });
+          await openWork();
+          ao3.work = called(now);
+          await update();
+          expect((await library()).chapters.map(({ name }) => name)).toEqual([`1. ${now}`, `2. ${now}`]);
+          expect(ao3.sinceThen().visits).toBe(0);
+        }
+      }
+    },
+  );
+
+  test('the only chapter has the new name of its work', async () => {
+    await start({ work: { ...ONE, title: 'What now, my love' } });
+    await openWork();
+    ao3.work = { ...ONE, title: 'What now...' };
+    await update();
+    expect(await library()).toMatchObject({ title: 'What now...', chapters: [{ name: 'What now...' }] });
   });
 
   // A list names no chapters. Up to 0.1.7 a bookmark was stored with 0 of them.
