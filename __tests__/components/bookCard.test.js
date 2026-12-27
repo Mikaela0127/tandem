@@ -106,6 +106,19 @@ describe('a bookmark that is no work', () => {
     act(() => tree.unmount());
   });
 
+  test('shows its tags as a work does, but they open nothing', () => {
+    const shown = viewMode => {
+      const tree = draw({ author: 'Unknown author', tags: ['Fluff', 'Angst', 'Slow Burn', 'Cats', 'Rain'] }, viewMode);
+      const texts = tree.root.findAllByType('Text').map(({ props }) => props.children);
+      const buttons = tree.root.findAll(({ type, props }) => type === 'TouchableOpacity' && props.onPress).length;
+      act(() => tree.unmount());
+      return { tags: texts.filter(text => /^(Fluff|Angst|Slow Burn|Cats|Rain|\+\d|.*tags.*)$/i.test(text)), buttons };
+    };
+    expect(shown('full')).toEqual({ tags: ['Fluff', 'Angst', 'Slow Burn', '+2'], buttons: 1 });
+    // Where only a button for them stands on the card of a work, there is none.
+    expect(shown('med')).toEqual({ tags: [], buttons: 1 });
+  });
+
   test('has its author all the same, where AO3 links one', () => {
     expect(
       draw({}, 'med').root.find(({ props }) => props.accessibilityActions).props.accessibilityActions.map(({ name }) => name),

@@ -300,7 +300,17 @@ const BookCard = ({ book, reading: loadedReading, viewMode, theme, onUpdate, set
   ]
     .filter(Boolean)
     .join(', ');
-  const tagRow = isWork && (
+  const chips = tags.length === 0 ? (
+    chip(tagsCaption, theme.tagTextColor)
+  ) : IS_TABLET ? (
+    <TagLine tags={tags} theme={theme} />
+  ) : (
+    <>
+      {tags.slice(0, TAGS_SHOWN).map((tag, i) => chip(tag, theme.tagTextColor, i))}
+      {tags.length > TAGS_SHOWN && chip(`+${tags.length - TAGS_SHOWN}`, theme.secondaryTextColor)}
+    </>
+  );
+  const tagRow = isWork ? (
     <TouchableOpacity
       style={styles.tags}
       onPress={() => openDialog('details')}
@@ -310,17 +320,14 @@ const BookCard = ({ book, reading: loadedReading, viewMode, theme, onUpdate, set
       accessibilityLabel={tagsLabel || tagsCaption}
       accessibilityElementsHidden={tags.length === 0}
     >
-      {tags.length === 0 ? (
-        chip(tagsCaption, theme.tagTextColor)
-      ) : IS_TABLET ? (
-        <TagLine tags={tags} theme={theme} />
-      ) : (
-        <>
-          {tags.slice(0, TAGS_SHOWN).map((tag, i) => chip(tag, theme.tagTextColor, i))}
-          {tags.length > TAGS_SHOWN && chip(`+${tags.length - TAGS_SHOWN}`, theme.secondaryTextColor)}
-        </>
-      )}
+      {chips}
     </TouchableOpacity>
+  ) : (
+    tags.length > 0 && (
+      <View style={styles.tags} accessibilityLabel={tagsLabel}>
+        {chips}
+      </View>
+    )
   );
 
   // A number stays with its unit, and the date goes under the line when both do not fit.
