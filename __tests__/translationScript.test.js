@@ -131,6 +131,7 @@ describe('source text', () => {
       text: 'She <i1>did not</i1> look\nback &amp; &lt;forth&gt; here.',
       markers: { i1: 'EM' },
       breaks: [1],
+      plainBreaks: [1],
     });
   });
 
@@ -157,7 +158,9 @@ describe('source text', () => {
   // The text is what the kept translations are found by, so it stays as it always was.
   test('AO3 writes a line end after each br: sent as before, but told apart from a blank line', () => {
     const p = el('p', '\n', 'a', el('br'), '\nb', el('br'), '\n', el('br'), '\n c\nd', el('br'));
-    expect(bridge.tdmTrSourceText(p)).toEqual({ text: 'a\n\nb\n\nc\nd', markers: {}, breaks: [1, 2, 1] });
+    expect(bridge.tdmTrSourceText(p)).toEqual({
+      text: 'a\n\nb\n\nc\nd', markers: {}, breaks: [1, 2, 1], plainBreaks: [1, 2, 1],
+    });
   });
 
   test('Han share ignores markers and entities', () => {
@@ -206,13 +209,32 @@ describe('building a translation', () => {
     const paragraphs = [el('p', 'One.')];
     pageOf(paragraphs, [1])({ cmd: 'apply', items: [{ seg: 0, text: '一\n\n二' }] });
     expect(html(paragraphs[0])).toContain('一<br>二');
+    pageOf(paragraphs, [1, 1], [2])({ cmd: 'apply', items: [{ seg: 0, text: '一\n\n二' }] });
+    expect(html(paragraphs[0])).toContain('一<br><br>二');
     // Another number of lines than the original: only sure where the original has no blank line.
     expect(drawn('一\n\n二', [1, 1])).toBe('一<br>二');
     expect(drawn('一\n\n二', [1, 2])).toBe('一<br><br>二');
   });
 
+  test.each([
+    ['before the end of bold text', () => el('p', el('strong', 'Summary:', el('br')), el('br'), '\nText')],
+    ['after the start of italics', () => el('p', 'Summary:', el('br'), '\n', el('em', el('br'), '\nText'))],
+  ])('a blank line %s stays one, wherever the reply has its markers', (_name, paragraph) => {
+    const src = bridge.tdmTrSourceText(paragraph());
+    const lines = reply => {
+      const span = html(bridge.tdmTrBuild(doc, reply, src.markers, src.breaks, src.plainBreaks));
+      return span.split('<br>').length - 1;
+    };
+    // As it was sent, without markers (machine translation), and with the lines outside of them.
+    expect(lines(src.text)).toBe(2);
+    expect(lines(src.text.replace(/<\/?i1>/g, ''))).toBe(2);
+    expect(lines('<i1>一</i1>\n\n二')).toBe(2);
+    // Only in another number of lines than either: as the reply has them.
+    expect(lines('一\n\n二\n三\n四')).toBe(4);
+  });
+
   // Sends commands to a page with these paragraphs, as after init.
-  function pageOf(paragraphs, breaks) {
+  function pageOf(paragraphs, breaks, plainBreaks) {
     const win = { addEventListener() {}, scrollY: 0 };
     const { tdmTr } = new Function(
       'window',
@@ -220,7 +242,7 @@ describe('building a translation', () => {
       `const TDM_CHAPTER_KEY = "1:2";\n${POSITION_SCRIPT_BODY}\n${TRANSLATION_SCRIPT_BODY}\nreturn { tdmTr };`,
     )(win, { ...doc, body: el('body'), addEventListener() {} });
     paragraphs.forEach((p, seg) => {
-      tdmTr.segs[seg] = { el: p, markers: {}, breaks, tr: null, st: null, orig: null };
+      tdmTr.segs[seg] = { el: p, markers: {}, breaks, plainBreaks, tr: null, st: null, orig: null };
     });
     return c => win.tdmTrCommand({ key: '1:2', ...c });
   }
@@ -394,7 +416,7 @@ test("AO3's own headings of the work and the chapter are not sent, text that the
     { seg: 6, text: 'Signed', kind: 'body' },
     { seg: 7, text: 'Text\n\nof it', kind: 'body' },
   ]);
-  expect(tdmTr.segs[7].breaks).toEqual([1]);
+  expect(tdmTr.segs[7]).toMatchObject({ breaks: [1], plainBreaks: [1] });
 });
 
 test('a divider is no text to translate, whatever it is set in; a word in italics is', () => {

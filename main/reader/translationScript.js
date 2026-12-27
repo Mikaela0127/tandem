@@ -52,7 +52,8 @@ export const TRANSLATION_SCRIPT_BODY = `
     // their text, embedded media is dropped, < > & are escaped. Returns the marker table.
     // AO3 writes a line end after each <br>, and the text has both: it is what the kept
     // translations are found by. breaks tells for each run of line breaks in the text how
-    // many the reader sees, 1 or 2.
+    // many the reader sees, 1 or 2; plainBreaks the same for the text without its markers,
+    // where two runs with a marker between them are one.
     function tdmTrSourceText(el) {
       const markers = {};
       let count = 0;
@@ -87,10 +88,17 @@ export const TRANSLATION_SCRIPT_BODY = `
         .join('\\n')
         .replace(/\\n{3,}/g, '\\n\\n')
         .trim();
-      const breaks = (raw.trim().match(/[\\n\\u2028]\\s*/g) || []).map(function (run) {
-        return run.split('\\u2028').length > 2 ? 2 : 1;
-      });
-      return { text: text, markers: markers, breaks: breaks };
+      function breaksOf(s) {
+        return (s.trim().match(/[\\n\\u2028]\\s*/g) || []).map(function (run) {
+          return run.split('\\u2028').length > 2 ? 2 : 1;
+        });
+      }
+      return {
+        text: text,
+        markers: markers,
+        breaks: breaksOf(raw),
+        plainBreaks: breaksOf(raw.replace(/<\\/?i\\d+>/g, '')),
+      };
     }
 
     // What a text says, without the letters of its markers and entities.
@@ -130,7 +138,7 @@ export const TRANSLATION_SCRIPT_BODY = `
         if (el.closest(TDM_TR_EXCLUDE) || tdmTrHeading(el)) continue;
         const src = tdmTrSourceText(el);
         if (!TDM_TR_LETTER.test(tdmTrPlain(src.text)) || tdmTrHanShare(src.text) > 0.5) continue;
-        tdmTr.segs[i] = { el: el, markers: src.markers, breaks: src.breaks, tr: null, st: null, orig: null };
+        tdmTr.segs[i] = { el: el, markers: src.markers, breaks: src.breaks, plainBreaks: src.plainBreaks, tr: null, st: null, orig: null };
         el.setAttribute('data-seg', String(i));
         out.push({ seg: i, text: src.text, kind: tdmTrKind(el) });
       }
@@ -138,22 +146,23 @@ export const TRANSLATION_SCRIPT_BODY = `
     }
 
     // A translation has the line breaks of the text that was sent: no more of them than the
-    // reader sees in the original (breaks).
-    function tdmTrFewerBreaks(text, breaks) {
+    // reader sees in the original (breaks; plainBreaks where its markers are gone or moved).
+    function tdmTrFewerBreaks(text, breaks, plainBreaks) {
       const run = /\\n(?:[^\\S\\n]*\\n)*/g;
-      const same = (text.match(run) || []).length === breaks.length;
-      if (!same && breaks.indexOf(2) >= 0) return text;
+      const count = (text.match(run) || []).length;
+      const known = [breaks, plainBreaks].filter(function (list) { return list.length === count; })[0];
+      if (!known && plainBreaks.indexOf(2) >= 0) return text;
       let i = 0;
       return text.replace(run, function (found) {
-        const wanted = same ? breaks[i++] : 1;
+        const wanted = known ? known[i++] : 1;
         return found.split('\\n').length - 1 > wanted ? (wanted === 2 ? '\\n\\n' : '\\n') : found;
       });
     }
 
     // Builds a translation from reply text in the segment format. Only markers the
     // source had become elements; anything else stays text.
-    function tdmTrBuild(doc, reply, markers, breaks) {
-      const text = breaks ? tdmTrFewerBreaks(reply, breaks) : reply;
+    function tdmTrBuild(doc, reply, markers, breaks, plainBreaks) {
+      const text = breaks ? tdmTrFewerBreaks(reply, breaks, plainBreaks || breaks) : reply;
       const root = doc.createElement('span');
       root.className = 'tdm-tr';
       const stack = [{ el: root, name: null }];
@@ -288,7 +297,7 @@ export const TRANSLATION_SCRIPT_BODY = `
           const s = tdmTr.segs[items[i].seg];
           if (!s || typeof items[i].text !== 'string') continue;
           applied += 1;
-          const span = tdmTrBuild(document, items[i].text, s.markers, s.breaks);
+          const span = tdmTrBuild(document, items[i].text, s.markers, s.breaks, s.plainBreaks);
           span.setAttribute('lang', tdmTr.target);
           tdmTrShowOriginal(s);
           if (s.tr) { s.el.insertBefore(span, s.tr); s.tr.remove(); } else s.el.appendChild(span);
