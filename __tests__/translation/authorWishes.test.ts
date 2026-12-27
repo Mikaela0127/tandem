@@ -138,6 +138,7 @@ const ASKS: Record<string, string[]> = {
     'You may not copy, repost or feed my work to AI.',
     'You do not have my permission to use my work to train AI.',
     'You are not allowed to put my fics into any AI.',
+    'Do not post, translate or remix my works with AI.',
   ],
   Chinese: [
     '请勿翻译。',
@@ -448,6 +449,9 @@ const ASKS_NOTHING: Record<string, string[]> = {
     'You may not know this, but AI is trained on works like these.',
     'You must not give your heart to an AI, says the law.',
     'You are not allowed to put your hands on the AI.',
+    'You may not submit works written with AI to this collection.',
+    'Do not post anything made with AI here.',
+    'Please do not submit works created by AI.',
     'No AI comments, please.',
     "Please don't leave comments written by AI.",
     'I do not want AI art in my comments.',
