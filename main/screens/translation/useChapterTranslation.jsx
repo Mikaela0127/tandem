@@ -495,7 +495,8 @@ export function useChapterTranslation({ webViewRef, workId, chapterID, chapterKe
     // the overlay offers only the settings. Same configuration: the key is read per
     // request, so retry here. resume() also lifts the stop on the provider's shared
     // queue, which a new session from start() would be refused by.
-    if (session === sessionRef.current && session.progress().error) session.resume();
+    if (session !== sessionRef.current) return;
+    if (session.progress().error) session.resume();
     if (wishRef.current && saidYes(workId)) goOn();
   }, [start, reloadGlossary, goOn, workId]);
 
