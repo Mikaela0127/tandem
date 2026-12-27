@@ -86,7 +86,8 @@ final class ReadingScreen: NSObject, RCTInvalidating {
   private func putBack() {
     guard let (screen, light) = before else { return }
     before = nil
-    screen.brightness = light
+    // For a moment after a change iOS still tells the old brightness, and leaves out one that equals it.
+    screen.brightness = screen.brightness != light ? light : light > 0.5 ? light - 0.001 : light + 0.001
   }
 
   // Comes twice when the notifications are pulled down, with the app in front for a moment between.
