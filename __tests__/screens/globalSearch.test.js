@@ -36,9 +36,8 @@ jest.mock('react-native', () => ({
   View: 'View',
 }));
 jest.mock('react-native-vector-icons/MaterialCommunityIcons', () => 'Icon');
-jest.mock('react-i18next', () => ({
-  useTranslation: () => ({ t: (key, options = {}) => [key, ...Object.values(options)].join(' ') }),
-}));
+const mockT = (key, options = {}) => [key, ...Object.values(options)].join(' ');
+jest.mock('react-i18next', () => ({ useTranslation: () => ({ t: mockT }) }));
 let mockTablet = false;
 jest.mock('../../main/utils/tablet', () => ({
   ...jest.requireActual('../../main/utils/tablet'),
@@ -66,7 +65,11 @@ jest.mock('../../main/utils/wideLayout', () => ({
   useWideLayout: () => ({ columns: mockColumns, width: 1000 }),
 }));
 jest.mock('../../main/components/common/SmallBookCard', () => 'SmallBookCard');
-jest.mock('../../main/components/Library/BookCard', () => 'BookCard');
+const mockCardDrawn = jest.fn();
+jest.mock('../../main/components/Library/BookCard', () => props => {
+  mockCardDrawn(props.book.id);
+  return require('react').createElement('BookCard', props);
+});
 jest.mock('../../main/components/Library/CardDialogs', () => ({ CardDialogsHost: 'CardDialogsHost' }));
 jest.mock('../../main/storage/jsonSettings', () => ({ getJsonSettings: jest.fn(async () => ({ showStatusBadge: true })) }));
 jest.mock('../../main/web/account/login', () => ({ loginStamp: jest.fn(() => 0) }));
@@ -114,10 +117,10 @@ beforeEach(() => {
   AsyncStorage.getItem.mockResolvedValue(JSON.stringify(['default', 'Winter']));
 });
 afterEach(() => {
+  mockColumns = 1;
   act(() => tree.unmount());
   jest.useRealTimers();
 });
-  mockColumns = 1;
 
 test('waits for every source before it says that nothing was found', async () => {
   let answer;
@@ -393,6 +396,17 @@ describe('the works', () => {
       jsonSettings: { showStatusBadge: true },
       cardWidth: undefined,
     });
+  });
+
+  test('are not drawn again by a letter that is typed', async () => {
+    const currentTheme = {};
+    await show({ currentTheme });
+    await pass(1700);
+    mockCardDrawn.mockClear();
+    await type('teap', { currentTheme });
+    expect(mockCardDrawn).not.toHaveBeenCalled();
+    await type('teapo', { currentTheme, viewMode: 'med' });
+    expect(mockCardDrawn).toHaveBeenCalledTimes(5);
   });
 
   test('late answers and errors of older words are not seen, and a word on the way is not searched for', async () => {

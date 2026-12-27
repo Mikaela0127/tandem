@@ -7,7 +7,7 @@ import {
   TouchableOpacity,
   View,
 } from 'react-native';
-import { useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import Icon from 'react-native-vector-icons/MaterialCommunityIcons';
 import autoComplete from '../web/browse/autoComplete';
 import { fetchFilteredWorks } from '../web/browse/fetchWorks';
@@ -204,8 +204,8 @@ function TagSection({ values, shown = SHOWN, open, openTagSearch, currentTheme, 
 // A finger needs more height than the badge in the title's row has.
 const REACH = { top: 12, bottom: 12, left: 8, right: 16 };
 
-// The first works of AO3's search as the cards of Browse, and the way to all of them.
-function WorksSection({ title, found, openSearch, currentTheme, renderCard }) {
+// The first works of AO3's search as the cards of Browse (`cards`), and the way to all of them.
+function WorksSection({ title, found, openSearch, currentTheme, cards }) {
   const { t } = useTranslation();
   const works = found?.works ?? [];
   if (works.length === 0) return null;
@@ -233,7 +233,7 @@ function WorksSection({ title, found, openSearch, currentTheme, renderCard }) {
           </TouchableOpacity>
         )}
       </SectionHeader>
-      {works.slice(0, SHOWN).map(renderCard)}
+      {cards}
       {more && (
         <TouchableOpacity
           onPress={openAll}
@@ -465,6 +465,35 @@ function SearchPage({
   const hasTags = [tags, fandoms, relationships, characters, freeform].some(found => found.length > 0);
   const hasResults = hasWorks || hasTags;
 
+  // The page is drawn at every letter that is typed; these large cards only for a change of their own.
+  const cardWidth = half ? half.width : undefined;
+  const cards = useMemo(
+    () =>
+      works?.works.slice(0, SHOWN).map(work => (
+        <BookCard
+          key={work.id}
+          book={listedBook(work, t)}
+          viewMode={viewMode}
+          cardWidth={cardWidth}
+          theme={currentTheme}
+          jsonSettings={results.settings}
+          setScreens={setScreens}
+          libraryDAO={libraryDAO}
+          workDAO={workDAO}
+          settingsDAO={settingsDAO}
+          historyDAO={historyDAO}
+          progressDAO={progressDAO}
+          kudoHistoryDAO={kudoHistoryDAO}
+          chapterDAO={chapterDAO}
+          openTagSearch={openTagSearch}
+        />
+      )),
+    [
+      works, t, viewMode, cardWidth, currentTheme, results.settings, setScreens, libraryDAO, workDAO, settingsDAO,
+      historyDAO, progressDAO, kudoHistoryDAO, chapterDAO, openTagSearch,
+    ],
+  );
+
   // The search field is in the header and stays: its keyboard would cover the page.
   // `matching`: words that all works on show there have.
   const openLibrary = (matching = '') => {
@@ -614,25 +643,7 @@ function SearchPage({
                 found={works}
                 openSearch={openSearch}
                 currentTheme={currentTheme}
-                renderCard={work => (
-                  <BookCard
-                    key={work.id}
-                    book={listedBook(work, t)}
-                    viewMode={viewMode}
-                    cardWidth={half ? half.width : undefined}
-                    theme={currentTheme}
-                    jsonSettings={results.settings}
-                    setScreens={setScreens}
-                    libraryDAO={libraryDAO}
-                    workDAO={workDAO}
-                    settingsDAO={settingsDAO}
-                    historyDAO={historyDAO}
-                    progressDAO={progressDAO}
-                    kudoHistoryDAO={kudoHistoryDAO}
-                    chapterDAO={chapterDAO}
-                    openTagSearch={openTagSearch}
-                  />
-                )}
+                cards={cards}
               />
               {inTwo && !hasWorks && (
                 <NothingHere searching={searching} failed={failed.works} currentTheme={currentTheme} t={t} />
