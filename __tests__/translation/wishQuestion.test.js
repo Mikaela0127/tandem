@@ -1,0 +1,716 @@
+// A work whose author asks for no translation, or for no use of AI: the reader is asked once, and nothing is
+// sent before the yes, however a translation starts. The reader's hook with the real session, cache, stored
+// work and preferences, as in stoppedChapters.test.js; `startApp` loads all of it anew.
+import { nodeDb } from './helpers/nodeDb';
+
+let mockStore;
+let mockFull = false;
+jest.mock('@react-native-async-storage/async-storage', () => ({
+  __esModule: true,
+  default: {
+    getItem: async key => mockStore.get(key) ?? null,
+    setItem: async (key, value) => {
+      if (mockFull) throw new Error('disk full');
+      mockStore.set(key, value);
+    },
+  },
+}));
+jest.mock('react-native', () => ({
+  Dimensions: { get: () => ({ width: 400, height: 800 }) },
+  KeyboardAvoidingView: 'KeyboardAvoidingView',
+  Modal: 'Modal',
+  Platform: { OS: 'android', select: o => o.default },
+  Pressable: 'Pressable',
+  ScrollView: 'ScrollView',
+  StyleSheet: { create: s => s, hairlineWidth: 1 },
+  Text: 'Text',
+  TextInput: 'TextInput',
+  TouchableOpacity: 'TouchableOpacity',
+  useWindowDimensions: () => ({ width: 400, height: 800 }),
+  View: 'View',
+}));
+jest.mock('react-native-vector-icons/MaterialIcons', () => 'Icon');
+jest.mock('react-native-safe-area-context', () => ({ useSafeAreaInsets: () => ({ top: 0, right: 0, bottom: 0, left: 0 }) }));
+jest.mock('@react-native-clipboard/clipboard', () => ({ setString: jest.fn() }));
+const mockToast = jest.fn();
+jest.mock('react-native-toast-message', () => ({ show: (...args) => mockToast(...args) }));
+let mockReader; // whose hook runs
+const mockNavigation = { navigate: () => {} };
+jest.mock('@react-navigation/native', () => ({
+  useNavigation: () => mockNavigation,
+  useFocusEffect: effect => { mockReader.comesBack = effect; },
+}));
+jest.mock('../../main/reader/translationScript', () => ({ TRANSLATION_SCRIPT_BODY: '', translationCommandJs: command => command }));
+jest.mock('../../main/storage/Database', () => ({ database: { open: async () => { throw new Error('no glossaries here'); } } }));
+let mockRuntime;
+let mockDb;
+jest.mock('../../main/translation/runtime', () => ({
+  activeRuntime: async () => {
+    if (mockRuntime instanceof Error) throw mockRuntime;
+    return mockRuntime;
+  },
+}));
+jest.mock('../../main/translation/cacheDb', () => ({ translationCache: async () => mockDb }));
+jest.mock('../../main/translation/pricing', () => ({ pricingFor: () => null }));
+let mockAsksFrom; // from this many paragraphs on the reader is asked about the cost
+jest.mock('../../main/translation/estimate', () => ({
+  batchOverheadTokens: () => 0,
+  calibratedOutputRatio: () => null,
+  estimateChapter: ({ segments }) => segments,
+  needsApproval: segments => segments >= mockAsksFrom,
+}));
+jest.mock('../../main/translation/configStore', () => ({
+  loadTranslationSettings: async () => ({ activeId: 'c1', configs: [mockRuntime.config], target: mockRuntime.target }),
+}));
+jest.mock('../../main/translation/setup', () => ({ adviceFor: e => ({ key: 'advice', detail: e?.message }) }));
+jest.mock('../../main/screens/translation/estimateText', () => ({ estimateLines: () => ({ text: 'estimate', notes: [] }) }));
+jest.mock('../../main/translation/glossary/candidates', () => ({ nameCandidates: () => [] }));
+
+const PARAGRAPHS = 6;
+const WORK = 7;
+const PREFS = 'TranslationReaderPrefs';
+const WORDS = 'Please do not translate my works.';
+const ASKS = `translation_wish_ask ${WORDS}`;
+const YES = 'translation_wish_yes';
+const NO = 'translation_wish_no';
+const NOTES = `<p>Thank you for reading! ${WORDS}</p>`;
+
+let sent; // the paragraphs that were sent, in order
+let context; // what the provider was told about the work
+let waiting; // requests that are out
+let work; // as the library has it
+let app;
+let later = 0;
+const realNow = Date.now;
+
+const pageOf = (id, notes) =>
+  `<html><body><div id="workskin">${
+    notes ? `<div class="notes module"><blockquote class="userstuff">${notes}</blockquote></div>` : ''
+  }<div class="userstuff"><p>${id}/0.</p><p>Do not translate this, he said.</p></div></div></body></html>`;
+
+async function startApp() {
+  await app?.end();
+  jest.resetModules();
+  const React = require('react');
+  const { act, create } = require('react-test-renderer');
+  const { createScheduler } = require('../../main/translation/scheduler');
+  const { TranslationError } = require('../../main/translation/providers/types');
+  const { useChapterTranslation } = require('../../main/screens/translation/useChapterTranslation');
+
+  const scheduler = createScheduler({ limits: { concurrency: 1, rpm: Infinity } });
+  const translateBatch = req =>
+    new Promise((resolve, reject) => {
+      sent.push(...req.segments.map(s => s.text));
+      context.push(req.work);
+      req.signal.addEventListener('abort', () => reject(new TranslationError('aborted')));
+      waiting.push(() =>
+        resolve({
+          translations: new Map(req.segments.map(s => [s.index, `譯${s.text}`])),
+          finish: 'complete',
+          model: 'm1',
+          usage: { inputTokens: 1, outputTokens: 1 },
+        }),
+      );
+    });
+  const setUp = ({ model = 'm1', target = 'zh-Hans', kind = 'openai-compatible' } = {}) => {
+    mockRuntime = {
+      config: { id: 'c1', model, instructions: '' },
+      providerName: 'P',
+      providerId: 'p',
+      adapter: { kind, model, translateBatch },
+      scheduler,
+      limits: { concurrency: 1, batchSegments: 1, batchChars: 2500 },
+      target,
+    };
+  };
+  setUp();
+
+  const flush = () =>
+    act(async () => {
+      for (let i = 0; i < 40; i++) await new Promise(r => setImmediate(r));
+    });
+
+  const readers = [];
+  const reader = () => {
+    const one = {};
+    let hook;
+    let renderer = null;
+    let props;
+    let shown;
+    let paragraphs;
+    const webViewRef = {
+      current: {
+        injectJavaScript: command => {
+          if (command.key !== hook.key) return;
+          if (command.cmd === 'init') shown = new Map();
+          if (command.cmd === 'init') hook.onMessage({ type: 'tr:segments', key: command.key, segments: paragraphs });
+          if (command.cmd === 'apply') command.items.forEach(({ seg, text }) => shown.set(seg, text));
+          if (command.cmd === 'clear') shown = new Map();
+        },
+      },
+    };
+    function Reader(all) {
+      mockReader = one;
+      hook = { ...useChapterTranslation(all), key: all.chapterKey };
+      return React.createElement(React.Fragment, null, hook.button, hook.overlay);
+    }
+    const t = (key, values) => (values?.words ? `${key} ${values.words}` : key);
+    const still = { webViewRef, workId: WORK, workTitle: 'Work', workDAO: { get: async () => work }, theme: {}, t };
+    const render = async more => {
+      props = { ...props, ...more };
+      const element = React.createElement(Reader, { ...still, ...props });
+      await act(async () => {
+        if (renderer) renderer.update(element);
+        else renderer = create(element);
+      });
+      await flush();
+    };
+    const texts = node => node.findAll(c => c.type === 'Text').map(c => c.props.children);
+    const press = async (type, label) => {
+      const found = renderer.root.findAll(n => n.type === type && texts(n).includes(label));
+      if (!found.length) throw new Error(`${label} is not offered, only ${renderer.root.findAll(n => n.type === type).flatMap(texts)}`);
+      await act(async () => found[0].props.onPress());
+      await flush();
+    };
+    Object.assign(one, {
+      async open(chapterID, { incognito = false, notes = null } = {}) {
+        paragraphs = Array.from({ length: PARAGRAPHS }, (_, seg) => ({ seg, text: `${chapterID}/${seg}.`, kind: 'body' }));
+        await render({ chapterID, chapterKey: `${WORK}:${chapterID}`, html: pageOf(chapterID, notes), isIncognitoMode: incognito });
+        await act(async () => hook.onPageReady());
+        await flush();
+      },
+      incognito: on => render({ isIncognitoMode: on }),
+      // The language of the app.
+      speak: () => render({ t: (key, values) => t(key, values) }),
+      async reload() {
+        await act(async () => hook.onPageReady());
+        await flush();
+      },
+      // From another screen that was over it.
+      async back() {
+        await act(async () => { one.comesBack(); });
+        await flush();
+      },
+      async close() {
+        await act(async () => renderer?.unmount());
+        renderer = null;
+        props = undefined;
+      },
+      async tap(label) {
+        later += 1000;
+        await press('TouchableOpacity', label);
+      },
+      // Twice, so fast that the second one meets what the first has brought.
+      async tapTwice(first, second) {
+        later += 1000;
+        const now = Date.now();
+        Date.now = () => now + 100;
+        try {
+          await press('TouchableOpacity', first);
+          await press('TouchableOpacity', second);
+        } finally {
+          Date.now = () => realNow() + later;
+        }
+      },
+      async toggle() {
+        await act(async () => hook.keys[0].run());
+        await flush();
+      },
+      async menu(label) {
+        const items = [].concat(hook.menu.props.children).flat();
+        await act(async () => items.find(item => item?.key === label).props.onPress());
+        await flush();
+      },
+      async say(message) {
+        await act(async () => hook.onMessage({ ...message, key: hook.key }));
+        await flush();
+      },
+      // The question that stands, about the wish or about the cost.
+      question: () => renderer.root.findAll(n => n.type === 'ScrollView' && n.props.bounces === false).flatMap(texts)[0],
+      line: () => renderer.root.findAll(n => n.type === 'Text' && n.props.numberOfLines === 2).map(n => n.props.children)[0],
+      shown: () => [...shown.keys()].sort().join(''),
+    });
+    readers.push(one);
+    return one;
+  };
+
+  app = {
+    ...reader(),
+    reader,
+    setUp,
+    // Every request is answered, also those that go out then.
+    async answer() {
+      while (waiting.length) {
+        waiting.shift()();
+        await flush();
+      }
+    },
+    async end() {
+      for (const one of readers) await one.close();
+      scheduler.dispose();
+      waiting = [];
+    },
+  };
+}
+
+const prefs = () => JSON.parse(mockStore.get(PREFS) ?? '{}');
+const all = (chapterID, from = 0) => Array.from({ length: PARAGRAPHS - from }, (_, i) => `${chapterID}/${i + from}.`);
+
+// What another day has translated of a chapter.
+async function translated(chapterID, segs = PARAGRAPHS, promptVersion = 1) {
+  const { chapterKey, segmentHash, writeTranslations } = require('../../main/translation/cache');
+  await writeTranslations(
+    mockDb,
+    chapterKey(WORK, chapterID, 'zh-Hans'),
+    Array.from({ length: segs }, (_, seg) => ({ segIndex: seg, hash: segmentHash(`${chapterID}/${seg}.`), translation: 'x' })),
+    { providerId: 'p', model: 'm1', promptVersion, now: 1 },
+  );
+}
+
+async function expectAsked(reader = app) {
+  expect(reader.question()).toBe(ASKS);
+  expect(sent).toEqual([]);
+}
+
+beforeAll(() => {
+  global.IS_REACT_ACT_ENVIRONMENT = true;
+  global.IS_REACT_NATIVE_TEST_ENVIRONMENT = true;
+});
+
+beforeEach(async () => {
+  mockStore = new Map([[PREFS, JSON.stringify({ works: { [WORK]: true } })]]);
+  mockFull = false;
+  mockAsksFrom = Infinity;
+  mockDb = nodeDb();
+  mockToast.mockClear();
+  work = { title: 'Work', tags: ['Fluff', WORDS], description: 'A story.', descriptionHTML: '<p>A story.</p>', language: 'English' };
+  sent = [];
+  context = [];
+  waiting = [];
+  Date.now = () => realNow() + later;
+  await startApp();
+  await require('../../main/translation/cache').migrateCache(mockDb);
+});
+
+afterEach(async () => {
+  await app.end();
+  app = null;
+  Date.now = realNow;
+});
+
+describe('nothing is sent before the yes', () => {
+  it.each([
+    ['the tags', () => {}, {}],
+    ['the summary', () => { work = { ...work, tags: [], descriptionHTML: `<p>A story.</p><p>${WORDS}</p>` }; }, {}],
+    ['a summary without its HTML', () => { work = { ...work, tags: [], descriptionHTML: '', description: `A story. ${WORDS}` }; }, {}],
+    ['the notes of the chapter', () => { work = { ...work, tags: [] }; }, { notes: NOTES }],
+    ['the notes of a work that is not in the library', () => { work = null; }, { notes: NOTES }],
+  ])('where the author says it in %s', async (_, write, page) => {
+    write();
+    await app.open(11, page);
+    await expectAsked();
+    await app.tap(YES);
+    await app.answer();
+    expect(sent).toEqual(all(11));
+    expect(app.question()).toBeUndefined();
+    expect(app.shown()).toBe('012345');
+  });
+
+  // Each brings the reader to the point where the rest of a chapter would go out.
+  it.each([
+    ['the chapter is opened', () => app.open(11)],
+    ['translation is switched on', async () => {
+      mockStore.set(PREFS, '{}');
+      await app.open(11);
+      expect(app.question()).toBeUndefined();
+      await app.toggle();
+    }],
+    ['it is switched on in the menu', async () => {
+      mockStore.set(PREFS, '{}');
+      await app.open(11);
+      await app.menu('translation_reader_turn_on');
+    }],
+    ['the page is loaded again', async () => {
+      await app.open(11);
+      await app.reload();
+    }],
+    ['the app speaks another language', async () => {
+      await app.open(11);
+      await app.speak();
+    }],
+    ['another model is chosen in the settings', async () => {
+      await app.open(11);
+      app.setUp({ model: 'm2' });
+      await app.back();
+    }],
+    ['another language is chosen there', async () => {
+      await app.open(11);
+      app.setUp({ target: 'zh-Hant' });
+      await app.back();
+    }],
+    ['a start has failed, and the reader comes back from the settings', async () => {
+      mockRuntime = new Error('no key');
+      await app.open(11);
+      app.setUp();
+      await app.back();
+    }],
+    ['the next chapter is opened', async () => {
+      await app.open(11);
+      await app.open(12);
+      await app.open(11);
+    }],
+    ['the reader is opened again', async () => {
+      await app.open(11);
+      await app.close();
+      await app.open(11);
+    }],
+    ['the app is started again', async () => {
+      await app.open(11);
+      await startApp();
+      await app.open(11);
+    }],
+    ['the whole chapter is to be translated again', async () => {
+      await translated(11);
+      await app.open(11);
+      expect(app.question()).toBeUndefined();
+      await app.menu('translation_reader_retranslate_chapter');
+    }],
+    ['what an older version has translated is to be brought up to date', async () => {
+      await translated(11, PARAGRAPHS, 0);
+      await app.open(11);
+      expect(app.question()).toBeUndefined();
+      await app.menu('translation_reader_update_stale');
+    }],
+    ['a stopped chapter goes on', async () => {
+      const { setStopped, stopName } = require('../../main/translation/stoppedChapters');
+      await setStopped(stopName(WORK, 11, 'zh-Hans'), true, true);
+      await app.open(11);
+      expect(app.line()).toBe('translation_reader_stopped');
+      expect(app.question()).toBeUndefined();
+      await app.tap('translation_reader_resume');
+    }],
+  ])('when %s', async (_, come) => {
+    await come();
+    await expectAsked();
+    // Also not from what the page says by itself.
+    await app.say({ type: 'tr:visible', first: 3, last: 4 });
+    await app.say({ type: 'tr:retry', seg: 2 });
+    await expectAsked();
+    await app.tap(YES);
+    await app.answer();
+    expect(sent.sort()).toEqual(all(11));
+    expect(app.question()).toBeUndefined();
+    expect(app.line()).toBeUndefined();
+    // Nor is it asked again, or sent again.
+    await app.reload();
+    await app.open(12);
+    expect(app.question()).toBeUndefined();
+    expect(app.line()).toBe('translation_reader_progress');
+  });
+
+  it.each([
+    ['is translated again', { type: 'tr:stale', seg: 2 }],
+    ['is translated again from its sheet', async () => {
+      await app.say({ type: 'tr:longpress', seg: 2 });
+      await app.tap('translation_reader_para_retranslate');
+    }],
+  ])('when one paragraph of a translated chapter %s', async (_, ask) => {
+    await translated(11);
+    await app.open(11);
+    expect(app.question()).toBeUndefined();
+    if (typeof ask === 'function') await ask();
+    else await app.say(ask);
+    await expectAsked();
+    await app.say({ type: 'tr:stale', seg: 2 });
+    await app.say({ type: 'tr:stale', seg: 4 });
+    await expectAsked();
+    await app.tap(YES);
+    await app.answer();
+    expect(sent.sort()).toEqual(['11/2.', '11/4.']);
+    expect(app.question()).toBeUndefined();
+    sent = [];
+    await app.say({ type: 'tr:stale', seg: 2 });
+    expect(sent).toEqual(['11/2.']);
+  });
+
+  it('when a paragraph is asked for while the chapter waits: the yes is for both', async () => {
+    await translated(11, 2);
+    await app.open(11);
+    await app.say({ type: 'tr:stale', seg: 0 });
+    await expectAsked();
+    await app.tap(YES);
+    await app.answer();
+    expect(sent.sort()).toEqual(['11/0.', ...all(11, 2)]);
+  });
+
+  it('and a paragraph of a stopped chapter goes alone after it', async () => {
+    await translated(11, 2);
+    const { setStopped, stopName } = require('../../main/translation/stoppedChapters');
+    await setStopped(stopName(WORK, 11, 'zh-Hans'), true, true);
+    await app.open(11);
+    await app.say({ type: 'tr:stale', seg: 1 });
+    await expectAsked();
+    await app.tap(YES);
+    await app.answer();
+    expect(sent).toEqual(['11/1.']);
+    expect(app.line()).toBe('translation_reader_stopped');
+  });
+
+  it('nor is what the author has written told to the provider', async () => {
+    await app.open(11, { notes: NOTES });
+    await app.tap(YES);
+    expect(context[0]).toEqual({
+      title: 'Work', fandoms: [], relationships: [], characters: [], rating: undefined,
+    });
+  });
+});
+
+describe('the question about the cost', () => {
+  beforeEach(() => { mockAsksFrom = 1; });
+
+  it('comes after it, not in its place', async () => {
+    await app.open(11);
+    await expectAsked();
+    await app.tap(YES);
+    expect(app.question()).toBe('estimate');
+    expect(sent).toEqual([]);
+    await app.tap('translation_estimate_translate');
+    await app.answer();
+    expect(sent).toEqual(all(11));
+    // In the next chapter only that one comes.
+    await app.open(12);
+    expect(app.question()).toBe('estimate');
+  });
+
+  it('is not answered by a second tap on the yes', async () => {
+    await app.open(11);
+    await app.tapTwice(YES, 'translation_estimate_translate');
+    expect(app.question()).toBe('estimate');
+    expect(sent).toEqual([]);
+  });
+
+  it('can still be answered with "Not now"', async () => {
+    await app.open(11);
+    await app.tap(YES);
+    await app.tap('translation_estimate_not_now');
+    expect(app.line()).toBe('translation_reader_stopped');
+    expect(sent).toEqual([]);
+    await app.tap('translation_reader_resume');
+    expect(app.question()).toBe('estimate');
+  });
+
+  it('does not hold up a paragraph that was asked for before', async () => {
+    await translated(11, 2);
+    await app.open(11);
+    await app.say({ type: 'tr:stale', seg: 0 });
+    await app.tap(YES);
+    await app.answer();
+    expect(sent).toEqual(['11/0.']);
+    expect(app.question()).toBe('estimate');
+  });
+});
+
+it('is not answered by the second tap on what has brought it', async () => {
+  const { setStopped, stopName } = require('../../main/translation/stoppedChapters');
+  await setStopped(stopName(WORK, 11, 'zh-Hans'), true, true);
+  await app.open(11);
+  await app.tapTwice('translation_reader_resume', YES);
+  await expectAsked();
+});
+
+describe('"Do not translate"', () => {
+  it('switches translation off for the work, and nothing is asked in it', async () => {
+    await app.open(11);
+    await app.tap(NO);
+    expect(app.question()).toBeUndefined();
+    expect(prefs().works).toEqual({});
+    await app.open(12);
+    await startApp();
+    await app.open(11);
+    expect(app.question()).toBeUndefined();
+    expect(app.line()).toBeUndefined();
+    expect(sent).toEqual([]);
+  });
+
+  it('is asked again when translation is switched on again', async () => {
+    await app.open(11);
+    await app.tap(NO);
+    await app.toggle();
+    await expectAsked();
+    await app.tap(NO);
+    await startApp();
+    await app.open(11);
+    await app.toggle();
+    await expectAsked();
+  });
+
+  it('is for the paragraph that was asked for, too', async () => {
+    await translated(11);
+    await app.open(11);
+    await app.say({ type: 'tr:stale', seg: 0 });
+    await app.tap(NO);
+    await app.toggle();
+    expect(app.question()).toBeUndefined();
+    await app.answer();
+    expect(sent).toEqual([]);
+    expect(app.shown()).toBe('012345');
+  });
+});
+
+describe('what is stored already', () => {
+  it('is shown without a question', async () => {
+    await translated(11);
+    await app.open(11);
+    expect(app.question()).toBeUndefined();
+    expect(app.shown()).toBe('012345');
+  });
+
+  it('is shown while the question about the rest stands', async () => {
+    await translated(11, 2);
+    await app.open(11);
+    await expectAsked();
+    expect(app.shown()).toBe('01');
+  });
+});
+
+describe('the yes', () => {
+  it('is remembered for the work', async () => {
+    await app.open(11);
+    await app.tap(YES);
+    expect(prefs()).toMatchObject({ works: { [WORK]: true }, translateAnyway: { [WORK]: true } });
+    await startApp();
+    await app.open(12, { notes: NOTES });
+    expect(app.question()).toBeUndefined();
+    expect(app.line()).toBe('translation_reader_progress');
+  });
+
+  it('holds after translation was switched off and on', async () => {
+    await app.open(11);
+    await app.tap(YES);
+    await app.toggle();
+    await app.toggle();
+    expect(app.question()).toBeUndefined();
+    expect(app.line()).toBe('translation_reader_progress');
+  });
+
+  it('counts in the reader below, once that one is in front again', async () => {
+    await translated(11, 2);
+    await app.open(11);
+    await app.say({ type: 'tr:stale', seg: 0 });
+    const over = app.reader();
+    await over.open(12);
+    await expectAsked(over);
+    await over.tap(YES);
+    await app.answer();
+    expect(sent).toEqual(all(12));
+    expect(app.question()).toBe(ASKS);
+    await over.close();
+    await app.back();
+    await app.answer();
+    expect(app.question()).toBeUndefined();
+    expect(sent.slice(PARAGRAPHS).sort()).toEqual(['11/0.', ...all(11, 2)]);
+  });
+
+  it('sends nothing twice when both show the same chapter', async () => {
+    await app.open(11);
+    const over = app.reader();
+    await over.open(11);
+    await over.tap(YES);
+    await over.close();
+    await app.back();
+    await app.answer();
+    expect(sent.sort()).toEqual(all(11));
+    expect(app.shown()).toBe('012345');
+  });
+
+  it('counts there also for what is asked for before it is in front', async () => {
+    await translated(11);
+    await app.open(11);
+    const over = app.reader();
+    await over.open(12);
+    await over.tap(YES);
+    await app.answer();
+    sent = [];
+    await app.say({ type: 'tr:stale', seg: 0 });
+    expect(sent).toEqual(['11/0.']);
+  });
+
+  it('counts also when it cannot be stored', async () => {
+    await app.open(11);
+    mockFull = true;
+    await app.tap(YES);
+    await app.answer();
+    expect(sent).toEqual(all(11));
+    await app.open(12);
+    expect(app.question()).toBeUndefined();
+  });
+});
+
+describe('what one page has said', () => {
+  beforeEach(() => { work = { ...work, tags: [] }; });
+
+  it('is known in the other chapters, and after the next start', async () => {
+    mockStore.set(PREFS, '{}');
+    // Translation is off: nothing is asked, but it is remembered.
+    await app.open(11, { notes: NOTES });
+    expect(app.question()).toBeUndefined();
+    await app.open(12);
+    await app.toggle();
+    await expectAsked();
+    await startApp();
+    await app.open(12);
+    await expectAsked();
+  });
+
+  it('is nothing to ask about in another work', async () => {
+    mockStore.set(PREFS, JSON.stringify({ works: { [WORK]: true }, authorWishes: [[8, WORDS]], translateAnyway: { 9: true } }));
+    await app.open(11);
+    expect(app.question()).toBeUndefined();
+    expect(app.line()).toBe('translation_reader_progress');
+  });
+
+  it('is not what a character says in the text', async () => {
+    await app.open(11, { notes: '<p>Thank you for reading!</p>' });
+    expect(app.question()).toBeUndefined();
+    expect(prefs().authorWishes ?? []).toEqual([]);
+  });
+});
+
+describe('in incognito mode', () => {
+  const incognito = { incognito: true, notes: NOTES };
+  beforeEach(() => { work = { ...work, tags: [] }; });
+
+  it('the answer holds, and neither it nor the words are stored', async () => {
+    const before = mockStore.get(PREFS);
+    await app.open(11, incognito);
+    await expectAsked();
+    await app.tap(YES);
+    await app.open(12, incognito);
+    expect(app.question()).toBeUndefined();
+    expect(mockStore.get(PREFS)).toBe(before);
+    sent = [];
+    await startApp();
+    await app.open(11, incognito);
+    await expectAsked();
+  });
+
+  it('nothing is stored while it is not known yet whether it is on, and then the words are', async () => {
+    const before = mockStore.get(PREFS);
+    await app.open(11, { ...incognito, incognito: null });
+    await expectAsked();
+    expect(mockStore.get(PREFS)).toBe(before);
+    await app.incognito(false);
+    expect(prefs().authorWishes).toEqual([[WORK, WORDS]]);
+  });
+});
+
+it('an engine that cannot read the work says so, and asks nothing', async () => {
+  work = { ...work, language: 'Français' };
+  app.setUp({ kind: 'on-device' });
+  await app.open(11);
+  expect(app.question()).toBeUndefined();
+  expect(app.line()).toBe('translation_ask_language');
+  await app.say({ type: 'tr:retry', seg: 0 });
+  expect(mockToast).toHaveBeenCalledWith({ type: 'error', text2: 'translation_ask_language' });
+  expect(sent).toEqual([]);
+});
