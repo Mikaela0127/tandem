@@ -60,6 +60,7 @@ const { fetchWorkFromWorkID } = require('../../main/web/worksScreen/fetchWork');
 const { keepOnlyChapters } = require('../../main/storage/onlyChapter');
 const { fetchBookmarks } = require('../../main/web/other/bookmarks');
 const getUrl = require('../../main/web/requestManager').default;
+const { RateLimitedError } = require('../../main/web/ao3Pace');
 const { run } = require('../../main/web/updater');
 
 function phoneDb() {
@@ -245,12 +246,26 @@ describe('the bookmarks that are put into the library', () => {
   });
 
   it.each([
-    ['cannot be fetched', () => fetchBookmarks.mockRejectedValue(new Error('Request failed'))],
+    ['cannot be read', () => fetchBookmarks.mockRejectedValue(new Error('No title'))],
+    ['are not there', () => fetchBookmarks.mockRejectedValue(Object.assign(new Error('Not found'), { response: { status: 404 } }))],
     ['are not on the page', () => fetchBookmarks.mockResolvedValue(null)],
   ])('do not end the check when they %s', async (_, answer) => {
     answer();
     await run();
     expect(fetchWorkFromWorkID.mock.calls.map(([id]) => id)).toEqual(['7']);
+  });
+
+  // The works would fail too, and each is another request.
+  it.each([
+    ['has asked for a pause', new RateLimitedError(0)],
+    ['is down', Object.assign(new Error('Bad gateway'), { response: { status: 502 } })],
+    ['cannot be reached', new TypeError('Network request failed')],
+  ])('end the check, and it says so, when AO3 %s', async (_, error) => {
+    fetchBookmarks.mockRejectedValue(error);
+    await run();
+    expect(fetchWorkFromWorkID).not.toHaveBeenCalled();
+    expect(shown().at(-1)).toBe('updateError');
+    expect(notifee.cancelNotification).toHaveBeenCalledWith('scanning_progress');
   });
 
   it('are found also on a page with one of a deleted work', async () => {

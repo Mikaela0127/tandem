@@ -27,6 +27,7 @@ import { notify } from '../utils/notify';
 const { LibraryScheduler } = NativeModules;
 
 const MAX_FAILURES_IN_A_ROW = 5;
+const isPause = error => error instanceof RateLimitedError;
 
 // The checks of complete works with chapters missing (updateScope.js, noteFillTry).
 const FILL_TRIES_KEY = 'ChapterFillTries';
@@ -234,13 +235,15 @@ const runUpdate = async (useCompactNotification, settings) => {
     const chapterDAO = new ChapterDAO(db);
     const libraryDAO = new LibraryDAO(db);
 
-    // The works in the library are checked also when this fails.
+    // The works in the library are checked also when this fails, unless AO3 failed as a whole.
+    let stoppedEarly = false;
     try {
       // getUsername gives null when nobody is logged in.
       if ((await getUsername()) && settings.addBookmarksToCategory) await addNewBookmarks(workDAO, libraryDAO);
     } catch (error) {
       if (error instanceof LibraryReplacedError) throw error;
       console.log('[LibraryScheduler] Bookmarks not added:', error);
+      stoppedEarly = !isAboutWork(error, failureKind(error, isPause));
     }
 
     const works = await workDAO.getAll();
@@ -280,13 +283,12 @@ const runUpdate = async (useCompactNotification, settings) => {
       );
 
     const updatedWorks = [];
-    const errorWork = [];
+    const errorWork = stoppedEarly ? [...toUpdate] : [];
     // AO3 failing several works in a row (down, overloaded, or a pause it asked for)
     // ends the run: the rest would fail too, and each try is another request.
     let failuresInARow = 0;
-    let stoppedEarly = false;
 
-    for (let i = 0; i < toUpdate.length; i++) {
+    for (let i = 0; i < toUpdate.length && !stoppedEarly; i++) {
       const uwork = toUpdate[i];
       const filling = toFill.has(uwork);
       // Added from a list, which has no chapters: those it counted are not new either.
@@ -398,7 +400,7 @@ const runUpdate = async (useCompactNotification, settings) => {
         errorWork.push(uwork);
         // A pause AO3 asked for ends the run at once; a work that is gone (404, 410)
         // is that work alone; anything else is AO3 or the network failing.
-        const kind = failureKind(error, e => e instanceof RateLimitedError);
+        const kind = failureKind(error, isPause);
         if (filling && isAboutWork(error, kind)) await noteFailedFill();
         if (kind === 'pause') failuresInARow = MAX_FAILURES_IN_A_ROW;
         else if (kind === 'ao3') failuresInARow++;
