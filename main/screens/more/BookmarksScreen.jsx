@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import {
   ActivityIndicator,
   Linking,
@@ -15,13 +15,12 @@ import WorkList from '../../components/Library/WorkList';
 import LoadingSpinner from '../../components/History/Spinner';
 import { getUsername } from '../../storage/Credentials';
 import EmptyState from '../../components/History/Empty';
+import LoadFailed from '../../components/common/LoadFailed';
 import { useTranslation } from 'react-i18next';
-import { formatAO3Date } from '../../utils/dates';
+import { listedBook } from '../../utils/workFacts';
 import { useNavigation } from '@react-navigation/native';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import InAppBrowser from 'react-native-inappbrowser-reborn';
-import { IS_TABLET } from '../../utils/tablet';
-import { hairline, radius } from '../../utils/tokens';
+import InAppBrowser from '../../utils/inAppBrowser';
 import BackButton from '../../components/common/BackButton';
 
 export default function BookmarksScreen({ route }) {
@@ -47,43 +46,15 @@ export default function BookmarksScreen({ route }) {
   const [currentPage, setCurrentPage] = useState(1);
   const [viewMode, setViewMode] = useState('med');
   const [error, setError] = useState(null);
+  const [moreError, setMoreError] = useState(null);
+  // Which reading of the list this is: a page that comes for an older one does not belong to it.
+  const reading = useRef(0);
 
   const { t } = useTranslation();
-
-  const PAGE_SIZE = 20;
 
   useEffect(() => {
     loadInitialBookmarks();
   }, [loadInitialBookmarks]);
-
-  const formatWork = work => {
-    return {
-      id: work.id,
-      title: work.title,
-      author: work.author,
-      rating: work.rating,
-      category: work.category,
-      warningStatus: work.warningStatus,
-      isCompleted: work.isCompleted,
-      tags: work.tags,
-      warnings: work.warnings,
-      description: work.description,
-      lastUpdated: work.updated
-        ? formatAO3Date(work.updated)
-        : t('general_unknown'),
-      likes: work.kudos,
-      bookmarks: work.bookmarks,
-      words: work.words,
-      views: work.hits,
-      language: work.language,
-      currentChapter: work.currentChapter,
-      chapterCount: work.chapterCount,
-      dateAdded: undefined,
-      collection: undefined,
-      readIndex: undefined,
-      lastRead: undefined,
-    };
-  };
 
   const loadInitialBookmarks = async () => {
     let usrname = username;
@@ -96,51 +67,55 @@ export default function BookmarksScreen({ route }) {
       return;
     }
 
+    const mine = ++reading.current;
     try {
       setLoading(true);
+      setLoadingMore(false);
       setError(null);
+      setMoreError(null);
       setCurrentPage(1);
       const res = pseud
         ? await fetchBookmarks(1, username, pseud)
         : username
         ? await fetchBookmarks(1, username)
         : await fetchBookmarks(1);
-      setBookmarks(res || []);
-      setHasMore((res?.length || 0) === PAGE_SIZE);
+      if (mine !== reading.current) return;
+      setBookmarks(res?.works ?? []);
+      setHasMore(!!res?.hasMore);
     } catch (error) {
       console.error('Error loading bookmarks:', error);
+      if (mine !== reading.current) return;
       setBookmarks([]);
       setError(error);
     } finally {
-      setLoading(false);
+      if (mine === reading.current) setLoading(false);
     }
   };
 
-  const loadMoreBookmarks = async () => {
-    if (loadingMore || !hasMore) return;
+  const loadMoreBookmarks = async (retry = false) => {
+    // One that failed is asked for again when the reader says so, not at every movement of the list.
+    if (loadingMore || !hasMore || (moreError && retry !== true)) return;
 
+    const mine = reading.current;
     try {
       setLoadingMore(true);
+      setMoreError(null);
       const nextPage = currentPage + 1;
       const res = pseud
         ? await fetchBookmarks(nextPage, username, pseud)
         : username
         ? await fetchBookmarks(nextPage, username)
         : await fetchBookmarks(nextPage);
-      const moreData = res || [];
 
-      if (moreData.length > 0) {
-        setBookmarks(prev => [...prev, ...moreData]);
-        setCurrentPage(nextPage);
-        setHasMore(moreData.length === PAGE_SIZE);
-      } else {
-        setHasMore(false);
-      }
+      if (mine !== reading.current) return;
+      setBookmarks(prev => [...prev, ...(res?.works ?? [])]);
+      setCurrentPage(nextPage);
+      setHasMore(!!res?.hasMore);
     } catch (error) {
       console.error('Error loading more bookmarks:', error);
-      setError(error);
+      if (mine === reading.current) setMoreError(error);
     } finally {
-      setLoadingMore(false);
+      if (mine === reading.current) setLoadingMore(false);
     }
   };
 
@@ -160,7 +135,7 @@ export default function BookmarksScreen({ route }) {
     <BookCard
       cardWidth={cardWidth}
       key={index}
-      book={formatWork(item)}
+      book={listedBook(item, t)}
       viewMode={viewMode}
       theme={currentTheme}
       onUpdate={loadInitialBookmarks}
@@ -228,51 +203,18 @@ export default function BookmarksScreen({ route }) {
     </View>
   );
 
-  const rennderError = () => {
-    return (
-      <View
-        style={[
-          styles.centerContainer,
-          { backgroundColor: currentTheme.backgroundColor },
-        ]}
-      >
-        <View
-          style={[
-            styles.errorContainer,
-            IS_TABLET && { maxWidth: 480 },
-            {
-              backgroundColor: currentTheme.cardBackground,
-              borderColor: currentTheme.borderColor,
-            },
-          ]}
-        >
-          <Text style={[styles.errorTitle, { color: currentTheme.textColor }]} accessibilityRole="header">
-            {t('screen_bookmarks_error')}
-          </Text>
-          <Text
-            style={[
-              styles.errorMessage,
-              { color: currentTheme.secondaryTextColor },
-            ]}
-          >
-            {error.message}
-          </Text>
-          <TouchableOpacity
-            style={[
-              styles.retryButton,
-              { backgroundColor: currentTheme.accentFill },
-            ]}
-            onPress={() => loadInitialBookmarks()}
-            accessibilityRole="button"
-          >
-            <Text style={[styles.retryButtonText, { color: currentTheme.onAccent }]}>{t('general_retry')}</Text>
-          </TouchableOpacity>
-        </View>
-      </View>
-    );
-  };
-
   const renderFooter = () => {
+    if (moreError) {
+      return (
+        <LoadFailed
+          theme={currentTheme}
+          title={t('screen_bookmarks_error')}
+          error={moreError}
+          onRetry={() => loadMoreBookmarks(true)}
+          more
+        />
+      );
+    }
     if (!loadingMore) return null;
     return (
       <View style={styles.loadingMore}>
@@ -308,7 +250,12 @@ export default function BookmarksScreen({ route }) {
       {renderHeader()}
 
       {error ? (
-        rennderError()
+        <LoadFailed
+          theme={currentTheme}
+          title={t('screen_bookmarks_error')}
+          error={error}
+          onRetry={loadInitialBookmarks}
+        />
       ) : bookmarks.length === 0 ? (
         <EmptyState
           currentTheme={currentTheme}
@@ -391,36 +338,4 @@ const styles = StyleSheet.create({
     alignItems: "center",
     justifyContent: "center"
   },
-  errorContainer: {
-    padding: 24,
-    borderRadius: radius.surface,
-    borderWidth: hairline,
-    alignItems: 'center',
-    maxWidth: '90%',
-  },
-  errorTitle: {
-    fontSize: 18,
-    fontWeight: '600',
-    marginBottom: 8,
-    textAlign: 'center',
-  },
-  errorMessage: {
-    fontSize: 14,
-    textAlign: 'center',
-    marginBottom: 8,
-  },
-  retryButton: {
-    paddingHorizontal: 20,
-    paddingVertical: 10,
-    borderRadius: radius.controlInner,
-  },
-  retryButtonText: {
-    fontWeight: '600',
-  },
-  centerContainer: {
-    flex: 1,
-    justifyContent: 'center',
-    alignItems: 'center',
-    padding: 16,
-  }
 });

@@ -9,7 +9,7 @@ import { useTranslation } from 'react-i18next';
 import { useNavigation } from '@react-navigation/native';
 import { hairline, mono, radius } from '../../utils/tokens';
 import { isWorkComplete } from '../../utils/workStatus';
-import { chaptersText, kudosText, readingOf, readingText, wordsText } from '../../utils/workFacts';
+import { chaptersText, hasProfile, kudosText, readingOf, readingText, wordsText } from '../../utils/workFacts';
 import FourSquare from '../common/FourSquare';
 import TagLine from './TagLine';
 import { useSecondaryClick } from '../../utils/keyCommands';
@@ -115,6 +115,7 @@ const BookCard = ({ book, reading: loadedReading, viewMode, theme, onUpdate, set
     }
   }
 
+  const profile = hasProfile(book.author);
   function openAuthor() {
     navigation.push('User', {
       currentTheme: theme,
@@ -137,7 +138,7 @@ const BookCard = ({ book, reading: loadedReading, viewMode, theme, onUpdate, set
   const accessibilityActions = [
     { name: 'details', label: t('screen_work_more_info') },
     { name: 'quickActions', label: t('component_book_card_quick_actions') },
-    { name: 'author', label: `${t('screen_user_profile_title')}: ${book.author}` },
+    ...(profile ? [{ name: 'author', label: `${t('screen_user_profile_title')}: ${book.author}` }] : []),
     ...(summaryTranslated
       ? [
           {
@@ -174,6 +175,10 @@ const BookCard = ({ book, reading: loadedReading, viewMode, theme, onUpdate, set
     return isSmall ? readingText(reading, isWorkComplete(book), t) : '';
   };
 
+  const language = !isSmall && book.language && book.language !== 'Unknown' ? ` · ${book.language}` : '';
+  const byline = t('screen_work_by_author', { author: book.author }) + language;
+  const bylineStyle = [styles.author, { color: theme.secondaryTextColor }, isSmall && styles.smallAuthor];
+
   // AO3's four-square of rating, category, warnings and status, with title and author.
   const header = (
     <View style={[styles.imageSection, isSmall && styles.smallImageSection]}>
@@ -197,18 +202,13 @@ const BookCard = ({ book, reading: loadedReading, viewMode, theme, onUpdate, set
             isSmall && styles.smallTitle,
           ]}
         />
-        <TouchableOpacity style={styles.authorButton} onPress={openAuthor} accessibilityRole="button">
-          <Text
-            style={[
-              styles.author,
-              { color: theme.secondaryTextColor },
-              isSmall && styles.smallAuthor,
-            ]}
-          >
-            {t('screen_work_by_author', { author: book.author })}
-            {!isSmall && book.language && book.language !== 'Unknown' ? ` · ${book.language}` : ''}
-          </Text>
-        </TouchableOpacity>
+        {profile ? (
+          <TouchableOpacity style={styles.authorButton} onPress={openAuthor} accessibilityRole="button">
+            <Text style={bylineStyle}>{byline}</Text>
+          </TouchableOpacity>
+        ) : (
+          <Text style={bylineStyle}>{byline}</Text>
+        )}
       </View>
     </View>
   );

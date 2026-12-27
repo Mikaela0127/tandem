@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { onProgressSaved } from '../../storage/dao/ProgressDAO';
+import { onChapterOpened, onProgressSaved } from '../../storage/dao/ProgressDAO';
 
 // Where the reader is in a work (ProgressDAO.readingIn), or null when it is not started.
 // `loaded`: what the screen read with its works, so the card does not grow after it is
@@ -22,12 +22,13 @@ export function useReading(workId, progressDAO, loaded) {
       }
     };
     read();
-    const stop = onProgressSaved(save => {
-      if (String(save.workId) === String(workId)) read();
-    });
+    const readAgain = change => {
+      if (String(change.workId) === String(workId)) read();
+    };
+    const stops = [onProgressSaved(readAgain), onChapterOpened(readAgain)];
     return () => {
       live = false;
-      stop();
+      stops.forEach(stop => stop());
     };
   }, [workId, progressDAO]);
 

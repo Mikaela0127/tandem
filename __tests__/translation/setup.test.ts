@@ -1,9 +1,10 @@
+jest.mock('react-native', () => ({ Platform: { OS: 'ios' } }));
 jest.mock('react-native-keychain', () => ({
   ACCESSIBLE: { WHEN_UNLOCKED_THIS_DEVICE_ONLY: 'a' },
   STORAGE_TYPE: { AES_GCM_NO_AUTH: 's' },
 }));
 
-import { mergeHeaders } from '../../main/translation/providers/http';
+import { errorFromResponse, mergeHeaders } from '../../main/translation/providers/http';
 import { onDeviceError } from '../../main/translation/providers/onDevice';
 import { PRESETS } from '../../main/translation/providers/presets';
 import { TranslationError } from '../../main/translation/providers/types';
@@ -102,6 +103,27 @@ test('advice maps error kinds and on-device codes; details are redacted', () => 
   expect(a.key).toBe('translation_advice_bad_request');
   expect(a.detail).not.toContain(FAKE_KEY);
   expect(a.detail).not.toContain('abc');
+});
+
+// The kinds stay: a queue stops at them, and goes on after a visit to the settings.
+test('advice: a region where a provider has no service is neither a wrong key nor an empty account', () => {
+  const refused = (id: string, status: number, error: object) => {
+    const bodyText = JSON.stringify({ error });
+    return errorFromResponse({ preset: preset(id), status, bodyText, headers: { get: () => null }, secrets: [], now: 0 });
+  };
+  const openai = refused('openai', 403, {
+    code: 'unsupported_country_region_territory',
+    message: 'Country, region, or territory not supported',
+  });
+  const gemini = refused('gemini', 400, {
+    code: 400,
+    message: 'User location is not supported for the API use.',
+    status: 'FAILED_PRECONDITION',
+  });
+  expect([openai, gemini].map(error => [error.kind, adviceFor(error)])).toEqual([
+    ['auth', { key: 'translation_advice_region', detail: expect.stringContaining('territory not supported') }],
+    ['payment', { key: 'translation_advice_region', detail: expect.stringContaining('User location is not supported') }],
+  ]);
 });
 
 test('advice: a remote provider cannot borrow on-device advice by sending its code', () => {

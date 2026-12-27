@@ -1,9 +1,11 @@
+/* eslint-env node */
 // "Download as EPUB/...": AO3's own link, paced as interactive AO3 requests, never
 // retried, one export at a time, written to a temp file, copied beside the
 // destination and swapped in by rename.
 jest.mock('react-native-fs', () => ({}));
 jest.mock('react-native', () => ({ Platform: { OS: 'android', constants: { Release: '16' } } }));
 jest.mock('../../main/web/requestManager', () => jest.fn());
+import { Platform } from 'react-native';
 import { createPacer, RateLimitedError } from '../../main/web/ao3Pace';
 import {
   downloadLinks,
@@ -46,7 +48,12 @@ function fakeFs(answers, existing = {}, { failMove = () => false } = {}) {
           promise: a.fail ? Promise.reject(a.fail) : Promise.resolve({ statusCode: a.status, bytesWritten }),
         };
       },
-      read: async (p, length) => (files.get(p) ?? '').slice(0, length),
+      // On iOS React Native refuses this call at once, before there is a promise.
+      read: (p, length, at, encoding) => {
+        if (Platform.OS === 'ios') throw new Error('Objective C type NSInteger is unsupported.');
+        return Promise.resolve(Buffer.from(files.get(p) ?? '').subarray(at, at + length).toString(encoding));
+      },
+      readFile: async (p, encoding) => Buffer.from(files.get(p) ?? '').toString(encoding),
       exists: async p => files.has(p),
       unlink: async p => {
         files.delete(p);
@@ -66,7 +73,11 @@ function fakeFs(answers, existing = {}, { failMove = () => false } = {}) {
 
 const contents = f => Object.fromEntries(f.files);
 
-beforeEach(() => forgetDownloadLinks());
+beforeEach(() => {
+  Platform.OS = 'android';
+  Platform.Version = 36;
+  forgetDownloadLinks();
+});
 
 test("AO3's links are read from its download menu, for this work only", () => {
   expect(downloadLinks(PAGE, 123)).toEqual({
@@ -80,18 +91,43 @@ test("AO3's links are read from its download menu, for this work only", () => {
   expect(downloadLinks('<a href="/downloads/123/Fine.pdf">', 123)).toEqual({ pdf: '/downloads/123/Fine.pdf' });
 });
 
-test('a remembered link is used without loading the page; the file lands under the title', async () => {
+test('a remembered link is used without loading the page; the file lands under title and number', async () => {
   rememberDownloadLinks(123, PAGE);
   const f = fakeFs([{ status: 200 }]);
   const fetchPage = jest.fn();
   await expect(
     exportWork(123, 'epub', 'A/B: C?', { fs: f.fs, pacer: createPacer(), fetchPage, now: () => 5 }),
-  ).resolves.toEqual({ filename: 'A_B_ C_.epub', path: '/dl/A_B_ C_.epub' });
+  ).resolves.toEqual({ filename: 'A_B_ C_ (123).epub', path: '/dl/A_B_ C_ (123).epub' });
   expect(fetchPage).not.toHaveBeenCalled();
   expect(f.calls[0].fromUrl).toBe('https://archiveofourown.org/downloads/123/Old_and_Gray.epub?updated_at=1700000000');
   expect(f.calls[0].toFile).toMatch(/^\/cache\/export-123-5-\d+\.epub$/);
   expect(f.calls[0].headers['User-Agent']).toMatch(/Tandem\//);
-  expect(contents(f)).toEqual({ '/dl/A_B_ C_.epub': 'new' });
+  expect(contents(f)).toEqual({ '/dl/A_B_ C_ (123).epub': 'new' });
+});
+
+test('without a Downloads folder, as on iOS, the file stays in the cache for the caller to hand on', async () => {
+  rememberDownloadLinks(123, PAGE);
+  const f = fakeFs([{ status: 200 }]);
+  delete f.fs.DownloadDirectoryPath;
+  f.fs.DocumentDirectoryPath = '/docs'; // out of the reader's sight, and never cleared
+  await expect(exportWork(123, 'epub', 'T', { fs: f.fs, pacer: createPacer() })).resolves.toEqual({
+    filename: 'T (123).epub',
+    path: '/cache/T (123).epub',
+    saveAsType: 'application/epub+zip',
+  });
+  expect(contents(f)).toEqual({ '/cache/T (123).epub': 'new' });
+});
+
+test.each([24, 29])('so it does on Android with API %i, where Downloads needs a permission', async version => {
+  Platform.Version = version;
+  rememberDownloadLinks(123, PAGE);
+  const f = fakeFs([{ status: 200 }]);
+  await expect(exportWork(123, 'epub', 'T', { fs: f.fs, pacer: createPacer() })).resolves.toEqual({
+    filename: 'T (123).epub',
+    path: '/cache/T (123).epub',
+    saveAsType: 'application/epub+zip',
+  });
+  expect(contents(f)).toEqual({ '/cache/T (123).epub': 'new' });
 });
 
 test('without a remembered link the work page is loaded once; no link for the format is an error', async () => {
@@ -105,6 +141,16 @@ test('without a remembered link the work page is loaded once; no link for the fo
   expect(f.calls).toHaveLength(1);
 });
 
+test('two works of the same title keep a file each', async () => {
+  rememberDownloadLinks(123, PAGE);
+  rememberDownloadLinks(456, PAGE.replace(/123/g, '456'));
+  const f = fakeFs([{ status: 200, body: 'one' }, { status: 200, body: 'two' }]);
+  const pacer = createPacer();
+  await exportWork(123, 'epub', 'Winter Light', { fs: f.fs, pacer });
+  await exportWork(456, 'epub', 'Winter Light', { fs: f.fs, pacer });
+  expect(contents(f)).toEqual({ '/dl/Winter Light (123).epub': 'one', '/dl/Winter Light (456).epub': 'two' });
+});
+
 test('an earlier export survives failed downloads and web pages, and is replaced by a complete one', async () => {
   rememberDownloadLinks(123, PAGE);
   const f = fakeFs(
@@ -114,18 +160,19 @@ test('an earlier export survives failed downloads and web pages, and is replaced
       { status: 200, type: 'text/html; charset=utf-8', body: '<html>log in</html>' },
       { status: 200 },
     ],
-    { '/dl/T.epub': 'old' },
+    { '/dl/T (123).epub': 'old' },
   );
   const pacer = createPacer();
   await expect(exportWork(123, 'epub', 'T', { fs: f.fs, pacer })).rejects.toMatchObject({ status: 404 });
   await expect(exportWork(123, 'epub', 'T', { fs: f.fs, pacer })).rejects.toThrow('network lost');
   await expect(exportWork(123, 'epub', 'T', { fs: f.fs, pacer })).rejects.toMatchObject({ noDownload: 'web-page' });
-  expect(contents(f)).toEqual({ '/dl/T.epub': 'old' });
+  expect(contents(f)).toEqual({ '/dl/T (123).epub': 'old' });
   await exportWork(123, 'epub', 'T', { fs: f.fs, pacer });
-  expect(contents(f)).toEqual({ '/dl/T.epub': 'new' });
+  expect(contents(f)).toEqual({ '/dl/T (123).epub': 'new' });
 });
 
-test("an HTML export that is AO3's login form or a Cloudflare challenge is refused", async () => {
+test.each(['android', 'ios'])("an HTML export that is AO3's login form or a Cloudflare challenge is refused (%s)", async os => {
+  Platform.OS = os;
   rememberDownloadLinks(123, PAGE);
   const f = fakeFs(
     [
@@ -133,22 +180,22 @@ test("an HTML export that is AO3's login form or a Cloudflare challenge is refus
       { status: 200, type: 'text/html', body: '<script>window._cf_chl_opt={}</script>' },
       { status: 200, type: 'text/html', body: '<!DOCTYPE html><html><body>chapter text</body></html>' },
     ],
-    { '/dl/T.html': 'old' },
+    { '/dl/T (123).html': 'old' },
   );
   const pacer = createPacer();
   await expect(exportWork(123, 'html', 'T', { fs: f.fs, pacer })).rejects.toMatchObject({ noDownload: 'web-page' });
   await expect(exportWork(123, 'html', 'T', { fs: f.fs, pacer })).rejects.toMatchObject({ noDownload: 'web-page' });
-  expect(contents(f)).toEqual({ '/dl/T.html': 'old' });
+  expect(contents(f)).toEqual({ '/dl/T (123).html': 'old' });
   await exportWork(123, 'html', 'T', { fs: f.fs, pacer });
-  expect(contents(f)['/dl/T.html']).toMatch(/chapter text/);
+  expect(contents(f)['/dl/T (123).html']).toMatch(/chapter text/);
 });
 
 test('a copy that fails halfway leaves the earlier export, or nothing, in Downloads', async () => {
   rememberDownloadLinks(123, PAGE);
   const fromCache = from => from.startsWith('/cache/');
-  const withOld = fakeFs([{ status: 200 }], { '/dl/T.epub': 'old' }, { failMove: fromCache });
+  const withOld = fakeFs([{ status: 200 }], { '/dl/T (123).epub': 'old' }, { failMove: fromCache });
   await expect(exportWork(123, 'epub', 'T', { fs: withOld.fs, pacer: createPacer() })).rejects.toThrow('copy failed');
-  expect(contents(withOld)).toEqual({ '/dl/T.epub': 'old' });
+  expect(contents(withOld)).toEqual({ '/dl/T (123).epub': 'old' });
   const first = fakeFs([{ status: 200 }], {}, { failMove: fromCache });
   await expect(exportWork(123, 'epub', 'T', { fs: first.fs, pacer: createPacer() })).rejects.toThrow('copy failed');
   expect(contents(first)).toEqual({});
@@ -156,11 +203,11 @@ test('a copy that fails halfway leaves the earlier export, or nothing, in Downlo
 
 test('a failed swap puts the earlier export back', async () => {
   rememberDownloadLinks(123, PAGE);
-  const f = fakeFs([{ status: 200 }], { '/dl/T.epub': 'old' }, {
-    failMove: (from, to) => from.endsWith('.partial') && to === '/dl/T.epub',
+  const f = fakeFs([{ status: 200 }], { '/dl/T (123).epub': 'old' }, {
+    failMove: (from, to) => from.endsWith('.partial') && to === '/dl/T (123).epub',
   });
   await expect(exportWork(123, 'epub', 'T', { fs: f.fs, pacer: createPacer() })).rejects.toThrow('copy failed');
-  expect(contents(f)).toEqual({ '/dl/T.epub': 'old' });
+  expect(contents(f)).toEqual({ '/dl/T (123).epub': 'old' });
 });
 
 test('two exports started together run one after the other', async () => {
@@ -184,7 +231,7 @@ test('two exports started together run one after the other', async () => {
   await a;
   await b;
   expect(order).toHaveLength(2);
-  expect(contents(f)).toEqual({ '/dl/T.epub': 'two' });
+  expect(contents(f)).toEqual({ '/dl/T (123).epub': 'two' });
 });
 
 test('a 429 starts a pause and the next export sends nothing; nothing is retried', async () => {
@@ -210,29 +257,34 @@ test('an unknown format is refused before anything is sent', async () => {
 });
 
 test('file names lose control characters and leading dots, and fit in 255 bytes', () => {
-  expect(exportFileName('a\u0007b\n', 1, 'epub')).toBe('ab.epub');
-  expect(exportFileName('x'.repeat(300), 1, 'pdf')).toBe(`${'x'.repeat(200)}.pdf`);
-  const emoji = exportFileName('😀'.repeat(100), 1, 'azw3');
-  expect(unescape(encodeURIComponent(emoji)).length).toBeLessThanOrEqual(205); // UTF-8 bytes
+  expect(exportFileName('a\u0007b\n', 1, 'epub')).toBe('ab (1).epub');
   expect(exportFileName('   ', 7, 'html')).toBe('work_7.html');
   expect(exportFileName('..', '7/../x', 'html')).toBe('work_7.html');
-  expect(exportFileName('.hidden', 7, 'html')).toBe('hidden.html');
+  expect(exportFileName('.hidden', 7, 'html')).toBe('hidden (7).html');
+  // A long title is cut, its number is not. What a swap adds has to fit, too.
+  expect(exportFileName('x'.repeat(300), 900001, 'pdf')).toBe(`${'x'.repeat(191)} (900001).pdf`);
+  for (const sign of ['x', '霧', '😀']) {
+    const name = exportFileName(sign.repeat(300), 123456789, 'azw3');
+    expect(name).toMatch(/. \(123456789\)\.azw3$/u);
+    expect(Buffer.byteLength(name)).toBeLessThanOrEqual(205);
+    expect(Buffer.byteLength(`${name}.tandem-${Date.now()}-1000.previous`)).toBeLessThanOrEqual(255);
+  }
 });
 
 test('when the earlier export cannot be set aside, it is left alone', async () => {
   rememberDownloadLinks(123, PAGE);
-  const f = fakeFs([{ status: 200 }], { '/dl/T.epub': 'old' }, {
-    failMove: (from, to) => from === '/dl/T.epub' && to.endsWith('.previous'),
+  const f = fakeFs([{ status: 200 }], { '/dl/T (123).epub': 'old' }, {
+    failMove: (from, to) => from === '/dl/T (123).epub' && to.endsWith('.previous'),
   });
   await expect(exportWork(123, 'epub', 'T', { fs: f.fs, pacer: createPacer() })).rejects.toThrow('copy failed');
-  expect(f.files.get('/dl/T.epub')).toBe('old');
-  expect(contents(f)).toEqual({ '/dl/T.epub': 'old' });
+  expect(f.files.get('/dl/T (123).epub')).toBe('old');
+  expect(contents(f)).toEqual({ '/dl/T (123).epub': 'old' });
 });
 
 test('a first export whose final move fails leaves nothing behind; ". .x" is not hidden', async () => {
   rememberDownloadLinks(123, PAGE);
-  const f = fakeFs([{ status: 200 }], {}, { failMove: (from, to) => from.endsWith('.partial') && to === '/dl/T.epub' });
+  const f = fakeFs([{ status: 200 }], {}, { failMove: (from, to) => from.endsWith('.partial') && to === '/dl/T (123).epub' });
   await expect(exportWork(123, 'epub', 'T', { fs: f.fs, pacer: createPacer() })).rejects.toThrow('copy failed');
   expect(contents(f)).toEqual({});
-  expect(exportFileName('. .hidden', 7, 'epub')).toBe('hidden.epub');
+  expect(exportFileName('. .hidden', 7, 'epub')).toBe('hidden (7).epub');
 });

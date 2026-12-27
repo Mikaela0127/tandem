@@ -19,8 +19,12 @@ export interface ControllerDeps {
   db(): Promise<SqlDb>;
   now(): number;
   sleep(ms: number): Promise<void>;
-  // What to translate a job with; null when no provider is set up.
-  prepare(job: TranslationJob): Promise<Prepared | null>;
+  // The reader has just started or resumed a job: what stopped the provider before is theirs to judge.
+  // The provider in use, null when there is none.
+  asked(): Promise<{ providerId: string; model: string } | null>;
+  // What to translate a job with, which is what its row names: null when no provider is set up,
+  // 'changed' when it is not that one any more, 'language' when it cannot read the work.
+  prepare(job: TranslationJob): Promise<Prepared | 'changed' | 'language' | null>;
   segments(workId: number, chapterId: string, signal?: AbortSignal): Promise<unknown>;
 }
 
@@ -110,9 +114,10 @@ export function createJobController(deps: ControllerDeps) {
       try {
         const prepared = await deps.prepare(job).catch(() => null);
         if (run.aborted) continue;
-        if (!prepared) {
+        if (!prepared || typeof prepared === 'string') {
           const only = { createdAt: job.createdAt };
-          await updateJob(db, job.workId, job.target, { state: 'paused', error: 'provider' }, deps.now(), only);
+          const error = prepared ?? 'provider';
+          await updateJob(db, job.workId, job.target, { state: 'paused', error }, deps.now(), only);
           emit(job.workId, job.target, await getJob(db, job.workId, job.target));
           failures = 0;
           continue;
@@ -201,6 +206,7 @@ export function createJobController(deps: ControllerDeps) {
     async start(input: { workId: number; target: TargetLang; providerId: string; model: string; chapters: string[] }) {
       await init();
       const db = await deps.db();
+      await deps.asked().catch(() => null);
       // As pause: take the old job out of the loop's reach first, then stop its run.
       await updateJob(db, input.workId, input.target, { state: 'paused' }, deps.now());
       await stopAndSettle(keyOf(input.workId, input.target));
@@ -227,7 +233,10 @@ export function createJobController(deps: ControllerDeps) {
       const db = await deps.db();
       const job = await getJob(db, workId, target);
       if (!job || job.state === 'done') return;
-      await updateJob(db, workId, target, { state: 'running', error: null }, deps.now());
+      // Whoever resumes it goes on with the provider in use now: the old one may have no balance.
+      const provider = await deps.asked().catch(() => null);
+      const patch = provider ? { state: 'running' as const, error: null, ...provider } : { state: 'paused' as const, error: 'provider' };
+      await updateJob(db, workId, target, patch, deps.now(), { createdAt: job.createdAt });
       emit(workId, target, await getJob(db, workId, target));
       kick();
     },

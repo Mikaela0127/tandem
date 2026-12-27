@@ -14,6 +14,9 @@ export const isAndroidTablet = ({ width, height }) => Math.round(Math.min(width,
 /** On an iPad, also while its window is narrow. For what only iPadOS has. */
 export const IS_IPAD = Platform.OS === 'ios' && Platform.isPad === true;
 
+/** In the Mac app, which is the iPad's in a window: there IS_IPAD is true as well. */
+export const IS_MAC = Platform.OS === 'ios' && Platform.isMacCatalyst === true;
+
 /** On an Android tablet, as the screen was when the app started. For what only Android has. */
 export const IS_ANDROID_TABLET = Platform.OS === 'android' && isAndroidTablet(Dimensions.get('screen'));
 
@@ -33,15 +36,16 @@ export const column = centred(TEXT_COLUMN);
 // A panel that comes from the bottom edge.
 export const bottomSheet = centred(560);
 
-// The longest line of a chapter, in the reader's own text size: about 40 Chinese
-// characters or 85 Latin letters.
-const READER_LINE = 40;
+// The longest line of a chapter, in the reader's own text size, for each width of the margins.
+// The normal one is about 40 Chinese characters or 85 Latin letters.
+const READER_LINES = { narrow: 46, normal: 40, wide: 34 };
 
 /**
  * That line at a text size of the system. Android enlarges the letters of the page by it but
  * not what `em` stands for; an iPad does not enlarge the page.
  */
-export const readerLine = textScale => `${+(READER_LINE * (IS_ANDROID_TABLET ? textScale : 1)).toFixed(2)}em`;
+export const readerLine = (textScale, margin = 'normal') =>
+  `${+(READER_LINES[margin] * (IS_ANDROID_TABLET ? textScale : 1)).toFixed(2)}em`;
 
 // An iPad's web view asks for desktop pages by default: it then calls itself a Mac, unlike
 // the app's own requests (web/userAgent.js), and may shrink a page to fit the window.

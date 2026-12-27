@@ -8,6 +8,7 @@
 // Nothing is evicted automatically: every row cost the reader money. Rows are deleted
 // only by the reader (storage screen) or overwritten by a retranslation.
 
+import { idNow, onlyChapterId } from '../storage/chapterIds';
 import type { TargetLang, Usage } from './providers/types';
 
 // The subset of react-native-sqlite-storage (promise mode) used here.
@@ -273,15 +274,19 @@ function rowsOf<T>(res: SqlResult, map: (r: any) => T): T[] {
 }
 
 // Every cached translation of a chapter, by source hash. The caller matches its
-// segments by hash, so edited paragraphs miss and moved ones hit.
+// segments by hash, so edited paragraphs miss and moved ones hit. The only chapter of a
+// work gets another id with the second one (moveChapter). Its rows can be under either:
+// a session is open meanwhile, the move fails, or an older library is restored.
 export async function lookupChapter(db: SqlDb, key: ChapterKey): Promise<Map<string, CachedSegment>> {
+  const only = onlyChapterId(key.workId);
+  const ids = key.chapterId === only ? [] : [key.chapterId, only];
   const [res] = await db.executeSql(
     `SELECT seg_index, source_hash, translation, provider_id, model, prompt_version,
             glossary_rev, created_at
        FROM translation_segment
-      WHERE work_id = ? AND chapter_id = ? AND target_lang = ?
-      ORDER BY seg_index`,
-    [key.workId, key.chapterId, key.target],
+      WHERE work_id = ? AND target_lang = ? ${ids.length ? 'AND chapter_id IN (?, ?)' : ''}
+      ORDER BY created_at`,
+    [key.workId, key.target, ...ids],
   );
   const map = new Map<string, CachedSegment>();
   for (const seg of rowsOf(res, rowToSegment)) map.set(seg.hash, seg);
@@ -325,6 +330,7 @@ export async function writeTranslations(
   if (!Number.isSafeInteger(meta.now)) throw new CacheError('Invalid time');
   const olderThan = meta.replaceOlderThan;
   if (olderThan !== undefined && !Number.isSafeInteger(olderThan)) throw new CacheError('Invalid time');
+  const chapterId = idNow(key.chapterId);
   const statements: [string, unknown[]][] = rows.flatMap(row => {
     if (!Number.isSafeInteger(row.segIndex) || row.segIndex < 0) throw new CacheError('Invalid segment index');
     if (!HASH_RE.test(row.hash)) throw new CacheError('Invalid segment hash');
@@ -340,7 +346,7 @@ export async function writeTranslations(
             [
               `DELETE FROM translation_segment
                 WHERE work_id = ? AND chapter_id = ? AND source_hash = ? AND target_lang = ? AND created_at < ?`,
-              [key.workId, key.chapterId, row.hash, key.target, olderThan],
+              [key.workId, chapterId, row.hash, key.target, olderThan],
             ],
           ];
     const keep = meta.keepExisting || olderThan !== undefined;
@@ -353,7 +359,7 @@ export async function writeTranslations(
          VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
         [
           key.workId,
-          key.chapterId,
+          chapterId,
           row.segIndex,
           row.hash,
           key.target,
@@ -377,6 +383,29 @@ export async function translatedChapters(db: SqlDb, workId: unknown, target: Tar
     [toIntId(workId, 'work id'), target],
   );
   return new Set(rowsOf(res, r => String(r.chapter_id)));
+}
+
+// For the only chapter of a work when it gets another id. Of two translations of a paragraph the later
+// one stays, as in lookupChapter. A translation of the whole work that waits to be continued had this
+// chapter alone.
+export async function moveChapter(db: SqlDb, workId: unknown, from: unknown, to: unknown): Promise<void> {
+  const [work, old, now] = [toIntId(workId, 'work id'), toIntId(from, 'chapter id'), toIntId(to, 'chapter id')];
+  const alone = (id: number) => JSON.stringify([String(id)]);
+  const hasLater = `EXISTS (
+    SELECT 1 FROM translation_segment AS own
+     WHERE own.work_id = translation_segment.work_id AND own.chapter_id = ?
+       AND own.source_hash = translation_segment.source_hash
+       AND own.target_lang = translation_segment.target_lang
+       AND own.created_at >= translation_segment.created_at)`;
+  // Each statement is right alone as well: a full phone can take back the one before (moveOnly).
+  await db.sqlBatch([
+    [
+      `UPDATE OR REPLACE translation_segment SET chapter_id = ? WHERE work_id = ? AND chapter_id = ? AND NOT ${hasLater}`,
+      [now, work, old, now],
+    ],
+    [`DELETE FROM translation_segment WHERE work_id = ? AND chapter_id = ? AND ${hasLater}`, [work, old, now]],
+    ['UPDATE translation_job SET chapters = ? WHERE work_id = ? AND chapters = ?', [alone(now), work, alone(old)]],
+  ]);
 }
 
 export async function deleteChapter(db: SqlDb, key: ChapterKey): Promise<void> {

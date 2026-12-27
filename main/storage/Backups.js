@@ -22,10 +22,10 @@ const DOWNLOADS_ENTRY_PREFIX = 'downloads/';
 
 const SQLITE_HEADER = 'SQLite format 3\u0000';
 
-// Android 10 and older: without a storage permission the app cannot write to the public
-// Download folder, so the reader picks the place in the system's save dialog.
+// Whether the reader picks the place in the system's save dialog: on a Mac, and on Android 10
+// and older, where the app cannot write to the public Download folder without a permission.
 export function backupNeedsSaveDialog() {
-  return Platform.OS === 'android' && Platform.Version < 30;
+  return Platform.OS === 'ios' ? Platform.isMacCatalyst === true : Platform.Version < 30;
 }
 
 // Android: the public Download folder. iOS, and Android with the save dialog: a temporary
@@ -71,6 +71,12 @@ async function copyDb(to) {
 
 const SAFE_NAME_PART = /^[A-Za-z0-9._-]+$/;
 
+// Up to 0.1.7 a link stored its work under an id like "7?view_adult=true", and an iPhone its chapters in
+// a folder of that name. Each of them is the first page of the work, for that is where the address of any
+// chapter led with such an id. They are left out, and so are those of "7)" and the like, from a link in
+// the middle of a text: nothing looks for them under these names any more.
+const OF_LINK = /^downloads\/\d+[^\d/][^/]*\//;
+
 async function addDirToZip(zip, dirPath, entryPrefix) {
   const exists = await RNFS.exists(dirPath);
   if (!exists) return;
@@ -100,10 +106,17 @@ async function deleteLeftoverBackups(dir, name = /^Tandem-backup-\d+\.(zip|zip\.
 // The picked backup is copied to <caches>/<uuid>/ under this name (StorageScreen).
 export const PICKED_COPY_NAME = 'restore.zip';
 
+// Files that were saved in the app are copied to <caches>/<this>/ to be taken out (StorageScreen).
+export const OLD_FILES_NAME = 'old-files';
+
+// These, and works that were to be saved as files, under all the names that exportWork.js gives them.
 async function deleteLeftoverCopies() {
-  for (const item of await RNFS.readDir(RNFS.CachesDirectoryPath).catch(() => [])) {
-    if (!item.isDirectory() || !/^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(item.name)) continue;
-    if (await RNFS.exists(`${item.path}/${PICKED_COPY_NAME}`)) await RNFS.unlink(item.path).catch(() => {});
+  for (const { name, path, isDirectory } of await RNFS.readDir(RNFS.CachesDirectoryPath).catch(() => [])) {
+    const isCopy = !isDirectory()
+      ? /\.(azw3|epub|html|mobi|pdf)(\.tandem-[\d-]+\.(partial|previous))?$/.test(name)
+      : name === OLD_FILES_NAME ||
+        (/^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(name) && (await RNFS.exists(`${path}/${PICKED_COPY_NAME}`)));
+    if (isCopy) await RNFS.unlink(path).catch(() => {});
   }
 }
 
@@ -261,7 +274,7 @@ async function readBackup(zipPath) {
   }
 
   const names = Object.keys(zip.files).filter(
-    name => name.startsWith(DOWNLOADS_ENTRY_PREFIX) && !zip.files[name].dir,
+    name => name.startsWith(DOWNLOADS_ENTRY_PREFIX) && !zip.files[name].dir && !OF_LINK.test(name),
   );
   for (const name of names) {
     // Only the characters download names use: on Android, react-native-fs opens a path as a

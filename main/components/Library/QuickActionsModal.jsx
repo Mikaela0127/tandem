@@ -15,6 +15,7 @@ import Icon from 'react-native-vector-icons/MaterialIcons';
 import Toast from 'react-native-toast-message';
 import CategorySelectionModal from '../WorkScreen/CategorySelectionModal';
 import { confirmRemoval } from '../WorkScreen/confirmRemoval';
+import { RateLimitedError } from '../../web/ao3Pace';
 import { markForLater } from '../../web/other/markedLater';
 import { bookmark } from '../../web/other/bookmarks';
 import { askBookmarkVisibility } from '../../web/other/bookmarkVisibility';
@@ -152,6 +153,8 @@ const QuickActionsModal = ({
         });
       })
       .catch(error => {
+        // The notice of the pause says when to try again.
+        if (error instanceof RateLimitedError) return;
         Toast.show({
           type: 'error',
           text1: t('component_quick_actions_toast_mark_later_failed_title'),
@@ -197,6 +200,7 @@ const QuickActionsModal = ({
         });
       })
       .catch(error => {
+        if (error instanceof RateLimitedError) return;
         Toast.show({
           type: 'error',
           text1: t('component_quick_actions_toast_bookmark_failed_title'),

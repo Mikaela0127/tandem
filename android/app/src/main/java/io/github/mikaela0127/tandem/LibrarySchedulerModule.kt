@@ -33,7 +33,8 @@ class LibrarySchedulerModule(private val reactContext: ReactApplicationContext)
 
         WorkManager.getInstance(reactContext).enqueueUniquePeriodicWork(
             "LibraryUpdateWork",
-            ExistingPeriodicWorkPolicy.KEEP,
+            // KEEP would go on by the first schedule for ever: periodic work never ends.
+            ExistingPeriodicWorkPolicy.UPDATE,
             workRequest
         )
     }

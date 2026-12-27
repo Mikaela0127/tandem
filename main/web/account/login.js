@@ -2,7 +2,9 @@ import { fetchLoginAuthenticityToken } from './fetchAuthenticityToken';
 import Toast from 'react-native-toast-message';
 import {
   deleteCredsPasswd,
+  deleteCredsToken,
   hasStoredPassword,
+  runAll,
   setCredsToken,
   setLastLogin,
   setUsernameOnly,
@@ -12,7 +14,7 @@ import { AO3_USER_AGENT } from '../userAgent';
 import { pacedFetch } from '../pacedFetch';
 import { RateLimitedError } from '../ao3Pace';
 import { noticeUnlessShown } from '../pauseNotice';
-import { cancelCookieSweep } from './logout';
+import { cancelCookieSweep, forgetLogout, logoutStamp, resumeCookieSweep } from './logout';
 import { looksSignedIn, looksSignedOut } from './staleLogin';
 
 export const handleLogin = async (username, password) => {
@@ -23,17 +25,14 @@ export const handleLogin = async (username, password) => {
   }
 
   try {
-    const sessionToken = await login(username, password);
+    const session = await login(username, password);
 
-    if (sessionToken) {
-      await setCredsToken(sessionToken);
+    if (session) {
+      await keepLogin(session.token);
 
-      if (await hasStoredPassword()) {
-        await setCredsToken(sessionToken);
-      } else {
-        await deleteCredsPasswd();
-        await setUsernameOnly(username);
-      }
+      // Signed in, whatever comes of the name. A saved password stays.
+      const steps = (await hasStoredPassword()) ? [] : [deleteCredsPasswd];
+      await runAll([...steps, () => setUsernameOnly(session.name)]).catch(() => {});
 
       await setLastLogin();
       Toast.show({
@@ -60,12 +59,34 @@ let loginsStarted = 0;
 export const isLoginInProgress = () => loginsInProgress > 0;
 export const loginStamp = () => (loginsInProgress > 0 ? null : loginsStarted);
 
+/**
+ * Keeps a login that AO3 has accepted. A logout that is not finished ends with it: the next start would
+ * take this login for the old one. If that cannot be prevented, the login has failed, and nobody is signed in.
+ */
+export async function keepLogin(sessionToken) {
+  await setCredsToken(sessionToken);
+  try {
+    await forgetLogout();
+  } catch (error) {
+    await deleteCredsToken().catch(() => {});
+    throw error;
+  }
+}
+
+// AO3 takes an e-mail address, too, but its pages go by the name: it leads to that of the reader then.
+const nameOf = (typed, url) => (typed.includes('@') && url.match(/\/users\/([^/?#]+)/)?.[1]) || typed;
+
+/** The session's token and the name of the reader. Null when AO3's answer shows no session. */
 export default async function login(username, password) {
-  // A cookie sweep left from a recent logout must not clear this login's cookies.
-  cancelCookieSweep();
   loginsStarted += 1;
   loginsInProgress += 1;
+  const stamp = logoutStamp();
+  let session = null;
+  // Whether AO3 may have the reader signed in, though this login does not come through here.
+  let stranded = false;
   try {
+    // A cookie sweep left from a recent logout must not clear this login's cookies.
+    await cancelCookieSweep();
     // Prepare the form data
     const formData = new FormData();
     formData.append('authenticity_token', await fetchLoginAuthenticityToken());
@@ -75,6 +96,7 @@ export default async function login(username, password) {
     formData.append('commit', 'Log in');
 
     // Send the login request
+    stranded = true;
     const response = await pacedFetch('https://archiveofourown.org/users/login', {
       method: 'POST',
       body: formData,
@@ -90,8 +112,10 @@ export default async function login(username, password) {
     });
 
     if (response.url === 'https://archiveofourown.org/users/login') {
+      stranded = false;
       throw new Error('Wrong username or password');
     }
+    if (stamp !== logoutStamp()) throw new Error('Logged out meanwhile');
 
     // Extract the session cookie from the response headers
     const setCookieHeader = response.headers.get('set-cookie');
@@ -107,7 +131,9 @@ export default async function login(username, password) {
           // Extract the session value
           const sessionMatch = trimmedCookie.match(/session=([^;]+)/);
           if (sessionMatch) {
-            return sessionMatch[1]; // Return the session cookie value
+            stranded = false;
+            session = { token: sessionMatch[1], name: nameOf(username, response.url) };
+            return session;
           }
         }
       }
@@ -127,9 +153,13 @@ export default async function login(username, password) {
 
     throw new Error(`Login failed: ${response.status} ${response.statusText}`);
   } catch (error) {
+    if (error === 'already logged in.') stranded = true;
     console.error('Login error:', error);
     throw error;
   } finally {
+    // AO3 shows its form to nobody who is signed in: with its cookies left, every further try would fail.
+    if (stranded) await deleteCredsToken().catch(() => {});
+    if (!session) resumeCookieSweep();
     loginsInProgress -= 1;
   }
 }
@@ -137,7 +167,8 @@ export default async function login(username, password) {
 /**
  * Whether AO3 still takes this phone's session, read from its front page: a signed-in page
  * has the link to log out, a signed-out one the link to log in. Null when the page shows
- * neither (a Cloudflare check, an error page), so nothing is known.
+ * neither (a Cloudflare check, an error page), so nothing is known. Without a token the page
+ * is asked for with the stored cookies alone.
  */
 export async function validateCookie(sessionToken) {
   const response = await pacedFetch('https://archiveofourown.org/', {
@@ -149,7 +180,7 @@ export async function validateCookie(sessionToken) {
       'Accept-Encoding': 'gzip, deflate',
       'User-Agent': AO3_USER_AGENT,
       // Without user_credentials AO3 answers with a cached signed-out page, or ends the session.
-      'Cookie': `user_credentials=1; _otwarchive_session=${sessionToken}`,
+      ...(sessionToken && { 'Cookie': `user_credentials=1; _otwarchive_session=${sessionToken}` }),
     },
   });
   // AO3's error pages are the same for everyone.

@@ -17,6 +17,10 @@ export function onLibraryChanged(listener) {
 
 const changed = () => changeListeners.forEach(listener => listener());
 
+// A title or a keyboard may have ’ or ‘ for an apostrophe. They count as the straight one.
+const patternFor = searchTerm => `%${searchTerm.replace(/[‘’]/g, "'")}%`;
+const straight = column => `REPLACE(REPLACE(${column}, '’', ''''), '‘', '''')`;
+
 export class LibraryDAO {
   constructor(db) {
     this.db = db;
@@ -64,16 +68,13 @@ export class LibraryDAO {
       throw new Error('Work ID is required');
     }
 
-    const dateAdded = Date.now();
-    const readIndex = 0;
-
+    // One that was read before it was added has its place in "Last Read" by that.
     await this.db.executeSql(
-      `INSERT OR REPLACE INTO library (workId, dateAdded, collection, readIndex) VALUES (?, ?, ?, ?)`,
-      [workId, dateAdded, collection, readIndex],
+      `INSERT OR REPLACE INTO library (workId, dateAdded, collection, readIndex)
+       VALUES (?, ?, ?, COALESCE((SELECT MAX(date) FROM history WHERE workId = ?), 0))`,
+      [workId, Date.now(), collection, workId],
     );
     changed();
-
-    return { workId, dateAdded, collection, readIndex };
   }
 
   async remove(workId) {
@@ -128,7 +129,7 @@ export class LibraryDAO {
         orderBy = 'ORDER BY l.readIndex DESC';
         break;
       case 'alphabetical':
-        orderBy = 'ORDER BY w.title ASC';
+        orderBy = 'ORDER BY w.title COLLATE NOCASE ASC';
         break;
       case 'dateAdded':
         orderBy = 'ORDER BY l.dateAdded DESC';
@@ -238,15 +239,15 @@ export class LibraryDAO {
     let whereClause = '';
     let whereParams = [];
 
-    const searchPattern = `%${searchTerm}%`;
+    const searchPattern = patternFor(searchTerm);
     whereClause += ` AND (
-      w.title LIKE ? OR 
-      w.author LIKE ? OR 
-      w.description LIKE ? OR
+      ${straight('w.title')} LIKE ? OR
+      ${straight('w.author')} LIKE ? OR
+      ${straight('w.description')} LIKE ? OR
       w.category LIKE ? OR
       w.rating LIKE ? OR
       w.id LIKE ? OR
-      EXISTS (SELECT 1 FROM work_tags wt JOIN tags t ON wt.tagId = t.id WHERE wt.workId = w.id AND t.name LIKE ?) OR
+      EXISTS (SELECT 1 FROM work_tags wt JOIN tags t ON wt.tagId = t.id WHERE wt.workId = w.id AND ${straight('t.name')} LIKE ?) OR
       EXISTS (SELECT 1 FROM work_warnings ww JOIN warnings wr ON ww.warningId = wr.id WHERE ww.workId = w.id AND wr.name LIKE ?)
     )`;
     whereParams.push(
@@ -281,7 +282,7 @@ export class LibraryDAO {
         orderBy = 'ORDER BY l.readIndex DESC';
         break;
       case 'alphabetical':
-        orderBy = 'ORDER BY w.title ASC';
+        orderBy = 'ORDER BY w.title COLLATE NOCASE ASC';
         break;
       case 'dateAdded':
         orderBy = 'ORDER BY l.dateAdded DESC';
@@ -322,15 +323,15 @@ export class LibraryDAO {
     let whereClause = '';
     let whereParams = [];
 
-    const searchPattern = `%${searchTerm}%`;
+    const searchPattern = patternFor(searchTerm);
     whereClause += ` AND (
-      w.title LIKE ? OR 
-      w.author LIKE ? OR 
-      w.description LIKE ? OR
+      ${straight('w.title')} LIKE ? OR
+      ${straight('w.author')} LIKE ? OR
+      ${straight('w.description')} LIKE ? OR
       w.category LIKE ? OR
       w.rating LIKE ? OR
       w.id LIKE ? OR
-      EXISTS (SELECT 1 FROM work_tags wt JOIN tags t ON wt.tagId = t.id WHERE wt.workId = w.id AND t.name LIKE ?) OR
+      EXISTS (SELECT 1 FROM work_tags wt JOIN tags t ON wt.tagId = t.id WHERE wt.workId = w.id AND ${straight('t.name')} LIKE ?) OR
       EXISTS (SELECT 1 FROM work_warnings ww JOIN warnings wr ON ww.warningId = wr.id WHERE ww.workId = w.id AND wr.name LIKE ?)
     )`;
     whereParams.push(

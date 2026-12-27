@@ -1,5 +1,7 @@
 import {
   canonicalizeTranslation,
+  HAN,
+  LETTER,
   looksLikeRefusal,
   makeBatches,
   parseBatchReply,
@@ -574,57 +576,49 @@ describe('splitForRetry', () => {
   });
 });
 
-describe('letter runs on an engine without Unicode property escapes', () => {
-  // Such an engine uses the class written out in batch.ts. Load a copy of the module
-  // with \p{...} patterns made to throw, as they would there.
-  let fallback: typeof import('../../main/translation/batch');
-  beforeAll(() => {
-    const g = globalThis as unknown as { RegExp: RegExpConstructor };
-    const Real = g.RegExp;
-    g.RegExp = function (pattern: string | RegExp, flags?: string) {
-      if (typeof pattern === 'string' && pattern.includes('\\p{')) throw new SyntaxError('no property escapes');
-      return new Real(pattern, flags);
-    } as unknown as RegExpConstructor;
-    try {
-      jest.isolateModules(() => {
-        fallback = require('../../main/translation/batch');
-      });
-    } finally {
-      g.RegExp = Real;
+describe('the written lists of letters and Han characters', () => {
+  it('take what \\p{L} and \\p{Script=Han} take, each character as one', () => {
+    const letter = new RegExp(`^(?:${LETTER})$`);
+    const han = new RegExp(`^(?:${HAN})$`);
+    const wrong: string[] = [];
+    for (let c = 0; c <= 0x10ffff; c++) {
+      const s = String.fromCodePoint(c);
+      if (/\p{Cn}/u.test(s)) continue; // Not assigned.
+      // Of the old scripts signs pass for letters too, and nine marks that count as Han are left out.
+      const old = c > 0xffff && c < 0x20000;
+      if (letter.test(s) !== /\p{L}/u.test(s) && !(old && letter.test(s))) wrong.push(`letter ${c.toString(16)}`);
+      if (han.test(s) !== /\p{Script=Han}/u.test(s) && !old) wrong.push(`Han ${c.toString(16)}`);
     }
+    expect(wrong).toEqual([]);
   });
 
-  it('is the fallback class: Georgian is outside it', () => {
-    const georgian = 'გამარჯობა როგორ ხარ';
-    expect(validateTranslation(georgian, georgian, 'zh-Hant')).toBe(false);
-    expect(fallback.validateTranslation(georgian, georgian, 'zh-Hant')).toBe(true);
+  it('take no emoji, music or styled number for a letter', () => {
+    expect('🌸 🇫🇷 🅰 𝄞 𝟏𝟐'.match(new RegExp(LETTER, 'g'))).toBeNull();
   });
 
-  it('counts words in every script the class covers', () => {
+  it('count the words of every script', () => {
     for (const text of [
       'Ça été dérangé',
       'Ægir Øyvind ørret',
+      'Tiếng Việt đẹp',
       'Γεια σου κόσμε',
       'Привет мой друг',
+      'გამარჯობა როგორ ხარ',
       'אני אוהב אותך',
       'مرحبا يا صديقي',
-      'สวัสดี ครับ ผม',
+      'घर पर सब',
+      'ผม รอ เธอ',
       'あいう カキク さしす',
       '你好 世界 再见',
       '豈豈 更更 﨎﨎',
       '안녕 하세 요',
+      '𝓞𝓷𝓮 𝓯𝓲𝓷𝓮 𝓭𝓪𝔂',
     ]) {
-      expect([text, fallback.validateTranslation(text, text, 'zh-Hant')]).toEqual([text, false]);
+      expect([text, validateTranslation(text, text, 'zh-Hant')]).toEqual([text, false]);
       const two = text.split(' ').slice(0, 2).join(' ');
-      expect([two, fallback.validateTranslation(two, two, 'zh-Hant')]).toEqual([two, true]);
+      expect([two, validateTranslation(two, two, 'zh-Hant')]).toEqual([two, true]);
     }
     // ª µ º are letters too: three one-letter words.
-    expect(fallback.validateTranslation('ª µ º', 'ª µ º', 'zh-Hant')).toBe(false);
-  });
-
-  it('still recognises names and sounds', () => {
-    expect(fallback.validateTranslation('Harry James Potter', 'Harry James Potter', 'zh-Hant')).toBe(true);
-    expect(fallback.validateTranslation('Ha ha ha!', 'Ha ha ha!', 'zh-Hant')).toBe(true);
-    expect(fallback.validateTranslation('Harry looked at Ginny.', 'Harry looked at Ginny.', 'zh-Hant')).toBe(false);
+    expect(validateTranslation('ª µ º', 'ª µ º', 'zh-Hant')).toBe(false);
   });
 });

@@ -2,6 +2,7 @@
 // The reading place with translations in the page: both scripts over a page whose layout is
 // worked out here. A paragraph's own text is 100 high and its translation 60 (one block of
 // each, from the top), so a place can be told from the scroll offset.
+import { gestureScript } from '../main/reader/gestureScript';
 import { POSITION_SCRIPT_BODY } from '../main/reader/positionScript';
 import { TRANSLATION_SCRIPT_BODY } from '../main/reader/translationScript';
 
@@ -19,7 +20,9 @@ function open({ count = COUNT } = {}) {
     innerWidth: 400,
     getComputedStyle: () => ({ marginTop: '0px' }),
     addEventListener: (type, listener) => { (listeners[type] ??= []).push(listener); },
-    scrollTo: (_x, y) => { win.scrollY = Math.min(y, Math.max(0, height() - win.innerHeight)); },
+    matchMedia: () => ({ matches: false }),
+    // Where a smooth scroll goes, the tests take the page there themselves (glide).
+    scrollTo: (x, y) => { if (typeof x === 'number') win.scrollY = Math.min(y, Math.max(0, height() - win.innerHeight)); },
     scrollBy: (_x, y) => win.scrollTo(0, win.scrollY + y),
   };
   // Keeps the getters of `extra`, which spreading it would read once.
@@ -43,7 +46,6 @@ function open({ count = COUNT } = {}) {
       }
     },
     appendChild(child) { this.insertBefore(child, null); return child; },
-    replaceWith(other) { this.parentNode.insertBefore(other, this); this.remove(); },
   }, Object.getOwnPropertyDescriptors(extra));
   const element = tag => node(1, {
     tagName: tag.toUpperCase(), className: '', setAttribute() {}, closest: () => null,
@@ -73,9 +75,11 @@ function open({ count = COUNT } = {}) {
     };
     return p;
   });
-  const height = () => paragraphs.reduce((sum, p) => sum + p.height, 0);
+  let room = 0; // under the text
+  const height = () => paragraphs.reduce((sum, p) => sum + p.height, 0) + room;
   const doc = {
     readyState: 'complete', addEventListener() {}, getElementById: () => root, head: { appendChild() {} },
+    documentElement: { style: { scrollBehavior: '', setProperty(_name, value) { room = parseFloat(value); } } },
     body: {
       get scrollHeight() { return height(); },
       classList: { toggle: (name, on) => (on ? modes.add(name) : modes.delete(name)) },
@@ -85,9 +89,10 @@ function open({ count = COUNT } = {}) {
     createDocumentFragment: () => node(11, {}),
   };
   const page = new Function('window', 'document',
-    `const TDM_CHAPTER_KEY = "1:2";\n${POSITION_SCRIPT_BODY}\n${TRANSLATION_SCRIPT_BODY}
-     return { report: tdmReportedPosition, restore: tdmRestorePosition, moved: tdmUserTookOver };`,
+    `const TDM_CHAPTER_KEY = "1:2";\n${POSITION_SCRIPT_BODY}\n${TRANSLATION_SCRIPT_BODY}\n${gestureScript}
+     return { report: tdmReportedPosition, restore: tdmRestorePosition, moved: tdmUserTookOver, turn: tdmScrollBy, scrolling: tdmScrolling };`,
   )(win, doc);
+  let reportTimer;
   const send = command => win.tdmTrCommand({ key: '1:2', ...command });
   return {
     ...page,
@@ -104,6 +109,14 @@ function open({ count = COUNT } = {}) {
       page.moved();
       win.scrollTo(0, y);
       return page.report();
+    },
+    // The page moves on, by whatever: the app hears of it once it has stopped.
+    glide(y) {
+      win.scrollTo(0, y);
+      page.scrolling();
+      listeners.scroll.forEach(listener => listener());
+      clearTimeout(reportTimer);
+      reportTimer = setTimeout(page.report, 50);
     },
   };
 }
@@ -149,10 +162,20 @@ describe('a chapter opened again gets its translations after the place was put b
     expect(after.win.scrollY).toBeCloseTo(930, 1);
   });
 
+  test('also when they are there before the saved place is known', () => {
+    const page = open();
+    page.init('bilingual');
+    page.translate();
+    page.restore({ key: '1:2', progress: 0.4, anchor: { seg: 5, offset: 1.5 } });
+    expect(page.win.scrollY).toBeCloseTo(929, 1);
+    expect(page.report()).toMatchObject({ anchor: { seg: 5 }, moved: false });
+  });
+
   test('until then the same part of the original shows, and the saved place is not lost', () => {
     const { after, anchor } = leaveAndReturn('bilingual', 930);
+    expect(anchor).toEqual({ seg: 5, offset: expect.closeTo(1.5, 1) });
     expect(after.win.scrollY).toBeCloseTo(551, 0); // half of paragraph 5
-    expect(after.report().anchor).toEqual(anchor);
+    expect(after.report()).toMatchObject({ anchor: { seg: 5, offset: expect.closeTo(0.5, 1) }, moved: false });
   });
 
   test('but never after the reader has moved', () => {
@@ -160,6 +183,25 @@ describe('a chapter opened again gets its translations after the place was put b
     after.scroll(720);
     after.translate();
     expect(after.win.scrollY).toBeCloseTo(7 * 160 + 20, 1);
+  });
+
+  test('it is put back also where the page only seems to be past it, being shorter without them', () => {
+    const page = open();
+    page.win.scrollTo(0, 1190);
+    page.init('bilingual');
+    page.restore({ key: '1:2', progress: 0.68, anchor: { seg: 12, offset: 0.5 } });
+    expect(page.win.scrollY).toBeCloseTo(1249, 1);
+  });
+
+  test('nor if the reader has gone on before the saved place came, whatever else has come by then', () => {
+    const page = open();
+    page.win.scrollTo(0, 1210);
+    page.init('bilingual');
+    page.translate(0, 5);
+    page.restore({ key: '1:2', progress: 0.4, anchor: { seg: 5, offset: 1.5 } });
+    page.translate(5);
+    expect(page.win.scrollY).toBeCloseTo(12 * 160 + 10, 1);
+    expect(page.report()).toMatchObject({ anchor: { seg: 12 }, moved: true });
   });
 });
 
@@ -195,8 +237,10 @@ describe('while the translation at the saved place is on its way', () => {
     page.touch('touchstart');
     page.moved();
     page.translate(5, 6);
+    jest.advanceTimersByTime(1000);
     expect(page.win.scrollY).toBe(scrollY);
     page.touch('touchend');
+    jest.advanceTimersByTime(100);
     expect(page.report().anchor.offset).toBeCloseTo(1.5, 1);
   });
 
@@ -206,14 +250,178 @@ describe('while the translation at the saved place is on its way', () => {
     TEXT = 150;
     page.win.tdmTextResized();
     jest.runAllTimers();
-    expect(page.report()).toEqual({ progress: 0.4, anchor: SAVED });
+    expect(page.report().moved).toBe(false);
     page.translate();
     expect(page.report().anchor.offset).toBeCloseTo(1.5, 1);
   });
 
   test('a place at the end of the shorter page is not the end of the chapter', () => {
     const page = waiting({ count: 6 });
-    expect(page.report()).toEqual({ progress: 0.4, anchor: SAVED });
+    expect(page.report()).toMatchObject({ progress: 1, moved: false });
+  });
+});
+
+describe('a chapter that was read to its end, and is opened again', () => {
+  const END = COUNT * 160 - 300; // 20 paragraphs with their translations, in a window of 300
+  const again = () => {
+    const { after, anchor } = leaveAndReturn('bilingual', 5000);
+    expect(anchor.seg).toBe(18);
+    expect(after.report()).toMatchObject({ moved: false });
+    return after;
+  };
+
+  test('comes back to it once its translations are there, in whatever order they come', () => {
+    const page = again();
+    for (const [from, to] of [[17, 20], [0, 5], [10, 17], [5, 10]]) {
+      page.translate(from, to);
+      expect(page.report().moved).toBe(false);
+    }
+    expect(page.win.scrollY).toBeCloseTo(END, 0);
+    expect(page.report().progress).toBeCloseTo(1, 3);
+  });
+
+  test('a tap in between leaves it to come', () => {
+    const page = again();
+    page.touch('touchstart');
+    page.moved();
+    expect(page.report().moved).toBe(false);
+    page.touch('touchend');
+    page.translate();
+    expect(page.win.scrollY).toBeCloseTo(END, 0);
+  });
+
+  test('so does a thumb that stays on the edge', () => {
+    const page = again();
+    page.touch('touchstart');
+    page.moved();
+    page.translate();
+    jest.advanceTimersByTime(5100);
+    expect(page.win.scrollY).toBeCloseTo(END, 0);
+    expect(page.report().moved).toBe(false);
+  });
+
+  test('in larger text it stands at the same paragraph: longer than before, but nobody has moved', () => {
+    const before = open();
+    const { progress, anchor } = before.scroll(5000);
+    TEXT = 150;
+    const after = open();
+    after.restore({ key: '1:2', progress, anchor });
+    expect(after.report()).toMatchObject({ progress: expect.closeTo(0.95, 1), anchor: { seg: 17 }, moved: false });
+  });
+
+  test('in smaller text the whole end shows, and the paragraph is not forgotten', () => {
+    const before = open();
+    const { progress, anchor } = before.scroll(5000);
+    TEXT = 50;
+    const after = open();
+    after.restore({ key: '1:2', progress, anchor });
+    expect(after.report()).toMatchObject({ progress: 1, anchor: { seg: 14 }, moved: false });
+    TEXT = 100;
+    after.win.tdmTextResized();
+    jest.runAllTimers();
+    expect(after.report()).toMatchObject({ progress: 1, anchor, moved: false });
+  });
+});
+
+describe('a report says who has moved the page', () => {
+  test('the reader: with a finger, by the status bar, and back to where the script had left the page', () => {
+    const page = open();
+    expect(page.scroll(1000).moved).toBe(true);
+    page.init('bilingual');
+    page.translate(0, 5);
+    expect(page.win.scrollY).toBeCloseTo(1300, 1);
+    expect(page.report().moved).toBe(false);
+    for (const y of [0, 1300, 0]) {
+      page.win.scrollTo(0, y);
+      expect(page.report().moved).toBe(true);
+      expect(page.report().moved).toBe(false);
+    }
+  });
+
+  test('the reader too where a translation has come before the report', () => {
+    const page = open();
+    page.init('bilingual');
+    page.win.scrollTo(0, 1000);
+    page.translate(0, 5);
+    expect(page.report()).toMatchObject({ anchor: { seg: 10 }, moved: true });
+  });
+
+  test('not the reader where the window has changed', () => {
+    const page = open();
+    page.scroll(1000);
+    page.win.innerWidth = 700;
+    TEXT = 60;
+    page.report();
+    jest.runAllTimers();
+    expect(page.win.scrollY).toBeCloseTo(600, 0);
+    expect(page.report()).toMatchObject({ anchor: { seg: 10 }, moved: false });
+  });
+});
+
+describe('new text waits until the page rests', () => {
+  const at = y => {
+    const page = open();
+    page.init('bilingual');
+    page.scroll(y);
+    return page;
+  };
+
+  test('a page that is turned gets to where it was going', () => {
+    const page = at(800);
+    page.turn({ pages: 1 });
+    page.translate(0, 5); // before the first step
+    jest.advanceTimersByTime(20);
+    page.glide(900);
+    page.translate(5, 10);
+    expect(page.win.scrollY).toBe(900);
+    jest.advanceTimersByTime(20);
+    page.glide(1100);
+    jest.advanceTimersByTime(200);
+    expect(page.win.scrollY).toBeCloseTo(1100 + 10 * TRANSLATION, 0);
+    expect(page.report()).toMatchObject({ anchor: { seg: 11 }, moved: false });
+  });
+
+  test('so does what a finger has left moving', () => {
+    const page = at(800);
+    page.glide(850);
+    page.translate(0, 5);
+    jest.advanceTimersByTime(40);
+    page.glide(950);
+    jest.advanceTimersByTime(40);
+    page.glide(1000);
+    expect(page.win.scrollY).toBe(1000);
+    jest.advanceTimersByTime(200);
+    expect(page.win.scrollY).toBeCloseTo(1000 + 5 * TRANSLATION, 0);
+  });
+
+  test('what comes in one after the other does not wait for the page that the first one has moved', () => {
+    const page = at(800);
+    page.translate(0, 2);
+    page.glide(page.win.scrollY); // the scroll that it has made
+    page.translate(2, 4);
+    expect(page.win.scrollY).toBeCloseTo(800 + 4 * TRANSLATION, 0);
+  });
+
+  test('a finger is waited for, but not a thumb that stays on the edge', () => {
+    const page = at(800);
+    page.touch('touchstart');
+    page.translate(0, 5);
+    jest.advanceTimersByTime(4900);
+    expect(page.win.scrollY).toBe(800);
+    jest.advanceTimersByTime(200);
+    expect(page.win.scrollY).toBeCloseTo(800 + 5 * TRANSLATION, 0);
+  });
+
+  test('everything is done in the order it came in', () => {
+    const page = at(800);
+    page.touch('touchstart');
+    page.translate(0, 5);
+    page.mode('original');
+    page.mode('translation');
+    page.touch('touchend');
+    jest.advanceTimersByTime(100);
+    // Five of 60 and three of 100 that have no translation yet.
+    expect(page.win.scrollY).toBeCloseTo(5 * TRANSLATION + 3 * TEXT, 0);
   });
 });
 
@@ -240,6 +448,19 @@ test('another display of translations keeps the sentence at the top', () => {
   expect(page.report().anchor.seg).toBe(8);
 });
 
+test('at the top of a chapter, smaller text asks for the paragraphs that show now', () => {
+  const page = open();
+  page.init('bilingual');
+  jest.runAllTimers();
+  page.win.ReactNativeWebView = { postMessage: jest.fn() };
+  TEXT = 50;
+  page.win.tdmTextResized();
+  jest.runAllTimers();
+  expect(page.win.scrollY).toBe(0);
+  const sent = page.win.ReactNativeWebView.postMessage.mock.calls.map(([message]) => JSON.parse(message));
+  expect(sent).toEqual([expect.objectContaining({ type: 'tr:visible', first: 0, last: 6 })]);
+});
+
 test('larger text from the system keeps the sentence at the top', () => {
   const page = open();
   page.init('bilingual');
@@ -253,4 +474,155 @@ test('larger text from the system keeps the sentence at the top', () => {
   jest.runAllTimers();
   expect(page.win.scrollY).toBeCloseTo(8 * 240 + 75.5, 1);
   expect(page.report().anchor.seg).toBe(8);
+});
+
+describe('the text changes', () => {
+  const paragraphs = height => () => { TEXT = height; };
+  // A finger has left the page moving: 50 more every 40 ms.
+  const glide = (page, from, to) => {
+    for (let y = from; y <= to; y += 50) {
+      page.glide(y);
+      jest.advanceTimersByTime(40);
+    }
+  };
+
+  test('while the page glides: what is at the top stays there, and the page glides on from it', () => {
+    const page = open();
+    page.scroll(200);
+    glide(page, 250, 1050);
+    page.win.tdmChangeText(paragraphs(200));
+    expect(page.win.scrollY).toBeCloseTo(2100, -1);
+    page.glide(2300);
+    page.win.tdmTextResized([]); // The font is there: it has been so all the time.
+    expect(page.win.scrollY).toBe(2300);
+    jest.advanceTimersByTime(40);
+    // A second step of the slider, and a third before the page has gone on.
+    page.win.tdmChangeText(paragraphs(100));
+    page.win.tdmChangeText(paragraphs(300));
+    expect(page.win.scrollY).toBeCloseTo(3450, -1);
+    page.glide(3750);
+    expect(page.report()).toMatchObject({ anchor: { seg: 12 }, moved: true });
+    jest.runAllTimers();
+    expect(page.win.scrollY).toBe(3750);
+  });
+
+  test('again, while the place is still being put back: also where the browser has moved the page', () => {
+    const page = open();
+    page.scroll(1050);
+    page.win.tdmChangeText(paragraphs(200));
+    page.win.scrollTo(0, 500);
+    page.win.tdmChangeText(paragraphs(150));
+    expect(page.win.scrollY).toBeCloseTo(1575, -1);
+  });
+
+  test('and the page stops there, as an iPhone does: it is the place of the reader', () => {
+    const page = open();
+    page.scroll(200);
+    glide(page, 250, 1050);
+    page.win.tdmChangeText(paragraphs(200));
+    page.glide(page.win.scrollY); // the scroll that this was
+    expect(page.report()).toMatchObject({ anchor: { seg: 10 }, moved: true });
+  });
+
+  test('right after a finger has begun to move the page', () => {
+    const page = open();
+    page.scroll(200);
+    page.glide(1050);
+    page.win.tdmChangeText(paragraphs(200));
+    jest.advanceTimersByTime(700);
+    expect(page.win.scrollY).toBeCloseTo(2100, -1);
+    expect(page.report()).toMatchObject({ anchor: { seg: 10 }, moved: true });
+  });
+
+  test.each([
+    ['the text changes', page => page.win.tdmChangeText(paragraphs(300))],
+    ['the device is turned', page => { page.win.innerWidth = 700; page.touch('resize'); }],
+    ['a wheel turns', page => { page.touch('wheel'); page.glide(1250); }],
+  ])('on the way to the next screen, %s: the one after it counts from there', (_what, change) => {
+    const page = open();
+    page.init('bilingual');
+    page.translate();
+    page.scroll(1000);
+    page.turn({ pages: 1 });
+    jest.advanceTimersByTime(20);
+    page.glide(1200);
+    change(page);
+    const goes = jest.spyOn(page.win, 'scrollTo');
+    page.turn({ pages: 1 });
+    expect(goes).toHaveBeenLastCalledWith({ top: page.win.scrollY + 300, behavior: 'smooth' });
+  });
+
+  describe('in a chapter that fits in the window', () => {
+    // Three paragraphs and 120 under them in a window of 300, and a sheet over the page.
+    const read = () => {
+      const page = open({ count: 3 });
+      page.win.tdmSetRoom(120, 200);
+      expect(page.scroll(120)).toMatchObject({ progress: 1, moved: true });
+      return page;
+    };
+
+    test('once its text is smaller, nobody has moved: it stays read', () => {
+      const page = read();
+      page.win.tdmChangeText(paragraphs(50));
+      jest.runAllTimers();
+      expect(page.report()).toMatchObject({ progress: 1, moved: false });
+      page.win.tdmSetRoom(120, 0);
+      page.glide(0); // by the browser
+      expect(page.report()).toMatchObject({ progress: 0, moved: false });
+      // In larger text there is something to read on.
+      page.win.tdmChangeText(paragraphs(100));
+      jest.runAllTimers();
+      expect(page.scroll(60)).toMatchObject({ progress: 0.5, moved: true });
+    });
+
+    test('the page stays where it is under the sheet', () => {
+      const page = read();
+      page.win.tdmChangeText(paragraphs(50));
+      jest.runAllTimers();
+      page.scroll(110);
+      page.win.tdmChangeText(paragraphs(40));
+      expect(page.win.scrollY).toBeCloseTo(88, 0);
+    });
+  });
+});
+
+describe('a sheet over the page', () => {
+  // 20 paragraphs of 100 in a window of 300, and 120 under them: the end is at 1820.
+  const opened = () => {
+    const page = open();
+    page.win.tdmSetRoom(120, 0);
+    return page;
+  };
+
+  test('makes room to scroll the last lines clear of it, which counts as the end', () => {
+    const page = opened();
+    expect(page.scroll(5000)).toMatchObject({ progress: 1 });
+    expect(page.win.scrollY).toBe(1820);
+    page.win.tdmSetRoom(120, 200);
+    expect(page.report().progress).toBe(1);
+    expect(page.scroll(5000).progress).toBe(1);
+    expect(page.win.scrollY).toBe(2020);
+    expect(page.scroll(910).progress).toBe(0.5);
+  });
+
+  test('leaves the last lines where they are when the text changes, and a translation comes right after', () => {
+    const page = opened();
+    page.init('bilingual');
+    page.win.tdmSetRoom(120, 200);
+    expect(page.scroll(1950)).toMatchObject({ progress: 1, anchor: { seg: 19 } });
+    page.win.tdmChangeText(() => { TEXT = 150; });
+    jest.advanceTimersByTime(200);
+    page.translate(0, 3);
+    const { scrollY } = page.win;
+    expect(scrollY).toBeCloseTo(19 * 150 + 75.5 + 3 * TRANSLATION, 0);
+    jest.runAllTimers();
+    expect(page.win.scrollY).toBeCloseTo(scrollY, 0);
+  });
+
+  test('leaves the saved place at the same spot', () => {
+    const page = opened();
+    page.win.tdmSetRoom(120, 200);
+    page.restore({ key: '1:2', progress: 0.5, anchor: null });
+    expect(page.win.scrollY).toBe(910);
+  });
 });

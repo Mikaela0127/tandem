@@ -7,27 +7,71 @@ jest.mock('../../main/web/requestManager', () => ({
   __esModule: true,
   default: jest.fn(),
 }));
+// A phone: the page is built for the device it is read on.
+jest.mock('react-native', () => ({
+  Platform: { OS: 'android' },
+  Dimensions: { get: () => ({ width: 411, height: 914 }) },
+  PixelRatio: { getFontScale: () => 1 },
+}));
+jest.mock('@react-native-async-storage/async-storage', () => ({ getItem: async () => null }));
 
+import { Platform } from 'react-native';
+import { getDownloaded, isDownloaded } from '../../main/downloads/Downloader';
 import getUrl from '../../main/web/requestManager';
 import { createCompleteHtml, fetchChapter, fetchChapterWithTheme, READER_PAGE_POLICY } from '../../main/web/worksScreen/fetchChapter';
+import { sanitizeStoredHtml } from '../../main/web/worksScreen/serializeHtml';
+import { loadReaderSettings, patchReaderSettings } from '../../main/reader/readerSettings';
 import { applyRules } from '../../main/reader/wordRules';
+import { themes } from '../../main/utils/themes';
 
-// Settings as a restored library.db could hold them.
-const dao = settings => ({ getSettings: async () => ({ useCustomFont: false, useCustomSize: false, ...settings }) });
-const styleOf = html => /<style>([\s\S]*)<\/style>/.exec(html)[1];
+// The page of a chapter, with settings as a restored library.db could hold them.
+function page(chapterHtml, cssStyles = '', settings = {}) {
+  loadReaderSettings({ getSettings: async () => ({ useCustomFont: false, useCustomSize: false, ...settings }), updateSettings: async () => {} });
+  return createCompleteHtml(chapterHtml, cssStyles, null);
+}
+const typeOf = html =>
+  /<style id="tdm-type-font">([^<]*)<\/style>\s*<style id="tdm-type">([^<]*)<\/style>\s*<\/head>/.exec(html).slice(1).join('');
 
 describe('reader page (createCompleteHtml)', () => {
-  test('a script policy comes first in <head>; images, styles, fonts and <base> stay open', async () => {
-    const html = await createCompleteHtml('<p>x</p>', '', null, dao({}));
+  // The released app loads nothing over http, which the pictures of many older works are given with.
+  test('a policy comes first in <head>: no script, https for all; images, styles, fonts and <base> stay open', async () => {
+    const html = await page('<p>x</p>');
     expect(html.indexOf(READER_PAGE_POLICY)).toBe(html.indexOf('<head>') + '<head>'.length + 3);
     expect(READER_PAGE_POLICY).toBe(
-      '<meta http-equiv="Content-Security-Policy" content="script-src \'none\'; object-src \'none\'">',
+      '<meta http-equiv="Content-Security-Policy" content="script-src \'none\'; object-src \'none\'; upgrade-insecure-requests">',
     );
     expect(html).toContain('<base href="https://archiveofourown.org" />');
   });
 
+  // A rule of the work for it, as `#workskin { margin: 0 15%; }`, would count once for each.
+  test.each([
+    ['AO3 gives', '<div id="workskin"><div class="userstuff"><p>x</p></div></div>'],
+    ['AO3 gives, with a class of the work', '\n<div class="own" id="workskin"><p>x</p></div>'],
+    ['a chapter without one gets', '<div class="userstuff"><p>x</p></div>'],
+  ])('there is one #workskin, the one that %s', async (_name, chapter) => {
+    const html = await page(chapter);
+    expect(html.split('id="workskin"')).toHaveLength(2);
+    expect(html).toContain(chapter);
+    const body = html.slice(html.indexOf('<body>') + '<body>'.length).trim();
+    expect(body).toMatch(/^<div[^>]* id="workskin"/);
+  });
+
+  test('the window keeps the size of the screen, however wide a table of the work is', async () => {
+    const html = await page('<table></table>');
+    expect(html.match(/<meta name="viewport"[^>]*>/g)).toEqual([
+      '<meta name="viewport" content="width=device-width, initial-scale=1.0, minimum-scale=1.0">',
+    ]);
+  });
+
+  test("it hides AO3's headings of work and chapter, not text that the author gave such a class", async () => {
+    const css = (await page('<p>x</p>')).replace(/\s+/g, ' ');
+    const hides = css.indexOf('.title, .byline { display: none; }');
+    expect(hides).toBeGreaterThan(0);
+    expect(css.indexOf('.userstuff .title, .userstuff .byline { display: revert; }')).toBeGreaterThan(hides);
+  });
+
   test('word rules cannot add anything ahead of the policy or outside the chapter text', async () => {
-    const html = await createCompleteHtml('<p>Y/N</p>', '#workskin p { color: red; }', null, dao({}));
+    const html = await page('<p>Y/N</p>', '#workskin p { color: red; }');
     const out = applyRules(html, [
       { match: '<head>', replace: '<head><script>x()</script>' },
       { match: 'Content-Security-Policy', replace: 'x' },
@@ -36,55 +80,92 @@ describe('reader page (createCompleteHtml)', () => {
     expect(out).toBe(html.replace('<p>Y/N</p>', '<p>&lt;/p&gt;&lt;script&gt;x()&lt;/script&gt;</p>'));
   });
 
-  test('a stored font family that is not a plain name cannot leave the <style> element', async () => {
-    const html = await createCompleteHtml(
-      '<p>x</p>',
-      '',
-      null,
-      dao({ useCustomFont: true, fontFamily: "a}</style><script>x()</script><style>", font: 'file:///f.ttf' }),
-    );
-    expect(html).not.toContain('<script>');
-    expect(styleOf(html)).toContain("@font-face {font-family: 'tdm-custom-font'; src: url('file:///f.ttf')}");
-    expect(styleOf(html)).toContain("font-family: 'tdm-custom-font';");
+  test('the text settings stand last in <head>, after the CSS of the work', async () => {
+    const html = await page('<p>x</p>', '#workskin p { line-height: 1; }', { useCustomSize: true, fontSize: 1.4 });
+    expect(html.indexOf('#workskin p { line-height: 1; }')).toBeLessThan(html.indexOf('<style id="tdm-type">'));
+    expect(typeOf(html)).toContain("html body { font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif; font-size: 1.4em;");
+    expect(typeOf(html)).not.toContain('@font-face');
   });
 
-  test('a plain family name and a picked file URI are kept; unsafe characters in the URI are encoded', async () => {
-    const html = await createCompleteHtml(
-      '<p>x</p>',
-      '',
-      null,
-      dao({ useCustomFont: true, fontFamily: 'My_Font-2', font: "file:///c/My Font (1)'.ttf');}</style><script>x()</script>" }),
-    );
-    expect(html).not.toContain('<script>');
-    expect(styleOf(html)).toContain(
-      "@font-face {font-family: 'My_Font-2'; src: url('file:///c/My%20Font%20%281%29%27.ttf%27%29;}%3C/style%3E%3Cscript%3Ex%28%29%3C/script%3E')}",
-    );
-    expect(styleOf(html)).toContain("font-family: 'My_Font-2';");
+  test('a page made after a change of them has it from the start', async () => {
+    await page('<p>x</p>');
+    await patchReaderSettings({ customSize: true, size: 2, line: 2 });
+    expect(typeOf(await createCompleteHtml('<p>x</p>', '', null))).toMatch(/font-size: 2em; line-height: 2/);
   });
 
-  test('a font URI that is not a local file loads nothing', async () => {
-    for (const font of ['https://tracker.example/f.ttf', 'data:font/ttf;base64,AAAA', '', null, 42]) {
-      const html = await createCompleteHtml('<p>x</p>', '', null, dao({ useCustomFont: true, fontFamily: 'F', font }));
-      expect(styleOf(html)).toContain("@font-face {font-family: 'F'; src: url('')}");
+  test('a stored font or size, of a backup say, cannot leave the <style> element', async () => {
+    const html = await page('<p>x</p>', '', {
+      useCustomFont: true,
+      fontFamily: 'a}</style><script>x()</script><style>',
+      font: "file:///c/My Font (1)'.ttf');}</style><script>x()</script>",
+      useCustomSize: true,
+      fontSize: '1em;}</style><script>x()</script>',
+    });
+    expect(html).not.toContain('<script>');
+    expect(html.match(/<style/g)).toHaveLength(3);
+    expect(typeOf(html)).toContain("@font-face {font-family: 'tdm-custom-font'; src: url('file:///c/My%20Font%20%281%29%27.ttf");
+    expect(typeOf(html)).toContain('font-size: 1em;');
+  });
+
+  test('on iOS it shows no text before an imported font, which the app brings, has come', async () => {
+    const font = 'file:///c/My.ttf';
+    const waits = async settings => (await page('<p>x</p>', '', settings)).includes('<style id="tdm-font-wait">');
+    // Android's page opens the file by itself.
+    expect(await waits({ useCustomFont: true, font })).toBe(false);
+    Platform.OS = 'ios';
+    try {
+      expect(await waits({ useCustomFont: true, font })).toBe(true);
+      expect(await waits({ useCustomFont: true, font: '' })).toBe(false);
+      expect(await waits({ font })).toBe(false);
+    } finally {
+      Platform.OS = 'android';
     }
   });
+});
 
-  test('font size: a number within the slider range, else the default', async () => {
-    const size = async fontSize =>
-      /font-size: ([^;]*);/.exec(await createCompleteHtml('', '', null, dao({ useCustomSize: true, fontSize })))[1];
-    expect(await size(1.4)).toBe('1.4em');
-    expect(await size('2')).toBe('2em');
-    expect(await size(9)).toBe('3em');
-    expect(await size(0.1)).toBe('0.5em');
-    expect(await size('1em;}</style><script>x()</script>')).toBe('1em');
-    expect(await size(null)).toBe('1em');
-    expect(await size(Infinity)).toBe('1em');
+describe("a work's own CSS", () => {
+  test('cannot leave its <style> element', async () => {
+    const html = await page('<p>x</p>', 'p { color: red; } </style><script>x()</script>');
+    expect(html.match(/<\/style>/g)).toHaveLength(3);
+    expect(html.indexOf('<script>')).toBeLessThan(html.indexOf('</style>'));
   });
 
-  test('without a custom font the system stack is used', async () => {
-    const html = await createCompleteHtml('', '', null, dao({ fontFamily: '</style>' }));
-    expect(styleOf(html)).toContain("font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;");
-    expect(styleOf(html)).not.toContain('@font-face');
+  // The page of a work with this text and this CSS, read from AO3 and as a download.
+  const [fetched, downloaded] = [false, true].map(isFile => async (text, css = '') => {
+    await page('');
+    const style = css && `<style>${css}</style>`;
+    getUrl.mockResolvedValue(`<html><body><div id="workskin">${style}${text}</div></body></html>`);
+    isDownloaded.mockResolvedValueOnce(isFile);
+    if (isFile) getDownloaded.mockResolvedValueOnce(await fetchChapter('7', 71));
+    return fetchChapterWithTheme('7', 71);
+  });
+  const ways = [['read from AO3', fetched], ['downloaded', downloaded]];
+
+  test.each(ways)('what it gives a look of its own is marked, for the text settings to leave alone (%s)', async (_, open) => {
+    const css = '#workskin .sms, #workskin p.Letter:first-child, .-big { padding: .5em; } #workskin .userstuff p { margin: 1.5em; }';
+    const text =
+      '<div class="userstuff"><p align="left" class="you sms">.sms class="sms"</p><p class="MsoNormal">a</p>' +
+      '<div class="Letter" align="left"><p>b</p></div><p class="letter smsx" title="sms">c</p><p class="-big">d</p></div>';
+    expect(await open(text, css)).toContain(
+      '<div class="userstuff" data-tdm-own=""><p align="left" class="you sms" data-tdm-own="">.sms class="sms"</p><p class="MsoNormal">a</p>' +
+        '<div class="Letter" data-tdm-own="" align="left"><p>b</p></div><p class="letter smsx" title="sms">c</p><p class="-big" data-tdm-own="">d</p></div>',
+    );
+    // The <font> goes, what is in it stays.
+    expect(await open('<font color="red"><p class="sms">a</p></font>', css)).toContain('<p class="sms" data-tdm-own="">a</p>');
+    expect(await open(text)).toContain(text);
+  });
+
+  test.each(ways)('its text cannot take the marks apart, or set them itself (%s)', async (_, open) => {
+    const css = '#workskin .own { color: red; }';
+    // Written as it is, whatever quotes, brackets and names its values and its text have.
+    const text =
+      '<p title=" class=">one own <img alt="x onerror=go() y"></p><p class="&quot;&gt; own&amp;" id="a">"own"</p>' +
+      '<p title="&quot; class=&quot;own&quot;">class="own"</p>';
+    expect(await open(text, css)).toContain(text);
+    expect(await open('<p class="&quot;&gt; own" align="left">a</p>', css)).toContain(
+      '<p class="&quot;&gt; own" data-tdm-own="" align="left">a</p>',
+    );
+    expect(await open('<p data-tdm-own="" class="a">a</p>', css)).toContain('<p class="a">a</p>');
   });
 });
 
@@ -132,6 +213,31 @@ describe('the page a chapter is fetched from', () => {
     }
   });
 
+  test("by that id it is the oldest chapter's, also when the author has put another before it since", async () => {
+    const menu = ids => `<select id="selected_id"><option value="">All</option>${ids.map((id, i) => `<option value="${id}">${i + 1}. Part</option>`).join('')}</select>`;
+    const answer = ids => async url => {
+      const shown = /chapters\/(\d+)/.exec(url)?.[1] ?? ids[0];
+      return `<html><body>${menu(ids)}<div id="workskin"><p>Text of ${shown}</p></div></body></html>`;
+    };
+    const signal = {};
+    for (const [ids, asked, text] of [[[72, 71], 2, 'Text of 71'], [[71, 72], 1, 'Text of 71']]) {
+      getUrl.mockReset();
+      getUrl.mockImplementation(answer(ids));
+      expect((await fetchChapter('7', -7, true, signal))[0]).toContain(text);
+      expect(getUrl).toHaveBeenCalledTimes(asked);
+      expect(getUrl.mock.lastCall.slice(1)).toEqual([true, { bulk: true, signal }]);
+    }
+    // Any other chapter is asked for as it is.
+    getUrl.mockClear();
+    getUrl.mockImplementation(answer([73, 72, 71]));
+    expect((await fetchChapter('7', 72))[0]).toContain('Text of 72');
+    expect(getUrl).toHaveBeenCalledTimes(1);
+    // For one that the author has taken away AO3 leads to the work's first chapter: that is not its text.
+    getUrl.mockImplementation(async () => answer([71, 73])(''));
+    expect(await fetchChapter('7', 72)).toBeNull();
+    expect((await fetchChapter('7', '71'))[0]).toContain('Text of 71');
+  });
+
   test('a real chapter id has its own page', async () => {
     getUrl.mockClear();
     getUrl.mockResolvedValue(page);
@@ -139,8 +245,49 @@ describe('the page a chapter is fetched from', () => {
     expect(getUrl.mock.calls[0][0]).toBe('https://archiveofourown.org/works/55570687/chapters/141038650?view_adult=true');
   });
 
+  test('opens with a comment in the CSS of the work, or in its text', async () => {
+    const styled = '<style><!-- old --> #workskin .sms { color: red; } <!----></style>';
+    getUrl.mockResolvedValue(`<html><body><div id="workskin">${styled}<!-- x --><p class="sms">Text</p></div></body></html>`);
+    const [html, css] = await fetchChapter('7', 71);
+    expect(html).toBe('<div id="workskin"><p class="sms" data-tdm-own="">Text</p></div>');
+    expect(css).toContain('#workskin .sms { color: red; }');
+    // Without #workskin the length of the text decides.
+    getUrl.mockResolvedValue('<html><body><div class="userstuff"><!-- x --><p>Text</p></div></body></html>');
+    expect((await fetchChapter('7', 71))[0]).toContain('<p>Text</p>');
+  });
+
+  // As a word processor makes them. The rest of the chapter was missing, without a word.
+  test.each([
+    '<colgroup><col width="50%"><col></colgroup>',
+    '<colgroup><col width="50%"/><col /></colgroup>',
+    '<colgroup><col width="50%"></col><col></col></colgroup>',
+    '<COLGROUP><COL WIDTH="50%"><COL></COLGROUP>',
+  ])('goes on after a table with column widths: %s', async columns => {
+    const table = inner => `<p>Before</p><table>${inner}<tbody><tr><td>One</td><td>Two</td></tr></tbody></table><p>After</p>`;
+    getUrl.mockResolvedValue(
+      `<html><body><div id="workskin">${table(columns)}</div><div id="feedback"><p>Kudos</p></div></body></html>`,
+    );
+    const [html] = await fetchChapter('7', 71);
+    expect(html).toBe(`<div id="workskin">${table('<colgroup><col width="50%"><col></colgroup>')}</div>`);
+    // Read again, as a download is.
+    expect(sanitizeStoredHtml(html)).toBe(html);
+  });
+
+  test('comes on the chosen paper, and what an older download holds is cleaned', async () => {
+    loadReaderSettings({ getSettings: async () => ({}), updateSettings: async () => {} });
+    await patchReaderSettings({ paperLight: 'parchment' });
+    getUrl.mockResolvedValue(page);
+    expect(await fetchChapterWithTheme('7', 2, themes.light)).toContain('--bg-color: #f1e3c6;');
+    isDownloaded.mockResolvedValueOnce(true);
+    getDownloaded.mockResolvedValueOnce(['<div class="userstuff"><p onclick="x()">Kept</p><script>y()</script></div>', '']);
+    const kept = await fetchChapterWithTheme('7', 2, themes.light);
+    expect(kept).toContain('--bg-color: #f1e3c6;');
+    expect(kept).toContain('<p>Kept</p>');
+    expect(kept).not.toContain('y()');
+  });
+
   test('a page without a chapter is an error that says so', async () => {
     getUrl.mockResolvedValue('<html><body><div id="admin-banner"><div class="userstuff">Notice</div></div></body></html>');
-    await expect(fetchChapterWithTheme('1', 2, null, dao({}))).rejects.toThrow('No chapter text');
+    await expect(fetchChapterWithTheme('1', 2)).rejects.toThrow('No chapter text');
   });
 });

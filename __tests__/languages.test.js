@@ -44,13 +44,9 @@ test('every string asked for exists', () => {
   expect(missing).toEqual([]);
 });
 
-// French has no texts for the translation features yet (see the README).
-const NOT_IN_FRENCH =
-  /^(translation|glossary|whole_work|allowance|ao3_(rating|warning|category))_|^screen_preferences_(setting_sync_bookmarks|label_bookmarks_category)$|^screen_work_translate_screen$|^component_comments_translate$/;
-
 test.each(LANGUAGES)('%s has every string', language => {
   const missing = Object.keys(strings.en).filter(key => !(key in strings[language]));
-  expect(missing.filter(key => language !== 'fr' || !NOT_IN_FRENCH.test(key))).toEqual([]);
+  expect(missing).toEqual([]);
 });
 
 const placeholders = text => [...new Set(text.match(/\{\{\s*\w+\s*\}\}/g))].sort();
@@ -68,6 +64,11 @@ test('plurals use the forms i18next knows', () => {
   for (const language of LANGUAGES) {
     expect(Object.keys(strings[language]).filter(key => key.endsWith('_plural'))).toEqual([]);
   }
+});
+
+// English has the noun after the total. French would need its singular after 0 and 1.
+test('in French no plural stands behind the first number of "1 of 3"', () => {
+  expect(Object.values(strings.fr).filter(text => /\}\} \S+s sur \{\{/.test(text))).toEqual([]);
 });
 
 // A screen for developers, and what the parsers store for a page without a title.
@@ -112,7 +113,7 @@ test('no text on screen is written in the code', () => {
       ObjectProperty: path =>
         SHOWN.test(path.node.key.name) &&
         // The names of the languages stay in their own language.
-        !(path.node.key.name === 'label' && /advancedSearch|LanguageManager/.test(file)) &&
+        !(path.node.key.name === 'label' && /LanguageManager/.test(file)) &&
         check(path.node.value),
       CallExpression: ({ node }) => {
         const name = node.callee.property?.name ?? node.callee.name;

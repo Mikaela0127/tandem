@@ -45,7 +45,7 @@ export async function loadGlossary(workId, tags) {
   }
 }
 
-// Work context for the prompt from CO3's stored work, plus its tags. Tags are stored
+// Work context for the prompt from CO3's stored work, plus its tags and language. Tags are stored
 // without their type, so only relationship tags (with '/' or ' & ') are recognised.
 export async function workContext(workDAO, workId, fallbackTitle) {
   let work = null;
@@ -62,5 +62,6 @@ export async function workContext(workDAO, workId, fallbackTitle) {
     relationships: tags.filter(x => /\/| & /.test(x)).slice(0, 20),
     characters: [],
     rating: typeof work?.rating === 'string' ? work.rating : undefined,
+    language: work?.language,
   };
 }

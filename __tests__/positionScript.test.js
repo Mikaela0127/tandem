@@ -133,9 +133,43 @@ describe('position script', () => {
 
     const moved = load(paragraphs(20));
     moved.api.setMoved(true);
+    moved.win.scrollTo(0, 40);
+    moved.api.tdmRestorePosition(position);
+    expect(moved.win.scrollY).toBe(40);
+    expect(moved.posted).toEqual([{ type: 'restored', key: 'w1:7' }]);
+    moved.win.scrollTo(0, 0);
     moved.api.tdmRestorePosition(position);
     expect(moved.win.scrollY).toBe(0);
-    expect(moved.posted).toEqual([{ type: 'restored', key: 'w1:7' }]);
+  });
+
+  // On Android the script comes only when every picture is there, and the text shows long before.
+  test.each([
+    ['the place comes at once', () => {}],
+    ['the place comes after a report', api => api.tdmReportedPosition()],
+  ])('a page that was read on before the script came is not taken back: %s', (_name, between) => {
+    const { win, api, posted } = load(paragraphs(100), { scrollY: 6000 });
+    between(api);
+    api.tdmRestorePosition({ key: 'w1:7', progress: 0.2, anchor: { seg: 19, offset: 0.4 } });
+    expect(win.scrollY).toBe(6000);
+    expect(posted).toEqual([{ type: 'restored', key: 'w1:7' }]);
+    win.scrollTo(0, 6100);
+    expect(api.tdmReportedPosition()).toMatchObject({ anchor: { seg: 61 }, moved: true });
+  });
+
+  test('a tap before the page has come to rest keeps nothing from its place', () => {
+    const position = { key: 'w1:7', progress: 0, anchor: { seg: 3, offset: 0 } };
+    const early = load(paragraphs(20));
+    early.api.tdmUserTookOver();
+    early.api.tdmRestorePosition(position);
+    expect(early.win.scrollY).toBe(299);
+
+    // Pictures come in after the tap, and push the text down.
+    const late = load(paragraphs(20), { readyState: 'loading' });
+    late.api.tdmRestorePosition(position);
+    late.api.tdmUserTookOver();
+    late.grow(200);
+    late.win.listeners.load();
+    expect(late.win.scrollY).toBe(599);
   });
 
   test('while images load: re-applies, then acknowledges after load', () => {
@@ -382,5 +416,144 @@ describe('a change of the page width', () => {
     win.listeners.resize();
     expect(Math.abs(win.scrollY - 1450)).toBeLessThan(2);
     expect(api.tdmReportedPosition().anchor).toEqual(before.anchor);
+  });
+});
+
+describe('a change of the text on an open page', () => {
+  beforeEach(() => jest.useFakeTimers());
+  afterEach(() => jest.useRealTimers());
+
+  // One block of 3000: lines of 10 letters, the first 100 of them of dialogue. `perLine` is how many
+  // letters of the rest fit into a line, so that both parts grow differently.
+  function oneBlock(scrollY) {
+    const page = load([{ tag: 'DIV', text: 'x' }], { scrollY });
+    const text = { nodeType: 3, isConnected: true };
+    let perLine = 10;
+    let LINE = 20;
+    const lineOf = letter => (letter < 1000 ? Math.floor(letter / 10) : 100 + Math.floor((letter - 1000) / perLine));
+    const height = () => LINE * (lineOf(1999) + 1);
+    page.win.scrollTo = (_x, y) => {
+      page.win.scrollY = Math.max(0, y);
+    };
+    page.win.scrollBy = (_x, y) => page.win.scrollTo(0, page.win.scrollY + y);
+    page.grow(height());
+    const [block] = page.api.tdmBlocks();
+    block.contains = node => node === text;
+    const asked = [];
+    page.doc.caretRangeFromPoint = (x, y) => {
+      asked.push([x, y]);
+      const line = Math.floor((y + page.win.scrollY) / LINE);
+      // The line at the top is an empty one.
+      if (y === 1) return { startContainer: block, startOffset: 0 };
+      const range = {
+        startContainer: text,
+        startOffset: line < 100 ? line * 10 + 5 : 1000 + (line - 100) * perLine + 5,
+        setStart: (_node, at) => { range.startOffset = at; },
+        setEnd() {},
+        getBoundingClientRect: () => ({ top: LINE * lineOf(range.startOffset) - page.win.scrollY, height: LINE }),
+      };
+      return range;
+    };
+    const wrap = letters => page.win.tdmChangeText(() => {
+      perLine = letters;
+      page.grow(height());
+    });
+    const line = high => page.win.tdmChangeText(() => {
+      LINE = high;
+      page.grow(height());
+    });
+    return { ...page, wrap, line, asked, topLetter: () => page.doc.caretRangeFromPoint(0, 10).startOffset };
+  }
+
+  test('in a block higher than the window the letter at the top stays there, change after change', () => {
+    const { win, api, wrap, asked, topLetter } = oneBlock(2400);
+    api.tdmReportedPosition();
+    const before = topLetter();
+    wrap(5);
+    expect(topLetter()).toBe(before);
+    expect(win.scrollY).toBe(2000 + 20 * 40);
+    jest.runAllTimers();
+    const looked = asked.length;
+    for (const letters of [4, 7, 3, 10]) wrap(letters);
+    expect(asked).toHaveLength(looked);
+    expect(win.scrollY).toBe(2400);
+  });
+
+  test('another share of that block is above it then, which is told as a new place of the same text', () => {
+    const { win, api, wrap } = oneBlock(2400);
+    const before = api.tdmReportedPosition();
+    expect(before.anchor.offset).toBeCloseTo(2400 / 4000, 2);
+    wrap(5);
+    jest.runAllTimers();
+    const after = api.tdmReportedPosition();
+    expect(after.moved).toBe('text');
+    expect(after.anchor.offset).toBeCloseTo(2800 / 6000, 2);
+    // By a finger, and back to where the script had put the page: the reader's own place.
+    api.tdmUserTookOver();
+    win.scrollY = 2900;
+    win.tdmChangeTextAtRest(() => {});
+    win.scrollY = win.scrollY + 1;
+    jest.runAllTimers();
+    expect(api.tdmReportedPosition().moved).toBe(true);
+  });
+
+  test('in larger letters the line at the top begins further above', () => {
+    const page = oneBlock(2408);
+    page.api.tdmReportedPosition();
+    page.line(50);
+    expect(page.win.scrollY).toBe(120 * 50 + 20);
+    page.line(10);
+    expect(page.win.scrollY).toBe(120 * 10 + 4);
+  });
+
+  test('the top of such a block stays the top, and is no new place', () => {
+    const { win, api, wrap, asked } = oneBlock(0);
+    api.tdmReportedPosition();
+    wrap(5);
+    jest.runAllTimers();
+    expect(asked).toEqual([]);
+    expect(win.scrollY).toBe(0);
+    expect(api.tdmReportedPosition().moved).toBe(false);
+  });
+
+  test('after the reader has moved, it is another letter', () => {
+    const { win, api, wrap } = oneBlock(2400);
+    api.tdmReportedPosition();
+    wrap(5);
+    api.tdmUserTookOver();
+    win.scrollY = 3000;
+    api.tdmReportedPosition();
+    wrap(10);
+    expect(win.scrollY).toBe(2500);
+  });
+
+  test('at the end of a chapter the paragraph at the top stays, not the end', () => {
+    const { win, api, grow } = load(paragraphs(20), { scrollY: 1700 });
+    expect(api.tdmReportedPosition().progress).toBe(1);
+    win.tdmChangeText(() => grow(150));
+    expect(win.scrollY).toBeCloseTo(17 * 150 + 0.5, 1);
+    jest.runAllTimers();
+    // Turned then, it does not go to the end either.
+    win.innerWidth = 700;
+    grow(100);
+    win.listeners.resize();
+    expect(win.scrollY).toBeCloseTo(1700, 0);
+  });
+
+  test('one that comes by itself waits until no finger is on the page and nothing moves', () => {
+    const { win, api } = load(paragraphs(20), { scrollY: 450 });
+    const change = jest.fn();
+    win.listeners.touchstart();
+    win.tdmChangeTextAtRest(change);
+    jest.advanceTimersByTime(1000);
+    api.tdmScrolling();
+    win.listeners.touchend({ touches: [] });
+    jest.advanceTimersByTime(1000);
+    expect(change).not.toHaveBeenCalled();
+    api.tdmReportedPosition();
+    jest.advanceTimersByTime(200);
+    expect(change).toHaveBeenCalledTimes(1);
+    win.tdmChangeTextAtRest(change);
+    expect(change).toHaveBeenCalledTimes(2);
   });
 });

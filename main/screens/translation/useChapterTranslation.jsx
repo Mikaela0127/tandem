@@ -21,10 +21,13 @@ import { activeRuntime } from '../../translation/runtime';
 import { translationCache } from '../../translation/cacheDb';
 import { chapterKey as cacheChapterKey, recentOutputRatios } from '../../translation/cache';
 import { createReaderSession } from '../../translation/readerSession';
+import { isStopped, loadStopped, onStop, setStopped, stopChapter, stopName } from '../../translation/stoppedChapters';
 import { DEFAULT_COST_THRESHOLD, loadReaderPrefs, updateReaderPrefs } from '../../translation/readerPrefs';
 import { pricingFor } from '../../translation/pricing';
 import { batchOverheadTokens, calibratedOutputRatio, estimateChapter, needsApproval } from '../../translation/estimate';
 import { loadTranslationSettings } from '../../translation/configStore';
+import { messageIn } from '../../translation/providers/http';
+import { cannotRead } from '../../translation/tags/translator';
 import { adviceFor } from '../../translation/setup';
 import { glossaryStore, loadGlossary, workContext } from './glossaryShared';
 import { estimateLines } from './estimateText';
@@ -48,16 +51,29 @@ function settingsSignature(config, target) {
   return JSON.stringify([config ?? null, target]);
 }
 
+function adviceLine(error, t) {
+  const { key, detail } = adviceFor(error);
+  const said = detail && messageIn(detail);
+  return said ? `${t(key)} ${said}` : t(key);
+}
+
 // The line's actions are bare text; this brings them to a comfortable touch size.
 const ACTION_HIT_SLOP = { top: 12, bottom: 12, left: 6, right: 6 };
 
-export function useChapterTranslation({ webViewRef, workId, chapterID, chapterKey, workTitle, workDAO, theme, t, lineBottom = 16, onOpenMenu, onMenuAction }) {
+// Whether a chapter is stopped, by the progress of its session and what it was `before`. The page's list
+// has to be there. A stop lasts until the question about the cost of going on is answered, and ends when
+// all of the chapter is translated.
+const staysStopped = (p, before) =>
+  p.total && !(before && p.approval) ? p.stopped && p.done < p.total : before;
+
+export function useChapterTranslation({ webViewRef, workId, chapterID, chapterKey, workTitle, workDAO, isIncognitoMode, theme, t, lineBottom = 16, onOpenMenu, onMenuAction }) {
   const navigation = useNavigation();
   const [enabled, setEnabled] = useState(false);
   const [mode, setMode] = useState('bilingual');
   const [style, setStyle] = useState('plain');
   const [progress, setProgress] = useState(null);
-  // The estimate of the chapter waiting for approval, with the names it is shown with.
+  // The estimate of the chapter waiting for approval, with the names it is shown with. Null for one
+  // that is not sent at all, as the engine cannot read it.
   const [estimate, setEstimate] = useState(null);
   const [startError, setStartError] = useState(null);
   const [menuOpen, setMenuOpen] = useState(false);
@@ -111,7 +127,38 @@ export function useChapterTranslation({ webViewRef, workId, chapterID, chapterKe
   // init and ignores any other.
   const awaitingSegmentsRef = useRef(false);
 
+  // Whether the reader has stopped the translation of this chapter. Every later session of the
+  // chapter stays stopped, whatever it was made for: going on could cost them money, so only they
+  // can say so, on the line or by switching translation on again. stoppedChapters.ts knows it when the
+  // chapter is opened another time; this one is for another language, chosen while it is open.
+  const stoppedRef = useRef(false);
+  // What the list of stopped chapters says of it, in the language of the running session.
+  const markedRef = useRef(false);
+  const nameRef = useRef(null);
+  useEffect(() => onStop(() => nameRef.current, () => sessionRef.current?.stop()), []);
+  const stop = () => stopChapter(nameRef.current, incognitoRef.current === false);
+  // Translation was switched on in this chapter, and no session has been made since.
+  const switchedOnRef = useRef(false);
+  // Null while it is not known.
+  const incognitoRef = useRef(null);
+  incognitoRef.current = isIncognitoMode;
+
+  // Whether the running session's engine cannot read the work. A paragraph that the reader asks for goes
+  // out without the session's question, so it is asked here.
+  const unreadableRef = useRef(false);
+  const askFor = useCallback(
+    (what, seg) => {
+      if (unreadableRef.current) Toast.show({ type: 'error', text2: t('translation_ask_language') });
+      else sessionRef.current?.[what](seg);
+    },
+    [t],
+  );
+
   const stopSession = useCallback(() => {
+    if (sessionRef.current) {
+      const p = sessionRef.current.progress();
+      stoppedRef.current = staysStopped(p, p.total ? markedRef.current : p.stopped);
+    }
     sessionRef.current?.dispose();
     sessionRef.current = null;
     setProgress(null);
@@ -133,7 +180,7 @@ export function useChapterTranslation({ webViewRef, workId, chapterID, chapterKe
         return;
       }
       const db = await translationCache();
-      const { tags, ...work } = await workContext(workDAO, workId, workTitle);
+      const { tags, language, ...work } = await workContext(workDAO, workId, workTitle);
       const glossary = await loadGlossary(workId, tags);
       // Now, not when names are counted: a restored backup brings other glossaries.
       const termStore = glossaryStore().catch(() => null);
@@ -141,12 +188,22 @@ export function useChapterTranslation({ webViewRef, workId, chapterID, chapterKe
       const prefs = await loadReaderPrefs().catch(() => null);
       // Output per source character measured on this model's recent calls (design 10).
       const outputRatio = await recentOutputRatios(db, rt.providerId, rt.config.model).then(calibratedOutputRatio, () => null);
+      const stoppedChapters = await loadStopped();
       if (!current()) return;
       tagsRef.current = tags;
       glossaryRef.current = glossary;
       if (prefs) prefsRef.current = { ...prefsRef.current, costThreshold: prefs.costThreshold };
       stopSession();
+      unreadableRef.current = cannotRead(rt.adapter.kind, language);
       sessionSignatureRef.current = settingsSignature(rt.config, rt.target);
+      const name = stopName(workId, chapterID, rt.target);
+      nameRef.current = name;
+      const mark = stopped => setStopped(name, stopped, incognitoRef.current === false);
+      markedRef.current = isStopped(stoppedChapters, name);
+      if (switchedOnRef.current && markedRef.current) mark((markedRef.current = false));
+      // It can be known only since the app was started: from incognito mode, or as storing it failed.
+      if (markedRef.current) mark(true);
+      switchedOnRef.current = false;
       const pricing = pricingFor(rt.providerId, rt.config.model);
       const overheadTokens = batchOverheadTokens({ target: rt.target, work, instructions: rt.config.instructions });
       sessionRef.current = createReaderSession(
@@ -168,12 +225,18 @@ export function useChapterTranslation({ webViewRef, workId, chapterID, chapterKe
           send: command => sendTo(key, command),
           onProgress: p => {
             if (key === keyRef.current) setProgress(p);
+            const stopped = staysStopped(p, markedRef.current);
+            if (stopped !== markedRef.current) mark((markedRef.current = stopped));
           },
           onTermCheck: counts => {
             termStore.then(store => store?.recordChecks(counts)).catch(() => {});
           },
           // A chapter whose estimate is above the reader's threshold waits (design 10).
           approve: ({ chars, segments }) => {
+            if (unreadableRef.current) {
+              if (key === keyRef.current) setEstimate(null);
+              return false;
+            }
             const e = estimateChapter({ chars, segments, pricing, limits: rt.limits, overheadTokens, outputRatio });
             const ask = needsApproval(e, prefsRef.current.costThreshold);
             if (ask && key === keyRef.current) {
@@ -183,6 +246,7 @@ export function useChapterTranslation({ webViewRef, workId, chapterID, chapterKe
           },
         },
       );
+      if (stoppedRef.current || markedRef.current) sessionRef.current.stop();
       awaitingSegmentsRef.current = true;
       sendTo(key, {
         cmd: 'init',
@@ -205,8 +269,7 @@ export function useChapterTranslation({ webViewRef, workId, chapterID, chapterKe
       // The session must match the settings or not run (see !rt above). A failed start
       // thus leaves no session, which is what makes coming back start again.
       stopSession();
-      const advice = adviceFor(e);
-      setStartError(advice.detail ? `${t(advice.key)} ${advice.detail}` : t(advice.key));
+      setStartError(adviceLine(e, t));
     }
   }, [workDAO, workId, workTitle, chapterID, sendTo, stopSession, t]);
 
@@ -237,6 +300,8 @@ export function useChapterTranslation({ webViewRef, workId, chapterID, chapterKe
     () => () => {
       startGenRef.current += 1;
       stopSession();
+      stoppedRef.current = false;
+      switchedOnRef.current = false;
     },
     [chapterKey, stopSession],
   );
@@ -261,10 +326,10 @@ export function useChapterTranslation({ webViewRef, workId, chapterID, chapterKe
           session?.onVisible(data.first, data.last);
           break;
         case 'tr:retry':
-          session?.retry(data.seg);
+          askFor('retry', data.seg);
           break;
         case 'tr:stale':
-          session?.retranslate(data.seg);
+          askFor('retranslate', data.seg);
           break;
         case 'tr:declined':
           sheetOpenedAtRef.current = Date.now();
@@ -279,7 +344,7 @@ export function useChapterTranslation({ webViewRef, workId, chapterID, chapterKe
       }
       return true;
     },
-    [],
+    [askFor],
   );
 
   const setOn = useCallback(
@@ -297,6 +362,9 @@ export function useChapterTranslation({ webViewRef, workId, chapterID, chapterKe
       // Switched again while the preference was saved: the later call decides.
       if (enabledRef.current !== on) return;
       if (on) {
+        stopSession();
+        stoppedRef.current = false;
+        switchedOnRef.current = true;
         if (readyKeyRef.current === keyRef.current) start();
       } else {
         stopSession();
@@ -420,7 +488,12 @@ export function useChapterTranslation({ webViewRef, workId, chapterID, chapterKe
           scope: 'work',
           scopeKey: String(workId),
         }));
-      await store.addEntry(id, { source, target, kind: entry.kind, caseSensitive: true });
+      // Of two entries for a name the first counts: a second one would change nothing.
+      const [first] = (own ? await store.listEntries(id) : [])
+        .filter(e => e.source === source || (!e.caseSensitive && e.source.toLowerCase() === source.toLowerCase()))
+        .sort((a, b) => a.id - b.id);
+      if (first) await store.updateEntry(first.id, { ...first, target, kind: entry.kind });
+      else await store.addEntry(id, { source, target, kind: entry.kind, caseSensitive: true });
       setAddName(null);
       await reloadGlossary();
       Toast.show({ type: 'success', text1: t('glossary_reader_added', { source }) });
@@ -462,21 +535,26 @@ export function useChapterTranslation({ webViewRef, workId, chapterID, chapterKe
     line = { text: startError, action: 'settings' };
   } else if (enabled && progress && progress.total > 0) {
     if (progress.error) {
-      const advice = adviceFor(progress.error);
-      line = { text: advice.detail ? `${t(advice.key)} ${advice.detail}` : t(advice.key), action: 'settings' };
+      line = {
+        text: adviceLine(progress.error, t),
+        // Too many requests: only waiting helps, and then going on.
+        action: progress.error.kind === 'rate_limit' ? 'resume' : 'settings',
+      };
     } else if (progress.approval) {
-      line = { ...estimateLines(estimate, t), action: 'approve' };
+      line = estimate
+        ? { ...estimateLines(estimate, t), action: 'approve' }
+        : { text: t('translation_ask_language'), action: 'settings' };
     } else if (progress.running) {
       line = { text: t('translation_reader_progress', { done: progress.done, total: progress.total }), action: 'stop' };
     } else if (progress.stopped && progress.done < progress.total) {
       line = { text: t('translation_reader_stopped', { done: progress.done, total: progress.total }), action: 'resume' };
     } else if (progress.failed > 0) {
-      line = { text: t('translation_reader_failed', { count: progress.failed }), action: null };
+      line = { text: t('translation_reader_failed', { count: progress.failed }), action: 'retry' };
     }
   }
 
   // On a tablet the reader can put away what only informs; anything new shows again.
-  const dismissible = IS_TABLET && line != null && ['settings', 'resume', null].includes(line.action);
+  const dismissible = IS_TABLET && line != null && ['settings', 'resume', 'retry'].includes(line.action);
   const lineText = line?.text ?? null;
   useEffect(() => {
     if (dismissed != null && lineText !== dismissed) setDismissed(null);
@@ -576,7 +654,7 @@ export function useChapterTranslation({ webViewRef, workId, chapterID, chapterKe
             ))}
           </ScrollView>
           <View style={styles.lineActions}>
-            <TouchableOpacity hitSlop={ACTION_HIT_SLOP} accessibilityRole="button" onPress={() => sessionRef.current?.stop()}>
+            <TouchableOpacity hitSlop={ACTION_HIT_SLOP} accessibilityRole="button" onPress={stop}>
               <Text style={[styles.lineAction, styles.lineActionInPair, { color: theme.secondaryTextColor }]}>{t('translation_estimate_not_now')}</Text>
             </TouchableOpacity>
             <TouchableOpacity hitSlop={ACTION_HIT_SLOP} accessibilityRole="button" onPress={() => sessionRef.current?.approve()}>
@@ -590,13 +668,18 @@ export function useChapterTranslation({ webViewRef, workId, chapterID, chapterKe
             {line.text}
           </Text>
           {line.action === 'stop' ? (
-            <TouchableOpacity hitSlop={ACTION_HIT_SLOP} accessibilityRole="button" onPress={() => sessionRef.current?.stop()}>
+            <TouchableOpacity hitSlop={ACTION_HIT_SLOP} accessibilityRole="button" onPress={stop}>
               <Text style={[styles.lineAction, { color: theme.primaryColor }]}>{t('translation_reader_stop')}</Text>
             </TouchableOpacity>
           ) : null}
           {line.action === 'resume' ? (
             <TouchableOpacity hitSlop={ACTION_HIT_SLOP} accessibilityRole="button" onPress={() => sessionRef.current?.resume()}>
               <Text style={[styles.lineAction, { color: theme.primaryColor }]}>{t('translation_reader_resume')}</Text>
+            </TouchableOpacity>
+          ) : null}
+          {line.action === 'retry' ? (
+            <TouchableOpacity hitSlop={ACTION_HIT_SLOP} accessibilityRole="button" onPress={() => sessionRef.current?.retryFailed()}>
+              <Text style={[styles.lineAction, { color: theme.primaryColor }]}>{t('translation_reader_retry')}</Text>
             </TouchableOpacity>
           ) : null}
           {line.action === 'settings' ? (
@@ -628,7 +711,7 @@ export function useChapterTranslation({ webViewRef, workId, chapterID, chapterKe
       {sheet(sheetSeg != null, () => setSheetSeg(null), (
         <>
           {item(t('translation_reader_para_retranslate'), () => {
-            sessionRef.current?.retranslate(sheetSeg);
+            askFor('retranslate', sheetSeg);
             setSheetSeg(null);
           })}
           {sheetSeg != null && sessionRef.current?.texts(sheetSeg)?.translation
@@ -694,7 +777,7 @@ export function useChapterTranslation({ webViewRef, workId, chapterID, chapterKe
         <>
           <Text style={[styles.sheetBody, { color: theme.textColor }]}>{t('translation_reader_declined_hint')}</Text>
           {item(t('translation_reader_retry'), () => {
-            sessionRef.current?.retry(declinedSeg);
+            askFor('retry', declinedSeg);
             setDeclinedSeg(null);
           })}
           {item(t('translation_reader_settings'), () => {
@@ -706,7 +789,18 @@ export function useChapterTranslation({ webViewRef, workId, chapterID, chapterKe
     </>
   );
 
-  return { script: TRANSLATION_SCRIPT_BODY, onMessage, onPageReady, button, menu, overlay };
+  // For the menu bar of a Mac (utils/macMenu.js).
+  const keys = [
+    {
+      input: 't',
+      command: true,
+      title: t(enabled ? 'translation_reader_turn_off' : 'translation_reader_turn_on'),
+      run: onButtonPress,
+    },
+    { input: 't', command: true, shift: true, title: t('translation_reader_menu_open'), run: openMenu },
+  ];
+
+  return { script: TRANSLATION_SCRIPT_BODY, onMessage, onPageReady, button, menu, overlay, keys };
 }
 
 const styles = StyleSheet.create({

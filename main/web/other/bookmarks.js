@@ -1,44 +1,15 @@
-import { getUsername } from '../../storage/Credentials';
-import { parseWorkElements } from '../browse/fetchWorks';
+import { ownName } from '../account/ownName';
+import { listOnPage } from '../browse/fetchWorks';
 import getUrl from '../requestManager';
 import { AO3_USER_AGENT } from '../userAgent';
 import { pacedFetch } from '../pacedFetch';
 
-let DomParser = require('react-native-html-parser').DOMParser;
-
 export async function fetchBookmarks(page, username, pseud, noWebview = false) {
-  let url;
-  try {
-    const resolvedUsername = username || await getUsername();
-    if (pseud) {
-      url = `https://archiveofourown.org/users/${resolvedUsername}/pseuds/${encodeURIComponent(pseud)}/bookmarks?page=${page}`;
-    } else {
-      url = `https://archiveofourown.org/users/${resolvedUsername}/bookmarks?page=${page}`;
-    }
-
-    console.log(`Fetching bookmarks from: ${url}`);
-    const response = await getUrl(url, noWebview);
-    const doc = new DomParser().parseFromString(response, "text/html");
-
-    const mainDiv = doc.getElementById("main");
-
-    if (!mainDiv) {
-      console.log("No main div found");
-      return null;
-    }
-
-    // Not by the place of the list: page links may stand before it, and a reader without
-    // bookmarks has no second list to look in.
-    const workElements = Array.from(mainDiv.getElementsByTagName("li"))
-      .filter(li => li.getAttribute("class")?.includes("bookmark blurb"));
-
-    return parseWorkElements(workElements);
-
-  } catch (error) {
-    throw error;
-  } finally {
-    console.log("finished loading", url);
-  }
+  const resolvedUsername = username || await ownName();
+  const who = pseud ? `${resolvedUsername}/pseuds/${encodeURIComponent(pseud)}` : resolvedUsername;
+  const url = `https://archiveofourown.org/users/${who}/bookmarks?page=${page}`;
+  const { works, hasMore } = listOnPage(await getUrl(url, noWebview), 'bookmark blurb');
+  return { works, hasMore };
 }
 
 // The form AO3's "Create" button sends. `isPrivate`: a private bookmark is seen

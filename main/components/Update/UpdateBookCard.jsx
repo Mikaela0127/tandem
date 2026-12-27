@@ -10,6 +10,7 @@ import {
 import Icon from 'react-native-vector-icons/MaterialIcons';
 import {
   addToDownloadQueue,
+  forgetFailedDownloads,
   getDownloadQueue,
 } from '../../downloads/DownloadQueue';
 import AsyncStorage from '@react-native-async-storage/async-storage';
@@ -128,17 +129,17 @@ const UpdateBookCard = ({ update, workDAO, theme, onPress, style }) => {
       return;
     }
 
-    if (hasFailed) {
-      const failedJson = await AsyncStorage.getItem('failedDownloads');
-      const failedList = failedJson ? JSON.parse(failedJson) : [];
-      const newList = failedList.filter(f => String(f.chapterId) !== String(update.chapterID));
-      await AsyncStorage.setItem('failedDownloads', JSON.stringify(newList));
-      setHasFailed(false);
-      DeviceEventEmitter.emit('failures_updated', newList);
-    }
-
     setIsInQueue(true);
-    await addToDownloadQueue({ workId: update.workId, chapterId: update.chapterID });
+    if (!(await addToDownloadQueue({ workId: update.workId, chapterId: update.chapterID }))) {
+      // The phone is too full to note it down.
+      setIsInQueue(false);
+      return;
+    }
+    // Only now: it is on one of the lists at any time.
+    if (hasFailed) {
+      await forgetFailedDownloads(update.chapterID);
+      setHasFailed(false);
+    }
     processQueue();
   };
 
@@ -214,6 +215,7 @@ const UpdateBookCard = ({ update, workDAO, theme, onPress, style }) => {
         <TouchableOpacity
           onPress={handleDownloadPress}
           style={{ right: 8}}
+          hitSlop={12}
           accessibilityRole="button"
           accessibilityLabel={downloadLabel()}
           // iOS adds this label to the card's text: only a state belongs there.

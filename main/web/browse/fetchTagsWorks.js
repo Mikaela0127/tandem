@@ -1,7 +1,6 @@
-import { extractPaginationInfo, parseWorkElements } from './fetchWorks';
+import { extractPaginationInfo, listOnPage } from './fetchWorks';
 import getUrl from '../requestManager';
 
-let DomParser = require('react-native-html-parser').DOMParser;
 
 function buildTagSearchParams(filters = {}, page = 1) {
   const params = new URLSearchParams();
@@ -35,6 +34,12 @@ function buildTagSearchParams(filters = {}, page = 1) {
     }
     if (filters['work_search[revised_at]']) {
       params.append('work_search[revised_at]', filters['work_search[revised_at]']);
+    }
+    if (filters['work_search[date_from]']) {
+      params.append('work_search[date_from]', filters['work_search[date_from]']);
+    }
+    if (filters['work_search[date_to]']) {
+      params.append('work_search[date_to]', filters['work_search[date_to]']);
     }
     if (filters['work_search[title]']) {
       params.append('work_search[title]', filters['work_search[title]']);
@@ -186,14 +191,8 @@ export async function fetchTagWorks(tagName, filters = {}, page = 1) {
 
     console.log(`Fetching tag works from: ${url}`);
     const response = await getUrl(url);
-    console.log(response);
 
-    const doc = new DomParser().parseFromString(response, 'text/html');
-
-    const workElements = Array.from(doc.getElementsByTagName('li'))
-      .filter(li => li.getAttribute('class')?.includes('work blurb'));
-
-    const works = parseWorkElements(workElements);
+    const { works, hasMore, doc } = listOnPage(response);
     const paginationInfo = extractPaginationInfo(doc);
 
     console.log(
@@ -204,7 +203,7 @@ export async function fetchTagWorks(tagName, filters = {}, page = 1) {
       works,
       currentPage: paginationInfo.currentPage,
       maxPages: paginationInfo.maxPages,
-      hasMore: paginationInfo.currentPage < paginationInfo.maxPages,
+      hasMore,
     };
   } catch (error) {
     console.error('Error fetching tag works:', error);

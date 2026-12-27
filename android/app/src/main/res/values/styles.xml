@@ -6,12 +6,12 @@
         <item name="android:editTextBackground">@drawable/rn_edit_text_material</item>
     </style>
 
-    <!-- Laid over the theme on a tablet, see MainActivity. -->
-    <style name="TabletText">
-        <item name="android:textViewStyle">@style/TabletTextView</item>
+    <!-- Laid over the theme from Android 15 on, see MainActivity. -->
+    <style name="TextAsMeasured">
+        <item name="android:textViewStyle">@style/TextViewAsMeasured</item>
     </style>
 
-    <style name="TabletTextView" parent="@android:style/Widget.Material.TextView">
+    <style name="TextViewAsMeasured" parent="@android:style/Widget.Material.TextView">
         <item name="android:useBoundsForWidth" tools:targetApi="35">false</item>
     </style>
 

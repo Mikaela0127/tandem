@@ -1228,9 +1228,10 @@ One translation per paragraph per target language, stored in its own SQLite file
 `translations.db`, opened with `location: 'default'`. It is not `library.db`, because
 CO3's backup export copies `library.db` whole into a zip in the public Download folder.
 On iOS, `location: 'default'` is `Library/LocalDatabase`, which the library documents as
-not backed up to iCloud; Android already sets `allowBackup=false`. Chapter ids are
-normalised to integers first: CO3 mixes string and integer ids, and gives one-shots the
-synthetic id `-workId`.
+not backed up to iCloud; Android already sets `allowBackup=false`. On the Mac the same mark
+would keep the library out of Time Machine, so there only `translations.db` and its
+`-wal` file have it (`DatabaseFolder` in `ios/CO3/MacApp.swift`). Chapter ids are normalised to integers
+first: CO3 mixes string and integer ids, and gives one-shots the synthetic id `-workId`.
 
 ```sql
 CREATE TABLE IF NOT EXISTS translation_segment (

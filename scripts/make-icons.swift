@@ -1,5 +1,5 @@
-// Draws Tandem's app icon and logo and writes every size the Android and iOS projects
-// and the app use. Run from anywhere, on macOS:
+// Draws Tandem's app icon and logo and writes every size the Android, iOS and Mac apps
+// use. Run from anywhere, on macOS:
 //
 //   swift scripts/make-icons.swift
 //
@@ -47,7 +47,11 @@ enum Plate {
   case none  // transparent around the bars
   case square  // full bleed, for iOS and the stores, which apply their own mask
   case rounded  // a rounded square with a small transparent margin
+  case mac  // the shape of a Mac icon, which has room for a shadow around it
 }
+
+// Where Apple's template for the Mac has the visible square, in units of the image side.
+let macSquare = CGRect(x: 100.0 / 1024, y: 100.0 / 1024, width: 824.0 / 1024, height: 824.0 / 1024)
 
 // Draws the mark into a `size` x `size` image. `art` is the square, in unit coordinates
 // of the image (origin top left), that the bars' unit square maps to.
@@ -78,6 +82,11 @@ func render(
     let rect = CGRect(x: inset, y: inset, width: 1 - 2 * inset, height: 1 - 2 * inset)
     let radius = rect.width * 0.22
     ctx.addPath(CGPath(roundedRect: rect, cornerWidth: radius, cornerHeight: radius, transform: nil))
+    ctx.setFillColor(background.cg)
+    ctx.fillPath()
+  case .mac:
+    let radius = macSquare.width * 0.225
+    ctx.addPath(CGPath(roundedRect: macSquare, cornerWidth: radius, cornerHeight: radius, transform: nil))
     ctx.setFillColor(background.cg)
     ctx.fillPath()
   }
@@ -134,10 +143,11 @@ func writeText(_ text: String, _ relativePath: String) {
 }
 
 // iOS: every image the AppIcon set lists, full bleed and opaque (no alpha channel, which
-// App Store Connect requires of the 1024 marketing icon).
+// App Store Connect requires of the 1024 marketing icon). The ones for the Mac have its shape.
 struct IconSet: Decodable {
   struct Image: Decodable {
     let filename: String?
+    let idiom: String
     let size: String
     let scale: String
   }
@@ -151,7 +161,9 @@ for image in contents.images {
   let scale = Double(image.scale.dropLast())!
   let pixels = Int((points * scale).rounded())
   write(
-    render(size: pixels, plate: .square, opaque: true),
+    image.idiom == "mac"
+      ? render(size: pixels, plate: .mac, opaque: false, art: macSquare)
+      : render(size: pixels, plate: .square, opaque: true),
     "ios/CO3/Images.xcassets/AppIcon.appiconset/\(filename)")
 }
 

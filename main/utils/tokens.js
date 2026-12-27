@@ -21,7 +21,8 @@ export const controlShadow = {
   shadowOffset: { width: 0, height: 1 },
   shadowOpacity: 0.12,
   shadowRadius: 4,
-  elevation: 1,
+  // On Android 9 React Native draws a raised view over all beside it, here over the label of the option.
+  elevation: Platform.Version === 28 ? 0 : 1,
 };
 
 // Dialogs, sheets and menus: the shadow, and the dimmed page behind them.

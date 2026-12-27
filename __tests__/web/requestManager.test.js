@@ -37,6 +37,7 @@ import { fetchViaWebView } from '../../main/web/WebviewFetcher';
 import * as Credentials from '../../main/storage/Credentials';
 import getUrl, { CloudflareBlockedError } from '../../main/web/requestManager';
 import { LOGIN_LIFETIME_MS } from '../../main/web/account/staleLogin';
+import { deviceLog, refusedPage, SESSION } from '../helpers/deviceLog';
 
 const URL_ = 'https://archiveofourown.org/works/1';
 const kyAnswers = html => ky.get.mockReturnValue({ text: () => Promise.resolve(html) });
@@ -155,6 +156,23 @@ describe('Cloudflare fallback', () => {
     expect(fetchViaWebView).toHaveBeenCalledTimes(1);
   });
 });
+
+test.each([404, 503, 520])(
+  "a page refused with %i leaves its status and address in the device's log, not the login session sent with it",
+  async status => {
+    const { console: device, lines } = deviceLog();
+    const error = refusedPage(status, URL_);
+    kyFails(error);
+    await expect(background(URL_)).rejects.toBe(error);
+    // As fetchWork, the downloads and the screens do.
+    device.error('Error fetching work 1:', error);
+    expect(lines).toEqual([expect.stringContaining(`status code ${status}: GET ${URL_}`)]);
+    expect(lines[0]).not.toContain(SESSION);
+    // What the app reads of it.
+    expect(error.response.status).toBe(status);
+    expect(error.response.headers.get('Retry-After')).toBe('60');
+  },
+);
 
 describe('two-week re-login notice', () => {
   // checkStaleLogin reads the keychain at most once an hour, so each test loads a

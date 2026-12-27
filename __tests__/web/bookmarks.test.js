@@ -3,7 +3,6 @@ jest.mock('react-native', () => ({ Alert: { alert: jest.fn() }, Platform: { OS: 
 jest.mock('i18next', () => ({ t: key => key }));
 jest.mock('react-native-toast-message', () => ({ show: jest.fn() }));
 jest.mock('../../main/storage/Credentials', () => ({ getUsername: jest.fn() }));
-jest.mock('../../main/web/browse/fetchWorks', () => ({ parseWorkElements: jest.fn() }));
 jest.mock('../../main/web/requestManager', () => ({ __esModule: true, default: jest.fn() }));
 jest.mock('../../main/web/pacedFetch', () => ({ pacedFetch: jest.fn() }));
 
@@ -11,7 +10,6 @@ import { bookmark, bookmarkFormFields, fetchBookmarks } from '../../main/web/oth
 import { askBookmarkVisibility } from '../../main/web/other/bookmarkVisibility';
 import { pacedFetch } from '../../main/web/pacedFetch';
 import getUrl from '../../main/web/requestManager';
-import { parseWorkElements } from '../../main/web/browse/fetchWorks';
 
 const NEW_BOOKMARK_PAGE =
   '<form><input name="authenticity_token" value="TOKEN" /><input type="hidden" name="bookmark[pseud_id]" value="42" /></form>';
@@ -81,11 +79,10 @@ describe('askBookmarkVisibility', () => {
 describe('fetchBookmarks', () => {
   const PAGES = '<ol class="pagination actions" role="navigation"><li>1</li><li>2</li></ol>';
   const list = ids =>
-    `<ol class="bookmark index group">${ids.map(id => `<li id="bookmark_${id}" class="bookmark blurb group work-${id}"><ul><li>tag</li></ul></li>`).join('')}</ol>`;
+    `<ol class="bookmark index group">${ids.map(id => `<li id="bookmark_${id}0" class="bookmark blurb group work-${id}"><h4 class="heading"><a href="/works/${id}">Title</a></h4><ul><li>tag</li></ul></li>`).join('')}</ol>`;
   const found = async body => {
     getUrl.mockResolvedValueOnce(`<html><body><div id="main">${body}</div></body></html>`);
-    parseWorkElements.mockImplementationOnce(items => items.map(item => item.getAttribute('id')));
-    return fetchBookmarks(1, 'someone');
+    return (await fetchBookmarks(1, 'someone')).works.map(({ id }) => id);
   };
 
   test('a reader without bookmarks has an empty list, not an error', async () => {
@@ -94,7 +91,7 @@ describe('fetchBookmarks', () => {
   });
 
   test('finds the bookmarks with and without page links above them', async () => {
-    expect(await found(list([7, 8]))).toEqual(['bookmark_7', 'bookmark_8']);
-    expect(await found(PAGES + list([7, 8]) + PAGES)).toEqual(['bookmark_7', 'bookmark_8']);
+    expect(await found(list([7, 8]))).toEqual(['7', '8']);
+    expect(await found(PAGES + list([7, 8]) + PAGES)).toEqual(['7', '8']);
   });
 });

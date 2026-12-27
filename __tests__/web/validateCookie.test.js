@@ -7,7 +7,7 @@ jest.mock('../../main/web/ao3Pace', () => ({ RateLimitedError: class extends Err
 jest.mock('../../main/web/pauseNotice', () => ({ noticeUnlessShown: jest.fn() }));
 jest.mock('../../main/web/userAgent', () => ({ AO3_USER_AGENT: 'test' }));
 jest.mock('../../main/web/account/fetchAuthenticityToken', () => ({}));
-jest.mock('../../main/web/account/logout', () => ({ cancelCookieSweep: jest.fn() }));
+jest.mock('../../main/web/account/logout', () => ({ cancelCookieSweep: jest.fn(), forgetLogout: jest.fn() }));
 jest.mock('../../main/storage/Credentials', () => ({}));
 jest.mock('react-native-toast-message', () => ({ show: jest.fn() }));
 jest.mock('i18next', () => ({ t: key => key }));
@@ -18,6 +18,13 @@ test('a page with the link to log out: signed in', async () => {
   page('<a href="/users/reader">Hi</a> <a rel="nofollow" data-method="delete" href="/users/logout">Log Out</a>');
   expect(await validateCookie('token')).toBe(true);
   expect(pacedFetch.mock.calls[0][1].headers.Cookie).toBe('user_credentials=1; _otwarchive_session=token');
+});
+
+test('without a token to send, the cookies that the system adds are asked about', async () => {
+  pacedFetch.mockClear();
+  page('<a rel="nofollow" data-method="delete" href="/users/logout">Log Out</a>');
+  expect(await validateCookie(null)).toBe(true);
+  expect(pacedFetch.mock.calls[0][1].headers).not.toHaveProperty('Cookie');
 });
 
 test('a page with the login form: signed out', async () => {

@@ -4,6 +4,7 @@
 // goes first. Cached paragraphs cost nothing, so a restarted job skips ahead quickly.
 
 import { chapterKey, type SqlDb } from '../cache';
+import { isRegionError } from '../providers/types';
 import {
   createReaderSession,
   segmentListProblem,
@@ -94,8 +95,9 @@ export function translateChapter(
           approve: () => true, // the whole work was approved at start
           priorityBase: JOB_PRIORITY,
           tagPrefix: 'job:',
+          keepExisting: true,
           onProgress: p => {
-            if (p.error) finish({ kind: 'halt', error: p.error.kind });
+            if (p.error) finish({ kind: 'halt', error: isRegionError(p.error) ? 'region' : p.error.kind });
             else if (!p.running && !p.approval && p.done + p.failed + p.declined >= p.total) {
               finish({ kind: 'done', chars: plainLength(segments), failed: p.failed, total: p.total });
             }

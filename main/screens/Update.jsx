@@ -1,5 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import {
+  DeviceEventEmitter,
   RefreshControl,
   ScrollView,
   StyleSheet,
@@ -10,6 +11,8 @@ import {
 import Icon from 'react-native-vector-icons/MaterialIcons';
 import UpdateBookCard from '../components/Update/UpdateBookCard';
 import DayGroup from '../components/common/DayGroup';
+import { onlyChapterId } from '../storage/chapterIds';
+import { getJsonSettings } from '../storage/jsonSettings';
 import { run } from '../web/updater';
 import { useTranslation } from 'react-i18next';
 import { useNavigation } from '@react-navigation/native';
@@ -35,11 +38,13 @@ const UpdateScreen = ({
   openTagSearch,
   databaseObj,
   chapterDAO,
+  newsTaps,
 }) => {
   const [updates, setUpdates] = useState([]);
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
-  const [lastUpdate, setLastUpdate] = useState(null);
+  const [lastCheck, setLastCheck] = useState(null);
+  const [timesNamed, setTimesNamed] = useState(0);
 
   const navigation = useNavigation();
   const pageSides = usePageSides();
@@ -50,22 +55,19 @@ const UpdateScreen = ({
 
   const { t } = useTranslation();
 
+  // Also when a tap on a notification leads here with the page on show.
   useEffect(() => {
     loadUpdates();
-  }, [updateDAO]);
+  }, [updateDAO, newsTaps, timesNamed]);
 
   const loadUpdates = async () => {
     try {
       if (updateDAO) {
+        const settings = await getJsonSettings();
         const allUpdates = await updateDAO.getAll();
+        setLastCheck(settings.lastCheck);
         // Sort updates by date descending (newest first)
-        const sortedUpdates = allUpdates.sort((a, b) => b.date - a.date);
-        setUpdates(sortedUpdates);
-
-        if (sortedUpdates.length > 0) {
-          const latest = new Date(sortedUpdates[0].date);
-          setLastUpdate(formatRelativeTime(latest));
-        }
+        setUpdates(allUpdates.sort((a, b) => b.date - a.date));
       }
     } catch (error) {
       console.error('Error loading updates:', error);
@@ -73,6 +75,16 @@ const UpdateScreen = ({
       setLoading(false);
     }
   };
+
+  // An update can give the only chapter of a work another id: its entry has that one then.
+  useEffect(() => {
+    const only = updates.filter(({ workId, chapterID }) => chapterID === onlyChapterId(workId));
+    if (!only.length) return undefined;
+    const sub = DeviceEventEmitter.addListener('chapters_named', named => {
+      if (only.some(({ workId }) => String(workId) === String(named.workId))) setTimesNamed(times => times + 1);
+    });
+    return () => sub.remove();
+  }, [updates]);
 
   const handleManualUpdate = async () => {
     setRefreshing(true);
@@ -212,14 +224,14 @@ const UpdateScreen = ({
                 {t('navigation_update')}
               </Text>
             )}
-            {lastUpdate && (
+            {!!lastCheck && (
               <Text
                 style={[
                   styles.lastUpdateText,
                   { color: currentTheme.secondaryTextColor },
                 ]}
               >
-                {t('screen_update_last_updated', { last_update: lastUpdate })}
+                {t('screen_update_last_updated', { last_update: formatRelativeTime(new Date(lastCheck)) })}
               </Text>
             )}
           </View>
@@ -248,6 +260,8 @@ const UpdateScreen = ({
       </View>
 
       <ScrollView
+        // Then from the top, where the new ones are.
+        key={newsTaps}
         style={styles.scrollView}
         {...kept.props}
         ref={kept.list}

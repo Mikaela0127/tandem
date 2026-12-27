@@ -66,8 +66,9 @@ jest.mock('react-native-fs', () => {
       mockFs.events.push(`scan ${p}`);
     },
     stat: async p => {
-      if (!has(p)) throw missing(p);
-      return { size: mockFs.files.get(p).length };
+      const isFolder = [...mockFs.files.keys()].some(k => k.startsWith(`${p}/`));
+      if (!has(p) && !isFolder) throw missing(p);
+      return { size: mockFs.files.get(p)?.length ?? 0, isFile: () => has(p) };
     },
     read: async (p, length, position) => {
       if (require('react-native').Platform.OS === 'ios') {
@@ -105,6 +106,9 @@ jest.mock('react-native-fs', () => {
       if (from === mockFs.failMoveFrom || from === mockFs.failMoveFrom2) throw new Error('move failed');
       if (!has(from)) throw missing(from);
       if (has(to)) throw new Error(`exists: ${to}`);
+      for (let at = to.lastIndexOf('/'); at > 0; at = to.lastIndexOf('/', at - 1)) {
+        if (has(to.slice(0, at))) throw missing(to); // a file cannot hold another
+      }
       mockFs.events.push(`move ${from} -> ${to}${mockDb.open ? ' (db open)' : ''}`);
       mockFs.files.set(to, mockFs.files.get(from));
       mockFs.files.delete(from);
@@ -128,6 +132,7 @@ jest.mock('react-native-fs', () => {
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import JSZip from 'jszip';
 import { Platform } from 'react-native';
+import { addToDownloadQueue, getDownloadQueue } from '../main/downloads/DownloadQueue';
 import { database } from '../main/storage/DatabaseManager';
 import { backupNeedsSaveDialog, deleteOldTemporaryBackups, endRestoreHold, exportBackup, importBackup } from '../main/storage/Backups';
 
@@ -270,6 +275,18 @@ describe('exportBackup', () => {
     expect(backupNeedsSaveDialog()).toBe(false);
   });
 
+  test('a Mac: the private cache, and the save dialog', async () => {
+    Platform.OS = 'ios';
+    Platform.isMacCatalyst = true;
+    try {
+      mockFs.files.set('/var/app/Library/LocalDatabase/library.db', sqlite('library'));
+      expect(backupNeedsSaveDialog()).toBe(true);
+      expect(await exportBackup()).toMatch(/\/cache\/Tandem-backup-\d+\.zip$/i);
+    } finally {
+      delete Platform.isMacCatalyst;
+    }
+  });
+
   test('Android 11 and later: the Download folder, without the save dialog', async () => {
     Platform.Version = 30;
     expect(backupNeedsSaveDialog()).toBe(false);
@@ -310,6 +327,12 @@ describe('exportBackup', () => {
       const uuid = '1F755DC8-5415-4618-B450-B8F44E3E8FC';
       mockFs.files.set(`${CACHE}/${uuid}6/restore.zip`, Buffer.from('copy'));
       mockFs.files.set(`${CACHE}/${uuid}7/other`, Buffer.from('kept'));
+      // A work that was being loaded, one under the save dialog, and old files on their way out.
+      mockFs.files.set(`${CACHE}/export-123-1700000000000-1.html`, Buffer.from('half'));
+      mockFs.files.set(`${CACHE}/Ilse’s map #7.epub`, Buffer.from('copy'));
+      mockFs.files.set(`${CACHE}/Ilse’s map #7.epub.tandem-1700000000000-1.partial`, Buffer.from('new'));
+      mockFs.files.set(`${CACHE}/Ilse’s map #7.epub.tandem-1700000000000-1.previous`, Buffer.from('old'));
+      mockFs.files.set(`${CACHE}/old-files/Tandem iPad 2026-12-26/Tide tables.html`, Buffer.from('copy'));
       await deleteOldTemporaryBackups();
       expect(inCache()).toEqual([`${CACHE}/${uuid}7/other`]);
       mockFs.files.delete(`${CACHE}/${uuid}7/other`);
@@ -369,6 +392,25 @@ describe('importBackup', () => {
     expect(mockFs.files.get(DB_PATH)).toEqual(sqlite('new library'));
     expect(mockFs.files.get(`${DOWNLOADS}/123/1.html`).toString()).toBe('chapter');
     expect(mockFs.files.get(`${DOWNLOADS}/9/1.html`).toString()).toBe('kept');
+  });
+
+  test('a change of the waiting downloads that is under way does not put the old ones back', async () => {
+    const mine = [{ workId: '1', chapterId: 11 }];
+    const restored = [{ workId: '2', chapterId: 21 }];
+    await AsyncStorage.setItem('downloadQueue', JSON.stringify(mine));
+    await putZip(zip => {
+      goodBackup(zip);
+      zip.file('async-storage.json', JSON.stringify({ downloadQueue: restored }));
+    });
+    // The phone takes its time: the restore would write in between.
+    const write = AsyncStorage.setItem.getMockImplementation();
+    AsyncStorage.setItem.mockImplementationOnce(async (...given) => {
+      const calls = AsyncStorage.multiSet.mock.calls.length;
+      for (let i = 0; i < 2000 && AsyncStorage.multiSet.mock.calls.length === calls; i++) await new Promise(setImmediate);
+      return write(...given);
+    });
+    await Promise.all([addToDownloadQueue({ workId: '1', chapterId: 12 }), importBackup(PICKED)]);
+    expect(await getDownloadQueue()).toEqual(restored);
   });
 
   test('replaces library.db only while closed, drops its side files, leaves no temporary files', async () => {
@@ -468,6 +510,31 @@ describe('importBackup', () => {
     await importBackup(PICKED);
     const there = [...mockFs.files.keys()].filter(p => p.startsWith(DOWNLOADS)).sort();
     expect(there).toEqual([`${DOWNLOADS}/8/2.html`, `${DOWNLOADS}/9/1.html`]);
+  });
+
+  // Up to 0.1.7 a link stored its work under such an id. An iPhone keeps the first two names as they are,
+  // Android the others, which come from links in the middle of a text.
+  test('a backup with chapters of a work that a link stored is restored without them', async () => {
+    await putZip(z => {
+      goodBackup(z);
+      z.file('downloads/7?view_adult=true/71.html', 'the first chapter');
+      z.file('downloads/7#comments/-7.html', 'the first chapter');
+      for (const id of ['7)', '7,', '7;', '7&view_adult=true']) z.file(`downloads/${id}/71.html`, 'chapter');
+    });
+    await importBackup(PICKED);
+    expect((await storageState()).Settings).toBe('new');
+    const there = [...mockFs.files.keys()].filter(p => p.startsWith(DOWNLOADS)).sort();
+    expect(there).toEqual([`${DOWNLOADS}/123/1.html`, `${DOWNLOADS}/9/1.html`]);
+  });
+
+  // Android ends a path at the "?": 0.1.7 wrote the chapters of such a work to a file.
+  test('a file in the place of a work\'s folder does not stop a restore', async () => {
+    mockFs.files.set(`${DOWNLOADS}/123`, Buffer.from('css'));
+    await putZip(goodBackup);
+    await importBackup(PICKED);
+    expect((await storageState()).Settings).toBe('new');
+    expect(mockFs.files.get(`${DOWNLOADS}/123/1.html`).toString()).toBe('chapter');
+    expect(mockFs.files.has(`${DOWNLOADS}/123`)).toBe(false);
   });
 
   test('a restore left undone is cleared away before another one is prepared', async () => {

@@ -5,7 +5,7 @@
 > ⭐ **如果觉得 Tandem 有用，请点个 Star。** 这能让更多读者看到它。
 
 Tandem 是一款免费、开源的 [Archive of Our Own](https://archiveofourown.org)（AO3）阅读器，
-支持 Android 和 iOS，内置双语翻译，可译成简体或繁体中文。你可以用自己的密钥连接自选的翻译服务，
+支持 Android、iOS 和 Mac，内置双语翻译，可译成简体或繁体中文。你可以用自己的密钥连接自选的翻译服务，
 也可以完全在本机上翻译，无需任何账号。
 
 > **非官方应用。** Tandem 与 AO3 及 Organization for Transformative Works（OTW）没有任何关联，
@@ -23,15 +23,16 @@ Tandem 是 tbvns 所开发的 [CO3](https://github.com/tbvns/CO3)（“Client of
 - 检查已保存作品的更新，并发送通知。
 - 下载章节离线阅读，备份书库。
 - 登录 AO3 后可点 Kudos、收藏书签、稍后阅读（Marked for Later）。
-- 多种主题（可跟随手机的浅色或深色模式，包括适合 AMOLED 屏幕的纯黑主题）、自定义字体和文字替换。
+- 多种主题（可跟随系统的浅色或深色模式，包括适合 AMOLED 屏幕的纯黑主题）、自定义字体和文字替换。
+- 阅读时可直接调整背景、亮度、字体、字号、间距和页边距；点按两侧翻一屏，左右滑动换章节，双指缩放字号。
 - 为按钮等控件加上了供屏幕朗读使用的名称。
-- iPad 专用布局：侧边栏、多列作品卡片、在正文旁边打开章节和评论、键盘快捷键，窗口大小可自由调整。
+- 平板和 Mac 专用布局：侧边栏、多列作品卡片、在正文旁边打开章节和评论、键盘快捷键，窗口大小可自由调整。
 
 **双语翻译：**
 
 - 译文显示在每段原文下方，或只看译文，或只看原文；切换时保持阅读位置。
 - 翻译服务，免费的优先：
-  - **在本机翻译**，免费，无需账号：iOS 18 及以上使用 Apple 的翻译，Android 使用
+  - **在本机翻译**，免费，无需账号：iOS 18 及以上和 Mac 使用 Apple 的翻译，Android 使用
     Google ML Kit。
   - **免费，需注册账号**：Cloudflare Workers AI、Groq、Microsoft Translator 免费层；
     其次是会过滤露骨内容的智谱 GLM 和小牛翻译。
@@ -48,12 +49,34 @@ Tandem 是 tbvns 所开发的 [CO3](https://github.com/tbvns/CO3)（“Client of
   还可以设置每月预算。
 - 译文保存在本机，同一段落只需付费一次；术语表修改后，之前译好的段落可以更新。
 
-界面提供英文、简体中文、繁体中文、日文和韩文。CO3 原有的法文界面也保留了下来，但不包含翻译相关功能。无论界面是哪种语言，作品都翻译成简体或繁体中文。
+界面提供英文、法文、简体中文、繁体中文、日文和韩文。无论界面是哪种语言，作品都翻译成简体或繁体中文。
+
+## 在 Mac 上使用
+
+Mac 版就是放进独立窗口的 iPad 版，有自己的菜单栏，可以用鼠标右键打开 Tandem 的菜单，打开和保存文件时使用
+Mac 自己的面板。需要 Apple 芯片的 Mac 和 macOS 26 或更高版本。
+
+Tandem 没有加入 Apple 的付费开发者计划，所以 macOS 无法核实是谁制作了这个 App，要由你自己允许后才会打开：
+
+1. 从 [Releases 页面](https://github.com/Mikaela0127/tandem/releases)下载
+   `Tandem-<版本>-mac.zip`，打开它，把 Tandem 移到“应用程序”文件夹。
+2. 打开 Tandem。macOS 会说 Apple 无法验证它。点击**完成**。
+3. 在**系统设置 > 隐私与安全性**里往下滚动，找到提到 Tandem 的那一行，点击**仍要打开**。
+   这个按钮在第 2 步之后大约一小时内有效。确认后输入 Mac 的登录密码。
+
+只允许你从本项目 Releases 页面下载的文件。Apple 在[这个页面](https://support.apple.com/zh-cn/102445)上说明了这些步骤。
+
+- **更新**：退出 Tandem，把“应用程序”文件夹里的旧版换成新版，再按同样的步骤允许一次。书库和设置都会保留。
+  如果你保存过翻译服务的密钥或 AO3 登录信息，macOS 会询问一次，是否让新版使用钥匙串里“Tandem”中储存的内容：
+  输入 Mac 的登录密码并点击**允许**。如果点击**拒绝**，Tandem 仍会打开，但用不了密钥和登录信息，
+  直到下次启动时你允许为止。
+- **备份**：“时间机器”会备份书库，但不会备份译文。也可以在 Tandem 里创建备份：更多 > 数据和存储。
+- **新章节**：在“更新”页点击刷新按钮时才会检查。Mac 上目前还不会自动检查。
 
 ## 隐私
 
 Tandem 没有服务器，不收集任何数据：没有统计分析，没有崩溃报告，没有追踪。翻译服务的密钥保存在
-iOS 钥匙串或 Android Keystore 中，只会发给它所属的服务。你翻译的文字从你的设备直接发给你选择的服务，
+iOS 钥匙串、Mac 的登录钥匙串或 Android Keystore 中，只会发给它所属的服务。你翻译的文字从你的设备直接发给你选择的服务，
 适用该服务自己的条款；服务把请求重定向到别的地址时，应用不会跟随。在本机翻译不会发送文字，但 Android 上的 Google ML Kit
 会向 Google 报告使用情况（不含文字）。存储了什么、发送了什么、如何删除，请见 [PRIVACY.md](PRIVACY.md)（英文）。
 
@@ -70,7 +93,8 @@ iOS 钥匙串或 Android Keystore 中，只会发给它所属的服务。你翻�
 
 需要 Node.js 22（22.13 或更高）或 24（24.3 或更高），这是 React Native 0.85 和单元测试的要求
 （测试使用 Node 内置的 SQLite），以及 React Native 开发环境：Android 需要 Android SDK 和 JDK，
-iOS 需要装有 Xcode 和 CocoaPods 的 Mac。应用支持 Android 7.0 及以上、iOS 15.1 及以上。
+iOS 版和 Mac 版需要装有 Xcode 和 CocoaPods 的 Mac。应用支持 Android 7.0 及以上、iOS 15.1 及以上，以及
+Apple 芯片的 Mac（macOS 26 及以上）。
 
 ```sh
 npm install
@@ -83,11 +107,14 @@ cd ios && bundle install && bundle exec pod install && cd ..
 xcodebuild -workspace ios/CO3.xcworkspace -scheme CO3 -configuration Debug \
   -sdk iphonesimulator build
 
+# Mac：像 iOS 一样装好 pods，然后构建 App 和它的 zip 文件
+scripts/build-mac-app.sh
+
 # 单元测试
 npx jest
 ```
 
-两个平台的 app id 均为 `io.github.mikaela0127.tandem`。部分内部名称仍沿用 CO3：Xcode workspace
+所有平台的 app id 均为 `io.github.mikaela0127.tandem`。部分内部名称仍沿用 CO3：Xcode workspace
 和 scheme 为 `CO3`。iOS 上的本机翻译
 需要运行 iOS 18 或更高版本的真机，模拟器无法使用。
 
@@ -117,6 +144,6 @@ Tandem 不使用该名称或标志；少数内部标识符仍沿用 CO3（见“
   没有复制任何内容。
 - [OpenCC](https://github.com/BYVoid/OpenCC)，通过 [opencc-js](https://github.com/nk2028/opencc-js)
   使用（MIT 和 Apache-2.0）：繁体中文转换。
-- Google ML Kit（Android）和 Apple 的 Translation 框架（iOS）：本机翻译。
+- Google ML Kit（Android）和 Apple 的 Translation 框架（iOS 和 macOS）：本机翻译。
 - Twitter, Inc. 及其他贡献者的 [Twemoji](https://github.com/twitter/twemoji)（CC-BY 4.0）：旗帜图片。
 - `package.json` 中列出的 npm 软件包，各自遵循其许可证。

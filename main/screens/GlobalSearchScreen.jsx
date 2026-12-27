@@ -7,15 +7,18 @@ import {
   TouchableOpacity,
   View,
 } from 'react-native';
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import Icon from 'react-native-vector-icons/MaterialCommunityIcons';
 import autoComplete from '../web/browse/autoComplete';
 import { fetchFilteredWorks } from '../web/browse/fetchWorks';
+import BookCard from '../components/Library/BookCard';
+import { CardDialogsHost } from '../components/Library/CardDialogs';
 import SmallBookCard from '../components/common/SmallBookCard';
 import Toast from 'react-native-toast-message';
 import { RateLimitedError } from '../web/ao3Pace';
-import { noticeUnlessShown } from '../web/pauseNotice';
+import { noticeUnlessShown, pauseText } from '../web/pauseNotice';
 import { searchJsonPreset } from '../storage/jsonSearches';
+import { getJsonSettings } from '../storage/jsonSettings';
 import { loadCategories } from '../storage/categories';
 import { useTranslation } from 'react-i18next';
 import { useNavigation } from '@react-navigation/native';
@@ -25,269 +28,223 @@ import { hairline, radius } from '../utils/tokens';
 import { IS_TABLET } from '../utils/tablet';
 import { useTextScale } from '../utils/windowSize';
 import { CARD_GAP, PAGE_PADDING, usePageSides, useWideLayout } from '../utils/wideLayout';
+import { listedBook } from '../utils/workFacts';
+import { toSearch } from '../utils/searchForm';
+import { askedNow, newPage, pageLeft, stillStands } from '../utils/searchPage';
 
+// How long the reader must have stopped typing before anything is searched.
+const TYPED_AFTER_MS = 700;
 // How long the tags of any kind stand alone before AO3 is asked for each kind.
 const KINDS_AFTER_MS = 1000;
+// How long the page goes back to its place: some cards get their height late.
+const SETTLE_MS = 2000;
 
-const SECTION_META = {
-  categories: { icon: 'bookmark-box-multiple-outline' },
-  presets: { icon: 'layers-search' },
-  library: { icon: 'bookmark-outline' },
-  works: { icon: 'book-outline' },
-  all_tags: { icon: 'tag-outline' },
-  fandoms: { icon: 'television-play' },
-  relationships: { icon: 'heart-outline' },
-  characters: { icon: 'account-outline' },
-  freeform: { icon: 'text-box-outline' },
+// What a section shows of its results at first. The tags have less where the works are below.
+const SHOWN = 5;
+const TAGS_ABOVE_WORKS = 3;
+// The library gives a page of works.
+const LIBRARY_PAGE = 20;
+
+const NOTHING = {
+  words: '',
+  categories: [],
+  presets: [],
+  library: { works: [], total: 0 },
+  works: null,
+  settings: undefined,
+  tags: [],
+  fandoms: [],
+  relationships: [],
+  characters: [],
+  freeform: [],
+  // The sections that show all they have.
+  open: {},
+  // Why there are no works or no tags, as `{ title, body }`.
+  failed: {},
+  complete: false,
+};
+const NO_KINDS = { fandoms: [], relationships: [], characters: [], freeform: [] };
+
+const SECTION_ICONS = {
+  categories: 'bookmark-box-multiple-outline',
+  presets: 'layers-search',
+  library: 'bookmark-outline',
+  works: 'book-outline',
+  tags: 'tag-outline',
+  fandoms: 'television-play',
+  relationships: 'heart-outline',
+  characters: 'account-outline',
+  freeform: 'text-box-outline',
 };
 
-function SearchItem({ value, onPress, currentTheme, translation }) {
+async function searchCategories(words) {
+  const categories = await loadCategories();
+  return categories.filter(s => s.toLowerCase().includes(words.toLowerCase()));
+}
+
+async function searchLibrary(libraryDAO, words) {
+  const found = await libraryDAO.search(words, 1, LIBRARY_PAGE);
+  const total = found.length < LIBRARY_PAGE ? found.length : await libraryDAO.getSearchCount(words);
+  return { works: found.map(({ work }) => work), total };
+}
+
+// The form belongs to the answer: "See all" opens what is on show, also while other words are
+// being typed or searched for.
+async function searchWorks(words) {
+  // From two characters on, like AO3's tag suggestions.
+  if (words.length < 2) return null;
+  const form = { anyField: words, sortBy: 'hits' };
+  const asked = askedNow();
+  return { ...(await fetchFilteredWorks(toSearch(form).filters)), form, asked };
+}
+
+function Item({ icon, text, translation, onPress, currentTheme }) {
   return (
     <TouchableOpacity
       onPress={onPress}
-      style={[
-        styles.item,
-        {
-          backgroundColor: currentTheme.cardBackground,
-          borderColor: currentTheme.borderColor,
-        },
-      ]}
+      style={[styles.item, { backgroundColor: currentTheme.cardBackground }]}
       activeOpacity={0.7}
       accessibilityRole="button"
     >
-      <Icon
-        name="pound"
-        size={13}
-        color={currentTheme.primaryColor}
-        style={styles.itemIcon}
-      />
+      <Icon name={icon} size={13} color={currentTheme.primaryColor} style={styles.itemIcon} />
       <TagText
-        tag={value.name}
+        tag={text}
         translation={translation}
         style={[styles.itemText, { color: currentTheme.textColor }]}
         numberOfLines={1}
       />
-      <Icon
-        name="chevron-right"
-        size={16}
-        color={currentTheme.iconColor}
-      />
+      <Icon name="chevron-right" size={16} color={currentTheme.iconColor} />
     </TouchableOpacity>
   );
 }
 
-function PresetItem({ value, onPress, currentTheme }) {
+function SectionHeader({ name, title, count, currentTheme, children }) {
   return (
-    <TouchableOpacity
-      onPress={onPress}
-      style={[
-        styles.item,
-        {
-          backgroundColor: currentTheme.cardBackground,
-          borderColor: currentTheme.borderColor,
-        },
-      ]}
-      activeOpacity={0.7}
-      accessibilityRole="button"
-    >
-      <Icon
-        name="layers-search"
-        size={13}
-        color={currentTheme.primaryColor}
-        style={styles.itemIcon}
-      />
-      <Text
-        style={[styles.itemText, { color: currentTheme.textColor }]}
-        numberOfLines={1}
-      >
-        {value.name}
-      </Text>
-      <Icon
-        name="chevron-right"
-        size={16}
-        color={currentTheme.iconColor}
-      />
-    </TouchableOpacity>
-  );
-}
-
-function CategoryItem({ value, onPress, currentTheme }) {
-  return (
-    <TouchableOpacity
-      onPress={onPress}
-      style={[
-        styles.item,
-        {
-          backgroundColor: currentTheme.cardBackground,
-          borderColor: currentTheme.borderColor,
-        },
-      ]}
-      activeOpacity={0.7}
-      accessibilityRole="button"
-    >
-      <Icon
-        name="bookmark"
-        size={13}
-        color={currentTheme.primaryColor}
-        style={styles.itemIcon}
-      />
-      <Text
-        style={[styles.itemText, { color: currentTheme.textColor }]}
-        numberOfLines={1}
-      >
-        {value}
-      </Text>
-      <Icon
-        name="chevron-right"
-        size={16}
-        color={currentTheme.iconColor}
-      />
-    </TouchableOpacity>
-  );
-}
-
-function SectionHeader({ sectionKey, title, count, currentTheme }) {
-  const meta = SECTION_META[sectionKey] ?? { icon: 'magnify' };
-  return (
-    // One element, so that the number is read with its title.
-    <View style={styles.sectionHeader} accessible accessibilityRole="header">
-      <View style={[styles.sectionIconWrap, { backgroundColor: currentTheme.tagBackground }]}>
-        <Icon name={meta.icon} size={15} color={currentTheme.primaryColor} />
-      </View>
-      <Text style={[styles.sectionTitle, { color: currentTheme.textColor }]}>
-        {title}
-      </Text>
-      {count > 0 && (
-        <View style={[styles.countBadge, { backgroundColor: currentTheme.tagBackground }]}>
-          <Text style={[styles.countText, { color: currentTheme.primaryColor }]}>
-            {Math.min(count, 5)}
-          </Text>
+    <View style={styles.sectionHeader}>
+      {/* One element, so that the number is read with its title. */}
+      <View style={styles.sectionName} accessible accessibilityRole="header">
+        <View style={[styles.sectionIconWrap, { backgroundColor: currentTheme.tagBackground }]}>
+          <Icon name={SECTION_ICONS[name]} size={15} color={currentTheme.primaryColor} />
         </View>
-      )}
+        <Text style={[styles.sectionTitle, { color: currentTheme.textColor }]}>{title}</Text>
+        {count ? (
+          <View style={[styles.countBadge, { backgroundColor: currentTheme.tagBackground }]}>
+            <Text style={[styles.countText, { color: currentTheme.primaryColor }]}>{count.toLocaleString()}</Text>
+          </View>
+        ) : null}
+      </View>
+      {children}
     </View>
   );
 }
 
-function WorksList({ sectionKey, title, values, currentTheme, libraryDAO, workDAO, setScreens, settingsDAO, historyDAO, progressDAO, kudoHistoryDAO, chapterDAO}) {
-  // Hooks before the early return, so their order never changes between renders.
-  const navigation = useNavigation();
-  if (!values || values?.length === 0) return null;
-
+// The first rows of a kind of results, and all of them once the reader asks. `elsewhere`: shows
+// them on another page, where this one does not have them all.
+function Section({ name, title, values, total = values.length, shown = SHOWN, open, onOpen, elsewhere, currentTheme, renderRow }) {
+  const { t } = useTranslation();
+  if (values.length === 0) return null;
+  const rows = open ? values : values.slice(0, shown);
   return (
     <View style={styles.section}>
-      <SectionHeader sectionKey={sectionKey} title={title} count={values.length} currentTheme={currentTheme} />
+      <SectionHeader name={name} title={title} count={total} currentTheme={currentTheme} />
       <View style={[styles.itemsCard, { borderColor: currentTheme.borderColor }]}>
-        {values.slice(0, 5).map((v, i) => (
-          <View key={i}>
-            <SmallBookCard
-              work={v}
-              theme={currentTheme}
-              onPress={() => {
-                navigation.push("Work", {
-                  workId: v.id,
-                  currentTheme: currentTheme,
-                  settingsDAO: settingsDAO,
-                  workDAO: workDAO,
-                  libraryDAO: libraryDAO,
-                  setScreens: setScreens,
-                  historyDAO: historyDAO,
-                  progressDAO: progressDAO,
-                  kudoHistoryDAO: kudoHistoryDAO,
-                  chapterDAO: chapterDAO,
-                })
-              }}
-            />
-            {i < Math.min(values.length, 5) - 1 && (
-              <View style={[styles.divider, { backgroundColor: currentTheme.borderColor }]} />
-            )}
+        {rows.map((value, i) => (
+          <View key={i} style={i > 0 && [styles.divided, { borderTopColor: currentTheme.borderColor }]}>
+            {renderRow(value)}
           </View>
         ))}
+        {total > rows.length && (
+          <TouchableOpacity
+            onPress={elsewhere ?? onOpen}
+            style={[
+              styles.showAll,
+              styles.divided,
+              { backgroundColor: currentTheme.cardBackground, borderTopColor: currentTheme.borderColor },
+            ]}
+            activeOpacity={0.7}
+            accessibilityRole="button"
+          >
+            <Text style={[styles.showAllText, { color: currentTheme.primaryColor }]}>
+              {elsewhere
+                ? t('global_search_see_all_total', { total: total.toLocaleString() })
+                : t('global_search_show_all', { number: total.toLocaleString() })}
+            </Text>
+            <Icon name={elsewhere ? 'chevron-right' : 'chevron-down'} size={20} color={currentTheme.primaryColor} />
+          </TouchableOpacity>
+        )}
       </View>
     </View>
   );
 }
 
-function ItemsList({ sectionKey, title, values, currentTheme, setScreens, openTagSearch }) {
+function TagSection({ values, shown = SHOWN, open, openTagSearch, currentTheme, ...rest }) {
   // AO3's suggestions are tags in their original language: translated like tags
   // elsewhere ("Translate tags"), while the search keeps using the original.
-  const shown = values.slice(0, 5);
-  const translations = useTagTranslations(shown.map(v => v?.name));
-  if (values.length === 0) return null;
-
+  const translations = useTagTranslations((open ? values : values.slice(0, shown)).map(tag => tag?.name));
   return (
-    <View style={styles.section}>
-      <SectionHeader sectionKey={sectionKey} title={title} count={values.length} currentTheme={currentTheme} />
-      <View style={[styles.itemsCard, { borderColor: currentTheme.borderColor }]}>
-        {values.slice(0, 5).map((v, i) => (
-          <View key={i}>
-            <SearchItem
-              value={v}
-              translation={translations.get(v?.name)}
-              currentTheme={currentTheme}
-              onPress={() => {
-                openTagSearch(v.id)
-              }}
-            />
-            {i < Math.min(values.length, 5) - 1 && (
-              <View style={[styles.divider, { backgroundColor: currentTheme.borderColor }]} />
-            )}
-          </View>
-        ))}
-      </View>
-    </View>
+    <Section
+      {...rest}
+      values={values}
+      shown={shown}
+      open={open}
+      currentTheme={currentTheme}
+      renderRow={tag => (
+        <Item
+          icon="pound"
+          text={tag.name}
+          translation={translations.get(tag?.name)}
+          onPress={() => openTagSearch(tag.id)}
+          currentTheme={currentTheme}
+        />
+      )}
+    />
   );
 }
 
-function CategoryList({ sectionKey, title, values, currentTheme, setActiveScreen, openCategory }) {
-  if (values.length === 0) return null;
+// A finger needs more height than the badge in the title's row has.
+const REACH = { top: 12, bottom: 12, left: 8, right: 16 };
 
+// The first works of AO3's search as the cards of Browse (`cards`), and the way to all of them.
+function WorksSection({ title, found, openSearch, currentTheme, cards }) {
+  const { t } = useTranslation();
+  const works = found?.works ?? [];
+  if (works.length === 0) return null;
+  const total = found.total?.toLocaleString();
+  const caption = total ? t('global_search_see_all_works_total', { total }) : t('global_search_see_all_works');
+  const openAll = () =>
+    openSearch(found.form, { typed: found.form.anyField, firstPage: stillStands(found.asked) ? found : undefined });
+  const more = works.length > SHOWN;
   return (
-    <View style={styles.section}>
-      <SectionHeader sectionKey={sectionKey} title={title} count={values.length} currentTheme={currentTheme} />
-      <View style={[styles.itemsCard, { borderColor: currentTheme.borderColor }]}>
-        {values.slice(0, 5).map((v, i) => (
-          <View key={i}>
-            <CategoryItem
-              value={v}
-              currentTheme={currentTheme}
-              onPress={() => {
-                openCategory(v)
-                setActiveScreen("library")
-              }}
-            />
-            {i < Math.min(values.length, 5) - 1 && (
-              <View style={[styles.divider, { backgroundColor: currentTheme.borderColor }]} />
-            )}
-          </View>
-        ))}
-      </View>
-    </View>
-  );
-}
-
-function PresetList({ sectionKey, title, values, currentTheme, setActiveScreen, openPreset }) {
-  if (values.length === 0) return null;
-
-  return (
-    <View style={styles.section}>
-      <SectionHeader sectionKey={sectionKey} title={title} count={values.length} currentTheme={currentTheme} />
-      <View style={[styles.itemsCard, { borderColor: currentTheme.borderColor }]}>
-        {values.slice(0, 5).map((v, i) => (
-          <View key={i}>
-            <PresetItem
-              value={v}
-              currentTheme={currentTheme}
-              onPress={() => {
-                openPreset(v.name)
-                setActiveScreen("browse")
-              }}
-            />
-            {i < Math.min(values.length, 5) - 1 && (
-              <View style={[styles.divider, { backgroundColor: currentTheme.borderColor }]} />
-            )}
-          </View>
-        ))}
-      </View>
+    <View style={[styles.section, !more && styles.endsWithCard]}>
+      <SectionHeader name="works" title={title} count={more ? 0 : works.length} currentTheme={currentTheme}>
+        {more && (
+          <TouchableOpacity
+            onPress={openAll}
+            style={[styles.countBadge, styles.seeAll, { backgroundColor: currentTheme.tagBackground }]}
+            hitSlop={REACH}
+            activeOpacity={0.7}
+            accessibilityRole="button"
+            accessibilityLabel={caption}
+          >
+            <Text style={[styles.seeAllText, { color: currentTheme.primaryColor }]}>
+              {total ? t('global_search_see_all_total', { total }) : t('global_search_see_all')}
+            </Text>
+            <Icon name="chevron-right" size={16} color={currentTheme.primaryColor} />
+          </TouchableOpacity>
+        )}
+      </SectionHeader>
+      {cards}
+      {more && (
+        <TouchableOpacity
+          onPress={openAll}
+          style={[styles.allWorks, { backgroundColor: currentTheme.inputBackground }]}
+          activeOpacity={0.7}
+          accessibilityRole="button"
+        >
+          <Text style={[styles.allWorksText, { color: currentTheme.primaryColor }]}>{caption}</Text>
+          <Icon name="chevron-right" size={20} color={currentTheme.primaryColor} />
+        </TouchableOpacity>
+      )}
     </View>
   );
 }
@@ -318,183 +275,283 @@ function Searching({ currentTheme, t }) {
 }
 
 // One of the two parts, empty beside the other.
-function NothingHere({ searching, currentTheme, t }) {
+function NothingHere({ searching, failed, currentTheme, t }) {
   if (searching) return null;
   return (
     <Text style={[styles.nothingHere, { color: currentTheme.secondaryTextColor }]}>
-      {t('global_search_no_results')}
+      {failed?.title ?? t('global_search_no_results')}
     </Text>
   );
 }
 
-export default function GlobalSearchScreen({ currentTheme, searchTerm, setActiveScreen, libraryDAO, setScreens, settingsDAO, workDAO, historyDAO, progressDAO, kudoHistoryDAO, chapterDAO, openTagSearch, setSelectedPreset, setSelectedCollection }) {
+function SearchPage({
+  currentTheme,
+  viewMode,
+  searchTerm,
+  setActiveScreen,
+  setLibraryWords,
+  libraryDAO,
+  setScreens,
+  settingsDAO,
+  workDAO,
+  historyDAO,
+  progressDAO,
+  kudoHistoryDAO,
+  chapterDAO,
+  openTagSearch,
+  openSearch,
+  setSelectedCollection,
+}) {
   const { t } = useTranslation();
-  const [debouncedSearchTerm, setDebouncedSearchTerm] = useState(searchTerm);
-  const latestTerm = useRef(searchTerm);
-  latestTerm.current = searchTerm;
+  const navigation = useNavigation();
+  const words = searchTerm.trim();
+  const latestWords = useRef(words);
+  latestWords.current = words;
   const latestLibrarySearch = useRef(0);
 
+  // Back from a list that this page opened, it is drawn at once as it was left.
+  const kept = useRef(pageLeft(words));
+  const [results, setResults] = useState({ ...NOTHING, ...kept.current?.found, words });
+  const show = found => {
+    setResults(known => ({ ...known, ...found }));
+    Object.assign(kept.current.found, found);
+  };
   // Until every source has answered, an empty page means "not yet", not "nothing".
-  const [searching, setSearching] = useState(!!searchTerm.trim());
+  const searching = !!words && !(results.words === words && results.complete);
 
-  const [categoriesResults, setCategoriesResults] = useState([]);
-  const [presetResults, setPresetResults] = useState([]);
-  const [libraryResults, setLibraryResults] = useState([]);
-  const [worksResult, setWorksResultResult] = useState([]);
-  const [tags, setTags] = useState([]);
-  const [fandoms, setFandoms] = useState([]);
-  const [ships, setShips] = useState([]);
-  const [chars, setChars] = useState([]);
-  const [freeform, setFreeform] = useState([]);
-
-  async function searchCategories(term) {
-    const categories = await loadCategories();
-    return categories.filter(s => s.toLowerCase().includes(term.toLowerCase()));
+  // Drawn at its place, also anew for another text size (a phone draws everything anew then).
+  const textScale = useTextScale();
+  const page = useRef(null);
+  const drawn = useRef(null);
+  if (drawn.current?.textScale !== textScale) {
+    drawn.current = { textScale, place: { x: 0, y: (words && kept.current?.place) || 0 } };
   }
+  const { place } = drawn.current;
+  // It goes back there until the reader moves it.
+  const settling = useRef(false);
+  useLayoutEffect(() => {
+    settling.current = place.y > 0;
+    const timer = setTimeout(() => (settling.current = false), SETTLE_MS);
+    return () => clearTimeout(timer);
+  }, [place]);
 
   useEffect(() => {
-    // Answers to an older term (the reader kept typing) are dropped, so they never
-    // replace newer results or get translated.
-    let live = true;
-    const keep = set => value => {
-      if (live) set(value);
-    };
-    // Errors for an older term are not shown either.
-    const failed = (section, set) => e => {
-      if (!live) return;
-      set([]); // not the results of the term before
-      // During a pause AO3 asked for, the requests fail at once; the pause notice
-      // says so (shown already when one of them started the pause).
-      if (e instanceof RateLimitedError) noticeUnlessShown(e);
-      else Toast.show({
-        type: "error",
-        text1: t('global_search_failed', { section: t(section) }),
-        text2: e.message,
-        position: "bottom",
-        bottomOffset: 100,
-      });
-    };
-    setSearching(!!searchTerm.trim());
     // An emptied field is no search: back to the start page without the wait.
-    if (!searchTerm.trim()) {
-      setDebouncedSearchTerm('');
-      setCategoriesResults([]); setPresetResults([]); setLibraryResults([]); setWorksResultResult([]);
-      setTags([]); setFandoms([]); setShips([]); setChars([]); setFreeform([]);
+    if (!words) {
+      setResults(NOTHING);
       return undefined;
     }
+    // Answers to older words (the reader kept typing) are dropped, so they never
+    // replace newer results or get translated.
+    let live = true;
+    let failures = false;
     let kindsTimer;
-    const timer = setTimeout(() => {
-      const term = searchTerm.trim();
-      setDebouncedSearchTerm(term);
+    const keep = section => found => {
+      if (live) show({ [section]: found });
+    };
+    // The same words again: what AO3 has answered stands, and only the rest is asked for.
+    const left = pageLeft(words);
+    // Errors for older words are not shown either.
+    const failed = (section, title) => e => {
+      if (!live) return;
+      failures = true;
+      if (!left) show({ [section]: NOTHING[section] }); // not the results of the words before
+      const paused = e instanceof RateLimitedError;
+      // The HTTP library's own words are in English and name the whole address.
+      const why = paused
+        ? pauseText(e.retryAt)
+        : { title: t('global_search_failed', { section: t(title) }), body: e.message === t('ao3_page_unknown') ? e.message : undefined };
+      setResults(known => ({ ...known, failed: { ...known.failed, [section === 'works' ? 'works' : 'tags']: why } }));
+      // During a pause AO3 asked for, the requests fail at once; the pause notice
+      // says so (shown already when one of them started the pause).
+      if (paused) noticeUnlessShown(e);
+      else Toast.show({ type: 'error', text1: why.title, text2: why.body, position: 'bottom', bottomOffset: 100 });
+    };
+    const search = () => {
+      if (left) {
+        setResults({ ...NOTHING, ...left.found, words });
+      } else {
+        // The results of the words before stay until those of the new ones come.
+        setResults(known => ({ ...known, words, open: {}, failed: {}, complete: false }));
+        settling.current = false;
+        page.current?.scrollTo({ y: 0, animated: false });
+      }
+      const mine = left ?? newPage(words);
+      kept.current = mine;
+      mine.works ??= searchWorks(words);
 
       const sources = [
-        searchCategories(term).then(keep(setCategoriesResults)),
-        searchJsonPreset(term).then(keep(setPresetResults)),
-        libraryDAO.search(term).then(keep(setLibraryResults)),
+        searchCategories(words).then(keep('categories')),
+        searchJsonPreset(words).then(keep('presets')),
+        searchLibrary(libraryDAO, words).then(keep('library')),
+        getJsonSettings().then(keep('settings')),
+        mine.works.then(keep('works')).catch(e => {
+          mine.works = undefined;
+          failed('works', 'global_search_section_works')(e);
+        }),
       ];
-      // AO3's search runs from two characters on, like its tag suggestions below.
-      if (term.length >= 2) {
-        sources.push(
-          fetchFilteredWorks({"work_search[query]": term, "work_search[sort_column]": "hits"})
-            .then(keep(setWorksResultResult))
-            .catch(failed('global_search_section_works', setWorksResultResult)),
-        );
-      } else {
-        setWorksResultResult([]);
-      }
-      const noKinds = keep(() => {
-        setFandoms([]); setShips([]); setChars([]); setFreeform([]);
-      });
+      // Not those of the words before.
+      const noKinds = () => {
+        if (live && !left) show(NO_KINDS);
+      };
       const askKinds = () => Promise.all([
-        autoComplete.fetchFandomSuggestions(term)
-          .then(keep(setFandoms))
-          .catch(failed('global_search_section_fandoms', setFandoms)),
-        autoComplete.fetchRelationshipSuggestions(term)
-          .then(keep(setShips))
-          .catch(failed('global_search_section_relationships', setShips)),
-        autoComplete.fetchCharacterSuggestions(term)
-          .then(keep(setChars))
-          .catch(failed('global_search_section_characters', setChars)),
-        autoComplete.fetchFreeformSuggestions(term)
-          .then(keep(setFreeform))
-          .catch(failed('global_search_section_freeform', setFreeform)),
+        autoComplete.fetchFandomSuggestions(words)
+          .then(keep('fandoms'))
+          .catch(failed('fandoms', 'global_search_section_fandoms')),
+        autoComplete.fetchRelationshipSuggestions(words)
+          .then(keep('relationships'))
+          .catch(failed('relationships', 'global_search_section_relationships')),
+        autoComplete.fetchCharacterSuggestions(words)
+          .then(keep('characters'))
+          .catch(failed('characters', 'global_search_section_characters')),
+        autoComplete.fetchFreeformSuggestions(words)
+          .then(keep('freeform'))
+          .catch(failed('freeform', 'global_search_section_freeform')),
       ]);
       sources.push(
         // AO3 lists every tag of the four kinds here too: nothing here, nothing there. The
-        // kinds are four more requests, sent only once the reader stays with this term.
-        autoComplete.fetchAutocompleteSuggestions('tag', term)
+        // kinds are four more requests, sent only once the reader stays with these words.
+        autoComplete.fetchAutocompleteSuggestions('tag', words)
           .then(found => {
             if (!live) return undefined;
-            setTags(found);
-            noKinds(); // those of the term before
+            keep('tags')(found);
+            noKinds();
             if (found.length === 0) return undefined;
             return new Promise(done => {
-              kindsTimer = setTimeout(() => askKinds().then(done), KINDS_AFTER_MS);
+              kindsTimer = setTimeout(() => askKinds().then(done), left ? 0 : KINDS_AFTER_MS);
             });
           })
           .catch(e => {
             noKinds();
-            failed('global_search_section_all_tags', setTags)(e);
+            failed('tags', 'global_search_section_all_tags')(e);
           }),
       );
-      Promise.allSettled(sources).then(keep(() => setSearching(false)));
-    }, 700);
+      Promise.allSettled(sources).then(() => {
+        if (!live) return;
+        show({ complete: true });
+        // What failed is waited for again on the way back.
+        mine.found.complete = !failures;
+      });
+    };
+    const timer = setTimeout(search, left ? 0 : TYPED_AFTER_MS);
 
     return () => {
       live = false;
       clearTimeout(timer);
       clearTimeout(kindsTimer);
     };
-  }, [libraryDAO, searchTerm]);
+  }, [libraryDAO, words]);
 
   // The library part alone: AO3 is not asked again.
   useLibraryRefresh(() => {
-    const term = debouncedSearchTerm.trim();
-    if (!term || term !== searchTerm.trim()) return;
+    // Nor before the search of these words, which asks it too.
+    if (!words || !kept.current || results.words !== words) return;
     latestLibrarySearch.current += 1;
     const mine = latestLibrarySearch.current;
-    libraryDAO
-      .search(term)
-      .then(found => {
-        if (mine === latestLibrarySearch.current && latestTerm.current.trim() === term) {
-          setLibraryResults(found);
-        }
+    searchLibrary(libraryDAO, words)
+      .then(library => {
+        if (mine === latestLibrarySearch.current && latestWords.current === words) show({ library });
       })
       .catch(err => console.error('Error searching the library:', err));
   });
 
   const { columns, width } = useWideLayout();
-  const textScale = useTextScale();
   const inTwo = columns > 1;
   // A width of its own, not a share of the row: Yoga kept the width of the text for a
   // share that comes back after a single column.
   const half = inTwo && { width: (width - 2 * PAGE_PADDING - CARD_GAP) / 2 };
   const pageSides = usePageSides();
+  const { categories, presets, library, works, tags, fandoms, relationships, characters, freeform, failed } = results;
+  const failure = failed.works ?? failed.tags;
   const hasWorks =
-    categoriesResults.length > 0 ||
-    (worksResult?.works?.length ?? 0) > 0 ||
-    libraryResults.length > 0 ||
-    presetResults.length > 0;
-  const hasTags =
-    tags.length > 0 ||
-    fandoms.length > 0 ||
-    ships.length > 0 ||
-    chars.length > 0 ||
-    freeform.length > 0;
+    categories.length > 0 || presets.length > 0 || library.works.length > 0 || (works?.works.length ?? 0) > 0;
+  const hasTags = [tags, fandoms, relationships, characters, freeform].some(found => found.length > 0);
   const hasResults = hasWorks || hasTags;
 
+  // The page is drawn at every letter that is typed; these large cards only for a change of their own.
+  const cardWidth = half ? half.width : undefined;
+  const cards = useMemo(
+    () =>
+      works?.works.slice(0, SHOWN).map(work => (
+        <BookCard
+          key={work.id}
+          book={listedBook(work, t)}
+          viewMode={viewMode}
+          cardWidth={cardWidth}
+          theme={currentTheme}
+          jsonSettings={results.settings}
+          setScreens={setScreens}
+          libraryDAO={libraryDAO}
+          workDAO={workDAO}
+          settingsDAO={settingsDAO}
+          historyDAO={historyDAO}
+          progressDAO={progressDAO}
+          kudoHistoryDAO={kudoHistoryDAO}
+          chapterDAO={chapterDAO}
+          openTagSearch={openTagSearch}
+        />
+      )),
+    [
+      works, t, viewMode, cardWidth, currentTheme, results.settings, setScreens, libraryDAO, workDAO, settingsDAO,
+      historyDAO, progressDAO, kudoHistoryDAO, chapterDAO, openTagSearch,
+    ],
+  );
+
   // The search field is in the header and stays: its keyboard would cover the page.
-  const openPage = name => {
+  // `matching`: words that all works on show there have.
+  // The one of this category, or all of it.
+  const openLibrary = (matching = '', category = null) => {
     Keyboard.dismiss();
-    setActiveScreen(name);
+    setSelectedCollection(category);
+    setLibraryWords(matching);
+    setActiveScreen('library');
   };
+  const openWork = work =>
+    navigation.push('Work', {
+      workId: work.id,
+      currentTheme,
+      settingsDAO,
+      workDAO,
+      libraryDAO,
+      setScreens,
+      historyDAO,
+      progressDAO,
+      kudoHistoryDAO,
+      chapterDAO,
+      openTagSearch,
+    });
+
+  const section = name => ({
+    name,
+    open: results.open[name],
+    onOpen: () => show({ open: { ...results.open, [name]: true } }),
+    currentTheme,
+  });
+  const allTags = (
+    <TagSection
+      {...section('tags')}
+      title={t('global_search_section_all_tags')}
+      values={tags}
+      shown={inTwo ? SHOWN : TAGS_ABOVE_WORKS}
+      openTagSearch={openTagSearch}
+    />
+  );
 
   return (
     <ScrollView
-      // Drawn anew for another text size, on a phone from above.
-      key={IS_TABLET ? textScale : undefined}
+      key={textScale}
+      ref={page}
       style={{ backgroundColor: currentTheme.backgroundColor }}
       contentContainerStyle={[styles.container, pageSides]}
+      contentOffset={place}
+      onContentSizeChange={() => {
+        if (settling.current) page.current?.scrollTo({ y: place.y, animated: false });
+      }}
+      onScrollBeginDrag={() => (settling.current = false)}
+      onScroll={({ nativeEvent }) => {
+        if (kept.current) kept.current.place = nativeEvent.contentOffset.y;
+      }}
+      scrollEventThrottle={16}
       keyboardShouldPersistTaps="handled"
       // A tablet's keyboard covers half of the results.
       keyboardDismissMode={IS_TABLET ? 'on-drag' : undefined}
@@ -502,7 +559,7 @@ export default function GlobalSearchScreen({ currentTheme, searchTerm, setActive
       <TouchableOpacity
         style={[styles.libraryRow, { backgroundColor: currentTheme.cardBackground, borderColor: currentTheme.borderColor }]}
         activeOpacity={0.7}
-        onPress={() => openPage("library")}
+        onPress={() => openLibrary(words)}
         accessibilityRole="button"
       >
         <View style={[styles.sectionIconWrap, { backgroundColor: currentTheme.tagBackground }]}>
@@ -511,15 +568,15 @@ export default function GlobalSearchScreen({ currentTheme, searchTerm, setActive
         <Text style={[styles.libraryText, { color: currentTheme.textColor }]}>
           {t('global_search_search_in_library')}
         </Text>
-        {searchTerm ? (
+        {words ? (
           <Text style={[styles.libraryQuery, { color: currentTheme.secondaryTextColor }]} numberOfLines={1}>
-            "{searchTerm.trim()}"
+            "{words}"
           </Text>
         ) : null}
         <Icon name="chevron-right" size={18} color={currentTheme.iconColor} />
       </TouchableOpacity>
 
-      {!debouncedSearchTerm ? (
+      {!words ? (
         <EmptyState currentTheme={currentTheme} t={t} />
       ) : !hasResults && searching ? (
         <Searching currentTheme={currentTheme} t={t} />
@@ -527,100 +584,96 @@ export default function GlobalSearchScreen({ currentTheme, searchTerm, setActive
         <View style={styles.emptyState}>
           <Icon name="magnify-close" size={48} color={currentTheme.iconColor} style={{ opacity: 0.4 }} />
           <Text style={[styles.emptyTitle, { color: currentTheme.textColor }]}>
-            {t('global_search_no_results')}
+            {failure?.title ?? t('global_search_no_results')}
           </Text>
           <Text style={[styles.emptySubtitle, { color: currentTheme.secondaryTextColor }]}>
-            {t('global_search_nothing_found', { term: debouncedSearchTerm })}
+            {failure ? failure.body : t('global_search_nothing_found', { term: results.words })}
           </Text>
         </View>
       ) : (
         <>
-          {/* The works beside the tags on a wide tablet, else one above the other. */}
+          {/* The works beside the tags on a wide tablet, else one above the other: the tags of
+              any kind first, which the large cards would push far down. */}
           <View style={inTwo && styles.two}>
             <View style={half}>
-              <CategoryList
-                sectionKey="categories"
+              <Section
+                {...section('categories')}
                 title={t('global_search_section_categories')}
-                values={categoriesResults}
-                currentTheme={currentTheme}
-                setActiveScreen={openPage}
-                openCategory={setSelectedCollection}
+                values={categories}
+                renderRow={category => (
+                  <Item
+                    icon="bookmark"
+                    text={category}
+                    onPress={() => openLibrary('', category)}
+                    currentTheme={currentTheme}
+                  />
+                )}
               />
-              <PresetList
-                sectionKey="presets"
+              <Section
+                {...section('presets')}
                 title={t('global_search_section_presets')}
-                values={presetResults}
-                currentTheme={currentTheme}
-                setActiveScreen={openPage}
-                openPreset={setSelectedPreset}
+                values={presets}
+                renderRow={preset => (
+                  <Item
+                    icon="layers-search"
+                    text={preset.name}
+                    onPress={() => openSearch(preset.preset)}
+                    currentTheme={currentTheme}
+                  />
+                )}
               />
-              <WorksList
-                sectionKey="library"
+              <Section
+                {...section('library')}
                 title={t('global_search_section_library')}
-                values={libraryResults.map(r => r.work)}
-                currentTheme={currentTheme}
-                settingsDAO={settingsDAO}
-                workDAO={workDAO}
-                libraryDAO={libraryDAO}
-                setScreens={setScreens}
-                historyDAO={historyDAO}
-                progressDAO={progressDAO}
-                kudoHistoryDAO={kudoHistoryDAO}
-                chapterDAO={chapterDAO}
+                values={library.works}
+                total={library.total}
+                elsewhere={library.total > library.works.length ? () => openLibrary(words) : undefined}
+                renderRow={work => (
+                  <SmallBookCard work={work} theme={currentTheme} onPress={() => openWork(work)} />
+                )}
               />
-              <WorksList
-                sectionKey="works"
+              {!inTwo && allTags}
+              <WorksSection
                 title={t('global_search_section_works')}
-                values={worksResult?.works}
+                found={works}
+                openSearch={openSearch}
                 currentTheme={currentTheme}
-                settingsDAO={settingsDAO}
-                workDAO={workDAO}
-                libraryDAO={libraryDAO}
-                setScreens={setScreens}
-                historyDAO={historyDAO}
-                progressDAO={progressDAO}
-                kudoHistoryDAO={kudoHistoryDAO}
-                chapterDAO={chapterDAO}
+                cards={cards}
               />
-              {inTwo && !hasWorks && <NothingHere searching={searching} currentTheme={currentTheme} t={t} />}
+              {/* A half of a wide page is never blank; elsewhere only what did not come is worth a line. */}
+              {(failed.works || (inTwo && !hasWorks)) && (
+                <NothingHere searching={searching} failed={failed.works} currentTheme={currentTheme} t={t} />
+              )}
             </View>
             <View style={half}>
-              <ItemsList
-                sectionKey="all_tags"
-                title={t('global_search_section_all_tags')}
-                values={tags}
-                currentTheme={currentTheme}
-                openTagSearch={openTagSearch}
-              />
-              <ItemsList
-                sectionKey="fandoms"
+              {inTwo && allTags}
+              <TagSection
+                {...section('fandoms')}
                 title={t('global_search_section_fandoms')}
                 values={fandoms}
-                currentTheme={currentTheme}
                 openTagSearch={openTagSearch}
               />
-              <ItemsList
-                sectionKey="relationships"
+              <TagSection
+                {...section('relationships')}
                 title={t('global_search_section_relationships')}
-                values={ships}
-                currentTheme={currentTheme}
+                values={relationships}
                 openTagSearch={openTagSearch}
               />
-              <ItemsList
-                sectionKey="characters"
+              <TagSection
+                {...section('characters')}
                 title={t('global_search_section_characters')}
-                values={chars}
-                currentTheme={currentTheme}
+                values={characters}
                 openTagSearch={openTagSearch}
               />
-              <ItemsList
-                sectionKey="freeform"
+              <TagSection
+                {...section('freeform')}
                 title={t('global_search_section_freeform')}
                 values={freeform}
-                currentTheme={currentTheme}
                 openTagSearch={openTagSearch}
               />
-              {inTwo && !hasTags && <NothingHere searching={searching} currentTheme={currentTheme} t={t} />}
+              {!hasTags && (inTwo || (failed.tags && failed.tags.title !== failed.works?.title)) && (
+                <NothingHere searching={searching} failed={failed.tags} currentTheme={currentTheme} t={t} />
+              )}
             </View>
           </View>
 
@@ -637,10 +690,19 @@ export default function GlobalSearchScreen({ currentTheme, searchTerm, setActive
   );
 }
 
+export default function GlobalSearchScreen(props) {
+  if (!IS_TABLET) return <SearchPage {...props} />;
+  return (
+    <CardDialogsHost theme={props.currentTheme}>
+      <SearchPage {...props} />
+    </CardDialogsHost>
+  );
+}
+
 const styles = StyleSheet.create({
   container: {
     padding: 16,
-    paddingBottom: 40,
+    paddingBottom: 150,
   },
 
   libraryRow: {
@@ -668,12 +730,18 @@ const styles = StyleSheet.create({
   section: {
     marginBottom: 20,
   },
+  // A card has 16 below it already.
+  endsWithCard: { marginBottom: 4 },
+  // Large text puts the way to all works under its title.
   sectionHeader: {
     flexDirection: 'row',
+    flexWrap: 'wrap',
     alignItems: 'center',
     marginBottom: 8,
     gap: 8,
   },
+  // Not flexShrink too: Yoga would take it for as narrow as it can get, and nothing would wrap.
+  sectionName: { flexGrow: 1, flexDirection: 'row', alignItems: 'center', gap: 8 },
   sectionIconWrap: {
     width: 26,
     height: 26,
@@ -684,10 +752,11 @@ const styles = StyleSheet.create({
   sectionTitle: {
     fontSize: 15,
     fontWeight: '600',
-    flex: 1,
+    flexShrink: 1,
     letterSpacing: 0.1,
   },
   countBadge: {
+    marginLeft: 'auto',
     paddingHorizontal: 7,
     paddingVertical: 2,
     borderRadius: radius.pill,
@@ -696,6 +765,25 @@ const styles = StyleSheet.create({
     fontSize: 12,
     fontWeight: '600',
   },
+  seeAll: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    paddingLeft: 10,
+    paddingRight: 5,
+    paddingVertical: 4,
+  },
+  seeAllText: { fontSize: 13, fontWeight: '600' },
+  allWorks: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 4,
+    minHeight: 50,
+    paddingHorizontal: 16,
+    paddingVertical: 10,
+    borderRadius: radius.controlInner,
+  },
+  allWorksText: { fontSize: 16, fontWeight: '600', flexShrink: 1, textAlign: 'center' },
 
   itemsCard: {
     borderRadius: radius.surface,
@@ -718,9 +806,17 @@ const styles = StyleSheet.create({
     fontSize: 14,
     fontWeight: '400',
   },
-  divider: {
-    height: hairline,
+  divided: { borderTopWidth: hairline },
+  showAll: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 2,
+    minHeight: 48,
+    paddingHorizontal: 14,
+    paddingVertical: 8,
   },
+  showAllText: { fontSize: 14, fontWeight: '600', flexShrink: 1 },
 
   searching: {
     paddingVertical: 32,

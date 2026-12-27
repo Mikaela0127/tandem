@@ -25,6 +25,7 @@ class MainApplication : Application(), ReactApplication {
                 add(LibrarySchedulerPackage())
                 add(OnDeviceTranslationPackage())
                 add(TabletInputPackage())
+                add(ReadingScreenPackage())
             }
 
         override fun getJSMainModuleName(): String = "index"

@@ -1,0 +1,355 @@
+import React, { useCallback, useEffect, useRef, useState } from 'react';
+import {
+  ActivityIndicator,
+  StatusBar,
+  StyleSheet,
+  Text,
+  TouchableOpacity,
+  View,
+} from 'react-native';
+import Icon from 'react-native-vector-icons/MaterialIcons';
+import { SafeAreaView } from 'react-native-safe-area-context';
+import SystemNavigationBar from 'react-native-system-navigation-bar';
+import { useIsFocused } from '@react-navigation/native';
+import { useTranslation } from 'react-i18next';
+import ChapterReader from './chapterReader';
+import { setToastTheme } from '../components/common/CustomToast';
+import ReaderChapters from '../components/Reader/ReaderChapters';
+import ReaderPanel from '../components/Reader/ReaderPanel';
+import { processQueue } from '../downloads/DownloadManager';
+import { addToDownloadQueue } from '../downloads/DownloadQueue';
+import { readerTheme } from '../reader/papers';
+import { useReaderSettings } from '../reader/readerSettings';
+import { getJsonSettings } from '../storage/jsonSettings';
+import {
+  navigateToChapter,
+  navigateToNextChapter,
+  navigateToPreviousChapter,
+} from '../utils/ChapterNavigationHelpers';
+import { useReaderPanels } from '../utils/readerPanels';
+import { useReadingScreen } from '../utils/readingScreen';
+import { IS_TABLET } from '../utils/tablet';
+import { radius } from '../utils/tokens';
+import { RateLimitedError } from '../web/ao3Pace';
+import { noticeUnlessShown } from '../web/pauseNotice';
+
+const paintNavigationBar = theme =>
+  SystemNavigationBar.setNavigationColor(
+    theme.backgroundColor,
+    theme.name === 'light' ? 'dark' : 'light',
+    'navigation',
+  );
+
+// The route "Reader": one chapter at a time, and what stays while the chapters change.
+export const ReaderWrapper = ({ route }) => {
+  const {
+    initialChapterData,
+    // Also what a chapter is asked for with: its page finds the paper by itself.
+    currentTheme: appTheme,
+    setScreens,
+    screens,
+    chapterList,
+    historyDAO,
+    progressDAO,
+    settingsDAO,
+    libraryDAO,
+    chapterDAO,
+    kudoHistoryDAO,
+    workDAO,
+    chapterTitles,
+  } = route.params;
+
+  const { t } = useTranslation();
+  const focused = useIsFocused();
+  const panels = useReaderPanels();
+  const settings = useReaderSettings();
+  // The colours of everything here, from the paper that was chosen.
+  const currentTheme = readerTheme(appTheme, settings);
+  const stayAwake = useReadingScreen(focused, settings.keepOn);
+  const [chapterData, setChapterData] = useState(initialChapterData);
+  const [loading, setLoading] = useState(false);
+  const [error, setError] = useState(undefined);
+  // Nothing of it is stored in incognito mode.
+  const leftAt = useRef(null);
+
+  // While AO3 wants a pause that another request has met, nothing is sent, and nothing else says why.
+  useEffect(() => {
+    if (error instanceof RateLimitedError) noticeUnlessShown(error);
+  }, [error]);
+
+  // Android's buttons stand on the page, and toasts over it. Both are the app's again when the
+  // reader is left.
+  useEffect(() => {
+    if (!focused || currentTheme === appTheme) return undefined;
+    paintNavigationBar(currentTheme);
+    setToastTheme(currentTheme);
+    return () => {
+      paintNavigationBar(appTheme);
+      setToastTheme(null);
+    };
+  }, [focused, currentTheme, appTheme]);
+
+  const handleChapterChange = newChapterData => {
+    setError(false);
+    if (newChapterData) {
+      setChapterData(prevData => ({
+        ...newChapterData,
+        workTitle: prevData.workTitle,
+      }));
+    }
+    setLoading(false);
+  };
+
+  // `fromStart` holds until the reader moves: after an error the chapter opens again, at the place
+  // that was reached in it.
+  const handleProgress = () => {
+    stayAwake();
+    if (chapterData.fromStart) setChapterData(data => ({ ...data, fromStart: false }));
+  };
+
+  const handleNextChapter = useCallback(async () => {
+    try {
+      if (loading || !chapterData.hasNextChapter) return;
+      setError();
+      setLoading(true);
+      await navigateToNextChapter({
+        workId: chapterData.workId,
+        chapterList: chapterList,
+        currentChapterIndex: chapterData.chapterIndex,
+        currentTheme: appTheme,
+        onChapterChange: next =>
+          handleChapterChange({ ...next, fromStart: next.chapterId !== chapterData.cameFrom }),
+        historyDAO,
+        settingsDAO,
+      });
+    } catch (error) {
+      console.log(error);
+      setError(error);
+      return;
+    }
+
+    // The chapter is open: a download ahead that fails does not take it away again.
+    try {
+      const { downloadWhileReading } = await getJsonSettings();
+
+      if (
+        downloadWhileReading &&
+        !(await settingsDAO.getSettings()).isIncognitoMode &&
+        (await libraryDAO.isInLibrary(chapterData.workId))
+      ) {
+        for (let i = 0; i < downloadWhileReading; i++) {
+          const index = chapterData.chapterIndex + 2 + i;
+          if (chapterList.length <= index) break;
+          await addToDownloadQueue({
+            workId: chapterData.workId,
+            chapterId: chapterList[index].id,
+          });
+        }
+        processQueue();
+      }
+    } catch (error) {
+      console.log(error);
+    }
+  }, [
+    loading,
+    chapterData,
+    chapterList,
+    appTheme,
+    historyDAO,
+    settingsDAO,
+    libraryDAO,
+  ]);
+
+  const handlePreviousChapter = useCallback(async () => {
+    try {
+      if (loading || !chapterData.hasPreviousChapter) return;
+      setLoading(true);
+      await navigateToPreviousChapter({
+        workId: chapterData.workId,
+        chapterList: chapterList,
+        currentChapterIndex: chapterData.chapterIndex,
+        currentTheme: appTheme,
+        // After a look into the chapter before it, the one that was left opens where it was, or at its
+        // start again where nobody has moved in it yet. Not from further back: there the reader is
+        // reading anew.
+        onChapterChange: previous =>
+          handleChapterChange({
+            ...previous,
+            cameFrom: chapterData.cameFrom === undefined && !chapterData.fromStart ? chapterData.chapterId : null,
+          }),
+        historyDAO,
+        settingsDAO,
+      });
+    } catch (error) {
+      console.log(error);
+      setError(error);
+    }
+  }, [
+    loading,
+    chapterData,
+    chapterList,
+    appTheme,
+    historyDAO,
+    settingsDAO,
+  ]);
+
+  const openChapter = async index => {
+    if (loading) return;
+    if (panels.left.where === 'over') panels.close('left');
+    if (index === chapterData.chapterIndex) return;
+    try {
+      setLoading(true);
+      await navigateToChapter({
+        workId: chapterData.workId,
+        chapterList,
+        index,
+        currentTheme: appTheme,
+        onChapterChange: handleChapterChange,
+        historyDAO,
+        settingsDAO,
+      });
+    } catch (error) {
+      console.log(error);
+      setError(error);
+    }
+  };
+
+  const statusBar = focused ? (
+    <StatusBar
+      barStyle={currentTheme.name === 'light' ? 'dark-content' : 'light-content'}
+      backgroundColor={currentTheme.headerBackground}
+    />
+  ) : null;
+
+  if (error) {
+    return (
+      <SafeAreaView
+        style={[
+          styles.container,
+          { backgroundColor: currentTheme.backgroundColor },
+        ]}
+      >
+        {statusBar}
+        <View style={styles.errorContainer}>
+          <Icon name="error-outline" size={48} color={currentTheme.iconColor} />
+          <Text style={[styles.errorText, { color: currentTheme.textColor }]}>
+            {t('screen_work_toast_failed_to_load_chapter')}
+          </Text>
+          <TouchableOpacity
+            style={[
+              styles.retryButton,
+              { backgroundColor: currentTheme.accentFill },
+            ]}
+            onPress={() => handleChapterChange(chapterData)}
+            accessibilityRole="button"
+          >
+            <Text style={[styles.retryButtonText, { color: currentTheme.onAccent }]}>{t('general_back')}</Text>
+          </TouchableOpacity>
+        </View>
+      </SafeAreaView>
+    );
+  }
+
+  return (
+    // No bottom edge: the text runs under the home indicator instead of leaving
+    // a blank band; ChapterReader keeps its own controls above it.
+    <SafeAreaView
+      edges={['top', 'left', 'right']}
+      style={[
+        styles.container,
+        { backgroundColor: currentTheme.backgroundColor },
+        IS_TABLET && styles.withPanels,
+      ]}
+      // Every touch, also one in a dialog that the reader has opened.
+      onTouchStartCapture={stayAwake}
+    >
+      {statusBar}
+      <ReaderPanel side="left" panel={panels.left} onClose={() => panels.close('left')} theme={currentTheme}>
+        <ReaderChapters
+          workId={chapterData.workId}
+          chapters={chapterList}
+          current={chapterData.chapterIndex}
+          shown={panels.left.where !== 'away'}
+          titles={chapterTitles}
+          progressDAO={progressDAO}
+          onOpen={openChapter}
+          onClose={() => panels.close('left')}
+          theme={currentTheme}
+        />
+      </ReaderPanel>
+      {loading ? (
+        <>
+          <View style={styles.loadingContainer}>
+            <ActivityIndicator size="large" color={currentTheme.primaryColor} />
+          </View>
+          {/* The chapter that comes brings its own. */}
+          {panels.right.where === 'beside' ? <View style={{ width: panels.right.width }} /> : null}
+        </>
+      ) : (
+        <ChapterReader
+          panels={panels}
+          currentTheme={currentTheme}
+          appTheme={appTheme}
+          workId={chapterData.workId}
+          workTitle={chapterData.workTitle}
+          chapterTitle={chapterData.chapterTitle}
+          chapterID={chapterData.chapterId}
+          htmlContent={chapterData.htmlContent}
+          fromStart={chapterData.fromStart}
+          currentChapterIndex={chapterData.chapterIndex}
+          totalChapters={chapterList.length}
+          hasNextChapter={chapterData.hasNextChapter}
+          hasPreviousChapter={chapterData.hasPreviousChapter}
+          onNextChapter={handleNextChapter}
+          onPreviousChapter={handlePreviousChapter}
+          nextTitle={chapterList[chapterData.chapterIndex + 1]?.title}
+          previousTitle={chapterList[chapterData.chapterIndex - 1]?.title}
+          chapterTitles={chapterTitles}
+          onProgressUpdate={handleProgress}
+          leftAt={leftAt}
+          settingsDAO={settingsDAO}
+          progressDAO={progressDAO}
+          historyDAO={historyDAO}
+          chapterDAO={chapterDAO}
+          kudoHistoryDAO={kudoHistoryDAO}
+          libraryDAO={libraryDAO}
+          setScreens={setScreens}
+          workDAO={workDAO}
+        />
+      )}
+    </SafeAreaView>
+  );
+};
+
+const styles = StyleSheet.create({
+  container: {
+    flex: 1,
+  },
+  withPanels: { flexDirection: 'row' },
+  loadingContainer: {
+    flex: 1,
+    justifyContent: 'center',
+    alignItems: 'center',
+  },
+  errorContainer: {
+    flex: 1,
+    justifyContent: 'center',
+    alignItems: 'center',
+    paddingHorizontal: 32,
+  },
+  errorText: {
+    fontSize: 16,
+    textAlign: 'center',
+    marginVertical: 16,
+    ...(IS_TABLET && { maxWidth: 480 }),
+  },
+  retryButton: {
+    paddingHorizontal: 24,
+    paddingVertical: 12,
+    borderRadius: radius.controlInner,
+  },
+  retryButtonText: {
+    fontSize: 16,
+    fontWeight: '600',
+  },
+});

@@ -6,6 +6,8 @@ import { processQueue } from '../../downloads/DownloadManager';
 import getUrl from '../requestManager';
 import { rememberDownloadLinks } from '../download/exportWork';
 import { warningStatusOf } from '../../utils/warningStatus';
+import { onlyChapterId } from '../../storage/chapterIds';
+import { keepOnlyChapter } from '../../storage/onlyChapter';
 
 let DomParser = require('react-native-html-parser').DOMParser;
 
@@ -255,6 +257,8 @@ export async function fetchWorkFromWorkID(workId, workDAO, chapterDAO, force = f
           console.log(
             `[Cache] Returning complete work ${workId} with ${cachedChapters.length} chapters.`,
           );
+          // Again: the app can have been ended after it had stored the chapters.
+          await keepOnlyChapter(workId, cachedChapters);
           cachedWork.chapters = cachedChapters;
           return cachedWork;
         } else {
@@ -293,9 +297,12 @@ export async function fetchWorkFromWorkID(workId, workDAO, chapterDAO, force = f
       ? await fetchChapters(workId, noWebview)
       : extractChapters(doc);
 
-    // Tandem: AO3's whole-work view (an account preference) has no chapter menu;
-    // the index still lists the chapters.
-    if (!useIndex && workPageProblem({ ...page, chaptersFound: rawChapters.length })) {
+    // Tandem: AO3's whole-work view (an account preference) has no chapter menu, nor has the page of
+    // a work of one chapter; the index still lists the chapters. That one chapter is asked for only if
+    // the work has, or had when it was read, chapters with ids of their own (from the index, or because
+    // the author took others away): what was read and saved is under those.
+    if (!useIndex && !rawChapters.length &&
+        (workPageProblem({ ...page, chaptersFound: 0 }) || (await chapterDAO.hadOwnIds(workId)))) {
       rawChapters = await fetchChapters(workId, noWebview);
     }
 
@@ -309,7 +316,7 @@ export async function fetchWorkFromWorkID(workId, workDAO, chapterDAO, force = f
       console.log('No chapters found in dropdown. Assuming One-Shot.');
       rawChapters = [
         {
-          id: -parseInt(workId, 10),
+          id: onlyChapterId(workId),
           workId: workId,
           number: 1,
           name: content.title || 'One-shot',
@@ -357,10 +364,14 @@ export async function fetchWorkFromWorkID(workId, workDAO, chapterDAO, force = f
     // The chapters first: the library update finds new ones by the count saved with the
     // work, so an interrupted save leaves them to be found again.
     console.log(`[DB] Syncing ${cleanChapters.length} chapters...`);
-    await chapterDAO.syncChaptersForWork(workId, cleanChapters, downloadOnUpdate);
+    const known = (await chapterDAO.getChaptersForWork(workId)).filter(({ id }) => id !== onlyChapterId(workId));
+    const isLate = (await chapterDAO.syncChaptersForWork(workId, cleanChapters, downloadOnUpdate)) === false;
+    // The one that was the only chapter can be gone by now: the next one is not it.
+    await keepOnlyChapter(workId, [...known, ...cleanChapters]);
 
     console.log(`[DB] Updating Work Metadata...`);
-    await workDAO.add(work);
+    // Else the work would be a complete one of one chapter.
+    if (!isLate) await workDAO.add(work);
     const jsonSetting = await getJsonSettings();
     if (jsonSetting.downloadOnUpdate && downloadOnUpdate) {
       processQueue()

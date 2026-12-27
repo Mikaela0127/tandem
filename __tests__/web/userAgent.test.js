@@ -17,6 +17,12 @@ test('Android, iPhone and iPad', () => {
   );
 });
 
+test('a Mac, which is not taken for the iPad whose code it runs', () => {
+  expect(buildUserAgent({ os: 'ios', release: '27.3', isPad: true, isMac: true, appVersion: '0.1.7' })).toBe(
+    'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Tandem/0.1.7',
+  );
+});
+
 test("the app's own value names Tandem and never claims Windows or Chrome", () => {
   expect(AO3_USER_AGENT).toMatch(/^Mozilla\/5\.0 \(Linux; Android 16\) .* Tandem\/\d/);
   expect(AO3_USER_AGENT).not.toMatch(/Windows|Chrome/);

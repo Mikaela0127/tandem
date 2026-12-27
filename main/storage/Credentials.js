@@ -1,4 +1,4 @@
-import * as Keychain from 'react-native-keychain';
+import * as Keychain from './keychain';
 import CookieManager from '@react-native-cookies/cookies';
 import { Platform } from 'react-native';
 import i18n from 'i18next';
@@ -47,7 +47,7 @@ export async function getCredsPasswd() {
     });
 
     if (creds) {
-      console.log('Credentials successfully loaded for user ' + creds.username);
+      console.log('Credentials successfully loaded');
       return creds; // { username, password, ... }: callers take .password
     } else {
       console.log('No credentials stored for password service');
@@ -82,12 +82,14 @@ export async function setCredsPasswd(usrname, passwd) {
   }
 }
 
-export async function getCredsToken() {
+// Null without a login. When the store cannot be read, too, but not for those who ask with `orThrow`:
+// on a Mac the reader can keep the keychain closed while a login goes on in the cookies.
+export async function getCredsToken({ orThrow = false } = {}) {
   try {
     const creds = await Keychain.getGenericPassword({ service: 'creds_token' });
 
     if (creds) {
-      console.log('Token successfully loaded for user ' + creds.username);
+      console.log('Token successfully loaded');
       return creds.password; // Return the token value (which is stored as password)
     } else {
       console.log('No token stored');
@@ -95,6 +97,7 @@ export async function getCredsToken() {
     }
   } catch (error) {
     console.error('Failed to retrieve token credentials:', error);
+    if (orThrow) throw error;
     return null; // Return null on error
   }
 }
@@ -117,6 +120,8 @@ export async function setCredsToken(token) {
     console.log('Token successfully stored');
   } catch (error) {
     console.error('Failed to store token:', error);
+    // The reader is told that the login failed: then nobody is signed in.
+    await clearAllCookies().catch(e => console.error('Failed to clear the cookies:', e));
     throw error; // Re-throw to allow calling function to handle
   }
 }
@@ -158,11 +163,11 @@ export async function clearAllCookies({ cookies = CookieManager, os = Platform.O
   ]);
 }
 
-// The stored session token and every cookie; the cookies are cleared even if the
-// keychain fails.
+// Every cookie and the stored session token, each also when the other fails. The cookies go
+// first: macOS may ask before it gives up the token, and the app may end before the answer.
 export async function deleteCredsToken() {
   try {
-    await runAll([() => Keychain.resetGenericPassword({ service: 'creds_token' }), () => clearAllCookies()]);
+    await runAll([() => clearAllCookies(), () => Keychain.resetGenericPassword({ service: 'creds_token' })]);
     console.log('Token credentials deleted.');
   } catch (error) {
     console.error('Failed to delete token credentials:', error);
@@ -177,7 +182,7 @@ export async function getUsername() {
     });
 
     if (creds) {
-      console.log('Username retrieved: ' + creds.username);
+      console.log('Username retrieved');
       return creds.username;
     } else {
       console.log('No username stored');

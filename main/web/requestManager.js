@@ -3,6 +3,7 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import { fetchViaWebView } from './WebviewFetcher';
 import { ao3Pacer } from './ao3Pace';
 import { isCFChallenge, refusalKind } from './cloudflare';
+import { hideFromLog } from './hideFromLog';
 import { showPauseNotice } from './pauseNotice';
 import { AO3_USER_AGENT } from './userAgent';
 import { Platform } from 'react-native';
@@ -178,6 +179,7 @@ async function fetchPage(url, hostname, noWebview, bulk = false) {
       })
       .text();
   } catch (err) {
+    hideFromLog(err);
     const kind = await refusalKind(err?.response);
     if (kind === null || (kind === 'unclear' && noWebview)) throw err;
     if (kind === 'unclear') {

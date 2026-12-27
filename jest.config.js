@@ -6,6 +6,7 @@ module.exports = {
   testEnvironment: 'node',
   roots: ['<rootDir>/__tests__'],
   testMatch: ['**/*.test.[jt]s'],
+  setupFiles: ['<rootDir>/__tests__/helpers/noNetwork.js'],
   transformIgnorePatterns: ['/node_modules(\\.nosync)?/'],
   moduleNameMapper: { '\\.(png|jpe?g|gif)$': '<rootDir>/__tests__/helpers/imageStub.js' },
 };

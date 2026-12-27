@@ -28,7 +28,14 @@ export const useCurrentTitles = given => {
       };
     }, []),
   );
-  return currentTitles(given, now);
+  const titles = currentTitles(given, now);
+  // AO3's own "Chapter N" follows the title of the work, which can come after the chapter was opened.
+  const late = titles && !titles.numbered && titles.title ? titles : null;
+  const { title } = useResultTranslation(
+    late && { title: late.title, language: late.language },
+    { revision: late?.revision },
+  );
+  return late && title != null ? { ...late, numbered: true } : titles;
 };
 
 /** null, for no translation, until the settings are read (`now`). */

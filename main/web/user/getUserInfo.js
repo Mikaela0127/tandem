@@ -20,8 +20,6 @@ async function scrapeUserPage(url, username) {
     avatarUrl = "https://archiveofourown.org/images/skins/iconsets/default/icon_user.png";
   }
 
-  console.log(doc);
-
   return {
     username: username,
     avatarUrl: avatarUrl,

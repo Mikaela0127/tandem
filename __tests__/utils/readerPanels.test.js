@@ -73,3 +73,17 @@ test('at any width and text size the text keeps its room, and a panel stays in t
     }
   }
 });
+
+test('on a phone the chapters lie over the text at every width, also held sideways', () => {
+  for (const [width, scale] of [[360, 1], [360, 2], [412, 1], [915, 1], [1376, 1]]) {
+    const open = togglePanel(width, scale, CLOSED, ...CHAPTERS, false);
+    const { left } = placePanels(width, scale, open, false);
+    expect(left.where).toBe('over');
+    expect(left.width).toBeLessThanOrEqual(width);
+    // A phone that is turned keeps them open.
+    expect(placePanels(1275 - width, scale, open, false).left.where).toBe('over');
+    expect(togglePanel(width, scale, open, ...CHAPTERS, false)).toEqual(CLOSED);
+  }
+  // As wide as on a tablet, with some of the page beside it to tap on.
+  expect(placePanels(915, 1, togglePanel(915, 1, CLOSED, ...CHAPTERS, false), false).left.width).toBe(280);
+});

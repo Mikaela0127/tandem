@@ -12,15 +12,15 @@ runs, and the page is a bug.
 
 | What | Where |
 |---|---|
-| Your library, categories, reading history and positions, kudos history, statistics, work update checks and your glossaries | A SQLite database in the app's private storage (`library.db`) |
-| Chapters you download | Files in the app's private storage |
+| Your library, categories, reading history and positions, kudos history, statistics, the details of works you open, work update checks and your glossaries | A SQLite database in the app's private storage (`library.db`) |
+| Chapters you download, and the font file you chose for the text | Files in the app's private storage |
 | Translated paragraphs, AO3 tags, titles, summaries, chapter titles and comments, usage records (provider, model, characters and tokens of each request, its time, and the work and chapter it was for) and whole-work translation jobs | A second SQLite database (`translations.db`) |
-| App and reader settings, search presets, word replacer rules, and translation settings (the provider, its address, the model, any extra headers and your extra instructions; never the key) | The app's key-value store (AsyncStorage) |
+| App and reader settings, search presets and your last search, word replacer rules, translation settings (the provider, its address, the model, any extra headers and your extra instructions; never the key), and the last 500 chapters whose translation you stopped or declined (work, chapter and language) | The app's key-value store (AsyncStorage) |
 | AO3 tags a provider declined to translate, with that provider, model and a hash of your instructions, kept 30 days so they are not sent again | The app's key-value store (AsyncStorage); part of a backup |
-| The keys of your translation providers | The iOS Keychain or the Android Keystore, for this device only; on iOS they are not synced through iCloud Keychain |
-| Your AO3 login: the session, your user name and the time of your last login, and your password only if you ask the app to remember it (then protected by your device's biometrics or passcode) | The iOS Keychain or the Android Keystore |
+| The keys of your translation providers | The iOS Keychain or the Android Keystore, for this device only; on iOS they are not synced through iCloud Keychain. On a Mac, the item "Tandem" in the login keychain: it is not synced either, and macOS gives it to no other app without asking you |
+| Your AO3 login: the session, your user name and the time of your last login, and your password only if you ask the app to remember it (then protected by your device's biometrics or passcode) | The iOS Keychain or the Android Keystore; on a Mac, the same item in the login keychain |
 | AO3's session cookies | The system cookie store used by the app's requests |
-| Pictures the app has shown, and the AO3 pages you open while AO3 checks its visitors for bots | The app's cache folder. On iOS those pages hold the session cookie too, so the app deletes them when you leave it, or at the latest when it next starts |
+| Pictures the app has shown, and the AO3 pages you open while AO3 checks its visitors for bots | The app's cache folder. On iOS and on a Mac those pages hold the session cookie too, so the app deletes them when you leave it (on a Mac, when you hide, minimize or quit it), or at the latest when it next starts |
 
 Backups:
 
@@ -28,24 +28,28 @@ Backups:
 - iOS: both databases are kept in a folder that is excluded from iCloud backups. Other
   app files, such as downloaded chapters, can be part of your device backup like
   those of any other app.
+- Mac: Time Machine backs up the library database (`library.db`) and the app's other
+  files, such as downloaded chapters. It leaves out the translations (`translations.db`)
+  and the key-value store with your settings.
 - **Create backup** (More > Data and storage) makes a zip file. On Android it is saved
   in the Download folder; on Android 10 and older you choose the place in the system's
   save dialog, and the app deletes its own temporary copy afterwards. On iOS it is a
   temporary file handed to the share sheet (Save to Files, AirDrop and so on) and
-  deleted when the sheet closes. It holds your library database
-  (with your glossaries), your downloaded chapters and the app's settings, except the
-  translation settings (provider, address, model, extra headers, instructions) and the
-  app's translation install marker. It never contains provider keys, your AO3 login or
-  any translation. Importing a backup keeps this device's translation settings. What
-  happens to the file after that is up to you.
+  deleted when the sheet closes. On a Mac you choose the place in a save panel, and the
+  app deletes its temporary file afterwards. It holds your library database
+  (with your glossaries), your downloaded chapters and what the key-value store holds,
+  except the translation settings (provider, address, model, extra headers, instructions),
+  the list of chapters whose translation you stopped, the mark of a logout that is not
+  finished and the app's translation install marker. It never contains provider keys, your
+  AO3 login, any translation or the font file. Importing a backup keeps this device's
+  translation settings. What happens to the file after that is up to you.
 
 Logs: the translation code never writes chapter text, translations or keys to the
-device's system log. Code inherited from CO3 does write diagnostic messages there, and
-some of them contain whole AO3 pages the app fetched (search, tag and listing pages, and
-the login page) and can include a chapter's content. The log can therefore show the
-addresses of pages you open, what you searched for and read, and your AO3 user name. It
-stays on the device unless you share it, for example in a bug report or by connecting
-the device to a computer for debugging.
+device's system log, and no page of AO3 is written there. Code inherited from CO3 does
+write diagnostic messages, such as the addresses of the pages it asks for. The log can
+therefore show what you searched for and read, and your AO3 user name. It stays on the
+device unless you share it, for example in a bug report or by connecting the device to a
+computer for debugging.
 
 ## What leaves your device, and where it goes
 
@@ -70,8 +74,8 @@ address you entered), the app sends, directly from your device to that provider:
   commenter's name;
 - with a chapter's text, a little context about the work: its title, its rating and its
   relationship tags;
-- the glossary entries that occur in that text, and the extra instructions you wrote
-  for that provider;
+- the glossary entries that occur in that text, and the extra instructions and extra
+  headers you entered for that provider;
 - your key for that provider, which is sent only to the address it was saved with.
 
 The provider receives this under its own terms and privacy policy, which differ: some
@@ -86,24 +90,25 @@ request to a different address (another scheme, host or port), the app does not 
 it: the request, your key and the text go nowhere else, and the translation fails with
 an error. Redirects within the same address are followed.
 
-**On-device translation ("On this phone").** The text is translated on your device and
-is not sent to any provider.
+**On-device translation ("On this phone", "On this Mac").** The text is translated on your
+device and is not sent to any provider.
 
 - Android uses Google ML Kit. The language model (about 30 MB) is downloaded from
   Google once. ML Kit also sends Google usage information about the feature, such as
   device and app information and the size of the models; according to Google's
   documentation this does not include the text being translated. Its translations are
   marked "Translated by Google", as Google's terms require.
-- iOS uses Apple's Translation framework. iOS manages the language downloads, which
-  are shared with other apps, and Apple's privacy policy covers the framework. The
-  "High fidelity" option uses Apple Intelligence on devices that have it.
+- iOS and the Mac use Apple's Translation framework. The system manages the language
+  downloads, which are shared with other apps, and Apple's privacy policy covers the
+  framework. The "High fidelity" option uses Apple Intelligence on devices that have it.
 
 **Shared glossaries.** When you import a glossary from a link, browse the community
 glossary index or check an imported glossary for updates, the app downloads it from
 `raw.githubusercontent.com` or `cdn.jsdelivr.net`. Nothing is uploaded.
 
 **Links.** Links you open, such as a provider's key page or the project's pages, open
-in the system's in-app browser, under that site's own policies.
+in the system's in-app browser or in your default browser, and on a Mac always in the
+latter, under that site's own policies.
 
 **Notifications** are created on the device; the app uses no push service.
 
@@ -111,30 +116,40 @@ in the system's in-app browser, under that site's own policies.
 
 Translations stay in `translations.db` on your device. Tandem never uploads, publishes,
 syncs or shares them, never puts them in backups, and nothing trains on them. You can
-copy one paragraph for your own use with a long press, as with the original text.
+copy one paragraph for your own use with a long press (on a Mac, with the second mouse
+button), as with the original text.
 
 ## Deleting your data
 
 - **Translations:** More > Translation > Stored translations deletes the translations
   of one work or all of them. Deleting all of them includes AO3 tags, titles, summaries
   and comments. Usage records are kept
-  until the app's data is deleted.
+  until the app's data is deleted. The list of chapters whose translation you stopped is
+  kept too; a chapter leaves it when you go on translating it.
 - **Provider keys:** removing a provider configuration deletes its key.
 - **Glossaries:** each glossary's screen has **Delete the glossary**.
 - **AO3 login:** logging out (More > Account) deletes the session, the cookies, the
   saved user name and password, and the time of your last login.
+- **Reading history:** **Clear** on the History page empties that list only. Your reading
+  positions and the statistics stay. For works that are in neither your library nor your
+  kudos history, **Clear unused cache** (More > Data and storage) then removes those too.
 - **Downloads and stored works:** More > Data and storage deletes all downloads and
-  clears stored works that are not in your library.
+  clears stored works that are in neither your library nor your reading or kudos history.
 - **Everything:** delete the app, or on Android clear its storage in the system's app
-  settings. This removes both databases, the settings, the downloads and ML Kit's
-  language models.
+  settings. This removes both databases, the settings, the downloads, the font file and
+  ML Kit's language models. On a Mac it removes none of this; see below.
   - On iOS, the system can keep Keychain items after an app is deleted. Tandem deletes
     leftover provider keys the first time it starts after a reinstall. To remove a
     saved AO3 login, log out before deleting the app.
   - On Android, backup files you created are ordinary files outside the app; delete
     them like any other file. On iOS the app keeps no backup file of its own: a backup
     is wherever you saved or sent it from the share sheet.
-  - Apple's translation languages belong to iOS; remove them in the iOS Settings app.
+  - On a Mac, moving the app to the Trash leaves its data. Quit Tandem, then delete the
+    folder `~/Library/Containers/io.github.mikaela0127.tandem` in the Finder and, in the
+    Keychain Access app, the item "Tandem" in the login keychain, which holds your provider
+    keys and AO3 login. Backups are wherever you saved them.
+  - Apple's translation languages belong to the system; remove them in the iOS Settings app,
+    or on a Mac in System Settings > General > Language & Region > Translation Languages.
 
 ## Questions
 

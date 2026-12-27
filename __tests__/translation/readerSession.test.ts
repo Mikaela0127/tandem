@@ -1,6 +1,7 @@
 // Reader session (design 6.2, 8, 9): cache first, nearest batches first, retries,
 // halting errors, stop and resume, long paragraphs, stale results.
 import { nodeDb } from './helpers/nodeDb';
+import { forgetNames, nameOnly } from '../../main/storage/chapterIds';
 import {
   chapterKey,
   deleteWork,
@@ -91,12 +92,12 @@ async function setup(
   extra: Partial<SessionDeps> = {},
   inputExtra: Partial<SessionInput> = {},
 ) {
-  const db = nodeDb();
-  await migrateCache(db);
+  const db = extra.db ?? nodeDb();
+  if (!extra.db) await migrateCache(db);
   const sent: BridgeCommand[] = [];
   const progress: SessionProgress[] = [];
   const requests: BatchRequest[] = [];
-  const scheduler = fakeScheduler();
+  const scheduler = (extra.scheduler ?? fakeScheduler()) as ReturnType<typeof fakeScheduler>;
   const adapter = {
     kind: 'openai-compatible' as const,
     model: 'm1',
@@ -229,6 +230,105 @@ describe('reader session', () => {
     expect(t.last()).toMatchObject({ done: 5, error: null });
   });
 
+  test('too many requests for minutes halt the chapter too, and the next one, until resume', async () => {
+    let fail = true;
+    const reply: Reply = req => {
+      if (fail) throw new TranslationError('rate_limit', { status: 429 });
+      return translateAll(req);
+    };
+    // The real queue, which refuses everything after five pauses. They are left out here.
+    const scheduler = createScheduler({ limits: { concurrency: 2, rpm: Infinity }, setTimer: fn => setTimeout(fn, 0) });
+    const t = await setup(reply, undefined, { scheduler });
+    await t.session.onSegments(segsOf(5));
+    for (let i = 0; i < 1000 && t.last().running; i++) await new Promise(r => setTimeout(r, 1));
+    expect(scheduler.state().status).toBe('stopped');
+    expect(t.last()).toMatchObject({ done: 0, failed: 0, running: false });
+    expect(t.last().error?.kind).toBe('rate_limit');
+    expect(t.states('failed')).toEqual([]);
+    const sent = t.requests.length;
+
+    fail = false;
+    const next = await setup(reply, undefined, { db: t.db, scheduler }, { key: { ...KEY, chapterId: 8 } });
+    await next.session.onSegments(segsOf(5, 10));
+    await settle();
+    expect(next.last().error?.kind).toBe('rate_limit');
+    next.session.resume();
+    await settle();
+    expect(next.last()).toMatchObject({ done: 5, error: null });
+    expect(t.requests).toHaveLength(sent);
+    t.session.resume();
+    await settle();
+    expect(t.last()).toMatchObject({ done: 5, error: null });
+  });
+
+  test('all failed paragraphs are sent again at once, and only these', async () => {
+    let online = false;
+    const t = await setup(
+      req => {
+        if (req.segments.some(s => s.text === 'Paragraph 1.')) throw new TranslationError('refusal');
+        if (!online && req.segments.some(s => /[345]/.test(s.text))) throw new TranslationError('network');
+        return translateAll(req);
+      },
+      { concurrency: 1, batchSegments: 1, batchChars: 2500 },
+    );
+    await t.session.onSegments(segsOf(6));
+    await settle();
+    expect(t.last()).toMatchObject({ done: 2, failed: 3, declined: 1, running: false });
+    online = true;
+    t.requests.length = 0;
+    t.session.retryFailed();
+    await settle();
+    expect(t.last()).toMatchObject({ done: 5, failed: 0, declined: 1, running: false });
+    t.session.retryFailed();
+    await settle();
+    expect(t.requests.flatMap(r => r.segments.map(s => s.text))).toEqual(['Paragraph 3.', 'Paragraph 4.', 'Paragraph 5.']);
+  });
+
+  test('what is tried again looks like it at once, and is asked about as the chapter was', async () => {
+    let useless = true;
+    const asks: number[] = [];
+    const t = await setup(req => (useless ? { ...translateAll(req), translations: new Map() } : translateAll(req)), undefined, {
+      approve: ({ segments }) => asks.push(segments) > 5,
+    });
+    await t.session.onSegments(segsOf(4));
+    t.session.approve();
+    await settle();
+    expect(t.last()).toMatchObject({ failed: 4, running: false });
+    useless = false;
+    const sent = t.requests.length;
+    t.sent.length = 0;
+    t.session.retryFailed();
+    await settle();
+    expect(t.states('none')).toEqual([0, 1, 2, 3]);
+    expect(asks).toEqual([4, 4]);
+    expect(t.requests).toHaveLength(sent);
+    t.session.approve();
+    await settle();
+    expect(t.last()).toMatchObject({ done: 4, failed: 0, running: false });
+  });
+
+  test('a long paragraph of which one part was declined goes on saying so', async () => {
+    let many = true;
+    const t = await setup(
+      req => {
+        if (req.segments.some(s => s.text.startsWith('Sentence 0.'))) throw new TranslationError('refusal');
+        if (many) throw new TranslationError('rate_limit');
+        return translateAll(req);
+      },
+      { concurrency: 1, batchSegments: 1, batchChars: 2500 },
+    );
+    const text = Array.from({ length: 400 }, (_, i) => `Sentence ${i}.`).join(' ');
+    await t.session.onSegments([{ seg: 0, text, kind: 'body' }]);
+    await settle();
+    expect(t.last().error?.kind).toBe('rate_limit');
+    many = false;
+    t.session.resume();
+    await settle();
+    expect(t.last()).toMatchObject({ total: 1, declined: 1, running: false, error: null });
+    const states = t.sent.flatMap(c => (c.cmd === 'state' ? (c.items as { state: string }[]).map(i => i.state) : []));
+    expect(states[states.length - 1]).toBe('declined');
+  });
+
   test('stop cancels the chapter; resume finishes it', async () => {
     let release: () => void = () => undefined;
     const gate = new Promise<void>(r => (release = r));
@@ -340,6 +440,22 @@ describe('reader session', () => {
     t.session.resume();
     await settle();
     expect(t.last()).toMatchObject({ total: 2, done: 2 });
+  });
+
+  // The page was replaced after the reader had pressed stop: a new session, stopped at once.
+  test('stopped before the list comes: shows what the cache has and sends nothing until resume', async () => {
+    const first = await setup();
+    await first.session.onSegments(segsOf(2));
+    await settle();
+    const t = await setup(undefined, undefined, { db: first.db });
+    t.session.stop();
+    await t.session.onSegments(segsOf(4));
+    await settle();
+    expect(t.requests.length).toBe(0);
+    expect(t.last()).toMatchObject({ total: 4, done: 2, stopped: true });
+    t.session.resume();
+    await settle();
+    expect(t.last()).toMatchObject({ total: 4, done: 4, stopped: false });
   });
 
   test('a list over the total size limit is ignored', async () => {
@@ -652,6 +768,652 @@ describe('batches already sent when the session lets go', () => {
   });
 });
 
+// The chapter opened again, its page loaded again, another model chosen, the whole work translated while
+// a chapter is read: each time two sessions want the same paragraphs, and each request costs money.
+describe('a paragraph that another session has sent', () => {
+  // Requests wait until release(); after that they are answered at once.
+  function gated() {
+    let release: () => void = () => undefined;
+    const gate = new Promise<void>(r => (release = r));
+    return { release: () => release(), reply: (async req => (await gate, translateAll(req))) as Reply };
+  }
+  const LIMITS = { concurrency: 2, batchSegments: 3, batchChars: 2500 };
+  const scheduler = (concurrency = 2) => createScheduler({ limits: { concurrency, rpm: Infinity } });
+  type Setup = Awaited<ReturnType<typeof setup>>;
+  const again = (t: Setup, reply?: Reply, extra: Partial<SessionDeps> = {}) =>
+    setup(reply, LIMITS, { db: t.db, scheduler: t.scheduler, ...extra });
+  const textsSent = (...all: Setup[]) => all.flatMap(t => t.requests.flatMap(r => r.segments.map(s => s.text))).sort();
+  const texts = (n: number) => segsOf(n).map(s => s.text).sort();
+  // The first session at paragraph `at` has sent what is nearest, and nothing more.
+  async function leftAt(at: number, n: number, reply: Reply, s: Scheduler) {
+    const t = await setup(reply, { ...LIMITS, concurrency: 1 }, { scheduler: s });
+    t.session.onVisible(at, at);
+    await t.session.onSegments(segsOf(n));
+    await settle();
+    return t;
+  }
+
+  test('is not sent again when it comes back after the chapter was opened again', async () => {
+    const g = gated();
+    const first = await leftAt(15, 18, g.reply, scheduler(1));
+    expect(textsSent(first)).toEqual(['Paragraph 15.', 'Paragraph 16.', 'Paragraph 17.']);
+    first.session.dispose();
+    // From the top: its turn has not come yet when the old request ends.
+    const second = await again(first);
+    await second.session.onSegments(segsOf(18));
+    await settle();
+    g.release();
+    await settle();
+    expect(textsSent(first, second)).toEqual(texts(18));
+    expect(second.applied().size).toBe(18);
+    expect(second.last()).toMatchObject({ total: 18, done: 18, running: false });
+  });
+
+  // The engine in use here may not be able to read the work at all, and what comes costs nothing.
+  test('is shown also while the reader is asked, until nothing is left to ask', async () => {
+    const come: (() => void)[] = [];
+    const job = await leftAt(0, 6, req => new Promise(r => come.push(() => r(translateAll(req)))), scheduler(1));
+    const reader = await again(job, undefined, { providerId: 'p2', scheduler: scheduler(), approve: () => false });
+    await reader.session.onSegments(segsOf(6));
+    for (const now of [{ done: 3, approval: expect.anything() }, { done: 6, approval: null }]) {
+      come.shift()!();
+      await settle();
+      expect(reader.last()).toMatchObject({ ...now, running: false });
+    }
+    expect(reader.requests).toHaveLength(0);
+  });
+
+  test('is not asked about when the chapter goes on after it has come', async () => {
+    const g = gated();
+    const job = await leftAt(0, 6, g.reply, scheduler(1));
+    const reader = await again(job, undefined, { providerId: 'p2', scheduler: scheduler(), approve: () => false });
+    await reader.session.onSegments(segsOf(6));
+    reader.session.stop();
+    g.release();
+    await settle();
+    reader.session.resume();
+    await settle();
+    expect(reader.last()).toMatchObject({ done: 6, approval: null, running: false });
+  });
+
+  // Who chooses another one while the first is slow wants to see what that makes of the page.
+  test.each([[{ providerId: 'p2' }], [{ adapter: 'm2' }]])('is sent at once when the reader has chosen another provider or model', async other => {
+    const g = gated();
+    const first = await leftAt(0, 3, g.reply, scheduler());
+    first.session.dispose();
+    const t = await setup();
+    const adapter = { kind: 'openai-compatible', model: 'm2', translateBatch: async (r: BatchRequest) => (t.requests.push(r), translateAll(r)) };
+    const second = await again(first, undefined, { scheduler: scheduler(), ...('adapter' in other ? { adapter: adapter as any } : other) });
+    await second.session.onSegments(segsOf(3));
+    await settle();
+    expect(second.last()).toMatchObject({ done: 3, running: false });
+    g.release();
+  });
+
+  test('looks like one that is sent here, while it is waited for', async () => {
+    const waiting = (t: Setup) => {
+      const shown = new Map<number, string>();
+      for (const c of t.sent) for (const i of c.items) shown.set(i.seg, c.cmd === 'apply' ? 'text' : (i as { state: string }).state);
+      return [...shown].filter(([, state]) => state === 'waiting').map(([seg]) => seg).sort();
+    };
+    let fail: () => void = () => undefined;
+    const failing = new Promise<never>((_, reject) => (fail = () => reject(new TranslationError('bad_output'))));
+    const first = await leftAt(0, 6, () => failing, scheduler(1));
+    first.session.dispose();
+    const g = gated();
+    const second = await setup(g.reply, { ...LIMITS, concurrency: 1 }, { db: first.db, scheduler: first.scheduler });
+    await second.session.onSegments(segsOf(12));
+    await settle();
+    // Three are waited for, six are sent, three are left.
+    expect(second.requests.length).toBe(0);
+    expect(waiting(second)).toEqual([0, 1, 2, 3, 4, 5, 6, 7, 8]);
+    second.session.stop();
+    await settle();
+    expect(waiting(second)).toEqual([]);
+    second.session.resume();
+    await settle();
+    expect(waiting(second)).toEqual([0, 1, 2, 3, 4, 5, 6, 7, 8]);
+    // The page of one that has nothing out itself is loaded again, without any line.
+    const third = await again(first);
+    for (let i = 0; i < 2; i++) {
+      third.sent.length = 0;
+      await third.session.onSegments(segsOf(3));
+      await settle();
+      expect(waiting(third)).toEqual([0, 1, 2]);
+    }
+    third.session.dispose();
+    // Nothing comes: they are in the queue again, and the six before them.
+    fail();
+    await settle();
+    expect(waiting(second)).toEqual([3, 4, 5, 6, 7, 8]);
+    g.release();
+    await settle();
+    expect(second.last()).toMatchObject({ done: 12, running: false });
+    expect(waiting(second)).toEqual([]);
+  });
+
+  test('is waited for when a new batch would have only some of the old one, also on another queue', async () => {
+    const g = gated();
+    const first = await leftAt(3, 9, g.reply, scheduler(1));
+    first.session.dispose();
+    const second = await again(first, undefined, { scheduler: scheduler() });
+    second.session.onVisible(4, 5);
+    await second.session.onSegments(segsOf(9));
+    await settle();
+    expect(second.last()).toMatchObject({ total: 9, done: 6, running: true });
+    g.release();
+    await settle();
+    expect(textsSent(first, second)).toEqual(texts(9));
+    expect(second.last()).toMatchObject({ total: 9, done: 9, running: false });
+  });
+
+  test('comes from the job that translates the whole work, and the other way round', async () => {
+    const g = gated();
+    const s = scheduler(1);
+    const job = await setup(g.reply, LIMITS, { scheduler: s, priorityBase: 1_000_000, tagPrefix: 'job:' });
+    await job.session.onSegments(segsOf(12));
+    await settle();
+    // One batch is out, three are queued behind what the reader needs.
+    const reader = await again(job, g.reply);
+    reader.session.onVisible(6, 6);
+    await reader.session.onSegments(segsOf(12));
+    await settle();
+    g.release();
+    await settle();
+    expect(textsSent(job, reader)).toEqual(texts(12));
+    expect(job.last()).toMatchObject({ done: 12, running: false });
+    expect(reader.last()).toMatchObject({ done: 12, running: false });
+  });
+
+  test('is not sent again when it came while the turn of its request had not come', async () => {
+    const g = gated();
+    const slow = await setup(g.reply, { ...LIMITS, concurrency: 1 }, { scheduler: scheduler(1) });
+    await slow.session.onSegments(segsOf(9)); // three are out, three wait for their turn, three are queued
+    await settle();
+    const fast = await again(slow, undefined, { scheduler: scheduler(1) });
+    await fast.session.onSegments(segsOf(9));
+    await settle();
+    g.release();
+    await settle();
+    expect(textsSent(slow, fast)).toEqual(texts(9));
+    for (const t of [slow, fast]) expect(t.last()).toMatchObject({ done: 9, running: false });
+  });
+
+  // Only whole paragraphs are stored, and a long one is sent in parts.
+  const LONG = Array.from({ length: 400 }, (_, i) => `Sentence ${i}.`).join(' ');
+  test.each([
+    ['opened again', 2, {}, 0, {}],
+    ['opened again when the first part had come', 1, {}, 1, {}],
+    ['opened again with other instructions', 2, { instructions: 'Short.' }, 3, {}],
+    ['but not from another provider', 2, {}, 3, { providerId: 'p2' }],
+  ])('comes in parts too: %s', async (_, concurrency, extraInput, sentAgain, other: Partial<SessionDeps>) => {
+    const parts = splitLongText(LONG);
+    expect(parts).toHaveLength(3);
+    const gates: (() => void)[] = [];
+    const slow: Reply = req => new Promise(come => gates.push(() => come(translateAll(req))));
+    const limits = { ...LIMITS, concurrency };
+    const first = await setup(slow, limits, { scheduler: scheduler(3) });
+    await first.session.onSegments([{ seg: 0, text: LONG, kind: 'body' }]);
+    await settle();
+    if (sentAgain === 1) {
+      gates.shift()!();
+      await settle();
+    }
+    first.session.dispose();
+    // One part of it is not sent yet when the others come.
+    const second = await setup(slow, { ...limits, concurrency: 1 }, { db: first.db, scheduler: first.scheduler, ...other }, extraInput);
+    await second.session.onSegments([{ seg: 0, text: LONG, kind: 'body' }]);
+    await settle();
+    while (gates.length) {
+      gates.shift()!();
+      await settle();
+    }
+    expect(second.last()).toMatchObject({ done: 1, running: false });
+    expect(second.applied().get(0)).toBe(parts.map(p => `譯${p}`).join(''));
+    expect((await lookupChapter(first.db, KEY)).get(segmentHash(LONG))?.translation).toBe(second.applied().get(0));
+    expect(second.requests).toHaveLength(sentAgain);
+  });
+
+  test('comes in parts also before the page has sent its list', async () => {
+    const g = gated();
+    const first = await setup(g.reply, { ...LIMITS, concurrency: 1 }, { scheduler: scheduler(3) });
+    await first.session.onSegments([{ seg: 0, text: LONG, kind: 'body' }]);
+    await settle();
+    expect(first.requests).toHaveLength(2);
+    first.session.dispose();
+    const second = await again(first);
+    g.release();
+    await settle();
+    await second.session.onSegments([{ seg: 0, text: LONG, kind: 'body' }]);
+    await settle();
+    expect(second.requests).toHaveLength(1);
+    expect(second.applied().get(0)).toBe(splitLongText(LONG).map(p => `譯${p}`).join(''));
+  });
+
+  test.each([
+    ['the phone is full', (t: Setup) => { t.db.sqlBatch = async () => { throw new Error('database or disk is full'); }; }],
+    ['the translations were deleted meanwhile', (t: Setup) => deleteWork(t.db, 42)],
+  ])('is shown also when it is not in the cache: %s', async (_, happens) => {
+    const g = gated();
+    const first = await leftAt(0, 3, g.reply, scheduler());
+    first.session.dispose();
+    await happens(first);
+    const second = await again(first);
+    await second.session.onSegments(segsOf(3));
+    await settle();
+    g.release();
+    await settle();
+    expect(textsSent(first, second)).toEqual(texts(3));
+    expect(second.last()).toMatchObject({ done: 3, running: false });
+  });
+
+  test('is kept when the reader leaves while it is being stored', async () => {
+    const t = await setup(undefined, LIMITS, { scheduler: scheduler() });
+    const { executeSql } = t.db;
+    t.db.executeSql = async (sql, args) => {
+      if (/INSERT INTO translation_usage/.test(sql)) t.session.dispose();
+      return executeSql.call(t.db, sql, args);
+    };
+    await t.session.onSegments(segsOf(3));
+    await settle();
+    expect(t.requests).toHaveLength(1);
+    expect((await lookupChapter(t.db, KEY)).size).toBe(3);
+    expect((await usageTotals(t.db, { since: 0 }))[0]).toMatchObject({ calls: 1 });
+  });
+
+  test('is waited for also under the id that the only chapter of a work had before the second came', async () => {
+    const g = gated();
+    const first = await setup(g.reply, LIMITS, { scheduler: scheduler() }, { key: chapterKey(42, -42, 'zh-Hant') });
+    await first.session.onSegments(segsOf(3));
+    await settle();
+    nameOnly(42, KEY.chapterId);
+    const second = await again(first, g.reply);
+    await second.session.onSegments(segsOf(6));
+    await settle();
+    g.release();
+    await settle();
+    expect(textsSent(first, second)).toEqual(texts(6));
+    expect([first.last(), second.last()]).toMatchObject([{ done: 3, running: false }, { done: 6, running: false }]);
+    forgetNames();
+  });
+
+  test('is not waited for in another chapter', async () => {
+    const first = await leftAt(0, 3, gated().reply, scheduler());
+    const second = await setup(undefined, LIMITS, { db: first.db, scheduler: first.scheduler }, { key: chapterKey(42, 8, 'zh-Hant') });
+    await second.session.onSegments(segsOf(3));
+    await settle();
+    expect(second.last()).toMatchObject({ done: 3, running: false });
+    first.session.stop();
+  });
+
+  test('is waited for by two sessions that have it in a request that waits for its turn', async () => {
+    const g = gated();
+    const s = scheduler(1);
+    const busy = await setup(g.reply, LIMITS, { scheduler: s });
+    await busy.session.onSegments([{ seg: 0, text: 'Something else.', kind: 'body' }]);
+    await settle();
+    const [one, two] = [await again(busy, g.reply), await again(busy, g.reply)];
+    await one.session.onSegments(segsOf(3));
+    await two.session.onSegments(segsOf(3));
+    // Sent by a third, on another queue, before the turn of theirs has come.
+    const third = await again(busy, g.reply, { scheduler: scheduler() });
+    await third.session.onSegments(segsOf(3));
+    await settle();
+    g.release();
+    await settle();
+    expect(textsSent(one, two, third)).toEqual(texts(3));
+    for (const t of [one, two, third]) expect(t.last()).toMatchObject({ done: 3, failed: 0, running: false });
+  });
+
+  test('is sent when the first request failed, was stopped, or never ended', async () => {
+    // Failed.
+    let fail: () => void = () => undefined;
+    const failing = new Promise<never>((_, reject) => (fail = () => reject(new TranslationError('bad_output'))));
+    let t = await leftAt(0, 3, () => failing, scheduler(1));
+    t.session.dispose();
+    let second = await again(t);
+    await second.session.onSegments(segsOf(3));
+    await settle();
+    expect(second.requests).toHaveLength(0);
+    fail();
+    await settle();
+    expect(second.last()).toMatchObject({ done: 3, running: false });
+
+    // Stopped, while the other goes on.
+    t = await leftAt(0, 3, gated().reply, scheduler(2));
+    second = await again(t);
+    await second.session.onSegments(segsOf(3));
+    await settle();
+    expect(second.requests).toHaveLength(0);
+    t.session.stop();
+    await settle();
+    expect(second.last()).toMatchObject({ done: 3, running: false });
+
+    // An engine that does not hear that its time is up.
+    const timers: (() => void)[] = [];
+    const s = createScheduler({
+      limits: { concurrency: 1, rpm: Infinity },
+      setTimer: (fn, ms) => (ms > 10_000 ? timers.push(fn) : setTimeout(fn, ms)),
+      clearTimer: () => undefined,
+    });
+    t = await leftAt(0, 3, () => new Promise(() => undefined), s);
+    t.session.dispose();
+    second = await again(t);
+    await second.session.onSegments(segsOf(3));
+    await settle();
+    timers[0]();
+    await settle();
+    expect(second.last()).toMatchObject({ done: 3, running: false });
+  });
+
+  test('is sent all the same when the reader asks for a new translation of it', async () => {
+    const g = gated();
+    const first = await setup(undefined, LIMITS, { scheduler: scheduler() });
+    await first.session.onSegments(segsOf(1));
+    await settle();
+    const late = await again(first, g.reply, { scheduler: scheduler() });
+    await late.session.onSegments(segsOf(1));
+    late.session.retranslate(0);
+    await settle();
+    first.session.retranslate(0);
+    await settle();
+    expect(first.requests).toHaveLength(2);
+    g.release();
+    await settle();
+    expect(late.last()).toMatchObject({ done: 1, running: false });
+  });
+
+  // The job and the reader, on one queue and on two. The waits between the attempts are left out.
+  const quick = (timeLimits = false) =>
+    createScheduler({
+      limits: { concurrency: 2, rpm: Infinity },
+      setTimer: (fn, ms) => (!timeLimits && ms > 30_000 && ms < 31_000 ? undefined : setTimeout(fn, 0)),
+    });
+  const atRest = async (...all: Setup[]) => {
+    for (let i = 0; i < 1000 && all.some(t => t.last().running); i++) await new Promise(r => setTimeout(r, 1));
+    await settle();
+  };
+  const FAILS: [string, number, (() => TranslationError) | null][] = [
+    ['the network is gone', 3, () => new TranslationError('network')],
+    ['the provider is overloaded', 3, () => new TranslationError('overloaded')],
+    ['the provider never answers', 3, null],
+    ['the provider wants a pause', 6, () => new TranslationError('rate_limit')],
+    ['the provider refuses the text', 2, () => new TranslationError('refusal')],
+    ['the answers are no use', 4, () => new TranslationError('bad_output')],
+    ['the account is empty', 1, () => new TranslationError('payment')],
+  ];
+  test.each(FAILS.flatMap(([what, times, error]) => [1, 2].map(queues => [what, queues, times, error] as const)))(
+    'is tried no more often by two than by each alone when %s (queues: %i)',
+    async (_, queues, times, error) => {
+      const refuse: Reply = async () => {
+        await new Promise(r => error && setImmediate(r));
+        throw error!();
+      };
+      const tried = async (...all: Setup[]) => {
+        for (const t of all) await t.session.onSegments(segsOf(4));
+        await atRest(...all);
+        for (const t of all) expect([t.last().running, t.last().done]).toEqual([false, 0]);
+        // How often each sent the paragraph that it sent most often.
+        return all.map(t => Math.max(0, ...texts(4).map(text => textsSent(t).filter(sent => sent === text).length)));
+      };
+      expect(await tried(await setup(refuse, LIMITS, { scheduler: quick(!error) }))).toEqual([times]);
+      const job = await setup(refuse, LIMITS, { scheduler: quick(!error), priorityBase: 1_000_000, tagPrefix: 'job:' });
+      const both = await tried(job, await again(job, refuse, queues === 2 ? { scheduler: quick(!error) } : {}));
+      for (const n of both) expect(n).toBeLessThanOrEqual(times);
+    },
+  );
+
+  test('has all its attempts again after Retry, and after a stop', async () => {
+    let onTry: () => void = () => undefined;
+    const t = await setup(
+      async () => {
+        onTry();
+        throw new TranslationError('network');
+      },
+      LIMITS,
+      { scheduler: quick() },
+    );
+    const ends = async () => {
+      await atRest(t);
+      return [t.last().failed, t.requests.length];
+    };
+    await t.session.onSegments(segsOf(1));
+    expect(await ends()).toEqual([1, 3]);
+    t.session.retry(0);
+    expect(await ends()).toEqual([1, 6]);
+    onTry = () => t.requests.length === 8 && t.session.stop();
+    t.session.retry(0);
+    expect(await ends()).toEqual([0, 8]);
+    t.session.resume();
+    expect(await ends()).toEqual([1, 11]);
+  });
+
+  test('is waited for while the second attempt is out, also when the first one ends late', async () => {
+    const answers: { fail: () => void; come: () => void }[] = [];
+    let timeIsUp: () => void = () => undefined;
+    const s = createScheduler({
+      limits: { concurrency: 1, rpm: Infinity },
+      setTimer: (fn, ms) => (ms < 5_000 ? setTimeout(fn, 0) : void (timeIsUp = fn)),
+      clearTimer: () => undefined,
+    });
+    const first = await setup(
+      req => new Promise((come, fail) => answers.push({ come: () => come(translateAll(req)), fail: () => fail(new Error('late')) })),
+      LIMITS,
+      { scheduler: s },
+    );
+    await first.session.onSegments(segsOf(3));
+    await settle();
+    timeIsUp();
+    for (let i = 0; i < 100 && answers.length < 2; i++) await settle();
+    const second = await again(first, undefined, { scheduler: scheduler() });
+    await second.session.onSegments(segsOf(3));
+    answers[0].fail();
+    await settle();
+    expect(second.requests).toHaveLength(0);
+    answers[1].come();
+    await settle();
+    expect(second.requests).toHaveLength(0);
+    for (const t of [first, second]) expect(t.last()).toMatchObject({ done: 3, failed: 0, running: false });
+  });
+
+  test('is taken from the other one that comes through while the first waits for its next attempt', async () => {
+    let next: () => void = () => undefined;
+    const s = createScheduler({
+      limits: { concurrency: 2, rpm: Infinity },
+      setTimer: (fn, ms) => (ms < 5_000 ? (next = fn) : undefined),
+    });
+    let refuse = true;
+    const first = await setup(
+      async req => {
+        if (refuse) throw new TranslationError('network');
+        return translateAll(req);
+      },
+      LIMITS,
+      { scheduler: s },
+    );
+    await first.session.onSegments(segsOf(3));
+    await settle();
+    const second = await again(first, undefined, { scheduler: scheduler(), providerId: 'p2' });
+    await second.session.onSegments(segsOf(3));
+    await settle();
+    refuse = false;
+    next();
+    await settle();
+    expect(textsSent(first, second).length).toBe(6); // the one that failed, and one that came
+    for (const t of [first, second]) expect(t.last()).toMatchObject({ done: 3, failed: 0, running: false });
+  });
+
+  // It was asked for by hand, and nothing on the page would say what it waits for.
+  test('is not sent a second time when the reader has all failed ones tried again', async () => {
+    let online = false;
+    const g = gated();
+    const reader = await setup(
+      req => {
+        if (!online) throw new TranslationError('network');
+        return translateAll(req);
+      },
+      LIMITS,
+      { scheduler: quick() },
+    );
+    await reader.session.onSegments(segsOf(3));
+    await atRest(reader);
+    reader.session.retry(0);
+    await atRest(reader);
+    expect(reader.last()).toMatchObject({ failed: 3, running: false });
+    const job = await again(reader, g.reply, { scheduler: scheduler(), tagPrefix: 'job:' });
+    await job.session.onSegments(segsOf(3));
+    await settle();
+    expect(job.requests).toHaveLength(1);
+    online = true;
+    reader.requests.length = 0;
+    reader.session.retryFailed();
+    await settle();
+    g.release();
+    await atRest(reader);
+    expect(reader.last()).toMatchObject({ done: 3, failed: 0 });
+    expect(reader.requests).toHaveLength(0);
+  });
+
+  test('is sent at once when the reader taps Retry under it', async () => {
+    let refuse = true;
+    const g = gated();
+    const reader = await setup(
+      async req => {
+        if (refuse) throw new TranslationError('content_filter');
+        return translateAll(req);
+      },
+      { ...LIMITS, batchSegments: 1 },
+      { scheduler: scheduler() },
+    );
+    await reader.session.onSegments(segsOf(1));
+    await settle();
+    expect(reader.last()).toMatchObject({ declined: 1 });
+    const job = await again(reader, g.reply, { scheduler: scheduler(), tagPrefix: 'job:' });
+    await job.session.onSegments(segsOf(1));
+    await settle();
+    expect(job.requests).toHaveLength(1);
+    refuse = false;
+    reader.session.retry(0);
+    await settle();
+    expect(reader.last()).toMatchObject({ done: 1, running: false });
+    g.release();
+    await settle();
+    expect(job.last()).toMatchObject({ done: 1, running: false });
+    expect(reader.requests).toHaveLength(2);
+  });
+
+  // Its translation is made with "Harry" left as it is, and the glossary has a name for him by now.
+  const NAMES: GlossaryEntry[] = [{ id: 1, glossaryId: 1, source: 'Harry', target: '哈利', kind: 'name', caseSensitive: true, note: null }];
+  const named = (rev: number) => ({ glossary: { entries: NAMES, rev } });
+  async function outdated(reply?: Reply) {
+    const db = nodeDb();
+    await migrateCache(db);
+    await writeTranslations(db, KEY, [
+      { segIndex: 0, hash: segmentHash('Harry laughed.'), translation: '舊', glossaryRev: null },
+    ], { providerId: 'p1', model: 'm1', promptVersion: PROMPT_VERSION, now: 1 });
+    const s = scheduler();
+    const open = async (answer?: Reply, rev = 1) => {
+      const t = await setup(answer, LIMITS, { db, scheduler: s }, named(rev));
+      await t.session.onSegments([{ seg: 0, text: 'Harry laughed.', kind: 'body' }]);
+      await settle();
+      expect(t.last()).toMatchObject({ done: 1, stale: 1 });
+      return t;
+    };
+    const first = await open(reply);
+    first.session.retranslate(0);
+    await settle();
+    expect(first.requests).toHaveLength(1);
+    first.session.dispose();
+    return { open };
+  }
+
+  test('is waited for when the outdated ones are to be translated again, or shown if it has come', async () => {
+    for (const early of [true, false]) {
+      const g = gated();
+      const { open } = await outdated(g.reply);
+      const second = await open();
+      if (early) g.release();
+      await settle();
+      second.session.retranslateStale();
+      await settle();
+      if (!early) expect(second.last()).toMatchObject({ running: true });
+      g.release();
+      await settle();
+      expect(second.requests).toHaveLength(0);
+      expect(second.applied().get(0)).toBe('譯Harry laughed.');
+      expect(second.last()).toMatchObject({ done: 1, stale: 0, running: false });
+    }
+  });
+
+  test('is waited for also by the retry of outdated ones that have failed', async () => {
+    const g = gated();
+    const { open } = await outdated(g.reply);
+    const second = await open(async () => { throw new TranslationError('bad_output'); }, 2);
+    second.session.retranslateStale();
+    await settle();
+    expect(second.last()).toMatchObject({ failed: 1 });
+    const third = await open(g.reply, 2);
+    third.session.retranslateStale();
+    await settle();
+    expect(third.requests).toHaveLength(1);
+    second.requests.length = 0;
+    second.session.retryFailed();
+    await settle();
+    g.release();
+    await settle();
+    expect(second.requests).toHaveLength(0);
+    expect(second.last()).toMatchObject({ done: 1, failed: 0, running: false });
+  });
+
+  test('is not waited for there, nor taken, when it was sent with another glossary', async () => {
+    for (const early of [true, false]) {
+      const g = gated();
+      const { open } = await outdated(g.reply);
+      const second = await open();
+      if (early) g.release();
+      await settle();
+      second.session.setGlossary({ entries: [{ ...NAMES[0], target: '哈里' }], rev: 2 });
+      second.session.retranslateStale();
+      await settle();
+      expect(second.requests).toHaveLength(1);
+      g.release();
+      await settle();
+      expect(second.last()).toMatchObject({ done: 1, stale: 0, running: false });
+    }
+  });
+
+  test('is not taken from an older request when a new translation of the chapter was asked for', async () => {
+    const g = gated();
+    const first = await leftAt(9, 12, g.reply, scheduler(1));
+    const second = await setup(undefined, { ...LIMITS, concurrency: 1 }, { db: first.db, scheduler: scheduler(1) });
+    await second.session.onSegments(segsOf(12));
+    second.session.retranslateChapter();
+    g.release();
+    await settle();
+    expect(new Set(textsSent(second))).toEqual(new Set(texts(12)));
+    expect(second.last()).toMatchObject({ done: 12, running: false });
+  });
+
+  test('a stop, and the question about the cost, hold also while one is waited for', async () => {
+    const g = gated();
+    const first = await leftAt(0, 6, g.reply, scheduler(1));
+    first.session.dispose();
+    const second = await again(first, undefined, { approve: () => false });
+    await second.session.onSegments(segsOf(6));
+    second.session.approve();
+    second.session.stop();
+    g.release();
+    await settle();
+    expect(second.requests).toHaveLength(0);
+    second.session.resume();
+    await settle();
+    second.session.approve();
+    await settle();
+    expect(textsSent(first, second)).toEqual(texts(6));
+    expect(second.last()).toMatchObject({ done: 6, stopped: false, running: false });
+  });
+});
+
 describe('glossary (section 11)', () => {
   const entries: GlossaryEntry[] = [
     { id: 1, glossaryId: 5, source: 'Harry', target: '哈利', kind: 'name', caseSensitive: true, note: null },
@@ -915,6 +1677,147 @@ describe('approval gate (design 10)', () => {
     expect(t.last()).toMatchObject({ done: 3, approval: null });
   });
 
+  describe('a paragraph asked for by hand while it waits', () => {
+    // Paragraph 0 has a translation, the other two are what the question is about.
+    async function asking(reply: Reply = translateAll) {
+      const a = asker();
+      const t = await setup(reply, undefined, { approve: a.approve });
+      await writeTranslations(t.db, KEY, [{ segIndex: 0, hash: segmentHash('Paragraph 0.'), translation: '舊譯' }], {
+        providerId: 'p1', model: 'm1', promptVersion: PROMPT_VERSION, now: 1,
+      });
+      await t.session.onSegments(segsOf(3));
+      await settle();
+      expect(t.last()).toMatchObject({ done: 1, approval: { segments: 2 } });
+      const went = () => t.requests.flatMap(r => r.segments.map(s => s.text.match(/\d/)![0])).join('');
+      return { ...t, a, went };
+    }
+
+    test('goes alone and at once; the question stays, and its answer sends the rest', async () => {
+      const t = await asking();
+      t.session.retranslate(0);
+      await settle();
+      expect(t.went()).toBe('0');
+      expect(t.applied().get(0)).toBe('譯Paragraph 0.');
+      expect(t.last()).toMatchObject({ done: 1, approval: { segments: 2 } });
+      t.session.approve();
+      await settle();
+      expect(t.went()).toBe('012');
+      expect(t.last()).toMatchObject({ done: 3, approval: null, running: false });
+      expect(t.a.asks).toHaveLength(1);
+    });
+
+    test('comes also when the answer is no, and nothing else does', async () => {
+      let answer: () => void = () => undefined;
+      const t = await asking(req => new Promise(r => { answer = () => r(translateAll(req)); }));
+      t.session.retranslate(0);
+      await settle();
+      t.session.stop();
+      expect(t.last()).toMatchObject({ stopped: true, approval: null, running: true });
+      answer();
+      await settle();
+      expect(t.went()).toBe('0');
+      expect(t.applied().get(0)).toBe('譯Paragraph 0.');
+      expect(t.last()).toMatchObject({ done: 1, stopped: true, running: false });
+    });
+
+    test('and before it, and is not sent twice when the answer is no', async () => {
+      let answer: () => void = () => undefined;
+      let broken = true;
+      const t = await asking(req => {
+        if (broken) throw new TranslationError('network');
+        return new Promise(r => { answer = () => r(translateAll(req)); });
+      });
+      t.session.approve();
+      await settle();
+      expect(t.last()).toMatchObject({ done: 1, failed: 2 });
+      broken = false;
+      t.requests.length = 0;
+      t.session.retranslate(0);
+      await settle();
+      t.session.retryFailed();
+      await settle();
+      expect(t.last()).toMatchObject({ approval: { segments: 2 } });
+      t.session.stop();
+      answer();
+      await settle();
+      expect(t.went()).toBe('0');
+      expect(t.last()).toMatchObject({ done: 1, stopped: true, running: false });
+    });
+
+    test('is part of the question again once it was stopped', async () => {
+      const t = await asking(
+        req => new Promise((_, no) => req.signal!.addEventListener('abort', () => no(new TranslationError('aborted')))),
+      );
+      t.session.retranslate(0);
+      await settle();
+      t.session.stop();
+      t.session.stop();
+      await settle();
+      t.session.resume();
+      await settle();
+      expect(t.went()).toBe('0');
+      expect(t.last()).toMatchObject({ stopped: false, approval: { segments: 3 } });
+    });
+
+    test('does not wait for ever when the answer is no in the moment of an error', async () => {
+      const t = await asking(async () => { throw new TranslationError('auth'); });
+      t.session.retranslate(0);
+      await settle();
+      expect(t.last()).toMatchObject({ error: { kind: 'auth' } });
+      t.session.stop();
+      await settle();
+      expect(t.last()).toMatchObject({ stopped: true, running: false, error: null });
+    });
+
+    test('and what is asked for by hand is not what is asked for later with others', async () => {
+      const t = await asking();
+      t.session.retranslate(0);
+      await settle();
+      t.session.retranslateChapter();
+      await settle();
+      expect(t.went()).toBe('0');
+      expect(t.last()).toMatchObject({ approval: { segments: 3 } });
+    });
+
+    test('goes again after an error, and is not counted in the question then', async () => {
+      let wrongKey = true;
+      const t = await asking(async req => {
+        if (wrongKey) throw new TranslationError('auth');
+        return translateAll(req);
+      });
+      t.session.retranslate(0);
+      await settle();
+      expect(t.last()).toMatchObject({ error: { kind: 'auth' }, running: false });
+      wrongKey = false;
+      t.session.resume();
+      await settle();
+      expect(t.went()).toBe('00');
+      expect(t.a.asks.map(({ segments }) => segments)).toEqual([2, 2]);
+      expect(t.last()).toMatchObject({ done: 1, approval: { segments: 2 }, error: null });
+    });
+  });
+
+  test('a paragraph that is out is not sent twice when the whole chapter is to be translated again', async () => {
+    let answered = true;
+    const t = await setup(
+      req =>
+        answered
+          ? translateAll(req)
+          : new Promise((_, no) => req.signal!.addEventListener('abort', () => no(new TranslationError('aborted')))),
+    );
+    await t.session.onSegments(segsOf(3));
+    await settle();
+    t.requests.length = 0;
+    answered = false;
+    t.session.retranslate(0);
+    await settle();
+    answered = true;
+    t.session.retranslateChapter();
+    await settle();
+    expect(t.requests.map(r => r.segments.map(s => s.text.match(/\d/)![0]).join(''))).toEqual(['0', '012']);
+    expect(t.last()).toMatchObject({ done: 3, running: false });
+  });
+
   test('a new segment list asks again; a dep that throws counts as no', async () => {
     let calls = 0;
     const t = await setup(translateAll, undefined, {
@@ -955,6 +1858,189 @@ describe('approval gate (design 10)', () => {
     expect(t.progress.every(p => p.approval === null)).toBe(true);
     expect(t.last()).toMatchObject({ done: 3, approval: null });
     expect(t.requests.length).toBe(2);
+  });
+});
+
+describe('a stopped chapter', () => {
+  const ONE = { concurrency: 1, batchSegments: 1, batchChars: 2500 };
+  // Six paragraphs, of which 1, 3 and 5 are in the cache, made with an older prompt.
+  async function stoppedChapter(reply: Reply = translateAll, extra: Partial<SessionDeps> = {}) {
+    const t = await setup(reply, ONE, extra);
+    await writeTranslations(
+      t.db,
+      KEY,
+      [1, 3, 5].map(seg => ({ segIndex: seg, hash: segmentHash(`Paragraph ${seg}.`), translation: '舊' })),
+      { providerId: 'p1', model: 'm1', promptVersion: PROMPT_VERSION - 1, now: 1 },
+    );
+    t.session.stop();
+    await t.session.onSegments(segsOf(6));
+    await settle();
+    expect([t.requests.length, t.last()]).toEqual([0, expect.objectContaining({ done: 3, stale: 3, stopped: true })]);
+    const went = () => t.requests.flatMap(r => r.segments.map(s => s.text.match(/\d/)![0])).join('');
+    return { ...t, went };
+  }
+
+  test('sends its stale paragraphs alone when the reader has them updated, and stays stopped for the rest', async () => {
+    const t = await stoppedChapter();
+    t.session.retranslateStale();
+    expect(t.last()).toMatchObject({ running: true, stopped: true });
+    await settle();
+    expect(t.went()).toBe('135');
+    expect(t.last()).toMatchObject({ total: 6, done: 3, stale: 0, running: false, stopped: true });
+    t.session.resume();
+    await settle();
+    expect(t.went()).toBe('135024');
+    expect(t.last()).toMatchObject({ done: 6, running: false, stopped: false });
+  });
+
+  test('is stopped again also while they are out', async () => {
+    const t = await stoppedChapter(() => new Promise(() => {}));
+    t.session.retranslateStale();
+    await settle();
+    expect(t.went()).toBe('13');
+    t.session.stop();
+    await settle();
+    expect(t.went()).toBe('13');
+    expect(t.last()).toMatchObject({ running: false, stopped: true });
+  });
+
+  test('asks about the cost of these alone, and about the rest when that is to go on', async () => {
+    const asks: PendingWork[] = [];
+    const t = await stoppedChapter(translateAll, { approve: p => { asks.push(p); return false; } });
+    t.session.retranslateStale();
+    await settle();
+    expect(t.last()).toMatchObject({ approval: { chars: 36, segments: 3 }, running: false, stopped: true });
+    t.session.approve();
+    await settle();
+    expect(t.went()).toBe('135');
+    t.session.resume();
+    await settle();
+    expect(asks.map(({ segments }) => segments)).toEqual([3, 3]);
+    expect(t.last()).toMatchObject({ approval: { chars: 36, segments: 3 }, stopped: false });
+    expect(t.went()).toBe('135');
+  });
+
+  test.each([
+    ['the first translation', false],
+    ['one paragraph by hand', true],
+  ])('no paragraph looks as if it were on its way after a no to the whole chapter again: %s was', async (_name, byHand) => {
+    let answered = byHand;
+    let yes = true;
+    const t = await setup(
+      req =>
+        answered
+          ? translateAll(req)
+          : new Promise((_, no) => req.signal!.addEventListener('abort', () => no(new TranslationError('aborted')))),
+      undefined,
+      { approve: () => yes },
+    );
+    await t.session.onSegments(segsOf(3));
+    await settle();
+    answered = false;
+    if (byHand) t.session.retranslate(1);
+    await settle();
+    yes = false;
+    t.session.retranslateChapter();
+    await settle();
+    expect(t.last()).toMatchObject({ approval: { segments: 3 }, running: false });
+    t.session.stop();
+    await settle();
+    const waiting = new Set<number>();
+    for (const c of t.sent) {
+      if (c.cmd === 'state') for (const i of c.items) i.state === 'waiting' ? waiting.add(i.seg) : waiting.delete(i.seg);
+      if (c.cmd === 'apply') for (const i of c.items) waiting.delete(i.seg);
+    }
+    expect([...waiting]).toEqual([]);
+  });
+
+  test('does not send what the answer was no to when it goes on, though the chapter had a yes before', async () => {
+    const t = await stoppedChapter(
+      req => new Promise((_, no) => req.signal!.addEventListener('abort', () => no(new TranslationError('aborted')))),
+      { approve: () => false },
+    );
+    t.session.resume();
+    t.session.approve();
+    await settle();
+    expect(t.went()).toBe('02');
+    t.session.stop();
+    await settle();
+    t.session.retranslateStale();
+    expect(t.last()).toMatchObject({ approval: { segments: 3 } });
+    t.session.stop();
+    t.session.resume();
+    await settle();
+    expect(t.last()).toMatchObject({ approval: { segments: 6 }, stopped: false });
+    expect(t.went()).toBe('02');
+  });
+
+  test('translates one paragraph again, and tries a failed one again, when the reader asks for it', async () => {
+    let broken = true;
+    const t = await stoppedChapter(async req => {
+      if (broken) throw new TranslationError('network');
+      return translateAll(req);
+    });
+    t.session.retranslate(3);
+    await settle();
+    expect(t.last()).toMatchObject({ done: 2, failed: 1, stopped: true });
+    broken = false;
+    t.session.retry(3);
+    await settle();
+    expect(t.went()).toBe('33');
+    expect(t.applied().get(3)).toBe('譯Paragraph 3.');
+    expect(t.last()).toMatchObject({ done: 3, failed: 0, running: false, stopped: true });
+  });
+
+  test('goes on with these alone after an error', async () => {
+    let wrongKey = true;
+    const t = await stoppedChapter(async req => {
+      if (wrongKey) throw new TranslationError('auth');
+      return translateAll(req);
+    });
+    t.session.retranslateStale();
+    await settle();
+    expect(t.last()).toMatchObject({ error: { kind: 'auth' }, running: false, stopped: true });
+    wrongKey = false;
+    t.requests.length = 0;
+    t.session.resume();
+    await settle();
+    expect(t.went()).toBe('135');
+    expect(t.last()).toMatchObject({ done: 3, error: null, running: false, stopped: true });
+  });
+
+  // Coming back from the settings goes on after an error, but not with a chapter that is stopped.
+  test('stays stopped after an error that leaves nothing of what was asked for', async () => {
+    const long = 'This sentence is about forty characters. '.repeat(100).trim();
+    const [first] = splitLongText(long);
+    const t = await setup(async req => {
+      if (req.segments[0].text === first) return { translations: new Map(), finish: 'refused', model: 'm1' };
+      await new Promise(r => setImmediate(r));
+      throw new TranslationError('payment');
+    }, ONE);
+    await writeTranslations(t.db, KEY, [{ segIndex: 0, hash: segmentHash(long), translation: '舊' }], {
+      providerId: 'p1', model: 'm1', promptVersion: PROMPT_VERSION, now: 1,
+    });
+    t.session.stop();
+    await t.session.onSegments([{ seg: 0, text: long, kind: 'body' }, ...segsOf(3, 1)]);
+    t.session.retranslate(0);
+    await settle();
+    expect(t.last()).toMatchObject({ declined: 1, error: { kind: 'payment' }, stopped: true });
+    t.requests.length = 0;
+    t.session.resume();
+    await settle();
+    expect(t.requests).toEqual([]);
+    expect(t.last()).toMatchObject({ error: null, running: false, stopped: true });
+    // The reader goes on.
+    t.session.resume();
+    expect(t.last()).toMatchObject({ running: true, stopped: false });
+  });
+
+  test('stopped in the moment of an error is stopped, not waiting for the settings', async () => {
+    const t = await setup(async () => { throw new TranslationError('payment'); }, ONE);
+    await t.session.onSegments(segsOf(3));
+    await settle();
+    expect(t.last()).toMatchObject({ error: { kind: 'payment' }, stopped: false });
+    t.session.stop();
+    expect(t.last()).toMatchObject({ error: null, running: false, stopped: true });
   });
 });
 

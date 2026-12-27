@@ -3,8 +3,9 @@
 // through the legacy-module interop layer; the methods are declared in
 // OnDeviceTranslationBridge.m.
 //
-// The app targets iOS 15.1 while Translation exists from iOS 17.4/18, so every use is
-// gated with #available and the framework is weak-linked (OTHER_LDFLAGS).
+// The app targets iOS 15.1 while Translation exists from iOS 17.4/18 (on a Mac, for an app
+// built with Mac Catalyst, from macOS 26), so every use is gated with #available and the
+// framework is weak-linked (OTHER_LDFLAGS).
 //
 // Privacy: source and translated text never appear in a log line or an error message.
 
@@ -116,7 +117,7 @@ final class OnDeviceTranslation: NSObject {
   ) {
     var engine = "none"
     var highFidelity = false
-    if #available(iOS 18.0, *) { engine = "apple" }
+    if #available(iOS 18.0, macCatalyst 26.0, *) { engine = "apple" }
     if #available(iOS 26.4, *) { highFidelity = true }
     resolve(["engine": engine, "highFidelity": highFidelity])
   }
@@ -133,7 +134,7 @@ final class OnDeviceTranslation: NSObject {
       promise.reject(.badArgs)
       return
     }
-    guard #available(iOS 18.0, *), model.isAvailable else {
+    guard #available(iOS 18.0, macCatalyst 26.0, *), model.isAvailable else {
       promise.resolve("unsupported")
       return
     }
@@ -157,7 +158,7 @@ final class OnDeviceTranslation: NSObject {
       promise.reject(.badArgs)
       return
     }
-    guard #available(iOS 18.0, *), model.isAvailable else {
+    guard #available(iOS 18.0, macCatalyst 26.0, *), model.isAvailable else {
       promise.reject(.unsupported)
       return
     }
@@ -184,7 +185,7 @@ final class OnDeviceTranslation: NSObject {
       promise.reject(.badArgs)
       return
     }
-    guard #available(iOS 18.0, *), model.isAvailable else {
+    guard #available(iOS 18.0, macCatalyst 26.0, *), model.isAvailable else {
       promise.reject(.unsupported)
       return
     }
@@ -278,7 +279,7 @@ private func isCancellation(_ error: Error) -> Bool {
 private func mapError(_ error: Error) -> ModuleError {
   if let error = error as? ModuleError { return error }
   if isCancellation(error) { return .cancelled }
-  guard #available(iOS 18.0, *) else { return .internalError("Translation failed") }
+  guard #available(iOS 18.0, macCatalyst 26.0, *) else { return .internalError("Translation failed") }
   if #available(iOS 26.0, *) {
     if case TranslationError.notInstalled = error { return .notInstalled }
   }
@@ -302,7 +303,7 @@ private final class UncheckedBox<Value>: @unchecked Sendable {
   init(_ value: Value) { self.value = value }
 }
 
-@available(iOS 18.0, *)
+@available(iOS 18.0, macCatalyst 26.0, *)
 private enum AppleEngine {
   static let source = Locale.Language(identifier: "en")
   /// How long prepare() waits for a download the reader accepted to finish.
@@ -541,7 +542,7 @@ private final class ResumeOnce<T: Sendable>: @unchecked Sendable {
   }
 }
 
-@available(iOS 18.0, *)
+@available(iOS 18.0, macCatalyst 26.0, *)
 private struct SessionHostView: View {
   let configuration: TranslationSession.Configuration
   let action: (TranslationSession) async -> Void
@@ -570,7 +571,7 @@ private struct SessionHostView: View {
   }
 }
 
-@available(iOS 18.0, *)
+@available(iOS 18.0, macCatalyst 26.0, *)
 @MainActor
 private enum HostedSession {
   /// If the host view never gets its session (no appearance), fail instead of blocking

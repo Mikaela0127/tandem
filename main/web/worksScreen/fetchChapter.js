@@ -1,22 +1,33 @@
+import { PixelRatio } from 'react-native';
 import { pageVariables } from '../../reader/pageTheme';
+import { readerTheme } from '../../reader/papers';
+import { loadedReaderSettings } from '../../reader/readerSettings';
+import { fontWait, pageTypeCss, typeStyles } from '../../reader/typeCss';
 import { getDownloaded, isDownloaded } from '../../downloads/Downloader';
 import getUrl from '../requestManager';
-import { escapeStyleText, sanitizeStoredHtml, serializeElement } from './serializeHtml';
+import { closeColumns, escapeStyleText, sanitizeStoredHtml, serializeElement } from './serializeHtml';
 
 let DomParser = require('react-native-html-parser').DOMParser;
 
 export async function fetchChapter(workId, chapterId, noWebview = false, signal) {
-  let url;
-  // A one-shot has no chapter id: fetchWork gives its chapter the negated work id.
-  if (!chapterId || String(chapterId).replace('-', '') === String(workId)) {
-    url = `https://archiveofourown.org/works/${workId}?view_adult=true`;
-  } else {
-    url = `https://archiveofourown.org/works/${workId}/chapters/${chapterId}?view_adult=true`;
-  }
+  const load = async path => {
+    const url = `https://archiveofourown.org/works/${workId}${path}?view_adult=true`;
+    console.log(`Fetching chapter from: ${url}`);
+    const page = closeColumns(await getUrl(url, noWebview, { bulk: noWebview, signal }));
+    return new DomParser().parseFromString(page, 'text/html');
+  };
 
-  console.log(`Fetching chapter from: ${url}`);
-  const response = await getUrl(url, noWebview, { bulk: noWebview, signal });
-  const doc = new DomParser().parseFromString(response, 'text/html');
+  // A one-shot has no chapter id: fetchWork gives its chapter the negated work id.
+  const isOnly = !chapterId || String(chapterId).replace('-', '') === String(workId);
+  let doc = await load(isOnly ? '' : `/chapters/${chapterId}`);
+
+  // The work can have more chapters by now, and its own page shows the first one. If the author has put
+  // that one before the only one of then, the chapter is the oldest.
+  const ids = idsInMenu(doc);
+  const oldest = Math.min(...ids);
+  if (isOnly && ids.length && ids[0] !== oldest) doc = await load(`/chapters/${oldest}`);
+  // For a chapter that the author has taken away AO3 leads to the first one, too.
+  if (!isOnly && ids.length && !ids.includes(Number(chapterId))) return null;
 
   const chapterDiv = pickChapterBody(doc);
 
@@ -24,8 +35,6 @@ export async function fetchChapter(workId, chapterId, noWebview = false, signal)
     console.log('No chapter content found');
     return null;
   }
-
-  console.log('chapterDiv', chapterDiv);
 
   let cssStyles = '';
 
@@ -56,10 +65,17 @@ export async function fetchChapter(workId, chapterId, noWebview = false, signal)
     }
   }
 
-  return [serializeElement(chapterDiv), cssStyles ];
+  return [serializeElement(chapterDiv, classesIn(cssStyles)), cssStyles];
 }
 
-export async function fetchChapterWithTheme(workId, chapterId, currentTheme = null, settingsDAO) {
+function idsInMenu(doc) {
+  const options = doc.getElementById('selected_id')?.getElementsByTagName('option') ?? [];
+  return Array.from(options, option => parseInt(option.getAttribute('value'), 10)).filter(id => id > 0);
+}
+
+const classesIn = css => new Set(Array.from(css.matchAll(/\.(-?[_a-z][\w-]*)/gi), ([, name]) => name));
+
+export async function fetchChapterWithTheme(workId, chapterId, currentTheme = null) {
 
   const isDL = await isDownloaded(workId, chapterId);
 
@@ -74,9 +90,9 @@ export async function fetchChapterWithTheme(workId, chapterId, currentTheme = nu
   const content = await dataSource(workId, chapterId);
   if (!content) throw new Error(`No chapter text for work ${workId}`);
   const [rawHtml, cssStyles] = content;
-  const chapterHtml = isDL ? sanitizeStoredHtml(rawHtml) : rawHtml;
+  const chapterHtml = isDL ? sanitizeStoredHtml(rawHtml, classesIn(cssStyles)) : rawHtml;
 
-  const completeHtml = await createCompleteHtml(chapterHtml, cssStyles, currentTheme, settingsDAO);
+  const completeHtml = await createCompleteHtml(chapterHtml, cssStyles, currentTheme);
 
   console.log(`Successfully fetched content for work ${workId}`);
 
@@ -122,7 +138,8 @@ function getElementText(element) {
   let text = "";
   if (element.nodeType === 3) return element.nodeValue?.trim() || null;
 
-  for (let i = 0; i < element.childNodes.length; i++) {
+  // A comment has null for its children.
+  for (let i = 0; i < (element.childNodes?.length ?? 0); i++) {
     const child = element.childNodes[i];
     text += child.nodeType === 3 ? child.nodeValue : getElementText(child) || "";
   }
@@ -131,88 +148,56 @@ function getElementText(element) {
 
 // The page runs none of its own scripts: what the reader needs is injected by React
 // Native (injectedJavaScript, injectJavaScript), which a page policy does not cover.
-// First in <head>, ahead of anything from the chapter. Images, styles, fonts and
-// <base> stay unrestricted.
+// Pictures that the author put in with http:// are asked for with https: iOS, and Android
+// from 9 on, load nothing without it. Older ones lose those of a host that has no https.
+// First in <head>, ahead of anything from the chapter. Images, styles, fonts and <base>
+// stay unrestricted.
 export const READER_PAGE_POLICY =
-  '<meta http-equiv="Content-Security-Policy" content="script-src \'none\'; object-src \'none\'">';
+  '<meta http-equiv="Content-Security-Policy" content="script-src \'none\'; object-src \'none\'; upgrade-insecure-requests">';
 
-const DEFAULT_FONT_STACK = "-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif";
-// What Preferences makes of a font file's name; anything else gets a fixed name, which
-// only links the @font-face rule to the body.
-const FONT_FAMILY_NAME = /^[A-Za-z0-9_-]+$/;
-const CUSTOM_FONT_ALIAS = 'tdm-custom-font';
+// Without a smallest scale, Android gives the page's window the size of the whole page zoomed out, as
+// soon as a table or a line in it is too wide: a screen, a side and the end are not where they show then.
+const VIEWPORT = 'width=device-width, initial-scale=1.0, minimum-scale=1.0';
 
-// Settings come from the database, which an imported backup replaces wholesale, so
-// nothing from it reaches the <style> element unchecked.
-function fontStyles(settings) {
-  const s = settings || {};
-  const size = Number(s.fontSize);
-  // The same range as the Preferences slider.
-  const fontSize =
-    s.useCustomSize && Number.isFinite(size) && size > 0 ? `${Math.min(Math.max(size, 0.5), 3)}em` : '1em';
-  if (!s.useCustomFont) return { fontFace: '', fontFamily: DEFAULT_FONT_STACK, fontSize };
-  const name = FONT_FAMILY_NAME.test(String(s.fontFamily ?? '')) ? String(s.fontFamily) : CUSTOM_FONT_ALIAS;
-  return {
-    fontFace: `@font-face {font-family: '${name}'; src: url('${fontUrl(s.font)}')}`,
-    fontFamily: `'${name}'`,
-    fontSize,
-  };
-}
-
-// The picker's local copy: a file: URI (content: also accepted). Characters that could
-// end the CSS string or the <style> element are percent-encoded, which names the same
-// file. Anything else loads nothing.
-function fontUrl(value) {
-  const url = String(value ?? '');
-  if (!/^(file|content):/i.test(url)) return '';
-  return url.replace(/['"\\<>()\s\u0000-\u001f\u007f]/g, c =>
-    c.charCodeAt(0) < 0x80 ? `%${c.charCodeAt(0).toString(16).toUpperCase().padStart(2, '0')}` : encodeURIComponent(c),
-  );
-}
-
-export async function createCompleteHtml(chapterHtml, cssStyles, currentTheme, settingsDAO) {
-  const themeCSS = currentTheme ? generateThemeCSS(currentTheme) : '';
-
-  const settings = await settingsDAO.getSettings();
-  const font = fontStyles(settings);
+/** The page of a chapter. `appTheme` is the app's: which paper goes with it, the settings say. */
+export async function createCompleteHtml(chapterHtml, cssStyles, appTheme) {
+  const settings = await loadedReaderSettings();
+  const themeCSS = appTheme ? generateThemeCSS(readerTheme(appTheme, settings)) : '';
+  // AO3's own, where the chapter has it: the work's rules for it would count twice in one more.
+  const skin = /^\s*<div[^>]* id="workskin"/.test(chapterHtml) ? chapterHtml : `<div id="workskin">${chapterHtml}</div>`;
 
   return `<!DOCTYPE html>
 <html lang="en">
 <head>
   ${READER_PAGE_POLICY}
   <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="viewport" content="${VIEWPORT}">
   <title>Chapter</title>
   <base href="https://archiveofourown.org" />
   <style>
     /* Theme variables */
     ${themeCSS}
-    ${font.fontFace}
     
     .landmark {
         visibility: hidden;
         display: none;
     }
     
-    .title {
+    /* AO3's headings of work and chapter. What the author wrote is in .userstuff. */
+    .title, .byline {
       display: none;
     }
-    
-    .byline {
-       display: none;
+
+    .userstuff .title, .userstuff .byline {
+      display: revert;
     }
 
     /* Base styles for better readability with theme integration */
     body {
-      font-family: ${font.fontFamily};
-      line-height: 1.6;
-      max-width: 800px;
       margin: 0 auto;
-      padding: 20px;
       background-color: var(--bg-color, #fff);
       color: var(--text-color, #333);
       transition: background-color 0.3s ease, color 0.3s ease;
-      font-size: ${font.fontSize};
       overflow-wrap: break-word;
     }
     
@@ -281,11 +266,11 @@ export async function createCompleteHtml(chapterHtml, cssStyles, currentTheme, s
     /* AO3 extracted styles (will override theme styles where specifically defined) */
     ${escapeStyleText(cssStyles || '')}
   </style>
+  ${typeStyles(pageTypeCss(settings, PixelRatio.getFontScale()))}
+  ${fontWait(settings)}
 </head>
 <body>
-  <div id="workskin">
-    ${chapterHtml}
-  </div>
+  ${skin}
 </body>
 </html>`;
 }

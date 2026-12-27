@@ -10,6 +10,8 @@ import {
   from7to8,
   from8to9,
 } from './dbMigration';
+import { forgetNames, moveAllOnly } from './chapterIds';
+import { mergeLinkedWorks } from './mergeLinkedWorks';
 import { recoverInterruptedRestore } from './restoreSteps';
 
 // Keep in step with Database.js, which runs the same migrations.
@@ -24,6 +26,7 @@ export const LIBRARY_COLUMNS = {
   ],
   chapters: ['id', 'workId', 'number', 'name', 'date'],
   progress_entries: ['workId', 'chapterID', 'progress', 'anchor_seg', 'anchor_offset'],
+  last_read: ['workId', 'chapterID'],
   tags: ['id', 'name'],
   work_tags: ['workId', 'tagId'],
   warnings: ['id', 'name'],
@@ -157,6 +160,7 @@ class DatabaseManager {
   // After a restore: tasks that began before it can no longer read or write.
   libraryReplaced() {
     this._handle = new LibraryHandle(this);
+    forgetNames();
   }
 
   // False for what open() gave before a restore.
@@ -241,6 +245,11 @@ class DatabaseManager {
 
     await this.initializeSchema();
     await this.runMigrations();
+    await mergeLinkedWorks(this.db).catch(error => console.error('Error merging works of links:', error));
+    this.onlyMoved = await moveAllOnly(this.db).catch(error => {
+      console.error('Error moving what belongs to only chapters:', error);
+      return [];
+    });
 
     return this.db;
   }
@@ -352,6 +361,12 @@ class DatabaseManager {
                                                      PRIMARY KEY (workId, chapterID),
         FOREIGN KEY (workId) REFERENCES works (id) ON DELETE CASCADE,
         FOREIGN KEY (chapterID) REFERENCES chapters (id) ON DELETE CASCADE
+        );`,
+      // The chapter of a work that was opened last. The history has it as a place in the list of
+      // chapters, which is another chapter's once the author has taken one away.
+      `CREATE TABLE IF NOT EXISTS last_read (
+                                              workId TEXT PRIMARY KEY,
+                                              chapterID INTEGER NOT NULL
         );`,
       `CREATE TABLE IF NOT EXISTS tags (
                                          id INTEGER PRIMARY KEY AUTOINCREMENT,

@@ -39,7 +39,9 @@ export const fetchAutocompleteSuggestions = async (type, term) => {
     }
 
     try {
-        const url = `${AO3_BASE_URL}/${type}?term=${encodeURIComponent(term)}`;
+        // Keyboards put in curly signs by themselves, and most of AO3's tags have straight ones.
+        const words = term.replace(/[‘’]/g, "'").replace(/[“”]/g, '"');
+        const url = `${AO3_BASE_URL}/${type}?term=${encodeURIComponent(words)}`;
         const kept = keptAnswer(url);
         if (kept) return kept;
         // Interactive, through ao3Pace: during a pause AO3 asked for it fails at once
@@ -109,65 +111,10 @@ export const fetchFandomSuggestions = (term) => {
     return fetchAutocompleteSuggestions('fandom', term);
 };
 
-/**
- * Debounce function to limit API calls
- * @param {Function} func - Function to debounce
- * @param {number} delay - Delay in milliseconds
- * @returns {Function} Debounced function
- */
-export const debounce = (func, delay) => {
-    let timeoutId;
-    return (...args) => {
-        clearTimeout(timeoutId);
-        timeoutId = setTimeout(() => func.apply(null, args), delay);
-    };
-};
-
-/**
- * Parse comma-separated input and return last incomplete term
- * @param {string} input - User input string
- * @returns {Object} Object with fullInput and lastTerm
- */
-export const parseInputForAutocomplete = (input) => {
-    const trimmed = input.trim();
-    const lastCommaIndex = trimmed.lastIndexOf(',');
-
-    if (lastCommaIndex === -1) {
-        return {
-            fullInput: trimmed,
-            lastTerm: trimmed,
-            prefix: ''
-        };
-    }
-
-    const prefix = trimmed.substring(0, lastCommaIndex + 1).trim();
-    const lastTerm = trimmed.substring(lastCommaIndex + 1).trim();
-
-    return {
-        fullInput: trimmed,
-        lastTerm,
-        prefix: prefix ? prefix + ' ' : ''
-    };
-};
-
-/**
- * Replace the last term in comma-separated input with selected suggestion
- * @param {string} input - Current input value
- * @param {string} suggestion - Selected suggestion
- * @returns {string} Updated input value
- */
-export const replaceLastTerm = (input, suggestion) => {
-    const { prefix } = parseInputForAutocomplete(input);
-    return prefix + suggestion;
-};
-
 export default {
     fetchCharacterSuggestions,
     fetchRelationshipSuggestions,
     fetchFreeformSuggestions,
     fetchFandomSuggestions,
-    fetchAutocompleteSuggestions,
-    debounce,
-    parseInputForAutocomplete,
-    replaceLastTerm
+    fetchAutocompleteSuggestions
 };

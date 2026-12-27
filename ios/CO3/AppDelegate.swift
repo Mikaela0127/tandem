@@ -17,6 +17,10 @@ class AppDelegate: UIResponder, UIApplicationDelegate {
   ) -> Bool {
     // Before React Native, whose network session takes the shared cache it finds.
     NetworkCache.keepOffDisk()
+    #if targetEnvironment(macCatalyst)
+    // Before the SQLite module, which marks the folder when it is not there yet.
+    DatabaseFolder.keepLibraryInTimeMachine()
+    #endif
 
     let delegate = ReactNativeDelegate()
     let factory = RCTReactNativeFactory(delegate: delegate)
@@ -132,6 +136,11 @@ enum NetworkCache {
         store.removeData(ofTypes: types, for: ao3, completionHandler: done)
       }
     }
+    #if targetEnvironment(macCatalyst)
+    // A Mac app is not suspended, but it only quits once this task has ended.
+    remove(then: end)
+    DispatchQueue.main.asyncAfter(deadline: .now() + 2, execute: end)
+    #else
     remove {
       guard app.applicationState == .background else { return end() }
       // An app that was left runs on for some seconds, in which a page that was on its way is
@@ -140,6 +149,7 @@ enum NetworkCache {
         if app.applicationState == .background { remove(then: end) } else { end() }
       }
     }
+    #endif
   }
 }
 

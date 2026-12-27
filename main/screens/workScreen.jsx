@@ -7,6 +7,7 @@ import React, {
 } from 'react';
 import {
   ActivityIndicator,
+  Alert,
   DeviceEventEmitter,
   FlatList,
   Linking,
@@ -15,7 +16,6 @@ import {
   Pressable,
   ScrollView,
   RefreshControl,
-  StatusBar,
   StyleSheet,
   Text,
   TouchableOpacity,
@@ -25,13 +25,8 @@ import Modal from '../components/common/AppModal';
 import Icon from 'react-native-vector-icons/MaterialIcons';
 import BookDetailsModal from '../components/Library/BookDetailsModal';
 import { fetchWorkFromWorkID } from '../web/worksScreen/fetchWork';
+import { onlyChapterId } from '../storage/chapterIds';
 import { fetchChapterWithTheme } from '../web/worksScreen/fetchChapter';
-import ChapterReader from './chapterReader';
-import {
-  navigateToChapter,
-  navigateToNextChapter,
-  navigateToPreviousChapter,
-} from '../utils/ChapterNavigationHelpers';
 import sendKudo from '../web/other/kudoRequest';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { DEFAULT_CATEGORY, loadCategories } from '../storage/categories';
@@ -48,26 +43,30 @@ import { normalizeChapterOrder, orderChapters } from '../utils/chapterOrder';
 import { processQueue } from '../downloads/DownloadManager';
 import {
   addToDownloadQueue,
+  forgetDownloads,
+  forgetFailedDownloads,
   getDownloadQueue,
 } from '../downloads/DownloadQueue';
 import { deleteDownloaded, isDownloaded } from '../downloads/Downloader';
 import { WorkDescription } from '../components/WorkScreen/DescriptionComponent';
-import WorkDetails from '../components/WorkScreen/WorkDetails';
+import WorkDetails, { useDetailTranslations } from '../components/WorkScreen/WorkDetails';
+import ChapterScroll from '../components/WorkScreen/ChapterScroll';
 import FourSquare from '../components/common/FourSquare';
 import { exportWork } from '../web/download/exportWork';
 import { RateLimitedError } from '../web/ao3Pace';
 import { noticeUnlessShown, showPauseNotice } from '../web/pauseNotice';
 import { backdropColor, dialogShadow, hairline, mono, radius } from '../utils/tokens';
 import { nextUp, READ_AT } from '../utils/readingProgress';
-import { isWorkComplete } from '../utils/workStatus';
-import { chaptersText, wordsText } from '../utils/workFacts';
-import { onProgressSaved } from '../storage/dao/ProgressDAO';
+import { factLines, hasProfile } from '../utils/workFacts';
+import { onChapterOpened, onProgressSaved } from '../storage/dao/ProgressDAO';
 import { useTranslation } from 'react-i18next';
 import { formatAO3Date } from '../utils/dates';
 import { column, IS_TABLET } from '../utils/tablet';
+import { saveAs } from '../utils/saveAs';
 import { PAGE_PADDING, useWideLayout } from '../utils/wideLayout';
 import { useContentWidth } from '../utils/shell';
 import { useDialogInsets } from '../utils/dialogInsets';
+import { useStillHere } from '../utils/useStillHere';
 import { StackActions, useFocusEffect, useNavigation } from '@react-navigation/native';
 import { WholeWorkDialog, WholeWorkStrip, useWholeWork } from './translation/WholeWorkPanel';
 import {
@@ -83,13 +82,13 @@ import { loadReaderPrefs } from '../translation/readerPrefs';
 import { loadTranslationSettings } from '../translation/configStore';
 import { fitsWithOriginal } from '../translation/chapterName';
 import { resultsRevision, useChapterTitle } from '../components/WorkScreen/useChapterTitle';
-import ReaderChapters from '../components/Reader/ReaderChapters';
-import ReaderPanel from '../components/Reader/ReaderPanel';
-import { useReaderPanels } from '../utils/readerPanels';
 import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
-import InAppBrowser from 'react-native-inappbrowser-reborn';
+import InAppBrowser from '../utils/inAppBrowser';
 
 const NATIVE_DOWNLOAD_FORMATS = ['azw3', 'epub', 'mobi', 'pdf', 'html'];
+
+// Under the work the heading of the chapters is a row of their list: see ChapterScroll.
+const CHAPTERS_HEADING = { id: 'heading' };
 
 // A chapter's title in its one-line row: the translation with the original after it, or
 // the translation alone when both do not fit. `title`: what useChapterTitle returned.
@@ -241,22 +240,21 @@ const ChapterItem = React.memo(
         return;
       }
 
-      if (hasFailed) {
-        const failedJson = await AsyncStorage.getItem('failedDownloads');
-        const failedList = failedJson ? JSON.parse(failedJson) : [];
-        const newList = failedList.filter(
-          f => String(f.chapterId) !== String(chapter.id),
-        );
-        await AsyncStorage.setItem('failedDownloads', JSON.stringify(newList));
-        setHasFailed(false);
-        DeviceEventEmitter.emit('failures_updated', newList);
-      }
-
       setIsInQueue(true);
-      await addToDownloadQueue({
+      const queued = await addToDownloadQueue({
         workId: chapter.workId,
         chapterId: chapter.id,
       });
+      if (!queued) {
+        // The phone is too full to note it down.
+        setIsInQueue(false);
+        return;
+      }
+      // Only now: it is on one of the lists at any time.
+      if (hasFailed) {
+        await forgetFailedDownloads(chapter.id);
+        setHasFailed(false);
+      }
       processQueue();
     };
 
@@ -415,230 +413,6 @@ const ChapterItem = React.memo(
   },
 );
 
-export const ReaderWrapper = ({ route }) => {
-  const {
-    initialChapterData,
-    currentTheme,
-    setScreens,
-    screens,
-    chapterList,
-    historyDAO,
-    progressDAO,
-    settingsDAO,
-    jsonSettings,
-    libraryDAO,
-    chapterDAO,
-    kudoHistoryDAO,
-    workDAO,
-    chapterTitles,
-  } = route.params;
-
-  const { t } = useTranslation();
-  const panels = useReaderPanels();
-  const [chapterData, setChapterData] = useState(initialChapterData);
-  const [loading, setLoading] = useState(false);
-  const [error, setError] = useState(undefined);
-
-  useEffect(() => {
-    libraryDAO.updateReadIndex(chapterData.workId);
-  }, [chapterData.workId, libraryDAO]);
-
-  const handleChapterChange = newChapterData => {
-    setError(false);
-    if (newChapterData) {
-      setChapterData(prevData => ({
-        ...newChapterData,
-        workTitle: prevData.workTitle,
-      }));
-    }
-    setLoading(false);
-  };
-
-  const handleNextChapter = useCallback(async () => {
-    try {
-      if (loading || !chapterData.hasNextChapter) return;
-      setError();
-      setLoading(true);
-      await navigateToNextChapter({
-        workId: chapterData.workId,
-        chapterList: chapterList,
-        currentChapterIndex: chapterData.chapterIndex,
-        currentTheme: currentTheme,
-        onChapterChange: handleChapterChange,
-        historyDAO,
-        settingsDAO,
-      });
-
-      const { downloadWhileReading } = jsonSettings ?? (await getJsonSettings());
-
-      if (
-        downloadWhileReading &&
-        (await libraryDAO.isInLibrary(chapterData.workId))
-      ) {
-        for (let i = 0; i < downloadWhileReading; i++) {
-          const index = chapterData.chapterIndex + 2 + i;
-          if (chapterList.length <= index) break;
-          await addToDownloadQueue({
-            workId: chapterData.workId,
-            chapterId: chapterList[index].id,
-          });
-        }
-        processQueue();
-      }
-    } catch (error) {
-      console.log(error);
-      setError(error);
-    }
-  }, [
-    loading,
-    chapterData,
-    chapterList,
-    currentTheme,
-    historyDAO,
-    settingsDAO,
-    jsonSettings,
-    libraryDAO,
-  ]);
-
-  const handlePreviousChapter = useCallback(async () => {
-    try {
-      if (loading || !chapterData.hasPreviousChapter) return;
-      setLoading(true);
-      await navigateToPreviousChapter({
-        workId: chapterData.workId,
-        chapterList: chapterList,
-        currentChapterIndex: chapterData.chapterIndex,
-        currentTheme: currentTheme,
-        onChapterChange: handleChapterChange,
-        historyDAO,
-        settingsDAO,
-      });
-    } catch (error) {
-      console.log(error);
-      setError(error);
-    }
-  }, [
-    loading,
-    chapterData,
-    chapterList,
-    currentTheme,
-    historyDAO,
-    settingsDAO,
-  ]);
-
-  const openChapter = async index => {
-    if (loading) return;
-    if (panels.left.where === 'over') panels.close('left');
-    if (index === chapterData.chapterIndex) return;
-    try {
-      setLoading(true);
-      await navigateToChapter({
-        workId: chapterData.workId,
-        chapterList,
-        index,
-        currentTheme,
-        onChapterChange: handleChapterChange,
-        historyDAO,
-        settingsDAO,
-      });
-    } catch (error) {
-      console.log(error);
-      setError(error);
-    }
-  };
-
-  if (error) {
-    return (
-      <SafeAreaView
-        style={[
-          styles.container,
-          { backgroundColor: currentTheme.backgroundColor },
-        ]}
-      >
-        <View style={styles.errorContainer}>
-          <Icon name="error-outline" size={48} color={currentTheme.iconColor} />
-          <Text style={[styles.errorText, { color: currentTheme.textColor }]}>
-            {error.toString()}
-          </Text>
-          <TouchableOpacity
-            style={[
-              styles.retryButton,
-              { backgroundColor: currentTheme.accentFill },
-            ]}
-            onPress={() => handleChapterChange(chapterData)}
-            accessibilityRole="button"
-          >
-            <Text style={[styles.retryButtonText, { color: currentTheme.onAccent }]}>{t('general_back')}</Text>
-          </TouchableOpacity>
-        </View>
-      </SafeAreaView>
-    );
-  }
-
-  return (
-    // No bottom edge: the text runs under the home indicator instead of leaving
-    // a blank band; ChapterReader keeps its own controls above it.
-    <SafeAreaView
-      edges={['top', 'left', 'right']}
-      style={[
-        styles.container,
-        { backgroundColor: currentTheme.backgroundColor },
-        IS_TABLET && styles.withPanels,
-      ]}
-    >
-      <StatusBar backgroundColor={currentTheme.headerBackground} />
-      {IS_TABLET ? (
-        <ReaderPanel side="left" panel={panels.left} onClose={() => panels.close('left')} theme={currentTheme}>
-          <ReaderChapters
-            workId={chapterData.workId}
-            chapters={chapterList}
-            current={chapterData.chapterIndex}
-            shown={panels.left.where !== 'away'}
-            titles={chapterTitles}
-            progressDAO={progressDAO}
-            onOpen={openChapter}
-            onClose={() => panels.close('left')}
-            theme={currentTheme}
-          />
-        </ReaderPanel>
-      ) : null}
-      {loading ? (
-        <>
-          <View style={styles.loadingContainer}>
-            <ActivityIndicator size="large" color={currentTheme.primaryColor} />
-          </View>
-          {/* The chapter that comes brings its own. */}
-          {panels.right.where === 'beside' ? <View style={{ width: panels.right.width }} /> : null}
-        </>
-      ) : (
-        <ChapterReader
-          panels={panels}
-          currentTheme={currentTheme}
-          workId={chapterData.workId}
-          workTitle={chapterData.workTitle}
-          chapterTitle={chapterData.chapterTitle}
-          chapterID={chapterData.chapterId}
-          htmlContent={chapterData.htmlContent}
-          currentChapterIndex={chapterData.chapterIndex}
-          totalChapters={chapterList.length}
-          hasNextChapter={chapterData.hasNextChapter}
-          hasPreviousChapter={chapterData.hasPreviousChapter}
-          onNextChapter={handleNextChapter}
-          onPreviousChapter={handlePreviousChapter}
-          settingsDAO={settingsDAO}
-          progressDAO={progressDAO}
-          historyDAO={historyDAO}
-          chapterDAO={chapterDAO}
-          kudoHistoryDAO={kudoHistoryDAO}
-          libraryDAO={libraryDAO}
-          setScreens={setScreens}
-          workDAO={workDAO}
-        />
-      )}
-    </SafeAreaView>
-  );
-};
-
 // The menus of the header: beside their button on a tablet, in the corner under it on a phone.
 const WorkMenu = ({ visible, onClose, onDismiss, anchorRef, room, theme, children }) =>
   IS_TABLET ? (
@@ -697,6 +471,7 @@ const ChapterInfoScreen = ({ route }) => {
   } = route.params;
 
   const navigation = useNavigation();
+  const stillHere = useStillHere();
 
   const { t } = useTranslation();
   const [work, setWork] = useState(null);
@@ -776,6 +551,12 @@ const ChapterInfoScreen = ({ route }) => {
   // On a wide tablet page the work stands at the left, its chapters beside it.
   const { workDetails: detailsWidth } = useWideLayout();
   const beside = detailsWidth > 0;
+  // Its tags are looked up again each time the reader comes back, and with each refresh: by then
+  // the settings or the glossary may be others, or a provider that failed may answer.
+  const [lookUp, setLookUp] = useState(0);
+  const lookUpAgain = useCallback(() => setLookUp(n => n + 1), []);
+  useFocusEffect(lookUpAgain);
+  const detailTranslations = useDetailTranslations(work, !beside, lookUp);
   // Of the list of chapters.
   const width = Math.min(pageWidth - detailsWidth, column?.maxWidth ?? pageWidth);
   const fontScale = PixelRatio.getFontScale();
@@ -793,6 +574,8 @@ const ChapterInfoScreen = ({ route }) => {
   };
   // AO3's own "Chapter N" follows the rest of the page: not where nothing can be sent.
   const numbered = asked > 0 || titleDone;
+  const numberedRef = useRef();
+  numberedRef.current = numbered;
   const chapterTranslate = useMemo(
     () =>
       translating
@@ -839,9 +622,17 @@ const ChapterInfoScreen = ({ route }) => {
     setScreenMode('on');
   };
   const [chapterProgress, setChapterProgress] = useState({});
-  // Positions the reader saves while it covers this page wait until the page is back.
+  // Ids of the chapters that were read, the one read last first.
+  const [readOrder, setReadOrder] = useState([]);
+  // What the reader opens and saves while it covers this page waits until the page is back.
+  const openedRef = useRef([]);
   const savedProgressRef = useRef({});
   const applySavedProgress = useCallback(() => {
+    const opened = openedRef.current;
+    if (opened.length) {
+      openedRef.current = [];
+      setReadOrder(order => [...opened, ...order]);
+    }
     const saved = savedProgressRef.current;
     if (!Object.keys(saved).length) return;
     savedProgressRef.current = {};
@@ -857,12 +648,23 @@ const ChapterInfoScreen = ({ route }) => {
       }),
     [workId, navigation, applySavedProgress],
   );
-  const upNext = useMemo(() => nextUp(chapters, chapterProgress), [chapters, chapterProgress]);
+  useEffect(
+    () =>
+      onChapterOpened(opened => {
+        if (String(opened.workId) !== String(workId)) return;
+        openedRef.current.unshift(opened.chapterID);
+        if (navigation.isFocused()) applySavedProgress();
+      }),
+    [workId, navigation, applySavedProgress],
+  );
+  const upNext = useMemo(
+    () => nextUp(chapters, chapterProgress, readOrder),
+    [chapters, chapterProgress, readOrder],
+  );
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
   const [isDescriptionExpanded, setIsDescriptionExpanded] = useState(false);
-  const [modalVisible, setModalVisible] = useState(false);
-  const [modalMode, setModalMode] = useState('summary');
+  const [allTagsVisible, setAllTagsVisible] = useState(false);
   const [inLibrary, setInLibrary] = useState(false);
   const [liked, setLiked] = useState(false);
   const [likeLoading, setLikeLoading] = useState(false);
@@ -877,9 +679,19 @@ const ChapterInfoScreen = ({ route }) => {
   const [nativeDownloadingFormat, setNativeDownloadingFormat] = useState(null);
   // Set before the re-render that disables the buttons, so a double tap exports once.
   const exportingRef = useRef(false);
+  const formatsClosedRef = useRef(null);
+  const goneRef = useRef(false);
+  useEffect(() => {
+    goneRef.current = false;
+    return () => {
+      goneRef.current = true;
+      formatsClosedRef.current?.();
+    };
+  }, []);
   const [showDate, setShowDate] = useState(false);
   const [chapterOrder, setChapterOrder] = useState('newest');
   const orderedChapters = useMemo(() => orderChapters(chapters, chapterOrder), [chapters, chapterOrder]);
+  const headedChapters = useMemo(() => [CHAPTERS_HEADING, ...orderedChapters], [orderedChapters]);
   // Set once the reader taps, so settings still loading do not undo the choice.
   const orderChosenRef = useRef(false);
   const toggleChapterOrder = useCallback(() => {
@@ -962,30 +774,51 @@ const ChapterInfoScreen = ({ route }) => {
     loadWorkData();
   }, [workId]);
 
+  // Once the work is read: that can give its first chapter another id (keepOnlyChapter), also for its
+  // mark that it is translated.
+  const loadPlaces = useCallback(async () => {
+    reloadWholeWork();
+    const [places, readBefore] = await Promise.all([
+      progressDAO.getProgressList(workId),
+      progressDAO.getReadOrder(workId),
+    ]);
+    const saved = Object.fromEntries(places.map(({ chapterID, progress }) => [chapterID, progress]));
+    // Positions saved and chapters opened while this loaded are newer than the lists.
+    setChapterProgress(p => ({ ...saved, ...p }));
+    setReadOrder(order => [...order, ...readBefore]);
+  }, [progressDAO, workId, reloadWholeWork]);
+
+  // An update while this page is open can give the only chapter another id: its place, its text and its
+  // translation are under that one then.
+  useEffect(() => {
+    if (!chapters.some(({ id }) => id === onlyChapterId(workId))) return undefined;
+    const sub = DeviceEventEmitter.addListener('chapters_named', async named => {
+      if (String(named.workId) !== String(workId)) return;
+      const stored = await chapterDAO.getChaptersForWork(workId);
+      await loadPlaces();
+      setChapters(stored);
+    });
+    return () => sub.remove();
+  }, [workId, chapters, chapterDAO, loadPlaces]);
+
   const loadWorkData = async () => {
+    let shown = false;
     try {
       setLoading(true);
       setError(null);
 
-      const [workData, progressData] = await Promise.all([
-        fetchWorkFromWorkID(workId, workDAO, chapterDAO),
-        progressDAO.getProgressList(workId),
-      ]);
+      const chapterUrlMatch = url ? url.match(/\/chapters\/(\d+)/) : null;
+      const stored = chapterUrlMatch && (await workDAO.get(workId));
+      let workData = await fetchWorkFromWorkID(workId, workDAO, chapterDAO);
 
-      if (!workData) throw new Error(t('screen_work_toast_error_loading_work'));
+      if (!workData) throw new Error(`No data for work ${workId}`);
+      await loadPlaces();
 
       setWork(workData);
       setChapters(workData.chapters);
-
-      const progressMap = progressData.reduce((acc, item) => {
-        acc[item.chapterID] = item.progress;
-        return acc;
-      }, {});
-      // Positions saved while this loaded are newer than the list.
-      setChapterProgress(p => ({ ...progressMap, ...p }));
+      shown = true;
 
       const hasLoadChapterIndex = typeof loadChapter === 'number';
-      const chapterUrlMatch = url ? url.match(/\/chapters\/(\d+)/) : null;
       const hasUrlTrigger = !!chapterUrlMatch;
 
       if (
@@ -994,35 +827,46 @@ const ChapterInfoScreen = ({ route }) => {
           workData.chapters[loadChapter]) ||
         hasUrlTrigger
       ) {
-        let chapterToLoad;
         let actualIndex = -1;
 
         if (hasLoadChapterIndex) {
-          chapterToLoad = workData.chapters[loadChapter];
           actualIndex = loadChapter;
         } else if (hasUrlTrigger) {
-          const chapterId = chapterUrlMatch[1];
-          chapterToLoad = workData.chapters.find(
-            ch => String(ch.id) === String(chapterId),
-          );
-          actualIndex = workData.chapters.findIndex(
-            ch => String(ch.id) === String(chapterId),
-          );
-
-          console.log('URL Load Debug:', {
-            url,
-            extractedId: chapterId,
-            found: !!chapterToLoad,
-          });
+          const isAsked = ch => String(ch.id) === chapterUrlMatch[1];
+          actualIndex = workData.chapters.findIndex(isAsked);
+          if (actualIndex < 0 && stored) {
+            // It can have been posted since the work was stored.
+            let newer;
+            try {
+              newer = await fetchWorkFromWorkID(workId, workDAO, chapterDAO, true, false, false, { rethrow: true });
+              if (!newer) throw new Error(`No data for work ${workId}`);
+            } catch (err) {
+              // An only chapter has an id of its own, so this can well be the one.
+              if (workData.chapters.length > 1) throw err;
+              return;
+            }
+            await loadPlaces();
+            workData = newer;
+            setWork(workData);
+            setChapters(workData.chapters);
+            actualIndex = workData.chapters.findIndex(isAsked);
+          }
+          if (actualIndex < 0 && workData.chapters.length > 1) throw new Error('No such chapter');
         }
 
-        if (chapterToLoad && actualIndex !== -1 && actualIndex !== 0) {
+        const chapterToLoad = workData.chapters[actualIndex];
+        if (chapterToLoad && actualIndex !== 0) {
+          if (!(await stillHere())) return;
+
           const chapterContent = await fetchChapterWithTheme(
             workId,
             chapterToLoad.id,
             currentTheme,
             settingsDAO,
           );
+
+          // Else the work would take the place of the page on top, which can be the home page.
+          if (!(await stillHere())) return;
 
           if (chapterContent) {
             const initialChapterData = {
@@ -1066,25 +910,32 @@ const ChapterInfoScreen = ({ route }) => {
                 settingsDAO,
                 historyDAO,
                 progressDAO,
-                jsonSettings,
                 libraryDAO,
                 chapterDAO,
                 kudoHistoryDAO,
                 workDAO,
+                // For the setting, which the reader reads itself (useCurrentTitles).
+                chapterTitles: workLanguage(workData) === 'zh' ? null : {
+                  title: workData.title,
+                  language: workData.language,
+                  asked: 0,
+                  revision: '',
+                  numbered: numberedRef.current,
+                },
               }),
             );
 
             return;
           }
-        } else {
-          console.log(
-            'Could not find chapter from URL. Staying on Info Screen.',
-          );
+          throw new Error('No chapter');
         }
       }
     } catch (err) {
       console.error('Error loading work data:', err);
-      setError(err.message || t('screen_work_toast_error_loading_work'));
+      if (err instanceof RateLimitedError) noticeUnlessShown(err);
+      // The work is there, without the chapter that was asked for.
+      else if (shown && (await stillHere())) showToast(t('screen_work_toast_failed_to_load_chapter'));
+      if (!shown) setError(t('screen_work_toast_error_loading_work'));
     } finally {
       setLoading(false);
     }
@@ -1138,16 +989,6 @@ const ChapterInfoScreen = ({ route }) => {
     }
   }, [workId, likeLoading, kudoHistoryDAO, t]);
 
-  const handleMoreInfo = useCallback(() => {
-    setModalMode('full');
-    setModalVisible(true);
-  }, []);
-
-  const handleShowAllTags = useCallback(() => {
-    setModalMode('allTags');
-    setModalVisible(true);
-  }, []);
-
   const handleOpenWebView = useCallback(() => {
     InAppBrowser.open('https://archiveofourown.org/works/' + workId, {
       // Android
@@ -1185,7 +1026,9 @@ const ChapterInfoScreen = ({ route }) => {
         showToast(t('screen_work_toast_added_to_bookmarks'), 'success');
       })
       .catch(error => {
-        showToast(error, 'error');
+        // The notice of the pause is on show, and says when to try again.
+        if (error instanceof RateLimitedError) return;
+        showToast(t('component_quick_actions_toast_bookmark_failed_title'));
       });
   };
 
@@ -1196,12 +1039,16 @@ const ChapterInfoScreen = ({ route }) => {
         showToast(t('screen_work_toast_marked_for_later'), 'success');
       })
       .catch(error => {
-        showToast(error, 'error');
+        if (error instanceof RateLimitedError) return;
+        showToast(t('component_quick_actions_toast_mark_later_failed_title'));
       });
   };
 
+  // Of several chapters tapped while they load, the last one opens, and only once.
+  const tappedRef = useRef(null);
   const handleChapterPress = useCallback(
-    async (chapter, originalIndex) => {
+    async (chapter, originalIndex, fromStart = false) => {
+      tappedRef.current = chapter.id;
       try {
         const existingWork = await workDAO.get(workId);
         if (!existingWork) {
@@ -1220,6 +1067,8 @@ const ChapterInfoScreen = ({ route }) => {
           showToast(t('screen_work_toast_failed_to_load_chapter'), 'error');
           return;
         }
+        if (!(await stillHere()) || tappedRef.current !== chapter.id) return;
+        tappedRef.current = null;
 
         const initialChapterData = {
           workId: workId,
@@ -1230,6 +1079,7 @@ const ChapterInfoScreen = ({ route }) => {
           chapterIndex: originalIndex,
           hasNextChapter: originalIndex < chapters.length - 1,
           hasPreviousChapter: originalIndex > 0,
+          fromStart,
         };
 
         const chapterListForNav = chapters.map(c => ({
@@ -1246,12 +1096,12 @@ const ChapterInfoScreen = ({ route }) => {
           settingsDAO: settingsDAO,
           historyDAO: historyDAO,
           progressDAO: progressDAO,
-          jsonSettings: jsonSettings,
           libraryDAO: libraryDAO,
           chapterDAO: chapterDAO,
           kudoHistoryDAO: kudoHistoryDAO,
           workDAO: workDAO,
           chapterTitles: chapterTranslate && {
+            title: work.title,
             language: chapterTranslate.language,
             asked: chapterTranslate.asked,
             revision: chapterTranslate.revision,
@@ -1260,7 +1110,8 @@ const ChapterInfoScreen = ({ route }) => {
         });
       } catch (error) {
         console.error('Error opening chapter reader:', error);
-        showToast(t('screen_work_toast_failed_to_load_chapter'));
+        if (error instanceof RateLimitedError) noticeUnlessShown(error);
+        else showToast(t('screen_work_toast_failed_to_load_chapter'));
       }
     },
     [
@@ -1274,35 +1125,9 @@ const ChapterInfoScreen = ({ route }) => {
       progressDAO,
       workDAO,
       chapterTranslate,
+      stillHere,
       t,
     ],
-  );
-
-  const formatWork = useCallback(
-    work => ({
-      id: work.id,
-      title: work.title,
-      author: work.author,
-      rating: work.rating,
-      category: work.category,
-      warningStatus: work.warningStatus,
-      isCompleted: work.isCompleted,
-      tags: work.tags,
-      warnings: work.warnings,
-      description: work.description,
-      descriptionHTML: work.descriptionHTML,
-      lastUpdated: work.updated
-        ? formatAO3Date(work.updated)
-        : t('general_unknown'),
-      likes: work.kudos,
-      bookmarks: work.bookmarks,
-      words: work.words,
-      views: work.hits,
-      language: work.language,
-      currentChapter: work.currentChapter,
-      chapterCount: work.chapterCount,
-    }),
-    [],
   );
 
   function getTextForNb(nb) {
@@ -1493,7 +1318,7 @@ const ChapterInfoScreen = ({ route }) => {
           ]}
         />
 
-        <TouchableOpacity style={styles.menuItem} onPress={deleteAllChapters} accessibilityRole="button">
+        <TouchableOpacity style={styles.menuItem} onPress={askDeleteAll} accessibilityRole="button">
           <Icon name="delete" size={20} color={currentTheme.warningTextColor} />
           <Text
             style={[styles.menuItemText, { color: currentTheme.warningTextColor }]}
@@ -1508,6 +1333,7 @@ const ChapterInfoScreen = ({ route }) => {
     <Modal
       transparent={true}
       visible={nativeDownloadModalVisible}
+      onDismiss={() => formatsClosedRef.current?.()}
       onRequestClose={() =>
         !nativeDownloadingFormat && setNativeDownloadModalVisible(false)
       }
@@ -1704,54 +1530,48 @@ const ChapterInfoScreen = ({ route }) => {
           selected: liked,
           busy: likeLoading,
         })}
-        {!beside && renderRoundButton({
-          icon: 'info-outline',
-          label: t('screen_work_more_info'),
-          onPress: handleMoreInfo,
-          color: currentTheme.iconColor,
-        })}
       </View>
     );
-  };
-
-  // Words, chapters and state of the work, in one line.
-  const factsLine = () => {
-    return [
-      wordsText(work, t),
-      chaptersText(work, t),
-      t(isWorkComplete(work) ? 'screen_work_complete' : 'screen_work_in_progress'),
-    ].join(' · ');
   };
 
   // The chapters on show stay on show when the work above them goes to their side or back.
   const chapterList = useRef(null);
   const chapterScroll = useRef(0);
-  const infoHeight = useRef(0);
+  // How high the work and the heading of the chapters are where they stand above them, and how
+  // far down the details of the work begin.
+  const heights = useRef({});
+  const detailsTop = useRef(Infinity);
   const wasBeside = useRef(beside);
-  const backUnderInfo = useRef(false);
+  const backUnderInfo = useRef(null);
   const onChapterScroll = useCallback(event => {
     chapterScroll.current = event.nativeEvent.contentOffset.y;
+  }, []);
+  const showUnderInfo = useCallback(() => {
+    const place = backUnderInfo.current;
+    const { info, heading } = heights.current;
+    if (place === null || !info || !heading) return;
+    backUnderInfo.current = null;
+    chapterList.current?.scrollToOffset({ offset: place > 0 ? place + info + heading : 0, animated: false });
   }, []);
   useEffect(() => {
     if (wasBeside.current === beside) return;
     wasBeside.current = beside;
-    backUnderInfo.current = !beside && chapterScroll.current > 0;
-    if (beside) {
-      chapterList.current?.scrollToOffset({
-        offset: Math.max(0, chapterScroll.current - infoHeight.current),
-        animated: false,
-      });
+    if (!beside) {
+      backUnderInfo.current = chapterScroll.current;
+      showUnderInfo();
+      return;
     }
-  }, [beside]);
-  const onInfoLayout = useCallback(event => {
-    infoHeight.current = event.nativeEvent.layout.height;
-    if (!backUnderInfo.current) return;
-    backUnderInfo.current = false;
+    const { info = 0, heading = 0 } = heights.current;
+    heights.current = {};
     chapterList.current?.scrollToOffset({
-      offset: chapterScroll.current + infoHeight.current,
+      offset: Math.max(0, chapterScroll.current - info - heading),
       animated: false,
     });
-  }, []);
+  }, [beside, showUnderInfo]);
+  const measured = (part, event) => {
+    heights.current[part] = event.nativeEvent.layout.height;
+    showUnderInfo();
+  };
 
   const renderChapterItem = useCallback(
     ({ item }) => (
@@ -1773,6 +1593,8 @@ const ChapterInfoScreen = ({ route }) => {
     [currentTheme, handleChapterPress, chapterProgress, showDate, workId, wholeWork.translated, chapterTranslate, fontScale],
   );
 
+  const byline = t('screen_work_by_author', { author: work?.author });
+  const bylineStyle = [styles.workAuthor, { color: currentTheme.secondaryTextColor }];
   const titleAndAuthor = (
     <>
       <ResultTitle
@@ -1781,33 +1603,30 @@ const ChapterInfoScreen = ({ route }) => {
         style={[styles.workTitle, { color: currentTheme.textColor }]}
         accessibilityRole="header"
       />
-      <TouchableOpacity
-        onPress={() => {
-          navigation.push('User', {
-            username: work?.author,
-            currentTheme: currentTheme,
-            setScreens: setScreens,
-            onBack: () => navigation.goBack(),
-            settingsDAO: settingsDAO,
-            historyDAO: historyDAO,
-            progressDAO: progressDAO,
-            kudoHistoryDAO: kudoHistoryDAO,
-            libraryDAO: libraryDAO,
-            workDAO: workDAO,
-            chapterDAO: chapterDAO,
-          });
-        }}
-        accessibilityRole="button"
-      >
-        <Text
-          style={[
-            styles.workAuthor,
-            { color: currentTheme.secondaryTextColor },
-          ]}
+      {hasProfile(work?.author) ? (
+        <TouchableOpacity
+          onPress={() => {
+            navigation.push('User', {
+              username: work?.author,
+              currentTheme: currentTheme,
+              setScreens: setScreens,
+              onBack: () => navigation.goBack(),
+              settingsDAO: settingsDAO,
+              historyDAO: historyDAO,
+              progressDAO: progressDAO,
+              kudoHistoryDAO: kudoHistoryDAO,
+              libraryDAO: libraryDAO,
+              workDAO: workDAO,
+              chapterDAO: chapterDAO,
+            });
+          }}
+          accessibilityRole="button"
         >
-          {t('screen_work_by_author', { author: work?.author })}
-        </Text>
-      </TouchableOpacity>
+          <Text style={bylineStyle}>{byline}</Text>
+        </TouchableOpacity>
+      ) : (
+        <Text style={bylineStyle}>{byline}</Text>
+      )}
     </>
   );
   const info = (
@@ -1823,7 +1642,7 @@ const ChapterInfoScreen = ({ route }) => {
 
       {/* In the table of details beside the chapters. */}
       {!beside && (
-        <Text style={[styles.facts, { color: currentTheme.secondaryTextColor }]}>{factsLine()}</Text>
+        <Text style={[styles.facts, { color: currentTheme.secondaryTextColor }]}>{factLines(work, t)}</Text>
       )}
       {renderActionButtons()}
       <WorkDescription
@@ -1841,6 +1660,17 @@ const ChapterInfoScreen = ({ route }) => {
         />
       ) : null}
     </>
+  );
+
+  const details = (
+    <WorkDetails
+      work={work}
+      translations={detailTranslations}
+      compact={!beside}
+      theme={currentTheme}
+      openTagSearch={openTagSearch}
+      onShowAllTags={() => setAllTagsVisible(true)}
+    />
   );
 
   const chapterHeader = (
@@ -1972,11 +1802,13 @@ const ChapterInfoScreen = ({ route }) => {
     if (nb === -2) {
       startIndex = 0;
     } else {
-      if (!upNext || upNext.finished) {
+      // "Unread" is all of it that is, also before the chapter read last.
+      const from = nb === -1 ? nextUp(chapters, chapterProgress) : upNext;
+      if (!from || from.finished) {
         console.log('Book is finished or fully read.');
         return;
       }
-      startIndex = upNext.index;
+      startIndex = from.index;
     }
 
     const chapToDl = [];
@@ -2019,11 +1851,22 @@ const ChapterInfoScreen = ({ route }) => {
     setDownloadMenuVisible(false);
   }
 
+  // Asked while the menu is open: iOS drops an alert shown while one is closing.
+  function askDeleteAll() {
+    Alert.alert(t('screen_work_delete_all'), t('screen_work_msg_delete_all'), [
+      { text: t('general_cancel'), style: 'cancel' },
+      { text: t('general_delete'), style: 'destructive', onPress: deleteAllChapters },
+    ]);
+  }
+
   async function deleteAllChapters() {
     setDownloadMenuVisible(false);
     for (const chapter of chapters) {
       if (await isDownloaded(workId, chapter.id)) {
         await deleteDownloaded(workId, chapter.id);
+      } else {
+        // One that failed would come with the next start.
+        await forgetDownloads(chapter.id);
       }
     }
   }
@@ -2033,9 +1876,24 @@ const ChapterInfoScreen = ({ route }) => {
     exportingRef.current = true;
     setNativeDownloadingFormat(format);
     try {
-      const { filename } = await exportWork(workId, format, work?.title, {
+      const { filename, path, saveAsType } = await exportWork(workId, format, work?.title, {
         onBlocked: showPauseNotice,
       });
+      if (saveAsType) {
+        // iOS cannot present the save dialog over a list that is closing, so it waits for that.
+        // Android can, and does not say when the list has closed.
+        await new Promise(resolve => {
+          formatsClosedRef.current = resolve;
+          setNativeDownloadModalVisible(false);
+          // The page is gone, and the list with it.
+          if (goneRef.current || Platform.OS !== 'ios') resolve();
+        });
+        // No second line: it names the Downloads folder, and the reader chose the place.
+        if (await saveAs(path, saveAsType)) {
+          Toast.show({ type: 'success', text1: t('screen_work_toast_download_complete') });
+        }
+        return;
+      }
       Toast.show({
         type: 'success',
         text1: t('screen_work_toast_download_complete'),
@@ -2074,13 +1932,14 @@ const ChapterInfoScreen = ({ route }) => {
   async function continueReading() {
     if (!upNext) return;
     setIsLoadingContinue(true);
-    await handleChapterPress(upNext.chapter, upNext.index);
+    await handleChapterPress(upNext.chapter, upNext.index, upNext.finished);
     setIsLoadingContinue(false);
   }
 
   const handleRefresh = async () => {
     // The menu would come back with the page when it has loaded.
     setMenuVisible(false);
+    lookUpAgain();
     try {
       setLoading(true);
       const newWork = await fetchWorkFromWorkID(
@@ -2098,6 +1957,7 @@ const ChapterInfoScreen = ({ route }) => {
         setLoading(false);
         return;
       }
+      await loadPlaces();
       setWork(newWork);
       setChapters(newWork.chapters);
       setLoading(false);
@@ -2119,7 +1979,6 @@ const ChapterInfoScreen = ({ route }) => {
         { backgroundColor: currentTheme.backgroundColor },
       ]}
     >
-      <StatusBar backgroundColor={currentTheme.headerBackground} />
       <View
         style={[
           styles.header,
@@ -2168,6 +2027,7 @@ const ChapterInfoScreen = ({ route }) => {
         chapterIds={chapterIds}
         words={work.words}
         state={wholeWork}
+        language={work.language}
         theme={currentTheme}
         t={t}
       />
@@ -2181,32 +2041,43 @@ const ChapterInfoScreen = ({ route }) => {
             refreshControl={<RefreshControl refreshing={loading} onRefresh={() => handleRefresh()} />}
           >
             {info}
-            {work ? (
-              <WorkDetails
-                work={work}
-                theme={currentTheme}
-                openTagSearch={openTagSearch}
-                onShowAllTags={handleShowAllTags}
-              />
-            ) : null}
+            {details}
           </ScrollView>
         ) : null}
         <View style={styles.page}>
           {beside ? <View style={styles.workInfo}>{chapterHeader}</View> : null}
           <FlatList
             ref={chapterList}
-            onScroll={IS_TABLET ? onChapterScroll : undefined}
-            scrollEventThrottle={100}
-            data={orderedChapters}
-            renderItem={renderChapterItem}
+            renderScrollComponent={props => <ChapterScroll {...props} from={detailsTop} alone={beside} />}
+            onScroll={onChapterScroll}
+            // From 17 on Android would leave out events, the last of a fast fling among them.
+            scrollEventThrottle={16}
+            data={beside ? orderedChapters : headedChapters}
+            // Taken out of sight, Android would no longer count them for ChapterScroll.
+            removeClippedSubviews={false}
+            renderItem={({ item }) =>
+              item === CHAPTERS_HEADING ? (
+                <View style={styles.chaptersHeading} onLayout={event => measured('heading', event)}>
+                  {chapterHeader}
+                </View>
+              ) : (
+                renderChapterItem({ item })
+              )
+            }
             keyExtractor={item =>
               item.id ? String(item.id) : String(item.originalIndex)
             }
             ListHeaderComponent={
               beside ? null : (
-                <View style={styles.workInfo} onLayout={IS_TABLET ? onInfoLayout : undefined}>
+                <View style={styles.workInfo} onLayout={event => measured('info', event)}>
                   {info}
-                  {chapterHeader}
+                  <View
+                    onLayout={event => {
+                      detailsTop.current = event.nativeEvent.layout.y;
+                    }}
+                  >
+                    {details}
+                  </View>
                 </View>
               )
             }
@@ -2228,12 +2099,11 @@ const ChapterInfoScreen = ({ route }) => {
       </View>
 
       <BookDetailsModal
-        book={work ? formatWork(work) : null}
-        isOpen={modalVisible}
-        onClose={() => setModalVisible(false)}
-        mode={modalMode}
+        book={work}
+        isOpen={allTagsVisible}
+        onClose={() => setAllTagsVisible(false)}
+        mode="allTags"
         theme={currentTheme}
-        onShowAllTags={handleShowAllTags}
         openTagSearch={openTagSearch}
       />
 
@@ -2255,7 +2125,6 @@ const styles = StyleSheet.create({
   container: {
     flex: 1,
   },
-  withPanels: { flexDirection: 'row' },
   header: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -2277,6 +2146,7 @@ const styles = StyleSheet.create({
     padding: 16,
     paddingBottom: 0,
   },
+  chaptersHeading: { paddingHorizontal: 16 },
   workTitle: {
     fontSize: 26,
     fontWeight: '600',
@@ -2286,7 +2156,7 @@ const styles = StyleSheet.create({
     fontSize: 15,
     marginBottom: 6,
   },
-  facts: { ...mono, fontSize: 12, marginBottom: 18 },
+  facts: { ...mono, fontSize: 12, lineHeight: 20, marginBottom: 14 },
   actions: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: 8, marginBottom: 16 },
   readButton: {
     flex: 1,

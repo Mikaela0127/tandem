@@ -3,7 +3,11 @@ import React from 'react';
 import { act, create } from 'react-test-renderer';
 import { Alert } from 'react-native';
 import AsyncStorage from '@react-native-async-storage/async-storage';
+import Toast from 'react-native-toast-message';
 import QuickActionsModal from '../../main/components/Library/QuickActionsModal';
+import { RateLimitedError } from '../../main/web/ao3Pace';
+import { bookmark } from '../../main/web/other/bookmarks';
+import { markForLater } from '../../main/web/other/markedLater';
 
 jest.mock('react-native', () => ({
   Alert: { alert: jest.fn() },
@@ -26,9 +30,9 @@ jest.mock('@react-native-async-storage/async-storage', () => ({ getItem: async (
 jest.mock('../../main/components/common/AppModal', () => 'Modal');
 jest.mock('../../main/components/common/Popover', () => 'Popover');
 jest.mock('../../main/components/WorkScreen/CategorySelectionModal', () => 'CategorySelectionModal');
-jest.mock('../../main/web/other/markedLater', () => ({}));
-jest.mock('../../main/web/other/bookmarks', () => ({}));
-jest.mock('../../main/web/other/bookmarkVisibility', () => ({}));
+jest.mock('../../main/web/other/markedLater', () => ({ markForLater: jest.fn() }));
+jest.mock('../../main/web/other/bookmarks', () => ({ bookmark: jest.fn() }));
+jest.mock('../../main/web/other/bookmarkVisibility', () => ({ askBookmarkVisibility: async () => ({ isPrivate: true }) }));
 jest.mock('../../main/storage/dao/WorkDAO', () => ({}));
 
 const libraryDAO = { isInLibrary: async () => true, remove: jest.fn(async () => true) };
@@ -63,6 +67,25 @@ test('Remove takes the work out and closes the dialog', async () => {
   await answer('destructive');
   expect(libraryDAO.remove).toHaveBeenCalledWith('7');
   expect(onClose).toHaveBeenCalled();
+});
+
+test.each([
+  ['Bookmark', bookmark, 'component_quick_actions_button_bookmark', 'component_quick_actions_toast_bookmark_failed_title'],
+  ['Mark for later', markForLater, 'component_quick_actions_button_mark_later', 'component_quick_actions_toast_mark_later_failed_title'],
+])('%s says why it failed, but leaves the notice of a pause where it is', async (_name, request, label, title) => {
+  const press = () =>
+    act(async () =>
+      tree.root
+        .findAllByType('TouchableOpacity')
+        .find(b => b.findAllByProps({ children: label }).length)
+        .props.onPress(),
+    );
+  request.mockRejectedValueOnce(new Error('offline'));
+  await press();
+  expect(Toast.show.mock.calls).toEqual([[{ type: 'error', text1: title, text2: 'offline' }]]);
+  request.mockRejectedValueOnce(new RateLimitedError(Date.now() + 60000));
+  await press();
+  expect(Toast.show).toHaveBeenCalledTimes(1);
 });
 
 test('at a place on an iPad it is a menu that chooses the category itself', async () => {

@@ -26,7 +26,8 @@ import {
   type SqlDb,
   type TranslationRow,
 } from './cache';
-import type { Scheduler } from './scheduler';
+import { idNow } from '../storage/chapterIds';
+import { isRetried, MAX_TRIES, type CancelOptions, type Scheduler } from './scheduler';
 import { findTerms, type GlossaryEntry } from './glossary/match';
 import { toTraditional } from './opencc';
 import {
@@ -64,7 +65,9 @@ export interface SessionProgress {
   done: number; // translated or found in the cache
   failed: number;
   declined: number;
-  running: boolean; // batches queued or in flight; false while waiting for approval
+  // Batches queued or in flight; false while waiting for approval. In a stopped chapter: those for
+  // paragraphs that the reader has asked for since.
+  running: boolean;
   error: TranslationError | null; // a stop: wrong key, no balance, quota used up
   stopped: boolean; // the reader pressed stop
   approval: PendingWork | null; // waiting for approve() before anything is sent
@@ -91,6 +94,9 @@ export interface SessionDeps {
   // Keeps a job's scheduler entries apart from the reader's for the same chapter, so
   // one never cancels the other's requests.
   tagPrefix?: string;
+  // What is stored for a paragraph while its request is out stays. For a job: it fills in what has no
+  // translation, and the reader can have chosen another engine since.
+  keepExisting?: boolean;
   // Whether translations made by this provider (a cache row's provider id, or
   // providerId above) must be shown with a credit line (main/translation/attribution.ts).
   // With it, apply commands carry `credit`; the credit then follows the translations on
@@ -175,6 +181,7 @@ export interface ReaderSession {
   onSegments(raw: unknown): Promise<void>;
   onVisible(first: unknown, last: unknown): void;
   retry(seg: unknown): void;
+  retryFailed(): void; // the paragraphs progress().failed counts
   retranslate(seg: unknown): void;
   retranslateChapter(): void;
   retranslateStale(): void; // the paragraphs progress().stale counts
@@ -199,8 +206,9 @@ const APPLY_CHUNK = 50;
 // Retry rounds for segments a batch did not return (6.2 step 4): batches of half the
 // size, then a quarter, then one segment each; after that the segment is failed.
 const MAX_ATTEMPTS = 4;
-// Halting errors: nothing more is sent until the reader acts (design 4.4, 6.4).
-const HALTING = new Set(['auth', 'payment', 'bad_request', 'not_found', 'quota']);
+// Halting errors: nothing more is sent until the reader acts (design 4.4, 6.4). 'rate_limit' comes
+// only when the scheduler has given up after several pauses, and refuses everything until resume().
+const HALTING = new Set(['auth', 'payment', 'bad_request', 'not_found', 'quota', 'rate_limit']);
 const DECLINING = new Set(['refusal', 'content_filter']);
 
 interface Part {
@@ -208,6 +216,11 @@ interface Part {
   seg: number;
   text: string;
   attempt: number;
+  // How often it was sent and came to nothing for a reason that has nothing to do with it (MAX_TRIES).
+  // The scheduler counts that by request; a paragraph that goes to another session and back has several.
+  tries: number;
+  // What it was sent in last. Queued anew since, it does not come back from there.
+  batch: Part[] | null;
 }
 
 interface SegInfo {
@@ -219,6 +232,9 @@ interface SegInfo {
   partTexts: (string | null)[];
   translation: string | null;
   state: SegState | 'pending' | 'skipped';
+  byHand: boolean; // the reader has asked for this one: it goes without the question about the cost
+  // Sent again only as its translation is out of date: one made since as it would be made here will do.
+  outdated: boolean;
   // The glossary key its translation was made with, and its prompt version.
   gkey: string | null;
   promptVersion: number;
@@ -268,16 +284,44 @@ function asSeg(v: unknown): number | null {
   return typeof v === 'number' && Number.isSafeInteger(v) && v >= 0 && v < 1_000_000 ? v : null;
 }
 
+// The requests that are out, of every session. The one that sent a request can be gone when its answer
+// comes (keepDetached), and a job can translate the chapter that is open: what one has sent, the others
+// wait for, and then take from the cache.
+interface Sent {
+  by: string;
+  db: SqlDb;
+  chapter: () => string;
+  engine: string; // the provider and its model
+  told: string; // what these were told apart from the text
+  parts: Map<string, number>; // their names (nameOf), and the index each has in the request
+}
+const sentNow = new Map<string, Sent>(); // by request key
+const sessions = new Set<(sent: Sent, result?: BatchResult) => void>();
+// Rejects a request that is not to be sent as it is when its turn has come: another session has sent some
+// of it, or that has been tried often enough.
+const NOT_LIKE_THIS = new TranslationError('aborted');
+
+// After its translations are stored, or when none will come of it.
+function ended(requestKey: string, result?: BatchResult) {
+  const sent = sentNow.get(requestKey);
+  if (!sent) return;
+  sentNow.delete(requestKey);
+  for (const tell of [...sessions]) tell(sent, result);
+}
+
 let sessionCount = 0;
 
 export function createReaderSession(input: SessionInput, deps: SessionDeps): ReaderSession {
   const now = deps.now ?? (() => Date.now());
   const key = input.key;
-  const chapterTag = `${deps.tagPrefix ?? ''}${key.workId}:${key.chapterId}:${key.target}`;
-  // What this session's scheduler waiters are cancelled by: its own, so a second session
-  // of the same chapter (the reader opened on it twice) never cancels this one's
-  // requests. Request keys stay per chapter, so identical batches still go once.
-  const cancelTag = `${chapterTag}#${++sessionCount}`;
+  // Asked each time: the only chapter of a work gets another id when the second one comes.
+  const chapter = () => `${key.workId}:${idNow(key.chapterId)}:${key.target}`;
+  // What this session's requests are known and cancelled by: its own, so a second session
+  // of the same chapter (the reader opened on it twice) never cancels them.
+  const cancelTag = `${deps.tagPrefix ?? ''}${chapter()}#${++sessionCount}`;
+  // For what was asked for by hand, in requests of its own: "Not now", as the answer to the question
+  // about the cost, is not about that.
+  const handTag = `${cancelTag}!`;
   const kinds = input.kinds ?? KINDS;
   let glossary = input.glossary;
   const segs = new Map<number, SegInfo>();
@@ -288,15 +332,29 @@ export function createReaderSession(input: SessionInput, deps: SessionDeps): Rea
   let inFlight = 0;
   let disposed = false;
   let stopped = false;
+  const asked = new Set<number>(); // paragraphs that go although the chapter is stopped
   let halt: TranslationError | null = null;
   let view = { first: 0, last: 0 };
   let force = new Set<number>(); // segments to translate even if cached
-  let generation = 0; // bumped by stop/retranslate so stale results are dropped
+  // Bumped by stop/retranslate so stale results are dropped, by tag.
+  const generation = { [cancelTag]: 0, [handTag]: 0 };
   let listGen = 0; // bumped by each segment list, so an older list waiting on the cache stops
   let approved = false; // the current list or chapter retranslation was approved
   let awaiting: PendingWork | null = null; // waiting for approve()
+  // Parts that other sessions' requests were out for and that were not looked at since, with what came if
+  // it was made as here. The cache has it too, but neither one part of a paragraph nor on a full phone.
+  // Some can come before the page's list.
+  const arrived = new Map<string, string | undefined>();
+  let looking = false;
+  let held = new Set<number>(); // paragraphs whose status line says so while they wait for another session
 
   const maxInFlight = Math.max(1, Math.min(8, Math.floor(deps.limits.concurrency) || 1) * 2);
+
+  const goes = (p: Part) => !stopped || asked.has(p.seg);
+  const alone = (seg: number) => asked.has(seg) && segs.get(seg)?.byHand === true;
+  // To be translated anew, whatever there is.
+  const anew = (seg: number) => force.has(seg) && !segs.get(seg)!.outdated;
+  const askedLeft = () => [...asked].some(seg => segs.get(seg)?.state === 'pending');
 
   function progress(): SessionProgress {
     let total = 0;
@@ -319,7 +377,7 @@ export function createReaderSession(input: SessionInput, deps: SessionDeps): Rea
       done,
       failed,
       declined,
-      running: !stopped && !halt && !awaiting && (queue.length > 0 || inFlight > 0),
+      running: !halt && !awaiting && (stopped ? askedLeft() : queue.length > 0 || inFlight > 0),
       error: halt,
       stopped,
       approval: awaiting ? { ...awaiting } : null,
@@ -335,7 +393,7 @@ export function createReaderSession(input: SessionInput, deps: SessionDeps): Rea
     return paragraphGlossaryKey(source, glossary.entries, deps.adapter.kind);
   }
 
-  function staleness(s: SegInfo): 'prompt' | 'glossary' | null {
+  function staleness(s: Pick<SegInfo, 'source' | 'gkey' | 'promptVersion'>): 'prompt' | 'glossary' | null {
     if (s.promptVersion !== PROMPT_VERSION) return 'prompt';
     const current = currentKey(s.source);
     return current !== undefined && current !== s.gkey ? 'glossary' : null;
@@ -354,7 +412,14 @@ export function createReaderSession(input: SessionInput, deps: SessionDeps): Rea
   }
 
   function report() {
-    if (!disposed) deps.onProgress(progress());
+    if (disposed) return;
+    const { running } = progress();
+    const queued = new Set(queue.map(p => p.seg));
+    const waiting = new Set(running ? queue.filter(p => goes(p) && sentElsewhere(p)).map(p => p.seg) : []);
+    setStates([...waiting].filter(seg => !held.has(seg)), 'waiting');
+    setStates([...held].filter(seg => !waiting.has(seg) && queued.has(seg)), 'none');
+    held = waiting;
+    deps.onProgress(progress());
   }
 
   // deps.credit by provider id, asked once per provider.
@@ -398,13 +463,15 @@ export function createReaderSession(input: SessionInput, deps: SessionDeps): Rea
   }
 
   // 'failed' and 'declined' change the segment's state; 'waiting' and 'none' only
-  // change what the page shows.
+  // change what the page shows, and not for a paragraph that has failed: another part
+  // of it may still be on its way.
   function setStates(list: number[], state: WireState) {
     const items: { seg: number; state: WireState }[] = [];
     for (const seg of list) {
       const s = segs.get(seg);
       if (!s) continue;
       if (state === 'failed' || state === 'declined') s.state = state;
+      else if (s.state === 'failed' || s.state === 'declined') continue;
       items.push({ seg, state });
     }
     if (items.length) send({ cmd: 'state', items });
@@ -416,19 +483,32 @@ export function createReaderSession(input: SessionInput, deps: SessionDeps): Rea
     return segs.get(p.seg)?.parts.includes(p) === true;
   }
 
+  // The parts of a batch that nothing else has been done about since.
+  const leftOf = (batch: Part[]) => batch.filter(p => live(p) && p.batch === batch);
+
   // Parts that were in flight go back to the queue, without a status line.
-  function backToPending(batch: Part[]) {
-    const back = batch.filter(p => live(p) && segs.get(p.seg)!.state === 'pending' && !queue.includes(p));
-    queue.push(...back);
-    setStates([...new Set(batch.filter(live).map(p => p.seg))], 'none');
+  function backToPending(parts: Part[]) {
+    queue.push(...parts.filter(p => segs.get(p.seg)!.state === 'pending' && !queue.includes(p)));
+    setStates([...new Set(parts.map(p => p.seg))], 'none');
+  }
+
+  function cancel(tags: string[], options?: CancelOptions) {
+    for (const tag of tags) {
+      generation[tag] += 1;
+      deps.scheduler.cancelChapter(tag, options);
+    }
   }
 
   function enqueue(s: SegInfo) {
+    s.byHand = false;
+    s.outdated = false;
     s.translation = force.has(s.seg) ? s.translation : null;
     s.partTexts = s.parts.map(() => null);
     s.state = 'pending';
     for (const p of s.parts) {
       p.attempt = 0;
+      p.tries = 0;
+      p.batch = null;
       queue.push(p);
     }
   }
@@ -449,13 +529,101 @@ export function createReaderSession(input: SessionInput, deps: SessionDeps): Rea
     return out;
   }
 
+  const hashOf = (p: Part) => segs.get(p.seg)!.hash;
+  const nameOf = (p: Part) => `${hashOf(p)}/${segs.get(p.seg)!.parts.indexOf(p)}`;
+  const engine = `${deps.providerId}\n${deps.adapter.model}`;
+  const told = () => JSON.stringify([input.instructions, glossary?.rev]);
+
+  const isOthers = (sent: Sent) => sent.by !== cancelTag && sent.db === deps.db && sent.chapter() === chapter();
+
+  // Whether another session's request has brought this part's paragraph, or is out for it. What the
+  // reader asks for by hand is sent all the same, and so is what another engine has: that can be the slow
+  // one that the reader has just replaced.
+  function sentElsewhere(p: Part): boolean {
+    if (anew(p.seg) || segs.get(p.seg)!.byHand) return false;
+    if (arrived.has(nameOf(p))) return true;
+    return [...sentNow.values()].some(
+      sent =>
+        isOthers(sent) &&
+        sent.engine === engine &&
+        sent.parts.has(nameOf(p)) &&
+        (!force.has(p.seg) || sent.told === told()),
+    );
+  }
+
+  function onEnded(sent: Sent, result?: BatchResult) {
+    if (!isOthers(sent)) return;
+    const same = sent.engine === engine && sent.told === told();
+    for (const [name, index] of sent.parts) arrived.set(name, same ? result?.translations.get(index) : undefined);
+    if (queue.some(p => sent.parts.has(nameOf(p)))) pump();
+  }
+  sessions.add(onEnded);
+
+  async function takeArrived() {
+    looking = true;
+    // The others are in batches that wait for their turn, and are looked at then.
+    const texts = new Map<Part, string>();
+    for (const p of queue) {
+      const text = arrived.get(nameOf(p));
+      if (text) texts.set(p, text);
+      arrived.delete(nameOf(p));
+    }
+    const list = listGen;
+    const used = glossary;
+    const cached = await lookupChapter(deps.db, key).catch(() => new Map<string, CachedSegment>());
+    looking = false;
+    if (disposed) return;
+    if (list === listGen) {
+      const queued = new Set(queue.map(p => p.seg));
+      const fits = (s: SegInfo) => {
+        const hit = cached.get(s.hash);
+        return !!hit && !staleness({ source: s.source, gkey: hit.glossaryRev ?? null, promptVersion: hit.promptVersion });
+      };
+      showCached(
+        [...queued].filter(seg => !anew(seg)).map(seg => segs.get(seg)!).filter(s => !s.outdated || fits(s)),
+        cached,
+      );
+      queue = queue.filter(p => segs.get(p.seg)!.state === 'pending');
+      const finished = [...texts].filter(([p]) => queue.includes(p) && !anew(p.seg) && fill(p, texts.get(p)!));
+      queue = queue.filter(p => !texts.has(p) || anew(p.seg));
+      if (!queue.some(p => goes(p) && !alone(p.seg))) awaiting = null;
+      await finish(finished.map(([p]) => segs.get(p.seg)!), used, deps.adapter.model);
+      report();
+    }
+    pump();
+  }
+
+  // Puts the translation of a part in its place. True if it was the last one of its paragraph.
+  function fill(p: Part, text: string): boolean {
+    const s = segs.get(p.seg)!;
+    s.partTexts[s.parts.indexOf(p)] = text;
+    if (!s.partTexts.every(t => t != null)) return false;
+    // Parts are Chinese sentences: joined without a separator.
+    s.translation = s.partTexts.join('');
+    s.state = 'done';
+    return true;
+  }
+
   function pump() {
-    if (disposed || stopped || halt || awaiting) return;
-    while (inFlight < maxInFlight && queue.length) {
-      queue.sort((a, b) => distance(a.seg) - distance(b.seg) || a.seg - b.seg || a.id - b.id);
+    if (disposed || halt || looking || (stopped && !askedLeft())) return;
+    if (queue.some(p => goes(p) && arrived.has(nameOf(p)))) {
+      takeArrived();
+      return;
+    }
+    const free = (p: Part) => goes(p) && (!awaiting || alone(p.seg));
+    if (awaiting && !queue.some(free)) return;
+    const given = new Set(queue.filter(p => free(p) && p.tries >= MAX_TRIES).map(p => p.seg));
+    if (given.size) {
+      queue = queue.filter(p => !given.has(p.seg));
+      setStates([...given], 'failed');
+    }
+    while (inFlight < maxInFlight) {
+      const ready = queue.filter(p => free(p) && !sentElsewhere(p));
+      if (!ready.length) break;
+      ready.sort((a, b) => distance(a.seg) - distance(b.seg) || a.seg - b.seg || a.id - b.id);
       // Retried parts travel only with parts of the same round, in smaller batches.
-      const round = queue[0].attempt;
-      const pool = queue.filter(p => p.attempt === round);
+      const round = ready[0].attempt;
+      const pool = ready.filter(p => p.attempt === round && alone(p.seg) === alone(ready[0].seg));
       const batchSegments =
         round >= 3 ? 1 : Math.max(1, Math.floor(deps.limits.batchSegments / 2 ** round));
       const asSegments: Segment[] = pool.map(p => ({ index: p.id, text: p.text, hash: '' }));
@@ -470,7 +638,10 @@ export function createReaderSession(input: SessionInput, deps: SessionDeps): Rea
 
   function sendBatch(batch: Part[]) {
     inFlight += 1;
-    const gen = generation;
+    for (const p of batch) p.batch = batch;
+    const tag = alone(batch[0].seg) ? handTag : cancelTag;
+    const gen = generation[tag];
+    const current = () => gen === generation[tag];
     const segments: Segment[] = batch.map(p => ({ index: p.id, text: p.text, hash: segs.get(p.seg)!.hash }));
     const sourceChars = segments.reduce((n, s) => n + plainChars(s.text), 0);
     setStates([...new Set(batch.map(p => p.seg))], 'waiting');
@@ -485,31 +656,50 @@ export function createReaderSession(input: SessionInput, deps: SessionDeps): Rea
       const s = segs.get(seg)!;
       return { seg, hash: s.hash, source: s.source, partIds: s.parts.map(q => q.id), forced: force.has(seg) };
     });
+    const keep = (result: BatchResult) => keepSent(sent, sentAt, deletionsAtSend, result, used);
+    const requestKey = `${cancelTag}:${batch.map(p => `${hashOf(p)}/${p.id}`).join(',')}`;
+    const parts = new Map(batch.map(p => [nameOf(p), p.id]));
     deps.scheduler
       .submit({
-        key: `${chapterTag}:${batch.map(p => `${segs.get(p.seg)!.hash}/${p.id}`).join(',')}`,
-        chapterId: cancelTag,
+        key: requestKey,
+        chapterId: tag,
         priority,
         sourceChars,
-        run: signal => {
+        run: async signal => {
+          if (batch.some(p => live(p) && (sentElsewhere(p) || p.tries >= MAX_TRIES))) throw NOT_LIKE_THIS;
           used = glossary;
-          return deps.adapter.translateBatch({
-            segments,
-            target: key.target,
-            work: input.work,
-            terms: used ? findTerms(segments.map(s => plainText(s.text)).join('\n'), used.entries) : [],
-            previous: previousContext(batch[0].seg),
-            instructions: input.instructions,
-            signal,
-          });
+          sentNow.set(requestKey, { by: cancelTag, db: deps.db, chapter, engine, told: told(), parts });
+          const cameToNothing = (counts: boolean) => {
+            if (counts) for (const p of batch) p.tries += 1;
+            ended(requestKey);
+          };
+          // An engine may not hear that it was stopped, or that its time is up.
+          signal.addEventListener('abort', () => cameToNothing(true));
+          try {
+            return await deps.adapter.translateBatch({
+              segments,
+              target: key.target,
+              work: input.work,
+              terms: used ? findTerms(segments.map(s => plainText(s.text)).join('\n'), used.entries) : [],
+              previous: previousContext(batch[0].seg),
+              instructions: input.instructions,
+              signal,
+            });
+          } catch (e) {
+            // Else the next attempt can be out already.
+            if (!signal.aborted) cameToNothing(isRetried(e));
+            throw e;
+          }
         },
         onDetachedResult: result => {
-          keepDetached(sent, sentAt, deletionsAtSend, sourceChars, result, used).catch(() => undefined);
+          keepDetached(sourceChars, result, keep)
+            .catch(() => undefined)
+            .finally(() => ended(requestKey, result));
         },
       })
       .then(
-        result => onResult(gen, batch, sourceChars, result, used),
-        error => onError(gen, batch, error),
+        result => onResult(current, batch, sourceChars, result, used, keep).finally(() => ended(requestKey, result)),
+        error => (error === NOT_LIKE_THIS ? backToPending(leftOf(batch)) : onError(current, batch, error)),
       )
       .finally(() => {
         inFlight -= 1;
@@ -518,11 +708,12 @@ export function createReaderSession(input: SessionInput, deps: SessionDeps): Rea
   }
 
   async function onResult(
-    gen: number,
+    current: () => boolean,
     batch: Part[],
     sourceChars: number,
     result: BatchResult,
     used: SessionInput['glossary'],
+    keep: (result: BatchResult) => Promise<void>,
   ) {
     try {
       await recordUsage(deps.db, {
@@ -537,7 +728,10 @@ export function createReaderSession(input: SessionInput, deps: SessionDeps): Rea
     } catch {
       // Usage is a record, not a reason to drop translations that were paid for.
     }
-    if (disposed) return;
+    if (disposed) {
+      await keep(result);
+      return;
+    }
     const finished: SegInfo[] = [];
     const missing: Part[] = [];
     for (const p of batch) {
@@ -546,19 +740,27 @@ export function createReaderSession(input: SessionInput, deps: SessionDeps): Rea
       if (s.state === 'done' && !force.has(s.seg)) continue;
       const text = result.translations.get(p.id);
       if (text) {
-        const i = s.parts.indexOf(p);
-        s.partTexts[i] = text;
-        if (s.partTexts.every(t => t != null)) {
-          // Parts are Chinese sentences: joined without a separator.
-          s.translation = s.partTexts.join('');
-          s.state = 'done';
+        if (fill(p, text)) {
           finished.push(s);
           queue = queue.filter(q => q.seg !== s.seg);
         }
-      } else {
+      } else if (p.batch === batch) {
         missing.push(p);
       }
     }
+    await finish(finished, used, result.model || deps.adapter.model);
+    if (missing.length) {
+      if (current()) {
+        requeueMissing(missing, result.finish === 'refused' || result.finish === 'filtered');
+      } else {
+        backToPending(missing);
+      }
+    }
+    report();
+  }
+
+  // Stores and shows paragraphs whose last part has come.
+  async function finish(finished: SegInfo[], used: SessionInput['glossary'], model: string) {
     if (finished.length) {
       try {
         await writeTranslations(
@@ -571,9 +773,10 @@ export function createReaderSession(input: SessionInput, deps: SessionDeps): Rea
           }),
           {
             providerId: deps.providerId,
-            model: result.model || deps.adapter.model,
+            model,
             promptVersion: PROMPT_VERSION,
             now: now(),
+            keepExisting: deps.keepExisting,
           },
         );
       } catch {
@@ -599,14 +802,6 @@ export function createReaderSession(input: SessionInput, deps: SessionDeps): Rea
       // The glossary may have changed while the batch was out.
       sendStale(finished, false);
     }
-    if (missing.length) {
-      if (gen === generation) {
-        requeueMissing(missing, result.finish === 'refused' || result.finish === 'filtered');
-      } else {
-        backToPending(missing);
-      }
-    }
-    report();
   }
 
   // A batch that was already sent when the session left the chapter or got a new
@@ -617,18 +812,14 @@ export function createReaderSession(input: SessionInput, deps: SessionDeps): Rea
   // batches the later one wins. Nothing is stored if the reader deleted translations
   // after it was sent.
   async function keepDetached(
-    sent: { seg: number; hash: string; source: string; partIds: number[]; forced: boolean }[],
-    sentAt: number,
-    deletionsAtSend: number,
     sourceChars: number,
     result: BatchResult,
-    used: SessionInput['glossary'],
+    keep: (result: BatchResult) => Promise<void>,
   ) {
-    const model = result.model || deps.adapter.model;
     try {
       await recordUsage(deps.db, {
         providerId: deps.providerId,
-        model,
+        model: result.model || deps.adapter.model,
         workId: key.workId,
         chapterId: key.chapterId,
         sourceChars,
@@ -638,6 +829,17 @@ export function createReaderSession(input: SessionInput, deps: SessionDeps): Rea
     } catch {
       // A record only.
     }
+    await keep(result);
+  }
+
+  async function keepSent(
+    sent: { seg: number; hash: string; source: string; partIds: number[]; forced: boolean }[],
+    sentAt: number,
+    deletionsAtSend: number,
+    result: BatchResult,
+    used: SessionInput['glossary'],
+  ) {
+    const model = result.model || deps.adapter.model;
     const rows = { keep: [] as TranslationRow[], replace: [] as TranslationRow[] };
     for (const s of sent) {
       const texts = s.partIds.map(id => result.translations.get(id));
@@ -678,33 +880,33 @@ export function createReaderSession(input: SessionInput, deps: SessionDeps): Rea
     if (retried.length) setStates(retried, 'none');
   }
 
-  function onError(gen: number, batch: Part[], error: unknown) {
+  function onError(current: () => boolean, batch: Part[], error: unknown) {
     if (disposed) return;
     const e = error instanceof TranslationError ? error : new TranslationError('bad_output');
-    const current = batch.filter(live);
-    if (gen !== generation) {
+    const left = leftOf(batch);
+    if (!current()) {
       // Stopped, superseded or cancelled by this session: back to pending, without a
       // status line.
-      backToPending(current);
+      backToPending(left);
     } else if (e.kind === 'aborted') {
       // Aborted by something other than this session, whose own stop, cancel and new
       // list bump the generation first: a disposed scheduler, or an engine that gave up
       // by itself. Sending again may be refused at once, every time, so the paragraphs
       // fail instead of going back to the queue; the reader can retry them.
-      const failed = [...new Set(current.map(p => p.seg))];
+      const failed = [...new Set(left.map(p => p.seg))];
       queue = queue.filter(p => !failed.includes(p.seg));
       setStates(failed, 'failed');
     } else if (HALTING.has(e.kind)) {
       halt = e;
-      backToPending(current);
+      backToPending(left);
     } else if (DECLINING.has(e.kind)) {
-      requeueMissing(current, true);
+      requeueMissing(left, true);
     } else if (e.kind === 'context_length' || e.kind === 'bad_output') {
-      requeueMissing(current, false);
+      requeueMissing(left, false);
     } else {
       // Network trouble or timeouts after the scheduler's own retries: the reader can
       // retry each paragraph from its chip.
-      setStates([...new Set(current.map(p => p.seg))], 'failed');
+      setStates([...new Set(left.map(p => p.seg))], 'failed');
     }
     report();
   }
@@ -713,9 +915,17 @@ export function createReaderSession(input: SessionInput, deps: SessionDeps): Rea
   // says no (or throws), nothing is sent until approve().
   function proceed() {
     awaiting = null;
-    if (deps.approve && !approved && !disposed && !stopped && !halt && queue.length) {
-      const pending: PendingWork = { chars: 0, segments: queue.length };
-      for (const p of queue) pending.chars += plainChars(p.text);
+    const going = queue.filter(goes);
+    // Stopped before the list came: nothing is sent, but resume must be offered.
+    if (stopped && !going.length) {
+      report();
+      return;
+    }
+    // In a stopped chapter the answer is for what is asked for now, not for the rest.
+    const asking = going.filter(p => !alone(p.seg));
+    if (deps.approve && (stopped || !approved) && !disposed && !halt && asking.length) {
+      const pending: PendingWork = { chars: 0, segments: asking.length };
+      for (const p of asking) pending.chars += plainChars(p.text);
       let ok = false;
       try {
         ok = deps.approve({ ...pending }) === true;
@@ -725,21 +935,39 @@ export function createReaderSession(input: SessionInput, deps: SessionDeps): Rea
       if (!ok) {
         awaiting = pending;
         report();
+        // Of it another session can have finished some, or all; and what was asked for by hand goes.
+        pump();
         return;
       }
-      approved = true;
+      if (!stopped) approved = true;
     }
     pump();
+  }
+
+  function showCached(list: SegInfo[], cached: Map<string, CachedSegment>) {
+    const hits = list.filter(s => cached.has(s.hash));
+    for (const s of hits) {
+      const hit = cached.get(s.hash)!;
+      s.translation = hit.translation;
+      s.state = 'done';
+      s.gkey = hit.glossaryRev ?? null;
+      s.promptVersion = hit.promptVersion;
+      s.by = hit.providerId;
+      force.delete(s.seg);
+    }
+    if (hits.length) {
+      send(applyCommand(hits.map(s => ({ seg: s.seg, text: s.translation! }))));
+      sendStale(hits, false);
+    }
   }
 
   async function onSegments(raw: unknown) {
     if (disposed || segmentListProblem(raw) || !Array.isArray(raw)) return;
     // A later list replaces this one, even while this one waits for the cache.
-    generation += 1;
     const list = ++listGen;
     approved = false;
     awaiting = null;
-    deps.scheduler.cancelChapter(cancelTag, { finishSent: true });
+    cancel([cancelTag, handTag], { finishSent: true });
     segs.clear();
     order.length = 0;
     partsById.clear();
@@ -751,7 +979,7 @@ export function createReaderSession(input: SessionInput, deps: SessionDeps): Rea
       if (seg == null || segs.has(seg) || typeof text !== 'string' || !text.trim()) continue;
       if (text.length > MAX_SEGMENT_CHARS || !KINDS.has(kind)) continue;
       const parts = splitLongText(text).map(t => {
-        const p: Part = { id: nextPartId++, seg, text: t, attempt: 0 };
+        const p: Part = { id: nextPartId++, seg, text: t, attempt: 0, tries: 0, batch: null };
         partsById.set(p.id, p);
         return p;
       });
@@ -764,6 +992,8 @@ export function createReaderSession(input: SessionInput, deps: SessionDeps): Rea
         partTexts: parts.map(() => null),
         translation: null,
         state: kinds.has(kind) ? 'pending' : 'skipped',
+        byHand: false,
+        outdated: false,
         gkey: null,
         promptVersion: PROMPT_VERSION,
         by: null,
@@ -771,6 +1001,8 @@ export function createReaderSession(input: SessionInput, deps: SessionDeps): Rea
       order.push(seg);
     }
     order.sort((a, b) => a - b);
+    held.clear();
+    asked.clear();
     let cached = new Map<string, CachedSegment>();
     try {
       cached = await lookupChapter(deps.db, key);
@@ -778,26 +1010,9 @@ export function createReaderSession(input: SessionInput, deps: SessionDeps): Rea
       // No cache: everything is translated again.
     }
     if (disposed || list !== listGen) return;
-    const hits: { seg: number; text: string }[] = [];
-    for (const seg of order) {
-      const s = segs.get(seg)!;
-      if (s.state === 'skipped') continue;
-      const hit = cached.get(s.hash);
-      if (hit && !force.has(seg)) {
-        s.translation = hit.translation;
-        s.state = 'done';
-        s.gkey = hit.glossaryRev ?? null;
-        s.promptVersion = hit.promptVersion;
-        s.by = hit.providerId;
-        hits.push({ seg, text: hit.translation });
-      } else {
-        enqueue(s);
-      }
-    }
-    if (hits.length) {
-      send(applyCommand(hits));
-      sendStale(hits.map(h => segs.get(h.seg)!), false);
-    }
+    const wanted = order.map(seg => segs.get(seg)!).filter(s => s.state !== 'skipped');
+    showCached(wanted.filter(s => !force.has(s.seg)), cached);
+    for (const s of wanted) if (s.state !== 'done') enqueue(s);
     proceed();
   }
 
@@ -806,7 +1021,9 @@ export function createReaderSession(input: SessionInput, deps: SessionDeps): Rea
     if (!s || s.state === 'skipped') return;
     if (s.state === 'pending') return; // queued or in flight already
     if (forced) force.add(seg);
+    asked.add(seg);
     enqueue(s);
+    s.byHand = true;
     pump();
   }
 
@@ -823,13 +1040,26 @@ export function createReaderSession(input: SessionInput, deps: SessionDeps): Rea
       const s = n == null ? null : segs.get(n);
       if (s && (s.state === 'failed' || s.state === 'declined')) requeueSegment(n!, false);
     },
+    // Not by hand, as retry(): what a job has out for them meanwhile is waited for, and as they can be
+    // the whole chapter, the reader is asked about the cost again.
+    retryFailed() {
+      const failed = [...segs.values()].filter(s => s.state === 'failed');
+      if (!failed.length) return;
+      for (const s of failed) {
+        const { outdated } = s;
+        enqueue(s);
+        s.outdated = outdated; // what another reader has out for it is waited for, as it was before
+      }
+      setStates(failed.map(s => s.seg), 'none');
+      approved = false;
+      proceed();
+    },
     retranslate(seg) {
       const n = asSeg(seg);
       if (n != null && segs.get(n)?.state === 'done') requeueSegment(n, true);
     },
     retranslateChapter() {
-      generation += 1;
-      deps.scheduler.cancelChapter(cancelTag);
+      cancel([cancelTag, handTag]);
       queue = [];
       for (const seg of order) {
         const s = segs.get(seg)!;
@@ -837,38 +1067,52 @@ export function createReaderSession(input: SessionInput, deps: SessionDeps): Rea
         force.add(seg);
         enqueue(s);
       }
+      // What was on its way is not: the reader may say no.
+      setStates(order, 'none');
       stopped = false;
       approved = false;
       proceed();
     },
     stop() {
-      if (stopped) return;
+      if (stopped && !asked.size) return;
       stopped = true;
+      // As the answer to the question about the cost it is not about what was asked for by hand, unless
+      // that has met an error.
+      const stay = awaiting && !halt ? [...asked].filter(seg => alone(seg) && segs.get(seg)!.state === 'pending') : [];
+      asked.clear();
+      for (const seg of stay) asked.add(seg);
+      halt = null;
+      if (awaiting) approved = false; // what it was about is in the queue with the rest
       awaiting = null;
-      generation += 1;
-      deps.scheduler.cancelChapter(cancelTag);
+      cancel(stay.length ? [cancelTag] : [cancelTag, handTag]);
       report();
     },
     resume() {
-      stopped = false;
+      // After an error goes on what was going on: in a stopped chapter only what was asked for since, if
+      // anything of that is left.
+      if (!halt) stopped = false;
+      if (awaiting) approved = false;
       halt = null;
+      for (const p of partsById.values()) p.tries = 0;
       deps.scheduler.resume();
       proceed();
     },
     approve() {
       if (disposed || !awaiting) return;
       awaiting = null;
-      approved = true;
+      if (!stopped) approved = true;
       if (halt) report();
       else pump();
     },
     dispose() {
       if (disposed) return;
-      generation += 1;
-      deps.scheduler.cancelChapter(cancelTag, { finishSent: true });
+      cancel([cancelTag, handTag], { finishSent: true });
       disposed = true;
+      sessions.delete(onEnded);
     },
     setGlossary(next) {
+      // What came was made with the old one; the cache says of each paragraph whether that matters.
+      if (next?.rev !== glossary?.rev) for (const name of arrived.keys()) arrived.set(name, undefined);
       glossary = next;
       sendStale([...segs.values()], true);
       report();
@@ -879,12 +1123,13 @@ export function createReaderSession(input: SessionInput, deps: SessionDeps): Rea
         const s = segs.get(seg)!;
         if (s.state !== 'done' || !staleness(s)) continue;
         force.add(seg);
+        asked.add(seg);
         enqueue(s);
+        s.outdated = true;
         any = true;
       }
       if (!any) return;
-      stopped = false;
-      approved = false;
+      if (!stopped) approved = false;
       proceed();
     },
     texts(seg) {

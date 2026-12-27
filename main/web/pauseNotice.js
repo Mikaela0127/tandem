@@ -8,17 +8,19 @@ import i18n from 'i18next';
 const COALESCE_MS = 2000;
 let lastShown = -Infinity;
 
+/** What a reader is told about a pause until `retryAt`. */
+export const pauseText = retryAt => ({
+  title: i18n.t('ao3_rate_limited_title'),
+  body: i18n.t('ao3_rate_limited_body', { minutes: Math.max(1, Math.ceil((retryAt - Date.now()) / 60000)) }),
+});
+
 export function showPauseNotice(retryAt) {
   const t = Date.now();
   // A clock set back (t < lastShown) does not silence notices.
   if (t >= lastShown && t - lastShown < COALESCE_MS) return;
   lastShown = t;
-  const minutes = Math.max(1, Math.ceil((retryAt - t) / 60000));
-  Toast.show({
-    type: 'info',
-    text1: i18n.t('ao3_rate_limited_title'),
-    text2: i18n.t('ao3_rate_limited_body', { minutes }),
-  });
+  const { title, body } = pauseText(retryAt);
+  Toast.show({ type: 'info', text1: title, text2: body });
 }
 
 // For a screen that caught a RateLimitedError: shows the notice unless the pause

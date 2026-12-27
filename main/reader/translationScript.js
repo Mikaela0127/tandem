@@ -10,21 +10,25 @@
 //   innerHTML; model output is untrusted input to a page that runs JavaScript.
 // - Commands come through window.tdmTrCommand, not CO3's onMessageFromReactNative,
 //   which logs every payload (chapter text and translations must not reach a log).
+// - They are obeyed in their order, and only while the page is at rest. New text would end a
+//   scroll of the app's on its way, and a finger on text that is taken out of the page is not
+//   heard of any more.
 // - A credit line some engines' terms ask for (see main/translation/attribution.ts) sits
 //   above #workskin, outside the block list. Its text is init's optional
 //   labels.attribution; each apply's `credit` says whether the translations shown need
 //   it (React Native decides, by the provider that made each one).
 //
 // Kept as source text: Hermes does not keep function source.
+import { HAN, LETTER } from '../translation/batch';
 
 export const TRANSLATION_SCRIPT_BODY = `
     const TDM_TR_INLINE = { EM: 1, I: 1, STRONG: 1, B: 1, U: 1, S: 1, DEL: 1, SUP: 1, SUB: 1, SMALL: 1 };
     const TDM_TR_DROP = { IMG: 1, AUDIO: 1, VIDEO: 1, IFRAME: 1, SCRIPT: 1, STYLE: 1, PICTURE: 1, SVG: 1,
       OBJECT: 1, EMBED: 1, CANVAS: 1, NOSCRIPT: 1, TEMPLATE: 1, BUTTON: 1, INPUT: 1, SELECT: 1, TEXTAREA: 1 };
-    const TDM_TR_EXCLUDE = 'pre, code, script, style, .landmark, .byline';
-    const TDM_TR_LETTER = /\\p{L}/u;
-    const TDM_TR_LETTERS = /\\p{L}/gu;
-    const TDM_TR_HAN = /\\p{Script=Han}/gu;
+    const TDM_TR_EXCLUDE = 'pre, code, script, style, .landmark';
+    const TDM_TR_LETTER = /${LETTER}/;
+    const TDM_TR_LETTERS = /${LETTER}/g;
+    const TDM_TR_HAN = /${HAN}/g;
     const TDM_TR_LONG_PRESS_MS = 550;
     // styleEl and attrEl: the nodes this script made. Chapter HTML may carry the same
     // ids, so they are never looked up by id alone.
@@ -46,6 +50,10 @@ export const TRANSLATION_SCRIPT_BODY = `
     // Source text of a block in the segment format (6.1): inline formatting becomes
     // numbered markers <iN>...</iN>, <br> becomes a line break, links and spans become
     // their text, embedded media is dropped, < > & are escaped. Returns the marker table.
+    // AO3 writes a line end after each <br>, and the text has both: it is what the kept
+    // translations are found by. breaks tells for each run of line breaks in the text how
+    // many the reader sees, 1 or 2; plainBreaks the same for the text without its markers,
+    // where two runs with a marker between them are one.
     function tdmTrSourceText(el) {
       const markers = {};
       let count = 0;
@@ -53,12 +61,12 @@ export const TRANSLATION_SCRIPT_BODY = `
         let out = '';
         for (let c = node.firstChild; c; c = c.nextSibling) {
           if (c.nodeType === 3) {
-            out += tdmTrEscape(c.nodeValue);
+            out += tdmTrEscape(c.nodeValue.replace(/\\u2028/g, ' '));
           } else if (c.nodeType === 1) {
             const tag = c.tagName;
             if (c.classList && (c.classList.contains('tdm-tr') || c.classList.contains('tdm-st'))) continue;
             if (TDM_TR_DROP[tag]) continue;
-            if (tag === 'BR') { out += '\\n'; continue; }
+            if (tag === 'BR') { out += '\\u2028'; continue; }
             const inner = walk(c);
             if (TDM_TR_INLINE[tag] && inner.trim()) {
               count += 1;
@@ -72,18 +80,35 @@ export const TRANSLATION_SCRIPT_BODY = `
         }
         return out;
       }
-      const text = walk(el)
+      const raw = walk(el);
+      const text = raw
+        .replace(/\\u2028/g, '\\n')
         .split('\\n')
         .map(function (line) { return line.replace(/[^\\S\\n]+/g, ' ').trim(); })
         .join('\\n')
         .replace(/\\n{3,}/g, '\\n\\n')
         .trim();
-      return { text: text, markers: markers };
+      function breaksOf(s) {
+        return (s.trim().match(/[\\n\\u2028]\\s*/g) || []).map(function (run) {
+          return run.split('\\u2028').length > 2 ? 2 : 1;
+        });
+      }
+      return {
+        text: text,
+        markers: markers,
+        breaks: breaksOf(raw),
+        plainBreaks: breaksOf(raw.replace(/<\\/?i\\d+>/g, '')),
+      };
     }
 
-    // Share of a text's letters that are Han characters (markers and entities ignored).
+    // What a text says, without the letters of its markers and entities.
+    function tdmTrPlain(text) {
+      return text.replace(/<\\/?i\\d+>/g, '').replace(/&(lt|gt|amp);/g, ' ');
+    }
+
+    // Share of a text's letters that are Han characters.
     function tdmTrHanShare(text) {
-      const plain = text.replace(/<\\/?i\\d+>/g, '').replace(/&(lt|gt|amp);/g, ' ');
+      const plain = tdmTrPlain(text);
       const letters = (plain.match(TDM_TR_LETTERS) || []).length;
       if (!letters) return 0;
       return (plain.match(TDM_TR_HAN) || []).length / letters;
@@ -96,6 +121,13 @@ export const TRANSLATION_SCRIPT_BODY = `
       return 'body';
     }
 
+    // AO3's headings of work and chapter, which the page hides (fetchChapter.js). What the author
+    // wrote is in .userstuff, whatever its class.
+    function tdmTrHeading(el) {
+      const heading = el.closest('.title, .byline');
+      return !!heading && !heading.closest('.userstuff');
+    }
+
     // Segments of the chapter: blocks with letters that are not already mostly Chinese,
     // outside code and hidden page furniture.
     function tdmTrCollect() {
@@ -103,19 +135,34 @@ export const TRANSLATION_SCRIPT_BODY = `
       const out = [];
       for (let i = 0; i < blocks.length; i++) {
         const el = blocks[i];
-        if (el.closest(TDM_TR_EXCLUDE)) continue;
+        if (el.closest(TDM_TR_EXCLUDE) || tdmTrHeading(el)) continue;
         const src = tdmTrSourceText(el);
-        if (!TDM_TR_LETTER.test(src.text) || tdmTrHanShare(src.text) > 0.5) continue;
-        tdmTr.segs[i] = { el: el, markers: src.markers, tr: null, st: null, orig: null };
+        if (!TDM_TR_LETTER.test(tdmTrPlain(src.text)) || tdmTrHanShare(src.text) > 0.5) continue;
+        tdmTr.segs[i] = { el: el, markers: src.markers, breaks: src.breaks, plainBreaks: src.plainBreaks, tr: null, st: null, orig: null };
         el.setAttribute('data-seg', String(i));
         out.push({ seg: i, text: src.text, kind: tdmTrKind(el) });
       }
       return out;
     }
 
+    // A translation has the line breaks of the text that was sent: no more of them than the
+    // reader sees in the original (breaks; plainBreaks where its markers are gone or moved).
+    function tdmTrFewerBreaks(text, breaks, plainBreaks) {
+      const run = /\\n(?:[^\\S\\n]*\\n)*/g;
+      const count = (text.match(run) || []).length;
+      const known = [breaks, plainBreaks].filter(function (list) { return list.length === count; })[0];
+      if (!known && plainBreaks.indexOf(2) >= 0) return text;
+      let i = 0;
+      return text.replace(run, function (found) {
+        const wanted = known ? known[i++] : 1;
+        return found.split('\\n').length - 1 > wanted ? (wanted === 2 ? '\\n\\n' : '\\n') : found;
+      });
+    }
+
     // Builds a translation from reply text in the segment format. Only markers the
     // source had become elements; anything else stays text.
-    function tdmTrBuild(doc, text, markers) {
+    function tdmTrBuild(doc, reply, markers, breaks, plainBreaks) {
+      const text = breaks ? tdmTrFewerBreaks(reply, breaks, plainBreaks || breaks) : reply;
       const root = doc.createElement('span');
       root.className = 'tdm-tr';
       const stack = [{ el: root, name: null }];
@@ -159,7 +206,7 @@ export const TRANSLATION_SCRIPT_BODY = `
     // place restored within a translation is taken up when that translation arrives.
     function tdmTrKeepPlace(fn) {
       tdmHeightsWillChange();
-      tdmStillAwaited();
+      tdmNoticeMove();
       let ref = null;
       let place = null;
       let before = 0;
@@ -176,13 +223,14 @@ export const TRANSLATION_SCRIPT_BODY = `
         const delta = tdmPlaceTop(ref, place) - before;
         if (delta) window.scrollBy(0, delta);
       }
-      tdmAwaitedAt = window.scrollY;
+      tdmKnownAt = window.scrollY;
       tdmHeightsChanged();
     }
 
-    // Translation-only: the block's own nodes move into a fragment kept aside.
-    function tdmTrHideOriginal(s) {
-      if (s.orig || !s.tr) return;
+    // Translation-only: the block's own nodes move into a fragment kept aside. A translation has
+    // neither pictures nor links, so a block with one keeps its own, unless the reader hides them.
+    function tdmTrHideOriginal(s, asked) {
+      if (s.orig || !s.tr || (!asked && s.el.querySelector('img, a[href]'))) return;
       const frag = document.createDocumentFragment();
       let c = s.el.firstChild;
       while (c) {
@@ -249,10 +297,10 @@ export const TRANSLATION_SCRIPT_BODY = `
           const s = tdmTr.segs[items[i].seg];
           if (!s || typeof items[i].text !== 'string') continue;
           applied += 1;
-          const span = tdmTrBuild(document, items[i].text, s.markers);
+          const span = tdmTrBuild(document, items[i].text, s.markers, s.breaks, s.plainBreaks);
           span.setAttribute('lang', tdmTr.target);
           tdmTrShowOriginal(s);
-          if (s.tr) s.tr.replaceWith(span); else s.el.appendChild(span);
+          if (s.tr) { s.el.insertBefore(span, s.tr); s.tr.remove(); } else s.el.appendChild(span);
           s.tr = span;
           tdmTrSetState(s, null);
           s.el.classList.add('tdm-has-tr');
@@ -301,6 +349,7 @@ export const TRANSLATION_SCRIPT_BODY = `
       tdmTrSetMode('original', null);
     }
 
+    // Line height and font of a translation follow the reader's settings (typeCss.js).
     function tdmTrInstallStyle() {
       if (tdmTr.styleEl) return;
       const style = document.createElement('style');
@@ -308,9 +357,9 @@ export const TRANSLATION_SCRIPT_BODY = `
       tdmTr.styleEl = style;
       style.textContent = [
         'body { overflow-anchor: none; }',
-        '#workskin .tdm-tr { display: block; margin-top: 0.35em; line-height: 1.75; }',
-        '#workskin .tdm-tr:lang(zh-Hant) { font-family: "PingFang TC", "Noto Sans CJK TC", "Source Han Sans TC", sans-serif; }',
-        '#workskin .tdm-tr:lang(zh-Hans) { font-family: "PingFang SC", "Noto Sans CJK SC", "Source Han Sans SC", sans-serif; }',
+        '#workskin .tdm-tr { display: block; margin-top: 0.35em; line-height: var(--tdm-tr-line, 1.75); }',
+        '#workskin .tdm-tr:lang(zh-Hant) { font-family: var(--tdm-tr-hant, "PingFang TC", "Noto Sans CJK TC", "Source Han Sans TC", sans-serif); }',
+        '#workskin .tdm-tr:lang(zh-Hans) { font-family: var(--tdm-tr-hans, "PingFang SC", "Noto Sans CJK SC", "Source Han Sans SC", sans-serif); }',
         'body.tdm-style-muted #workskin .tdm-tr { color: var(--secondary-text-color, #6b7280); font-size: 95%; }',
         'body.tdm-style-bar #workskin .tdm-tr { border-left: 2px solid var(--primary-color, #3b82f6); padding-left: 0.6em; }',
         'body.tdm-mode-original #workskin .tdm-tr, body.tdm-mode-original #workskin .tdm-st, body.tdm-mode-original .tdm-attr { display: none; }',
@@ -339,6 +388,7 @@ export const TRANSLATION_SCRIPT_BODY = `
       }, 200);
     }
     window.addEventListener('scroll', tdmTrReportVisible, { passive: true });
+    tdmOnTextResized = tdmTrReportVisible;
 
     // Long press on a paragraph opens React Native's sheet; the click that ends it must
     // not toggle the reader bars. Chips handle their own taps. Both run in the capture
@@ -387,8 +437,20 @@ export const TRANSLATION_SCRIPT_BODY = `
       tdmTrPost({ type: 'tr:' + chip.getAttribute('data-tdm-action'), seg: Number(block.getAttribute('data-seg')) });
     }, true);
 
+    const tdmTrWaiting = [];
+    let tdmTrTimer = null;
     window.tdmTrCommand = function (cmd) {
       if (!cmd || cmd.key !== TDM_CHAPTER_KEY) return;
+      tdmTrWaiting.push(cmd);
+      tdmTrObeyWaiting();
+    };
+    function tdmTrObeyWaiting() {
+      clearTimeout(tdmTrTimer);
+      while (tdmTrWaiting.length > 0 && tdmAtRest()) tdmTrObey(tdmTrWaiting.shift());
+      if (tdmTrWaiting.length > 0) tdmTrTimer = setTimeout(tdmTrObeyWaiting, 100);
+    }
+
+    function tdmTrObey(cmd) {
       switch (cmd.cmd) {
         case 'init':
           tdmTrInstallStyle();
@@ -428,11 +490,11 @@ export const TRANSLATION_SCRIPT_BODY = `
         case 'clear': tdmTrClear(); break;
         case 'toggleOriginal': {
           const s = tdmTr.segs[cmd.seg];
-          if (s) tdmTrKeepPlace(function () { if (s.orig) tdmTrShowOriginal(s); else tdmTrHideOriginal(s); });
+          if (s) tdmTrKeepPlace(function () { if (s.orig) tdmTrShowOriginal(s); else tdmTrHideOriginal(s, true); });
           break;
         }
       }
-    };
+    }
 `;
 
 export function translationScript() {

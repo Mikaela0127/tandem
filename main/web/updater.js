@@ -9,11 +9,11 @@ import notifee, {
   AndroidForegroundServiceType,
   AndroidImportance,
   AndroidStyle,
-  EventType,
 } from 'react-native-notify-kit';
 import i18n from 'i18next';
-import { getJsonSettings } from '../storage/jsonSettings';
+import { getJsonSettings, updateJsonSettings } from '../storage/jsonSettings';
 import { ChapterDAO } from '../storage/dao/ChapterDAO';
+import { keepOnlyChapters } from '../storage/onlyChapter';
 import { processQueue } from '../downloads/DownloadManager';
 import { addToDownloadQueue } from '../downloads/DownloadQueue';
 import { fetchBookmarks } from './other/bookmarks';
@@ -22,10 +22,13 @@ import { getUsername } from '../storage/Credentials';
 import { DEFAULT_CATEGORY, loadCategories } from '../storage/categories';
 import { failureKind, isAboutWork, noteFillTry, worksToCheck, worksToFill } from './updateScope';
 import { RateLimitedError } from './ao3Pace';
+import { finishInterruptedLogout } from './account/logout';
+import { notify } from '../utils/notify';
 
 const { LibraryScheduler } = NativeModules;
 
 const MAX_FAILURES_IN_A_ROW = 5;
+const isPause = error => error instanceof RateLimitedError;
 
 // The checks of complete works with chapters missing (updateScope.js, noteFillTry).
 const FILL_TRIES_KEY = 'ChapterFillTries';
@@ -49,6 +52,8 @@ async function saveFillTries(tries) {
 
 if (Platform.OS === 'android') {
   AppRegistry.registerHeadlessTask('LibraryUpdate', () => async () => {
+    // This can be the first start since then, without the app being shown (app.jsx).
+    await finishInterruptedLogout();
     await run();
   });
   notifee.registerForegroundService(
@@ -191,6 +196,26 @@ const runOnce = async () => {
   }
 };
 
+// The works among the newest bookmarks that are not in the library yet.
+async function addNewBookmarks(workDAO, libraryDAO) {
+  const page = await fetchBookmarks(1, undefined, undefined, true);
+
+  for (const bookmark of page?.works ?? []) {
+    // Not a series, which has no id here, nor a work that AO3 does not show yet: that one is added
+    // when its chapters can be counted.
+    if (!bookmark.id || typeof bookmark.currentChapter !== 'number') continue;
+    if (await libraryDAO.isInLibrary(bookmark.id)) continue;
+
+    // A work already cached keeps its chapter count: what was posted since then is new. That of
+    // the list stands for one that is not: its chapters were there when it was bookmarked.
+    if (!(await workDAO.get(bookmark.id))) await workDAO.add(bookmark);
+    // Read now: the reader can rename the category while the check runs.
+    const { bookmarksCategory } = await getJsonSettings();
+    const exists = (await loadCategories()).includes(bookmarksCategory);
+    await libraryDAO.add(bookmark.id, exists ? bookmarksCategory : DEFAULT_CATEGORY);
+  }
+}
+
 const runUpdate = async (useCompactNotification, settings) => {
   try {
     const channelId = await notifee.createChannel({
@@ -206,29 +231,27 @@ const runUpdate = async (useCompactNotification, settings) => {
     });
 
     const db = await database.open();
+    // This can be the first start with this version, without the app being shown (app.jsx).
+    await keepOnlyChapters(database.onlyMoved);
     const workDAO = new WorkDAO(db);
     const updateDAO = new UpdateDAO(db);
     const chapterDAO = new ChapterDAO(db);
     const libraryDAO = new LibraryDAO(db);
 
-    // getUsername gives null when nobody is logged in.
-    if ((await getUsername()) && settings.addBookmarksToCategory) {
-      const bookmarks = await fetchBookmarks(1, undefined, undefined, true);
-
-      for (let i = 0; i < bookmarks.length; i++) {
-        const bookmark = bookmarks[i];
-        if (await libraryDAO.isInLibrary(bookmark.id)) continue;
-
-        // A work already cached keeps its chapter count: overwriting it with 0 made
-        // every run check it again and report all its chapters as new.
-        if (!(await workDAO.get(bookmark.id))) {
-          await workDAO.add({ ...bookmark, currentChapter: 0 });
-        }
-        // Read now: the reader can rename the category while the check runs.
-        const { bookmarksCategory } = await getJsonSettings();
-        const exists = (await loadCategories()).includes(bookmarksCategory);
-        await libraryDAO.add(bookmark.id, exists ? bookmarksCategory : DEFAULT_CATEGORY);
-      }
+    // AO3 failing several times in a row (down, overloaded, or a pause it asked for) ends the run: the
+    // rest would fail too, and each try is another request.
+    let failuresInARow = 0;
+    // The works in the library are checked also when the bookmarks fail.
+    let stoppedEarly = false;
+    try {
+      // getUsername gives null when nobody is logged in.
+      if ((await getUsername()) && settings.addBookmarksToCategory) await addNewBookmarks(workDAO, libraryDAO);
+    } catch (error) {
+      if (error instanceof LibraryReplacedError) throw error;
+      console.log('[LibraryScheduler] Bookmarks not added:', error);
+      const kind = failureKind(error, isPause);
+      stoppedEarly = kind === 'pause';
+      if (!isAboutWork(error, kind)) failuresInARow = 1;
     }
 
     const works = await workDAO.getAll();
@@ -246,7 +269,7 @@ const runUpdate = async (useCompactNotification, settings) => {
       await saveFillTries(fillTries);
     };
 
-    await notifee.displayNotification({
+    await notify({
       id: 'scanning_progress',
       title: i18n.t('notification_checking'),
       body: i18n.t('notification_checking_count', { n: toUpdate.length }),
@@ -268,18 +291,18 @@ const runUpdate = async (useCompactNotification, settings) => {
       );
 
     const updatedWorks = [];
-    const errorWork = [];
-    // AO3 failing several works in a row (down, overloaded, or a pause it asked for)
-    // ends the run: the rest would fail too, and each try is another request.
-    let failuresInARow = 0;
-    let stoppedEarly = false;
+    const errorWork = stoppedEarly ? [...toUpdate] : [];
 
-    for (let i = 0; i < toUpdate.length; i++) {
+    for (let i = 0; i < toUpdate.length && !stoppedEarly; i++) {
       const uwork = toUpdate[i];
       const filling = toFill.has(uwork);
+      // Added from a list, which has no chapters: those it counted are not new either.
+      const onlyLater = filling || !storedChapters.get(String(uwork.id));
+      // Up to 0.1.7 a bookmark was stored with 0. No work on AO3 has none: how many it had is not known.
+      const known = Number(uwork.currentChapter) || Infinity;
       const noteFailedFill = () =>
         noteTry(uwork.id, uwork.currentChapter, storedChapters.get(String(uwork.id)) || 0);
-      await notifee.displayNotification({
+      await notify({
         id: 'scanning_progress',
         title: i18n.t('notification_updating'),
         body: `${Math.floor((i / toUpdate.length) * 100)}% : ${uwork.title}`,
@@ -303,7 +326,7 @@ const runUpdate = async (useCompactNotification, settings) => {
           chapterDAO,
           // Old chapters listed at last are not downloaded: that is a request to AO3 for each.
           // Those posted since are queued below.
-          filling ? { ...settings, downloadOnUpdate: false } : settings,
+          onlyLater ? { ...settings, downloadOnUpdate: false } : settings,
         );
         if (!updatedWork) {
           // AO3 answered, but not with this work's page: this work alone.
@@ -312,9 +335,9 @@ const runUpdate = async (useCompactNotification, settings) => {
           continue;
         }
         failuresInARow = 0;
-        if (filling) {
-          await noteTry(uwork.id, updatedWork.currentChapter, updatedWork.chapters.length);
-          const posted = updatedWork.chapters.filter(ch => ch.number > uwork.currentChapter);
+        if (filling) await noteTry(uwork.id, updatedWork.currentChapter, updatedWork.chapters.length);
+        if (onlyLater) {
+          const posted = updatedWork.chapters.filter(ch => ch.number > known);
           if (settings.downloadOnUpdate && posted.length > 0) {
             await addToDownloadQueue(posted.map(ch => ({ workId: ch.workId, chapterId: ch.id })));
             processQueue();
@@ -323,11 +346,11 @@ const runUpdate = async (useCompactNotification, settings) => {
 
         // Counted from the chapters posted when the work was saved, not from those stored:
         // chapters that were already posted then are not announced as new.
-        if (updatedWork && updatedWork.currentChapter > uwork.currentChapter) {
+        if (updatedWork && updatedWork.currentChapter > known) {
           const newChapterNumbers = [];
 
           for (
-            let chNum = uwork.currentChapter + 1;
+            let chNum = known + 1;
             chNum <= updatedWork.currentChapter;
             chNum++
           ) {
@@ -354,7 +377,7 @@ const runUpdate = async (useCompactNotification, settings) => {
             const chaptersStr = newChapterNumbers.join(', ');
             const firstChapterNumber = newChapterNumbers[0];
 
-            await notifee.displayNotification({
+            await notify({
               id: `work_${updatedWork.id}`,
               title: updatedWork.title,
               body: i18n.t('notification_new_chapters', { chapters: chaptersStr }),
@@ -382,7 +405,7 @@ const runUpdate = async (useCompactNotification, settings) => {
         errorWork.push(uwork);
         // A pause AO3 asked for ends the run at once; a work that is gone (404, 410)
         // is that work alone; anything else is AO3 or the network failing.
-        const kind = failureKind(error, e => e instanceof RateLimitedError);
+        const kind = failureKind(error, isPause);
         if (filling && isAboutWork(error, kind)) await noteFailedFill();
         if (kind === 'pause') failuresInARow = MAX_FAILURES_IN_A_ROW;
         else if (kind === 'ao3') failuresInARow++;
@@ -395,10 +418,12 @@ const runUpdate = async (useCompactNotification, settings) => {
     }
 
     await notifee.cancelNotification('scanning_progress');
+    // Not where AO3 or the network failed at the end: works are left unchecked.
+    if (!stoppedEarly && failuresInARow === 0) await updateJsonSettings({ lastCheck: Date.now() });
 
     if (updatedWorks.length > 0) {
       if (useCompactNotification) {
-        await notifee.displayNotification({
+        await notify({
           id: 'updateComplete',
           title: i18n.t('notification_update_done'),
           body: i18n.t('notification_updates_found', { n: updatedWorks.length }),
@@ -412,7 +437,7 @@ const runUpdate = async (useCompactNotification, settings) => {
           },
         });
       } else {
-        await notifee.displayNotification({
+        await notify({
           id: 'group_summary',
           title: i18n.t('notification_updates_channel'),
           subtitle: i18n.t('notification_updates_found', { n: updatedWorks.length }),
@@ -428,7 +453,7 @@ const runUpdate = async (useCompactNotification, settings) => {
     }
 
     if (errorWork.length > 0) {
-      await notifee.displayNotification({
+      await notify({
         id: 'updateError',
         title: i18n.t('notification_update_issues'),
         body: i18n.t(
@@ -450,52 +475,7 @@ const runUpdate = async (useCompactNotification, settings) => {
   }
 };
 
+// The fetch saves the work, unless the answer is older than what is stored by now.
 export async function updateWork(workId, workDAO, chapterDAO, settings) {
-  const work = await fetchWorkFromWorkID(
-    workId,
-    workDAO,
-    chapterDAO,
-    true,
-    settings.downloadOnUpdate,
-    true,
-    { rethrow: true },
-  );
-  if (work) {
-    await workDAO.update(work);
-  }
-  return work;
+  return fetchWorkFromWorkID(workId, workDAO, chapterDAO, true, settings.downloadOnUpdate, true, { rethrow: true });
 }
-
-export const setupNotificationListeners = (
-  setActiveScreen,
-  setScreens,
-  openWorkDetails,
-) => {
-  const handlePress = async detail => {
-    const { notification } = detail;
-    const data = notification?.data;
-
-    if (data?.action === 'OPEN_WORK' && data?.workId) {
-      console.log(
-        `Opening Work: ${data.workId}, Chapter Number: ${data.chapterNumber}`,
-      );
-      setActiveScreen('update');
-      if (openWorkDetails) {
-        openWorkDetails(data.workId, data.chapterNumber);
-      }
-    } else if (
-      notification?.id === 'updateComplete' ||
-      notification?.id === 'group_summary'
-    ) {
-      setActiveScreen('update');
-    }
-  };
-
-  notifee.onForegroundEvent(({ type, detail }) => {
-    if (type === EventType.PRESS) handlePress(detail);
-  });
-
-  notifee.onBackgroundEvent(async ({ type, detail }) => {
-    if (type === EventType.PRESS) handlePress(detail);
-  });
-};

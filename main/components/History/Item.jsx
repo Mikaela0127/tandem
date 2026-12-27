@@ -48,7 +48,7 @@ const HistoryItem = ({
   };
 
   const formatChapterRange = (start, end) => {
-    if (!end || start === end) {
+    if (end == null || start === end) {
       return t('component_history_item_chapter_start', { start: start + 1 });
     }
     return t('component_history_item_chapter_start_end', {
@@ -70,7 +70,7 @@ const HistoryItem = ({
         setScreens: setScreens,
         historyDAO: historyDAO,
         progressDAO: progressDAO,
-        loadChapter: item.chapterEnd || item.chapter || 0,
+        loadChapter: item.chapterEnd ?? item.chapter ?? 0,
         kudoHistoryDAO: kudoHistoryDAO,
         chapterDAO: chapterDAO,
       });

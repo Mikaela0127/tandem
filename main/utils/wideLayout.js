@@ -72,8 +72,12 @@ export const useDayColumns = () => {
   return IS_TABLET ? dayColumns(width, textScale) : { rail: 0, cardWidth: undefined };
 };
 
-/** The sides of a page: margins only where it has several columns, else a column of text width. */
-export const usePageSides = () => {
-  const { columns } = useWideLayout();
-  return columns > 1 ? { paddingHorizontal: PAGE_PADDING } : column;
+/**
+ * The sides of a page: margins only where it has several columns, else a column of text width.
+ * `beside`: the width of what stands beside it.
+ */
+export const usePageSides = (beside = 0) => {
+  const width = useContentWidth() - beside;
+  const textScale = useTextScale();
+  return IS_TABLET && cardColumns(width, textScale).columns > 1 ? { paddingHorizontal: PAGE_PADDING } : column;
 };

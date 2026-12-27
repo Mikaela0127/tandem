@@ -4,7 +4,7 @@
 // - One keychain item per saved configuration, service `tandem.translation.<id>`.
 // - iOS: WHEN_UNLOCKED_THIS_DEVICE_ONLY and not synchronizable, so the key is in
 //   neither iCloud Keychain nor a backup. Android: AES-GCM with a Keystore key, no
-//   prompt.
+//   prompt. Mac: the login keychain (ios/CO3/MacKeychain.m).
 // - Each item records the endpoint it was saved for (its "binding": preset and base
 //   URL) in the item's username field. A key is handed out only when the current
 //   configuration still has that binding, so a key can never be sent to a host the
@@ -13,7 +13,7 @@
 // - Nothing here logs, and keychain errors are replaced by fixed messages, so neither
 //   a key nor the keychain's own text reaches the UI or an error report.
 
-import * as Keychain from 'react-native-keychain';
+import * as Keychain from '../storage/keychain';
 import { resolveBaseUrl } from './providers/http';
 import { PRESETS } from './providers/presets';
 import { Preset, ProviderConfig, TranslationError } from './providers/types';

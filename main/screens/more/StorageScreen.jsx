@@ -20,17 +20,25 @@ import DeviceInfo from 'react-native-device-info';
 import { countDownloads, deleteAllDownloads } from '../../downloads/Downloader';
 import { AppContext } from '../../app';
 import { clearUnusedCache } from '../../storage/Database';
-import { backupNeedsSaveDialog, exportBackup, importBackup, PICKED_COPY_NAME } from '../../storage/Backups';
+import {
+  backupNeedsSaveDialog,
+  exportBackup,
+  importBackup,
+  OLD_FILES_NAME,
+  PICKED_COPY_NAME,
+} from '../../storage/Backups';
 import {
   errorCodes,
   isErrorWithCode,
   keepLocalCopy,
   pick,
-  saveDocuments,
   types,
 } from '@react-native-documents/picker';
 import RNRestart from 'react-native-restart';
-import { column } from '../../utils/tablet';
+import { column, IS_IPAD, IS_MAC } from '../../utils/tablet';
+import { saveAs } from '../../utils/saveAs';
+import { dayKey } from '../../utils/dates';
+import { EXPORT_FORMATS } from '../../web/download/exportWork';
 import { hairline, radius } from '../../utils/tokens';
 import BackButton from '../../components/common/BackButton';
 import { shareFrom } from '../../utils/shareFrom';
@@ -59,6 +67,7 @@ export default function StorageScreen({ route }) {
   const [downloadedCount, setDownloadedCount] = useState();
   const [cachedWorksCount, setCachedWorksCount] = useState();
   const [cachedChaptersCount, setCachedChaptersCount] = useState();
+  const [oldFiles, setOldFiles] = useState([]);
 
   async function getStorageData() {
     const totalSpace = await DeviceInfo.getTotalDiskCapacity();
@@ -86,11 +95,35 @@ export default function StorageScreen({ route }) {
     setCachedChaptersCount(await chapterDAO.countChapters());
   }
 
+  // On iPhone and iPad, v0.1.2 to v0.1.7 saved a work as a file into this folder, which the
+  // reader cannot open. The app keeps things of its own beside them.
+  async function getOldFiles() {
+    if (Platform.OS !== 'ios' || IS_MAC) return;
+    const entries = await RNFS.readDir(RNFS.DocumentDirectoryPath);
+    setOldFiles(
+      entries.filter(
+        entry => entry.isFile() && EXPORT_FORMATS.some(format => entry.name.endsWith(`.${format}`)),
+      ),
+    );
+  }
+
   useEffect(() => {
     getStorageData();
     getDownloadedCount();
     getCachedCount();
+    getOldFiles();
   }, []);
+
+  function askClearCache() {
+    Alert.alert(
+      t('screen_storage_button_clear_unused_cache'),
+      t('screen_storage_msg_clear_unused_cache'),
+      [
+        { text: t('general_cancel'), style: 'cancel' },
+        { text: t('general_delete'), style: 'destructive', onPress: clearCache },
+      ],
+    );
+  }
 
   async function clearCache() {
     clearUnusedCache(databaseObj)
@@ -148,40 +181,38 @@ export default function StorageScreen({ route }) {
     })
   }
 
-  // One backup or restore from this screen at a time; after a restore it stays set
-  // until the app restarts.
+  // One backup, restore or move of old files from this screen at a time; after a restore it
+  // stays set until the app restarts.
   const busy = useRef(false);
   const backupButton = useRef(null);
 
-  // Android 10 does not empty a file the picker writes to: a backup saved over a larger one
-  // kept the end of the old one and could not be read. RNFS empties the file first.
-  async function replaceWhole(path, uri) {
+  // Copies of them go out in one folder: iOS can save several files at once, but gives up with
+  // a bare error number where one of the names is taken. About a folder it asks. An iPhone and
+  // an iPad may share a place, so the folder's name tells them apart. The app's own files may
+  // be the reader's only ones, and stay until the whole folder is saved.
+  async function takeOutOldFiles() {
+    if (busy.current) return;
+    busy.current = true;
+    const temporary = `${RNFS.CachesDirectoryPath}/${OLD_FILES_NAME}`;
+    const folder = `${temporary}/Tandem ${IS_IPAD ? 'iPad' : 'iPhone'} ${dayKey(Date.now())}`;
     try {
-      await RNFS.copyFile(path, uri);
+      await RNFS.mkdir(folder);
+      for (const { name, path } of oldFiles) await RNFS.copyFile(path, `${folder}/${name}`);
+      if (await saveAs(folder)) {
+        for (const { path } of oldFiles) await RNFS.unlink(path);
+        showToast({ type: 'success', text1: t('screen_storage_button_old_files_success') });
+      }
     } catch (err) {
-      // The place (a cloud folder, say) cannot open its files that way; nothing was changed,
-      // and the picker's copy is complete. The same code says that our own file is gone.
-      if (err?.code !== 'ENOENT' || !(await RNFS.exists(path))) throw err;
-    }
-  }
-
-  // Android's "save as" dialog. Returns false when the reader closes it without saving.
-  async function saveBackupAs(path) {
-    try {
-      const [saved] = await saveDocuments({
-        sourceUris: [`file://${path}`],
-        mimeType: 'application/zip',
-        fileName: path.slice(path.lastIndexOf('/') + 1),
+      showToast({
+        type: 'error',
+        text1: t('screen_storage_button_old_files_err'),
+        text2: err?.message ?? String(err),
       });
-      // A failed copy can come back as a field instead of a rejection.
-      if (saved.error) throw new Error(saved.error);
-      if (Platform.Version === 29) await replaceWhole(path, saved.uri);
-      return true;
-    } catch (err) {
-      if (isErrorWithCode(err) && err.code === errorCodes.OPERATION_CANCELED) return false;
-      throw err;
     } finally {
-      RNFS.unlink(path).catch(() => {});
+      await RNFS.unlink(temporary).catch(() => {});
+      busy.current = false;
+      getOldFiles();
+      getStorageData();
     }
   }
 
@@ -190,6 +221,16 @@ export default function StorageScreen({ route }) {
     busy.current = true;
     try {
       const path = await exportBackup();
+      if (backupNeedsSaveDialog()) {
+        // No second line: it names the Download folder, and the reader chose the place.
+        if (await saveAs(path, 'application/zip')) {
+          showToast({
+            type: 'success',
+            text1: t('screen_storage_button_create_backup_success_1'),
+          });
+        }
+        return;
+      }
       if (Platform.OS === 'ios') {
         // The file is temporary: the reader keeps it through the share sheet (Save to
         // Files, AirDrop and so on), and it is deleted once the sheet closes.
@@ -200,16 +241,6 @@ export default function StorageScreen({ route }) {
           RNFS.unlink(path).catch(() => {});
         }
         if (result.action === Share.sharedAction) {
-          showToast({
-            type: 'success',
-            text1: t('screen_storage_button_create_backup_success_1'),
-          });
-        }
-        return;
-      }
-      if (backupNeedsSaveDialog()) {
-        // No second line: it names the Download folder, and the reader chose the place.
-        if (await saveBackupAs(path)) {
           showToast({
             type: 'success',
             text1: t('screen_storage_button_create_backup_success_1'),
@@ -399,7 +430,27 @@ export default function StorageScreen({ route }) {
             </Text>
           </View>
 
-          <TouchableOpacity onPress={clearCache} accessibilityRole="button">
+          {oldFiles.length > 0 && (
+            <>
+              <Text style={[styles.text, styles.aboveButton, { color: currentTheme.secondaryTextColor }]}>
+                {t('screen_storage_msg_old_files', { count: oldFiles.length })}
+              </Text>
+              <TouchableOpacity onPress={takeOutOldFiles} accessibilityRole="button">
+                <Text
+                  style={[
+                    styles.button,
+                    {
+                      color: currentTheme.primaryColor,
+                      backgroundColor: currentTheme.inputBackground,
+                    },
+                  ]}
+                >
+                  {t('screen_storage_button_old_files')}
+                </Text>
+              </TouchableOpacity>
+            </>
+          )}
+          <TouchableOpacity onPress={askClearCache} accessibilityRole="button">
             <Text
               style={[
                 styles.button,
@@ -556,5 +607,8 @@ const styles = StyleSheet.create({
   },
   text: {
     fontSize: 16,
+  },
+  aboveButton: {
+    paddingBottom: 10,
   }
 });

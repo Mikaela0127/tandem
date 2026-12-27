@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import {
   ActivityIndicator,
   Linking,
@@ -15,11 +15,12 @@ import LoadingSpinner from '../../components/History/Spinner';
 import { getUsername } from '../../storage/Credentials';
 import { fetchUserWorks } from '../../web/user/userWorks';
 import EmptyState from '../../components/History/Empty';
+import LoadFailed from '../../components/common/LoadFailed';
 import { useTranslation } from 'react-i18next';
-import { formatAO3Date } from '../../utils/dates';
+import { listedBook } from '../../utils/workFacts';
 import { useNavigation } from '@react-navigation/native';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import InAppBrowser from 'react-native-inappbrowser-reborn';
+import InAppBrowser from '../../utils/inAppBrowser';
 
 export default function UserWorkScreen({ route }) {
   const [bookmarks, setBookmarks] = useState([]);
@@ -29,10 +30,12 @@ export default function UserWorkScreen({ route }) {
   const [hasMore, setHasMore] = useState(true);
   const [currentPage, setCurrentPage] = useState(1);
   const [viewMode, setViewMode] = useState('med');
+  const [error, setError] = useState(null);
+  const [moreError, setMoreError] = useState(null);
+  // Which reading of the list this is: a page that comes for an older one does not belong to it.
+  const reading = useRef(0);
 
   const { t } = useTranslation();
-
-  const PAGE_SIZE = 20;
 
   const {
     setScreens,
@@ -53,78 +56,56 @@ export default function UserWorkScreen({ route }) {
     loadInitialUserWork();
   }, []);
 
-  const formatWork = work => {
-    return {
-      id: work.id,
-      title: work.title,
-      author: work.author,
-      rating: work.rating,
-      category: work.category,
-      warningStatus: work.warningStatus,
-      isCompleted: work.isCompleted,
-      tags: work.tags,
-      warnings: work.warnings,
-      description: work.description,
-      lastUpdated: work.updated
-        ? formatAO3Date(work.updated)
-        : t('general_unknown'),
-      likes: work.kudos,
-      bookmarks: work.bookmarks,
-      words: work.words,
-      views: work.hits,
-      language: work.language,
-      currentChapter: work.currentChapter,
-      chapterCount: work.chapterCount,
-      dateAdded: undefined,
-      collection: undefined,
-      readIndex: undefined,
-      lastRead: undefined,
-    };
-  };
-
   const loadInitialUserWork = async () => {
+    const mine = ++reading.current;
     try {
       setLoading(true);
+      setLoadingMore(false);
+      setError(null);
+      setMoreError(null);
       setCurrentPage(1);
       const res = pseud
         ? await fetchUserWorks(1, username, pseud)
         : username
         ? await fetchUserWorks(1, username)
         : await fetchUserWorks(1);
-      setBookmarks(res || []);
-      setHasMore((res?.length || 0) === PAGE_SIZE);
+      if (mine !== reading.current) return;
+      setBookmarks(res?.works ?? []);
+      setHasMore(!!res?.hasMore);
     } catch (error) {
-      console.error('Error loading bookmarks:', error);
+      console.error('Error loading works:', error);
+      if (mine !== reading.current) return;
       setBookmarks([]);
+      setError(error);
     } finally {
-      setLoading(false);
+      if (mine === reading.current) setLoading(false);
     }
   };
 
-  const loadMoreWorks = async () => {
-    if (loadingMore || !hasMore) return;
+  const loadMoreWorks = async (retry = false) => {
+    // One that failed is asked for again when the reader says so, not at every movement of the list.
+    if (loadingMore || !hasMore || (moreError && retry !== true)) return;
 
+    const mine = reading.current;
     try {
       setLoadingMore(true);
+      setMoreError(null);
       const nextPage = currentPage + 1;
       const res = pseud
         ? await fetchUserWorks(nextPage, username, pseud)
         : username
         ? await fetchUserWorks(nextPage, username)
         : await fetchUserWorks(nextPage);
-      const moreData = res || [];
 
-      if (moreData.length > 0) {
-        setBookmarks(prev => [...prev, ...moreData]);
-        setCurrentPage(nextPage);
-        setHasMore(moreData.length === PAGE_SIZE);
-      } else {
-        setHasMore(false);
-      }
+      if (mine !== reading.current) return;
+      setBookmarks(prev => [...prev, ...(res?.works ?? [])]);
+      setCurrentPage(nextPage);
+      setHasMore(!!res?.hasMore);
     } catch (error) {
-      console.error('Error loading more bookmarks:', error);
+      console.error('Error loading more works:', error);
+      if (mine === reading.current) setMoreError(error);
     } finally {
-      setLoadingMore(false);
+      if (mine === reading.current) setLoadingMore(false);
     }
   };
 
@@ -144,7 +125,7 @@ export default function UserWorkScreen({ route }) {
     <BookCard
       cardWidth={cardWidth}
       key={index}
-      book={formatWork(item)}
+      book={listedBook(item, t)}
       viewMode={viewMode}
       theme={currentTheme}
       onUpdate={loadInitialUserWork}
@@ -219,6 +200,17 @@ export default function UserWorkScreen({ route }) {
   );
 
   const renderFooter = () => {
+    if (moreError) {
+      return (
+        <LoadFailed
+          theme={currentTheme}
+          title={t('screen_browse_error')}
+          error={moreError}
+          onRetry={() => loadMoreWorks(true)}
+          more
+        />
+      );
+    }
     if (!loadingMore) return null;
     return (
       <View style={styles.loadingMore}>
@@ -246,7 +238,9 @@ export default function UserWorkScreen({ route }) {
       <View style={styles.container}>
         {renderHeader()}
 
-        {bookmarks.length === 0 ? (
+        {error ? (
+          <LoadFailed theme={currentTheme} title={t('screen_browse_error')} error={error} onRetry={loadInitialUserWork} />
+        ) : bookmarks.length === 0 ? (
           <EmptyState
             currentTheme={currentTheme}
             textLine1={t('screen_user_works_empty')}

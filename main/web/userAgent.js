@@ -8,10 +8,14 @@
 import { Platform } from 'react-native';
 import { co3Version } from '../constant';
 
-export function buildUserAgent({ os, release, isPad = false, appVersion }) {
+export function buildUserAgent({ os, release, isPad = false, isMac = false, appVersion }) {
   const version = String(appVersion || '').replace(/^v/i, '') || '0';
   const app = `Tandem/${version}`;
   const rel = String(release || '').trim();
+  if (isMac) {
+    // Browsers on a Mac all name this system, whatever version it runs.
+    return `Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) ${app}`;
+  }
   if (os === 'ios') {
     const v = rel.replace(/\./g, '_') || '0';
     const device = isPad ? `iPad; CPU OS ${v}` : `iPhone; CPU iPhone OS ${v}`;
@@ -27,5 +31,6 @@ export const AO3_USER_AGENT = buildUserAgent({
   os: Platform.OS,
   release: Platform.OS === 'android' ? Platform.constants?.Release : Platform.Version,
   isPad: Platform.OS === 'ios' && Platform.isPad === true,
+  isMac: Platform.OS === 'ios' && Platform.isMacCatalyst === true,
   appVersion: co3Version,
 });

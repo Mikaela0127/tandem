@@ -12,13 +12,29 @@
 // for every other request. Nothing is retried automatically.
 //
 // The file is written to the cache folder first and moved into Downloads only once it
-// is complete, so a failed or cut-off download never replaces an earlier export.
+// is complete, so a failed or cut-off download never replaces an earlier export. iOS has
+// no Downloads folder for apps, and Android 10 and older ask for a permission: there the
+// file stays in the cache folder under its own name, and the caller hands it on and
+// deletes it (utils/saveAs.js).
+/* global atob */
+import { Platform } from 'react-native';
 import RNFS from 'react-native-fs';
+import { partReader } from '../../storage/fileChunks';
 import { ao3Pacer } from '../ao3Pace';
 import getUrl from '../requestManager';
 import { AO3_USER_AGENT } from '../userAgent';
 
-export const EXPORT_FORMATS = ['azw3', 'epub', 'mobi', 'pdf', 'html'];
+// The formats, each with the type that Android's save dialog is told. The dialog may add the
+// usual ending of a type to the name. Not every Android knows the type of AZW3, so for that
+// it is told the one that stands for any file.
+const TYPES = {
+  azw3: 'application/octet-stream',
+  epub: 'application/epub+zip',
+  mobi: 'application/x-mobipocket-ebook',
+  pdf: 'application/pdf',
+  html: 'text/html',
+};
+export const EXPORT_FORMATS = Object.keys(TYPES);
 const AO3 = 'https://archiveofourown.org';
 
 // File systems allow 255 bytes a name. The name gets a format (5 bytes at most) and,
@@ -33,7 +49,11 @@ function digitsOf(workId) {
   return String(workId).replace(/[^0-9]/g, '');
 }
 
+// "Title (123456).epub". Without the number a second work of the same title would replace the
+// first one's file: in Downloads, and on iOS after "Keep Both", which replaces the file as well.
 export function exportFileName(title, workId, format) {
+  const digits = digitsOf(workId);
+  const number = digits && ` (${digits})`;
   const cleaned = String(title || '')
     .replace(/[\u0000-\u001f\u007f]/g, '')
     .replace(/[/\\?%*:|"<>]/g, '_')
@@ -43,11 +63,11 @@ export function exportFileName(title, workId, format) {
   let bytes = 0;
   for (const ch of cleaned) {
     bytes += utf8Bytes(ch.codePointAt(0));
-    if (bytes > MAX_NAME_BYTES) break;
+    if (bytes > MAX_NAME_BYTES - number.length) break;
     name += ch;
   }
-  name = name.trim() || `work_${digitsOf(workId) || 'unknown'}`;
-  return `${name}.${format}`;
+  name = name.trim();
+  return name ? `${name}${number}.${format}` : `work_${digits || 'unknown'}.${format}`;
 }
 
 // The download links on an AO3 work or chapter page, by format.
@@ -109,11 +129,11 @@ const SNIFF_BYTES = 64 * 1024;
 let exportTail = Promise.resolve();
 let exportCount = 0;
 
-// Resolves to { filename, path } once the file is saved. Rejects with the pacer's
-// RateLimitedError during a pause or on a 429, with an Error carrying `status` for
-// any other answer that is not 200, or with one carrying `noDownload`: 'no-link'
-// when the work page has no link for the format, 'web-page' when AO3 sent a page
-// instead of the file.
+// Resolves to { filename, path } once the file is saved, with `saveAsType` where the reader
+// has yet to choose a place for it (for saveAs). Rejects with the pacer's RateLimitedError
+// during a pause or on a 429, with an Error carrying `status` for any other answer that is
+// not 200, or with one carrying `noDownload`: 'no-link' when the work page has no link for
+// the format, 'web-page' when AO3 sent a page instead of the file.
 export function exportWork(workId, format, title, options = {}) {
   const turn = exportTail.then(() => exportOnce(workId, format, title, options));
   exportTail = turn.catch(() => {});
@@ -130,8 +150,8 @@ async function exportOnce(
   const link = await linkFor(workId, format, fetchPage);
   const url = `${AO3}${link}`;
   const filename = exportFileName(title, workId, format);
-  const dir = fs.DownloadDirectoryPath || fs.DocumentDirectoryPath;
-  const path = `${dir}/${filename}`;
+  const toDownloads = fs.DownloadDirectoryPath && !(Platform.Version < 30);
+  const path = `${toDownloads ? fs.DownloadDirectoryPath : fs.CachesDirectoryPath}/${filename}`;
   const tag = `${now()}-${++exportCount}`;
   const temp = `${fs.CachesDirectoryPath}/export-${digitsOf(workId)}-${tag}.${format}`;
 
@@ -168,13 +188,15 @@ async function exportOnce(
   } finally {
     if (await fs.exists(temp).catch(() => false)) await fs.unlink(temp).catch(() => undefined);
   }
-  return { filename, path };
+  return toDownloads ? { filename, path } : { filename, path, saveAsType: TYPES[format] };
 }
 
 async function notADownload(fs, temp, format, contentType) {
   if (format !== 'html') return /text\/html/i.test(contentType);
-  if (typeof fs.read !== 'function') return false;
-  const head = await fs.read(temp, SNIFF_BYTES, 0, 'ascii').catch(() => '');
+  const head = await partReader(temp, fs)
+    .then(read => read(SNIFF_BYTES, 0))
+    .then(text => atob(text))
+    .catch(() => '');
   return NOT_A_DOWNLOAD.some(mark => head.includes(mark));
 }
 

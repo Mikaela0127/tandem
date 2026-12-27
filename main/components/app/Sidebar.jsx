@@ -141,6 +141,11 @@ export default function Sidebar({ covered, goTo, onOver }) {
     if (kind !== 'rail' || beside || covered) setOver(false);
     if (kind !== 'rail' || covered) setOptionsOpen(false);
   }, [kind, beside, covered]);
+  // A tapped notification can lead to another place.
+  useEffect(() => {
+    setOver(false);
+    setOptionsOpen(false);
+  }, [activeScreen]);
 
   useEscape(() => setOver(false), { active: over, blocks: true });
   useBack(() => setOver(false), over);

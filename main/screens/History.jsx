@@ -17,7 +17,7 @@ import EmptyState from '../components/History/Empty';
 import LoadingSpinner from '../components/History/Spinner';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useTranslation } from 'react-i18next';
-import { useNavigation } from '@react-navigation/native';
+import { useIsFocused, useNavigation } from '@react-navigation/native';
 import { radius } from '../utils/tokens';
 import { dayBounds, dayKey } from '../utils/dates';
 import { IS_TABLET } from '../utils/tablet';
@@ -53,6 +53,8 @@ const HistoryScreen = ({
   const [showCalendar, setShowCalendar] = useState(false);
   const calendarButton = useRef(null);
   const [dateRange, setDateRange] = useState({ start: null, end: null });
+  // The days of the list. The calendar changes the ones above at every tap.
+  const applied = useRef(dateRange);
   const [isFilterActive, setIsFilterActive] = useState(false);
   const [readingDates, setReadingDates] = useState([]);
 
@@ -119,20 +121,36 @@ const HistoryScreen = ({
     return combinedHistory;
   };
 
-  const loadInitialHistory = async () => {
+  // Reading in a work that lay over this page has changed it: read again as far as it is open.
+  const focused = useIsFocused();
+  const covered = useRef(false);
+  useEffect(() => {
+    const back = focused && covered.current;
+    covered.current = !focused;
+    if (!back || !historyDAO || !workDAO) return;
+    loadInitialHistory({ pages: currentPage + 1 });
+    loadReadingDates();
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- only when the page is in front again
+  }, [focused]);
+
+  const loadInitialHistory = async ({ pages = 0 } = {}) => {
+    const limit = Math.max(1, pages) * PAGE_SIZE;
     try {
-      setLoading(true);
-      setCurrentPage(0);
+      if (!pages) {
+        setLoading(true);
+        setCurrentPage(0);
+      }
 
       let historyData;
       let count;
-      if (isFilterActive && dateRange.start) {
-        const [startTimestamp, endTimestamp] = dayBounds(dateRange.start, dateRange.end);
+      const { start, end } = applied.current;
+      if (isFilterActive && start) {
+        const [startTimestamp, endTimestamp] = dayBounds(start, end);
 
         historyData = await historyDAO.getHistoryByDateRange(
           startTimestamp,
           endTimestamp,
-          PAGE_SIZE,
+          limit,
           0,
         );
         count = await historyDAO.getHistoryCountByDateRange(
@@ -140,17 +158,17 @@ const HistoryScreen = ({
           endTimestamp,
         );
       } else {
-        historyData = await historyDAO.getPaginatedHistory(PAGE_SIZE, 0); // Assuming historyDAO returns items with workId
+        historyData = await historyDAO.getPaginatedHistory(limit, 0); // Assuming historyDAO returns items with workId
         count = await historyDAO.getTotalHistoryCount();
       }
 
       const combinedHistory = await fetchAndCombineHistory(historyData);
       setHistory(combinedHistory || []);
       setTotalCount(count);
-      setHasMore(historyData.length === PAGE_SIZE);
+      setHasMore(historyData.length === limit);
     } catch (error) {
       console.error('Error loading history:', error);
-      setHistory([]);
+      if (!pages) setHistory([]);
     } finally {
       setLoading(false);
     }
@@ -165,8 +183,9 @@ const HistoryScreen = ({
       const offset = nextPage * PAGE_SIZE;
 
       let moreData;
-      if (isFilterActive && dateRange.start) {
-        const [startTimestamp, endTimestamp] = dayBounds(dateRange.start, dateRange.end);
+      const { start, end } = applied.current;
+      if (isFilterActive && start) {
+        const [startTimestamp, endTimestamp] = dayBounds(start, end);
 
         moreData = await historyDAO.getHistoryByDateRange(
           startTimestamp,
@@ -231,6 +250,7 @@ const HistoryScreen = ({
   };
 
   const applyDateFilter = async () => {
+    applied.current = dateRange;
     try {
       setLoading(true);
       setShowCalendar(false);
@@ -285,7 +305,7 @@ const HistoryScreen = ({
       setScreens: setScreens,
       historyDAO: historyDAO,
       progressDAO: progressDAO,
-      loadChapter: item.chapterEnd || item.chapter || 0,
+      loadChapter: item.chapterEnd ?? item.chapter ?? 0,
       kudoHistoryDAO: kudoHistoryDAO,
       chapterDAO: chapterDAO,
     });

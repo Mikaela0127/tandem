@@ -10,13 +10,14 @@
 import React, { useContext, useEffect, useMemo, useRef, useState } from 'react';
 import { Alert, Linking, Platform, ScrollView, Switch, Text, TextInput, TouchableOpacity, View } from 'react-native';
 import Clipboard from '@react-native-clipboard/clipboard';
-import InAppBrowser from 'react-native-inappbrowser-reborn';
+import InAppBrowser from '../../utils/inAppBrowser';
 import { useIsFocused, useNavigation } from '@react-navigation/native';
 import { useTranslation } from 'react-i18next';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import Icon from 'react-native-vector-icons/MaterialIcons';
 import { AppContext } from '../../app';
 import { useBack } from '../../utils/useBack';
+import { useStillHere } from '../../utils/useStillHere';
 import { useKeyCommands } from '../../utils/keyCommands';
 import { IS_TABLET } from '../../utils/tablet';
 import { useTextScale } from '../../utils/windowSize';
@@ -127,6 +128,7 @@ export default function TranslationSetupScreen({ route }) {
   const { currentTheme: theme } = useContext(AppContext);
   const { t } = useTranslation();
   const navigation = useNavigation();
+  const stillHere = useStillHere();
   const editId = route?.params?.configId ?? null;
 
   const textScale = useTextScale();
@@ -352,7 +354,7 @@ export default function TranslationSetupScreen({ route }) {
       forgetRuntime(config.id);
       await setTargetLang(target);
       setKeyText('');
-      navigation.goBack();
+      if (await stillHere()) navigation.goBack();
     } catch (e) {
       const advice = adviceFor(e, [keyText]);
       setSaveError(advice.detail ? `${t('translation_save_failed')} ${advice.detail}` : t('translation_save_failed'));

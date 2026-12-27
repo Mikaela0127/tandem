@@ -11,15 +11,15 @@ import {
 } from 'react-native';
 import Modal from '../../components/common/AppModal';
 import Icon from 'react-native-vector-icons/MaterialIcons';
-import login, { validateCookie } from '../../web/account/login';
-import { logout } from '../../web/account/logout';
+import login, { keepLogin, validateCookie } from '../../web/account/login';
+import { logout, logoutDone } from '../../web/account/logout';
 import {
   deleteCredsPasswd,
   getCredsToken,
   getUsername,
   hasSavedPassword,
+  runAll,
   setCredsPasswd,
-  setCredsToken,
   setLastLogin,
   setUsernameOnly,
 } from '../../storage/Credentials';
@@ -34,7 +34,7 @@ import {
   hairline,
   radius,
 } from '../../utils/tokens';
-import { column, IS_TABLET } from '../../utils/tablet';
+import { column, IS_MAC, IS_TABLET } from '../../utils/tablet';
 import { useTextScale } from '../../utils/windowSize';
 import BackButton from '../../components/common/BackButton';
 
@@ -67,19 +67,27 @@ const LoginScreen = ({ route }) => {
   }, []);
 
   const checkLoginStatus = async () => {
+    setValidating(true);
+    await logoutDone();
     let storedToken = null;
+    let loggedIn;
     try {
-      setValidating(true);
-      storedToken = await getCredsToken();
-      // Only AO3 saying so ends the login shown here, not a page that tells nothing.
-      setIsLoggedIn(!!storedToken && (await validateCookie(storedToken)) !== false);
-    } catch (error) {
-      console.error('Token validation error:', error);
-      // No answer (offline, a pause AO3 asked for): the login stored here still stands.
-      setIsLoggedIn(!!storedToken);
-    } finally {
-      setValidating(false);
+      storedToken = await getCredsToken({ orThrow: IS_MAC });
+      loggedIn = !!storedToken;
+    } catch {
+      // The reader keeps the Mac's keychain closed. The cookies may still hold a login, and only
+      // this page can end it.
+      loggedIn = true;
     }
+    try {
+      // Only AO3 saying so ends the login shown here, not a page that tells nothing.
+      if (loggedIn) loggedIn = (await validateCookie(storedToken)) !== false;
+    } catch (error) {
+      // No answer (offline, a pause AO3 asked for): the login stored here still stands.
+      console.error('Token validation error:', error);
+    }
+    setIsLoggedIn(loggedIn);
+    setValidating(false);
   };
 
   const showAlert = (title, message) => {
@@ -121,17 +129,15 @@ const LoginScreen = ({ route }) => {
 
     setIsLoading(true);
     try {
-      const sessionToken = await login(username, password);
+      const session = await login(username, password);
 
-      if (sessionToken) {
-        await setCredsToken(sessionToken);
+      if (session) {
+        await keepLogin(session.token);
 
-        if (rememberPassword) {
-          await setCredsPasswd(username, password);
-        } else {
-          await deleteCredsPasswd();
-          await setUsernameOnly(username);
-        }
+        // Signed in, whatever comes of the password: the reader can say no to the fingerprint, and a
+        // device without a lock keeps none.
+        const kept = rememberPassword && (await setCredsPasswd(session.name, password).then(() => true, () => false));
+        if (!kept) await runAll([deleteCredsPasswd, () => setUsernameOnly(session.name)]).catch(() => {});
 
         setIsLoggedIn(true);
         await setLastLogin();

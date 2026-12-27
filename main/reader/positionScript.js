@@ -12,10 +12,15 @@
 //   the fraction of the original and 1 to 2 (1 + fraction) that of the translation, so the
 //   place does not depend on whether the translation is there.
 // - `progress` keeps CO3's meaning, the scroll fraction (scrollY / maxScroll), which the
-//   slider also uses and which reaches 1 at the end of the chapter.
+//   slider also uses and which reaches 1 at the end of the chapter. The end is where the text
+//   has its usual room under it: what a sheet of the reader adds to that does not count.
 // - When the page changes width (the device is turned, a tablet window is resized) every
 //   line breaks anew. The place read before the change is held and put back, and it stays
 //   the reported one until the reader moves, so repeated changes do not add up.
+// - Each report says whether the reader has moved there: `moved`. The page scrolls by itself too,
+//   to put a place back or when translations come: then the saved place stays the right one, also
+//   where a chapter that was read to its end has become longer. 'text' stands for the same letter
+//   at the top, with another share of its block above it: the anchor is a new one, no more is read.
 //
 // Kept as source text: Hermes does not keep function source, so these cannot be
 // written as functions and serialised with toString().
@@ -23,18 +28,39 @@
 export const POSITION_SCRIPT_BODY = `
     const TDM_BLOCK_SELECTOR = 'p, h1, h2, h3, h4, h5, h6, li, pre, dt, dd, tr, figcaption, div, blockquote';
     const TDM_TEXT_CONTAINERS = { DIV: true, BLOCKQUOTE: true };
+    const tdmFoundAt = window.scrollY; // where the page stood when this script came
     let tdmUserMoved = false;
     let tdmRestoredKey = null;
     let tdmAckPending = false;
     let tdmBlockCache = null;
-    let tdmAwaited = null; // a place restored within a translation that is not there yet
-    let tdmAwaitedAt = 0; // the scroll offset where this script left the page meanwhile
+    let tdmAwaited = null; // a restored place that the page cannot show yet: see tdmGoTo
+    let tdmKnownAt = 0; // the scroll offset of the last report, or where this script left the page since
     let tdmTouching = false;
+    let tdmTouchedAt = 0;
 
     // The translation in block i, and the line that says it is on its way or failed, or
     // null. Set by translationScript.
     let tdmTranslationOf = function () { return null; };
     let tdmStateLineOf = function () { return null; };
+    // Whether the app scrolls the page at the moment. Set by gestureScript.
+    let tdmAppScrolls = function () { return false; };
+    let tdmTarget = null; // where that goes, until it is there or the page is put elsewhere
+    let tdmRoom = 0; // under the text, for the reader's bars
+    let tdmSheetRoom = 0; // and what is added while a sheet stands over the page
+    // The scroll offset at the end of the chapter.
+    function tdmMaxScroll() {
+      return Math.max(0, document.body.scrollHeight - tdmSheetRoom - window.innerHeight);
+    }
+    // Called by the app: the room under the text, in pixels, and what a sheet adds to it.
+    window.tdmSetRoom = function (room, sheet) {
+      tdmRoom = room;
+      tdmSheetRoom = sheet;
+      document.documentElement.style.setProperty('--tdm-room', room + sheet + 'px');
+    };
+
+    // Called when the text has another size or spacing: other paragraphs show then, at the top of
+    // the page without a scroll. Set by translationScript.
+    let tdmOnTextResized = function () {};
 
     function tdmHasOwnText(el) {
       for (let n = el.firstChild; n; n = n.nextSibling) {
@@ -140,8 +166,9 @@ export const POSITION_SCRIPT_BODY = `
 
     function tdmCurrentPosition() {
       const scrollY = window.scrollY;
-      const maxScroll = Math.max(0, document.body.scrollHeight - window.innerHeight);
-      const progress = maxScroll > 0 ? Math.min(scrollY / maxScroll, 1) : 0;
+      const maxScroll = tdmMaxScroll();
+      // Under a sheet, a chapter that fits in the window can be scrolled past its end too.
+      const progress = maxScroll > 0 ? Math.min(scrollY / maxScroll, 1) : scrollY > 0 ? 1 : 0;
       const visible = tdmVisibleBlocks();
       return { progress: progress, anchor: visible.length ? tdmAnchorAt(visible, scrollY + 1, scrollY) : null };
     }
@@ -153,19 +180,38 @@ export const POSITION_SCRIPT_BODY = `
       if (el && el.getClientRects().length > 0) {
         window.scrollTo(0, Math.max(0, tdmPlaceTop(el, anchor) + window.scrollY - 1));
       } else {
-        const maxScroll = Math.max(0, document.body.scrollHeight - window.innerHeight);
-        window.scrollTo(0, (position.progress || 0) * maxScroll);
+        window.scrollTo(0, (position.progress || 0) * tdmMaxScroll());
       }
+    }
+
+    // Goes to a restored place. It is awaited as long as the page does not show it there: while its
+    // translation is missing, or so many of those after it that the page is too short.
+    function tdmGoTo(position) {
+      tdmScrollToPosition(position);
+      const anchor = position.anchor;
+      const el = anchor ? tdmBlocks()[anchor.seg] : null;
+      const missing = el && el.getClientRects().length > 0 &&
+        ((anchor.offset > 1 && !tdmParts(el, anchor.seg).translation) || tdmPlaceTop(el, anchor) > 3);
+      tdmAwaited = missing ? position : null;
+      // Held at once: the window can change before the scroll reports. That report reads the place
+      // again, since the heights can have changed by then.
+      tdmHeld = tdmCurrentPosition();
+      tdmHeldAt = null;
+      tdmLetter = null;
+      tdmKnownAt = window.scrollY;
     }
 
     let tdmWidth = window.innerWidth;
     let tdmHeight = window.innerHeight;
     let tdmHeld = null; // the place read after the last scroll
     let tdmHeldAt = null; // the scroll offset where it was put back
+    let tdmLetter = null; // see tdmHoldLetter
     let tdmHolding = false;
     let tdmHoldTimers = [];
     let tdmScrollingSince = null;
-    let tdmReaderMoved = false; // since the last report
+    // Since the last report: a finger, a key or the slider was at work; the page stands elsewhere.
+    let tdmReaderMoved = false;
+    let tdmMoveNoticed = false;
     let tdmOnSettled = null;
 
     // Called for every scroll event; tdmReportedPosition() once the scroll has stopped.
@@ -173,7 +219,8 @@ export const POSITION_SCRIPT_BODY = `
       if (tdmScrollingSince === null) tdmScrollingSince = Date.now();
     }
 
-    // The place to report after a scroll; null while the page settles into a new width.
+    // The place to report after a scroll, and whether the reader has gone there; null while the page
+    // settles into a new width.
     function tdmReportedPosition() {
       tdmScrollingSince = null;
       if (tdmHolding) return null;
@@ -186,37 +233,47 @@ export const POSITION_SCRIPT_BODY = `
         tdmWidth = window.innerWidth;
         tdmHeldAt = null;
       }
-      tdmReaderMoved = false;
+      tdmNoticeMove();
       const position = tdmCurrentPosition();
-      if (tdmStillAwaited()) {
-        tdmHeld = position;
-        tdmHeldAt = null;
-        return { progress: tdmAwaited.progress || 0, anchor: tdmAwaited.anchor };
-      }
-      if (tdmHeld && tdmHeldAt !== null && Math.abs(window.scrollY - tdmHeldAt) < 2) {
-        if (position.progress < 1) position.anchor = tdmHeld.anchor;
+      // In a chapter that fits in the window there is nowhere to go. It is the browser that moves a
+      // longer one to its top, once smaller text or a sheet that closes has made it fit.
+      position.moved = tdmMoveNoticed && tdmMaxScroll() > 0;
+      tdmMoveNoticed = false;
+      tdmReaderMoved = false;
+      tdmKnownAt = window.scrollY;
+      if (!tdmAwaited && tdmHeldAt !== null && Math.abs(window.scrollY - tdmHeldAt) < 2) {
+        // With a letter that is held, another share of its block is above it now.
+        if (tdmLetter) position.moved = position.moved || 'text';
+        else if (position.progress < 1) position.anchor = tdmHeld.anchor;
         return position;
       }
       tdmHeldAt = null;
+      tdmLetter = null;
       tdmHeld = position;
       return position;
     }
 
-    // Any scroll that is not this script's own ends the wait: by a finger, but also a tap on
-    // the status bar or a screen reader, which send no touch. A tap does not.
-    function tdmStillAwaited() {
-      if (tdmAwaited && Math.abs(window.scrollY - tdmAwaitedAt) >= 2) tdmAwaited = null;
-      return !!tdmAwaited;
-    }
-
-    // Goes to the awaited place if its translation is there now, but not under a finger.
-    function tdmTakeUpAwaited() {
-      if (!tdmAwaited || tdmTouching) return false;
-      const span = tdmTranslationOf(tdmAwaited.anchor.seg);
-      if (!span || !(span.getBoundingClientRect().height > 0)) return false;
-      tdmScrollToPosition(tdmAwaited);
+    // Any scroll that is not this script's own is the reader's: by a finger, but also a tap on the
+    // status bar or a screen reader, which send no touch. It ends the wait for a restored place.
+    function tdmNoticeMove() {
+      if (Math.abs(window.scrollY - tdmKnownAt) < 2) return false;
+      tdmMoveNoticed = true;
       tdmAwaited = null;
       return true;
+    }
+
+    // Goes on to the awaited place, as far as the page shows it now.
+    function tdmTakeUpAwaited() {
+      if (!tdmAwaited) return false;
+      tdmGoTo(tdmAwaited);
+      return true;
+    }
+
+    // Whether the text may change: not while the reader or the app scrolls, nor under a finger. One
+    // that stays for long is a thumb on the edge.
+    function tdmAtRest() {
+      if (tdmAppScrolls() || (tdmTouching && Date.now() - tdmTouchedAt < 5000)) return false;
+      return tdmScrollingSince === null || Math.abs(window.scrollY - tdmKnownAt) < 2;
     }
 
     // A translation changes the height of the paragraph at the top, without a scroll.
@@ -226,7 +283,10 @@ export const POSITION_SCRIPT_BODY = `
       if (!tdmHeld) return;
       const settling = tdmSettling();
       if (!settling && window.innerWidth !== tdmWidth) return;
+      const inText = tdmHeld.progress < 1;
       tdmHeld = tdmCurrentPosition();
+      // Under a sheet the text goes on past the end of the chapter.
+      if (inText) tdmHeld.progress = Math.min(tdmHeld.progress, 0.9999);
       tdmHeldAt = settling ? window.scrollY : null;
     }
 
@@ -245,12 +305,15 @@ export const POSITION_SCRIPT_BODY = `
     }
 
     function tdmPutBack() {
-      if (tdmAwaited) tdmScrollToPosition(tdmAwaited);
+      const letter = tdmLetter ? tdmLetter.range.getBoundingClientRect() : null;
+      if (tdmAwaited) tdmGoTo(tdmAwaited);
       else if (tdmHeld.progress <= 0) window.scrollTo(0, 0);
-      else if (tdmHeld.progress >= 1) window.scrollTo(0, Math.max(0, document.body.scrollHeight - window.innerHeight));
+      else if (tdmHeld.progress >= 1) window.scrollTo(0, tdmMaxScroll());
+      else if (letter && letter.height > 0) window.scrollBy(0, letter.top - tdmLetter.top * letter.height);
       else tdmScrollToPosition(tdmHeld);
+      tdmTarget = null;
       tdmHeldAt = window.scrollY;
-      tdmAwaitedAt = window.scrollY;
+      tdmKnownAt = window.scrollY;
     }
 
     function tdmStopHolding() {
@@ -267,13 +330,17 @@ export const POSITION_SCRIPT_BODY = `
       }
       tdmWidth = window.innerWidth;
       tdmHeight = window.innerHeight;
-      tdmHold();
+      tdmHold(false);
     }
 
-    // Puts the place back now and while the page settles.
-    function tdmHold() {
+    // Puts the place back now and while the page settles. In the middle of a fling only one that was
+    // read this moment, and once: on Android the page glides on from there.
+    function tdmHold(fresh) {
       if (!tdmHeld) return;
-      if (!tdmHolding && tdmFlinging()) return;
+      if (!tdmHolding && tdmFlinging()) {
+        if (fresh) tdmPutBack();
+        return;
+      }
       tdmStopHolding();
       tdmHolding = true;
       tdmPutBack();
@@ -298,16 +365,59 @@ export const POSITION_SCRIPT_BODY = `
       tdmPutBack();
     }
     window.addEventListener('resize', tdmWidthChanged);
-    // Called by the app: Android makes the text of an open page larger without a resize.
-    window.tdmTextResized = tdmHold;
+
+    function tdmTextChanged(fresh) {
+      // At the end of a chapter it is the text that is being read, not the end.
+      if (tdmHeld && tdmHeld.progress >= 1) tdmHeld = { progress: 0.9999, anchor: tdmHeld.anchor };
+      tdmHold(fresh);
+      tdmOnTextResized();
+    }
+    // Called by the app: the text has another size, spacing or font, without a resize.
+    window.tdmTextResized = function () { tdmTextChanged(false); };
+    // The same for a change that the app makes in the open page.
+    window.tdmChangeText = function (change) {
+      // The page can have moved on from the held place, and still be moving.
+      if (!tdmHolding && tdmNoticeMove()) tdmHeld = tdmCurrentPosition();
+      tdmHoldLetter();
+      change();
+      tdmTextChanged(true);
+    };
+    // And for one that comes by itself.
+    window.tdmChangeTextAtRest = function (change) {
+      if (tdmAtRest()) window.tdmChangeText(change);
+      else setTimeout(window.tdmChangeTextAtRest, 200, change);
+    };
+
+    // In a block higher than the window, such as a chapter with line breaks instead of paragraphs, a
+    // share of the height is a poor measure once the lines break anew: a letter is held there.
+    function tdmHoldLetter() {
+      // The one held is still there where the page was put back to it.
+      if (tdmLetter && tdmHeldAt !== null && Math.abs(window.scrollY - tdmHeldAt) < 2) return;
+      tdmLetter = null;
+      // The top of the page stays the top.
+      const block = tdmHeld && tdmHeld.anchor && tdmHeld.progress > 0 ? tdmBlocks()[tdmHeld.anchor.seg] : null;
+      if (!block || block.getBoundingClientRect().height <= window.innerHeight) return;
+      // An empty line has none.
+      for (let y = 1; y < 100 && !tdmLetter; y += 10) {
+        const range = document.caretRangeFromPoint(window.innerWidth / 2, y);
+        if (!range || range.startContainer.nodeType !== 3 || !block.contains(range.startContainer)) continue;
+        const end = Math.max(1, range.startOffset);
+        range.setStart(range.startContainer, end - 1);
+        range.setEnd(range.startContainer, end);
+        const rect = range.getBoundingClientRect();
+        // By its own height, which changes with the text.
+        if (rect.height > 0) tdmLetter = { range: range, top: rect.top / rect.height };
+      }
+    }
     // A tap, such as the one that shows the bars, leaves the page where it was.
     window.addEventListener('touchend', function (e) {
       tdmTouching = !!(e && e.touches && e.touches.length > 0);
-      if (tdmScrollingSince !== null) return;
-      tdmReaderMoved = false;
-      if (tdmStillAwaited() && tdmTakeUpAwaited()) tdmHoldRestored();
+      if (tdmScrollingSince === null) tdmReaderMoved = false;
     }, { passive: true });
-    window.addEventListener('touchstart', function () { tdmTouching = true; }, { passive: true });
+    window.addEventListener('touchstart', function () {
+      tdmTouching = true;
+      tdmTouchedAt = Date.now();
+    }, { passive: true });
     window.addEventListener('touchcancel', function () { tdmTouching = false; }, { passive: true });
     // A trackpad or a mouse scrolls without touching.
     window.addEventListener('wheel', tdmReaderScrolls, { passive: true });
@@ -319,38 +429,43 @@ export const POSITION_SCRIPT_BODY = `
       }
     }
 
-    // Held at once: the window can change before the scroll reports. That report reads the
-    // place again, since the heights can have changed by then.
-    function tdmHoldRestored() {
-      tdmHeld = tdmCurrentPosition();
-      tdmHeldAt = null;
-      tdmAwaitedAt = window.scrollY;
+    // Whether the page stands further on than a saved place.
+    function tdmPast(position) {
+      const el = position.anchor ? tdmBlocks()[position.anchor.seg] : null;
+      return el && el.getClientRects().length > 0
+        ? tdmPlaceTop(el, position.anchor) < 1
+        : tdmCurrentPosition().progress > position.progress;
     }
 
-    // Applies a saved position once per page, never after the reader has moved, and
-    // acknowledges only when the layout has settled (images loaded).
+    // Applies a saved position once per page, never after the reader has moved the page, and
+    // acknowledges only when the layout has settled (images loaded). A mere tap moves nothing.
+    // On Android this script comes only after the last picture: whoever has read on from the saved
+    // place by then was not heard, and stays there, too. Whoever is before it was on the way, also
+    // with a finger on the page that has not scrolled it since.
     function tdmRestorePosition(position) {
       if (!position || position.key !== TDM_CHAPTER_KEY) return;
-      if (tdmRestoredKey === TDM_CHAPTER_KEY || tdmUserMoved) {
+      const scrolled = tdmUserMoved && Math.abs(window.scrollY - tdmFoundAt) >= 2;
+      const taken = window.scrollY > 0 && (scrolled || tdmPast(position));
+      if (tdmRestoredKey === TDM_CHAPTER_KEY || taken) {
         // Already applied (an acknowledgement may still be waiting for images) or the
         // reader has taken over: do not move them.
         if (!tdmAckPending) tdmAcknowledge();
+        if (tdmRestoredKey === TDM_CHAPTER_KEY) return;
+        // The app has taken no report until now.
+        tdmRestoredKey = TDM_CHAPTER_KEY;
+        tdmMoveNoticed = true;
+        if (tdmOnSettled) tdmOnSettled();
         return;
       }
       tdmRestoredKey = TDM_CHAPTER_KEY;
-      const place = function () {
-        const inTranslation = position.anchor && position.anchor.offset > 1;
-        tdmAwaited = inTranslation && !tdmTranslationOf(position.anchor.seg) ? position : null;
-        tdmScrollToPosition(position);
-        tdmHoldRestored();
-      };
-      place();
+      tdmGoTo(position);
+      const placedAt = window.scrollY;
       if (document.readyState === 'complete') {
         tdmAcknowledge();
       } else {
         tdmAckPending = true;
         window.addEventListener('load', function () {
-          if (!tdmUserMoved) place();
+          if (!tdmUserMoved || Math.abs(window.scrollY - placedAt) < 2) tdmGoTo(position);
           if (tdmAckPending) tdmAcknowledge();
         }, { once: true });
       }
@@ -369,6 +484,7 @@ export const POSITION_SCRIPT_BODY = `
     function tdmReaderScrolls() {
       tdmUserTookOver();
       tdmAwaited = null;
+      tdmTarget = null;
     }
 `;
 

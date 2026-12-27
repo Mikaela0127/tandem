@@ -1,3 +1,4 @@
+import i18n from 'i18next';
 import { Work } from '../../storage/models/work';
 import getUrl from '../requestManager';
 import { parseListDate } from '../../utils/dates';
@@ -61,11 +62,6 @@ function extractRequiredTags(workElement) {
 function categorizeTagsByClass(workElement) {
   const tagsContainer = workElement.getElementsByClassName('tags commas')[0];
   const fandomContainer = workElement.getElementsByClassName('fandoms heading')[0];
-  if (!tagsContainer)
-    {
-      return { warnings: [], relationships: [], characters: [], freeforms: [] };
-    }
-
 
   const categorized = {
     fandoms: [],
@@ -74,12 +70,11 @@ function categorizeTagsByClass(workElement) {
     characters: [],
     freeforms: [],
   };
-  const tagItems = Array.from(tagsContainer.getElementsByTagName('li'));
+  const tagItems = Array.from(tagsContainer?.getElementsByTagName('li') ?? []);
 
-  let fandomAelements = Array.from(fandomContainer.getElementsByTagName('a'));
+  let fandomAelements = Array.from(fandomContainer?.getElementsByTagName('a') ?? []);
   for (let i = 0; i < fandomAelements.length ; i++) {
     categorized.fandoms.push(getElementText(fandomAelements[i]));
-    console.log(fandomAelements[i]);
   }
 
   tagItems.forEach(item => {
@@ -103,8 +98,12 @@ function categorizeTagsByClass(workElement) {
   return categorized;
 }
 
+/**
+ * What AO3's own links to the pages of a list say; without them `hasNext` is undefined. When nothing says which
+ * page is on show, it counts as the first: rather a request too many than a list that ends too early.
+ */
 export function extractPaginationInfo(doc) {
-    const paginationElement = doc.getElementsByClassName("pagination")[0];
+    const paginationElement = doc.getElementsByClassName("pagination", false)[0];
     if (!paginationElement) return { currentPage: 1, maxPages: 1 };
 
     const pageLinks = Array.from(paginationElement.getElementsByTagName("a"));
@@ -119,24 +118,72 @@ export function extractPaginationInfo(doc) {
         })
         .filter(num => num !== null);
 
-    const currentSpan = paginationElement.getElementsByClassName("current")[0];
-    const currentPage = currentSpan ? parseInt(getElementText(currentSpan), 10) : 1;
-    const maxPages = pageNumbers.length > 0 ? Math.max(...pageNumbers) : currentPage;
+    const currentSpan = paginationElement.getElementsByClassName("current", false)[0];
+    const currentPage = parseInt(getElementText(currentSpan), 10) || 1;
+    const maxPages = Math.max(currentPage, ...pageNumbers);
 
-    return { currentPage, maxPages };
+    return { currentPage, maxPages, hasNext: pageNumbers.length ? currentPage < maxPages : undefined };
 }
 
+// How many works a search found, from the heading over them ("1,234 Found"), or null.
+function totalFound(doc) {
+    for (const heading of Array.from(doc.getElementsByTagName("h3"))) {
+        const match = getElementText(heading)?.match(/^([\d,.]+)\s+Found\b/);
+        if (match) return parseInt(match[1].replace(/\D/g, ''), 10);
+    }
+    return null;
+}
+
+/**
+ * The works among the entries of a list. One that is no work, such as the bookmark of a deleted one,
+ * is left out, and so is one that cannot be read; if none can, it throws.
+ */
 export function parseWorkElements(workElements) {
-  return workElements.map(workElement => {
+  const works = [];
+  let failure = null;
+  for (const workElement of workElements) {
+    try {
+      const work = parseWorkElement(workElement);
+      if (work) works.push(work);
+    } catch (error) {
+      console.error('An entry of the list could not be read:', error);
+      failure ??= error;
+    }
+  }
+  if (failure && !works.length) throw failure;
+  return works;
+}
+
+// AO3 puts this many entries on a page. One that is no work fills it, too.
+const PAGE_SIZE = 20;
+
+/**
+ * A list of AO3, which can be empty, and its page. `kind`: what the class of an entry has in it. Throws for a
+ * page that is none of AO3's: all that AO3 says stands in one element, the network of a hotel does not know that.
+ */
+export function listOnPage(html, kind = 'work blurb') {
+  const doc = new DomParser().parseFromString(html, 'text/html');
+  const entries = Array.from(doc?.getElementsByTagName('li') ?? []).filter(li => li.getAttribute('class')?.includes(kind));
+  // Of a text without any markup the parser makes a document without a root.
+  if (!entries.length && !(doc?.documentElement && doc.getElementById('main'))) throw new Error(i18n.t('ao3_page_unknown'));
+  // Without AO3's links to its pages, as for the newest works, a full page may be followed by another.
+  const { hasNext = entries.length >= PAGE_SIZE } = extractPaginationInfo(doc);
+  // An empty one ends the list, whatever its links say: the list has become shorter meanwhile.
+  return { works: parseWorkElements(entries), hasMore: entries.length > 0 && hasNext, doc };
+}
+
+function parseWorkElement(workElement) {
     let workId = workElement.getAttribute("id")?.replace("work_", "") || null;
 
     if (!workId || workId.includes("bookmark")) {
-      const classMatch = workElement.getAttribute("class")?.match(/work-(\d+)/);
+      const classMatch = workElement.getAttribute("class")?.match(/(?:^|\s)work-(\d+)/);
       workId = classMatch ? classMatch[1] : null;
     }
 
     const heading = workElement.getElementsByTagName("h4")[0];
     const titleElement = heading?.getElementsByTagName("a")[0];
+    // Deleted, or not revealed yet: nothing to open.
+    if (!titleElement) return null;
     const authorElement = Array.from(heading?.getElementsByTagName("a") || [])
       .find(a => a.getAttribute("rel") === "author");
 
@@ -180,8 +227,10 @@ export function parseWorkElements(workElements) {
 
     const chapterInfo = parseChapters(stats.chapters);
 
+    // AO3 leaves out a number of a work that is zero, and all of them of one it does not show
+    // yet. A series, among bookmarks, has some of them and no chapters.
     const parseNumber = (str) => {
-      if (!str) return 0;
+      if (!str) return stats.chapters ? 0 : "?";
       const num = parseInt(str.replace(/,/g, ''), 10);
       return isNaN(num) ? 0 : num;
     };
@@ -189,12 +238,14 @@ export function parseWorkElements(workElements) {
     return new Work({
       id: workId,
       title: getElementText(titleElement) || "Work not found",
-      author: getElementText(authorElement) || "Unknown author",
-      kudos: parseNumber(stats.kudos) || "?",
-      hits: parseNumber(stats.hits) || "?",
+      // Without a link the author of a work is anonymous, as on its own page (fetchWork.js). Of a series or a
+      // work outside AO3, among bookmarks, that is not known.
+      author: getElementText(authorElement) || (workId ? 'Anonymous' : 'Unknown author'),
+      kudos: parseNumber(stats.kudos),
+      hits: parseNumber(stats.hits),
       language: stats.language || 'Unknown',
       updated: parseListDate(dateText),
-      bookmarks: parseNumber(stats.bookmarks) || "?",
+      bookmarks: parseNumber(stats.bookmarks),
       words: stats.words || "?",
       tags: allTags,
       warnings: categorizedTags.warnings,
@@ -208,7 +259,6 @@ export function parseWorkElements(workElements) {
       warningStatus: requiredTags.warningStatus || 'NoWarningsApply',
       isCompleted: requiredTags.isCompleted
     });
-  });
 }
 
 
@@ -249,18 +299,12 @@ export async function fetchFilteredWorks(filters = {}, page = 1) {
 
         console.log(`Fetching works from: ${url}`);
         const response = await getUrl(url)
-        console.log(response);
 
         if (error) {
           throw "Failed to load works";
         }
 
-        const doc = new DomParser().parseFromString(response, "text/html");
-
-        const workElements = Array.from(doc.getElementsByTagName("li"))
-            .filter(li => li.getAttribute("class")?.includes("work blurb"));
-
-        const works = parseWorkElements(workElements);
+        const { works, hasMore, doc } = listOnPage(response);
         const paginationInfo = extractPaginationInfo(doc);
 
         console.log(`Found ${works.length} works on page ${paginationInfo.currentPage} of ${paginationInfo.maxPages}`);
@@ -269,7 +313,8 @@ export async function fetchFilteredWorks(filters = {}, page = 1) {
             works,
             currentPage: paginationInfo.currentPage,
             maxPages: paginationInfo.maxPages,
-            hasMore: paginationInfo.currentPage < paginationInfo.maxPages
+            hasMore,
+            total: totalFound(doc)
         };
     } catch (error) {
         console.error("Error fetching worksScreen:", error);

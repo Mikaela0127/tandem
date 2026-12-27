@@ -1,6 +1,7 @@
+import { useSyncExternalStore } from 'react';
 import { AccessibilityInfo, Platform } from 'react-native';
 import { initialWindowMetrics } from 'react-native-safe-area-context';
-import Toast, { BaseToast, ErrorToast } from 'react-native-toast-message';
+import Toast, { BaseToast, ErrorToast, InfoToast } from 'react-native-toast-message';
 import { hairline, radius } from '../../utils/tokens';
 import { IS_TABLET } from '../../utils/tablet';
 
@@ -31,7 +32,35 @@ const announceOnIos = ({ text1, text2 }) => {
 // Below the status bar and the camera. The toast is outside the SafeAreaProvider.
 const topOffset = Math.max(40, (initialWindowMetrics?.insets.top ?? 0) + 8);
 
-export default function CustomToast({ currentTheme }) {
+// The theme of what is in front, where that has one of its own.
+let ownTheme = null;
+const listeners = new Set();
+const subscribe = listener => {
+  listeners.add(listener);
+  return () => listeners.delete(listener);
+};
+
+/** For the reader, whose paper can be dark in the light app; null when it is left. */
+export const setToastTheme = theme => {
+  ownTheme = theme;
+  listeners.forEach(listener => listener());
+};
+
+export default function CustomToast({ currentTheme: appTheme }) {
+  const currentTheme = useSyncExternalStore(subscribe, () => ownTheme) ?? appTheme;
+  const look = edge => ({
+    ...lines,
+    touchableContainerProps: announced,
+    style: {
+      backgroundColor: currentTheme.cardBackground,
+      borderLeftColor: edge,
+      borderColor: currentTheme.borderColor,
+      borderWidth: hairline,
+      ...toastShape,
+    },
+    text1Style: { color: currentTheme.textColor, fontSize: 16 },
+    text2Style: { color: currentTheme.secondaryTextColor, fontSize: 14 },
+  });
   return (
     <Toast
       position="top"
@@ -39,44 +68,9 @@ export default function CustomToast({ currentTheme }) {
       onShow={announceOnIos}
       bottomOffset={20}
       config={{
-        success: props => (
-          <BaseToast
-            {...props}
-            {...lines}
-            touchableContainerProps={announced}
-            style={{
-              backgroundColor: currentTheme.cardBackground,
-              borderLeftColor: currentTheme.successColor,
-              borderColor: currentTheme.borderColor,
-              borderWidth: hairline,
-              ...toastShape,
-            }}
-            text1Style={{ color: currentTheme.textColor, fontSize: 16 }}
-            text2Style={{
-              color: currentTheme.secondaryTextColor,
-              fontSize: 14,
-            }}
-          />
-        ),
-        error: props => (
-          <ErrorToast
-            {...props}
-            {...lines}
-            touchableContainerProps={announced}
-            style={{
-              backgroundColor: currentTheme.cardBackground,
-              borderLeftColor: currentTheme.warningTextColor,
-              borderColor: currentTheme.borderColor,
-              borderWidth: hairline,
-              ...toastShape,
-            }}
-            text1Style={{ color: currentTheme.textColor, fontSize: 16 }}
-            text2Style={{
-              color: currentTheme.secondaryTextColor,
-              fontSize: 14,
-            }}
-          />
-        ),
+        success: props => <BaseToast {...props} {...look(currentTheme.successColor)} />,
+        error: props => <ErrorToast {...props} {...look(currentTheme.warningTextColor)} />,
+        info: props => <InfoToast {...props} {...look(currentTheme.primaryColor)} />,
       }}
     />
   );

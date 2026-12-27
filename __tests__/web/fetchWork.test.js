@@ -2,6 +2,7 @@
 jest.mock('../../main/web/requestManager', () => ({ __esModule: true, default: jest.fn() }));
 jest.mock('../../main/storage/jsonSettings', () => ({ getJsonSettings: jest.fn(async () => ({})) }));
 jest.mock('../../main/downloads/DownloadManager', () => ({ processQueue: jest.fn() }));
+jest.mock('../../main/storage/onlyChapter', () => ({ keepOnlyChapter: jest.fn() }));
 jest.mock('../../main/web/download/exportWork', () => ({ rememberDownloadLinks: jest.fn() }));
 
 import getUrl from '../../main/web/requestManager';
@@ -37,7 +38,7 @@ describe('fetchWorkFromWorkID', () => {
     jest.spyOn(console, 'log').mockImplementation(() => {});
     jest.spyOn(console, 'error').mockImplementation(() => {});
     workDAO = { get: jest.fn(async () => null), add: jest.fn(async () => {}) };
-    chapterDAO = { syncChaptersForWork: jest.fn(async () => {}) };
+    chapterDAO = { getChaptersForWork: async () => [], hadOwnIds: async () => false, syncChaptersForWork: jest.fn(async () => {}) };
   });
   afterEach(() => jest.restoreAllMocks());
 

@@ -4,7 +4,8 @@ import { TRANSLATION_SCRIPT_BODY, translationCommandJs } from '../main/reader/tr
 
 let currentBody = null;
 
-// A minimal DOM: enough for the bridge's pure helpers.
+// A minimal DOM: enough for the bridge's pure helpers. Without replaceWith: the web view that
+// Android 7.0 came with has none.
 class Node {
   constructor(nodeType, tagName, nodeValue) {
     this.nodeType = nodeType;
@@ -32,21 +33,26 @@ class Node {
       remove: c => {
         this.className = list().filter(x => x !== c).join(' ');
       },
+      toggle(c, on) {
+        if (on) this.add(c); else this.remove(c);
+      },
     };
   }
   setAttribute(name, value) {
     this.attributes = { ...this.attributes, [name]: String(value) };
   }
-  replaceWith(n) {
-    const list = this.parent.childNodes;
-    n.parent = this.parent;
-    list[list.indexOf(this)] = n;
-    this.parent = null;
+  // Names of elements, each with one attribute at most: 'img, a[href]'.
+  querySelector(names) {
+    const wanted = names.split(', ').map(name => name.split(/[[\]]/));
+    for (const c of this.childNodes) {
+      const hit = wanted.some(([tag, attribute]) => c.tagName === tag.toUpperCase() && (!attribute || c.attributes?.[attribute]));
+      const found = hit ? c : c.querySelector(names);
+      if (found) return found;
+    }
+    return null;
   }
   appendChild(c) {
-    c.parent = this;
-    this.childNodes.push(c);
-    return c;
+    return this.insertBefore(c, null);
   }
   get parentNode() {
     return this.parent;
@@ -57,9 +63,11 @@ class Node {
     return false;
   }
   insertBefore(c, ref) {
-    if (!ref) return this.appendChild(c);
-    c.parent = this;
-    this.childNodes.splice(this.childNodes.indexOf(ref), 0, c);
+    for (const one of c.nodeType === 11 ? [...c.childNodes] : [c]) {
+      one.remove();
+      one.parent = this;
+      this.childNodes.splice(ref ? this.childNodes.indexOf(ref) : this.childNodes.length, 0, one);
+    }
     return c;
   }
   remove() {
@@ -80,6 +88,7 @@ class Node {
 const doc = {
   createElement: tag => new Node(1, tag.toUpperCase()),
   createTextNode: text => new Node(3, undefined, text),
+  createDocumentFragment: () => new Node(11),
 };
 
 // el('p', 'text', el('em', 'x'), ...) ; strings become text nodes.
@@ -121,6 +130,8 @@ describe('source text', () => {
     expect(bridge.tdmTrSourceText(p)).toEqual({
       text: 'She <i1>did not</i1> look\nback &amp; &lt;forth&gt; here.',
       markers: { i1: 'EM' },
+      breaks: [1],
+      plainBreaks: [1],
     });
   });
 
@@ -144,10 +155,24 @@ describe('source text', () => {
     expect(bridge.tdmTrSourceText(p).text).toBe('a\n\nb');
   });
 
+  // The text is what the kept translations are found by, so it stays as it always was.
+  test('AO3 writes a line end after each br: sent as before, but told apart from a blank line', () => {
+    const p = el('p', '\n', 'a', el('br'), '\nb', el('br'), '\n', el('br'), '\n c\nd', el('br'));
+    expect(bridge.tdmTrSourceText(p)).toEqual({
+      text: 'a\n\nb\n\nc\nd', markers: {}, breaks: [1, 2, 1], plainBreaks: [1, 2, 1],
+    });
+  });
+
   test('Han share ignores markers and entities', () => {
     expect(bridge.tdmTrHanShare('<i1>他說</i1> ok')).toBeCloseTo(0.5);
     expect(bridge.tdmTrHanShare('Hello &amp; bye')).toBe(0);
     expect(bridge.tdmTrHanShare('***')).toBe(0);
+  });
+
+  test('Han share counts every Han character as one letter, the rare ones and 々 too', () => {
+    expect(bridge.tdmTrHanShare('𠮷野家，佐々木。')).toBe(1);
+    expect(bridge.tdmTrHanShare('𠮷野 ок ñà')).toBeCloseTo(2 / 6);
+    expect(bridge.tdmTrHanShare('カタ 한국 漢字')).toBeCloseTo(2 / 6);
   });
 });
 
@@ -176,6 +201,82 @@ describe('building a translation', () => {
 
   test('a marker naming a non-inline tag is not created', () => {
     expect(html(bridge.tdmTrBuild(doc, '<i1>x</i1>', { i1: 'SCRIPT' }))).toBe('<span class="tdm-tr">x</span>');
+  });
+
+  test('a line break is not drawn as a blank line, and a blank line stays one', () => {
+    const drawn = (text, breaks) => html(bridge.tdmTrBuild(doc, text, { i1: 'EM' }, breaks)).slice(21, -7);
+    expect(drawn('一\n\n<i1>二</i1>\n \n三\n四', [1, 2, 2])).toBe('一<br><em>二</em><br> <br>三<br>四');
+    const paragraphs = [el('p', 'One.')];
+    pageOf(paragraphs, [1])({ cmd: 'apply', items: [{ seg: 0, text: '一\n\n二' }] });
+    expect(html(paragraphs[0])).toContain('一<br>二');
+    pageOf(paragraphs, [1, 1], [2])({ cmd: 'apply', items: [{ seg: 0, text: '一\n\n二' }] });
+    expect(html(paragraphs[0])).toContain('一<br><br>二');
+    // Another number of lines than the original: only sure where the original has no blank line.
+    expect(drawn('一\n\n二', [1, 1])).toBe('一<br>二');
+    expect(drawn('一\n\n二', [1, 2])).toBe('一<br><br>二');
+  });
+
+  test.each([
+    ['before the end of bold text', () => el('p', el('strong', 'Summary:', el('br')), el('br'), '\nText')],
+    ['after the start of italics', () => el('p', 'Summary:', el('br'), '\n', el('em', el('br'), '\nText'))],
+  ])('a blank line %s stays one, wherever the reply has its markers', (_name, paragraph) => {
+    const src = bridge.tdmTrSourceText(paragraph());
+    const lines = reply => {
+      const span = html(bridge.tdmTrBuild(doc, reply, src.markers, src.breaks, src.plainBreaks));
+      return span.split('<br>').length - 1;
+    };
+    // As it was sent, without markers (machine translation), and with the lines outside of them.
+    expect(lines(src.text)).toBe(2);
+    expect(lines(src.text.replace(/<\/?i1>/g, ''))).toBe(2);
+    expect(lines('<i1>一</i1>\n\n二')).toBe(2);
+    // Only in another number of lines than either: as the reply has them.
+    expect(lines('一\n\n二\n三\n四')).toBe(4);
+  });
+
+  // Sends commands to a page with these paragraphs, as after init.
+  function pageOf(paragraphs, breaks, plainBreaks) {
+    const win = { addEventListener() {}, scrollY: 0 };
+    const { tdmTr } = new Function(
+      'window',
+      'document',
+      `const TDM_CHAPTER_KEY = "1:2";\n${POSITION_SCRIPT_BODY}\n${TRANSLATION_SCRIPT_BODY}\nreturn { tdmTr };`,
+    )(win, { ...doc, body: el('body'), addEventListener() {} });
+    paragraphs.forEach((p, seg) => {
+      tdmTr.segs[seg] = { el: p, markers: {}, breaks, plainBreaks, tr: null, st: null, orig: null };
+    });
+    return c => win.tdmTrCommand({ key: '1:2', ...c });
+  }
+
+  test('a new one takes the place of the one that is there, and the others that come with it show too', () => {
+    const paragraphs = [el('p', 'One.'), el('p', 'Two.')];
+    const send = pageOf(paragraphs);
+    send({ cmd: 'apply', items: [{ seg: 0, text: '一。' }] });
+    send({ cmd: 'state', items: [{ seg: 0, state: 'waiting' }, { seg: 1, state: 'waiting' }] });
+    send({ cmd: 'apply', items: [{ seg: 0, text: '壹。' }, { seg: 1, text: '貳。' }] });
+    expect(paragraphs.map(html)).toEqual([
+      '<p class="tdm-has-tr">One.<span class="tdm-tr">壹。</span></p>',
+      '<p class="tdm-has-tr">Two.<span class="tdm-tr">貳。</span></p>',
+    ]);
+  });
+
+  // It has neither pictures nor links.
+  test('alone it leaves the original of a paragraph with a picture or a link, until the reader hides that', () => {
+    const link = el('a', 'here');
+    link.setAttribute('href', '/works/7');
+    const paragraphs = [el('p', el('a', 'One.')), el('p', 'Next part ', el('em', link)), el('p', el('img'), 'Art')];
+    const send = pageOf(paragraphs);
+    const texts = () => paragraphs.map(p => p.childNodes.map(c => c.textContent));
+    send({ cmd: 'mode', mode: 'translation' });
+    send({ cmd: 'apply', items: [{ seg: 0, text: '一。' }, { seg: 1, text: '下一篇' }, { seg: 2, text: '圖' }] });
+    const alone = [['一。'], ['Next part ', 'here', '下一篇'], ['', 'Art', '圖']];
+    expect(texts()).toEqual(alone);
+    send({ cmd: 'toggleOriginal', seg: 2 });
+    expect(texts()).toEqual([alone[0], alone[1], ['圖']]);
+    send({ cmd: 'toggleOriginal', seg: 2 });
+    expect(texts()).toEqual(alone);
+    send({ cmd: 'mode', mode: 'bilingual' });
+    send({ cmd: 'mode', mode: 'translation' });
+    expect(texts()).toEqual(alone);
   });
 });
 
@@ -279,6 +380,64 @@ describe('credit line follows each apply (apply.credit)', () => {
     page.send({ items: [{ seg: 9, text: '無' }], credit: false });
     expect(page.line()).not.toBeNull();
   });
+});
+
+// The page hides them, and AO3 has them outside of .userstuff, which holds what the author wrote.
+test("AO3's own headings of the work and the chapter are not sent, text that the author gave such a class is", () => {
+  const as = (className, node) => Object.assign(node, { className });
+  const userstuff = as('userstuff module', el('div',
+    as('landmark heading', el('h3', 'Chapter Text')),
+    as('title', el('h2', 'A letter')),
+    as('byline', el('div', el('p', 'Signed'))),
+    el('p', 'Text', el('br'), '\nof it'),
+    el('pre', 'Code'),
+  ));
+  const skin = el('div',
+    as('preface group', el('div', as('title heading', el('h2', 'The Work')), as('byline heading', el('h3', 'someone')))),
+    as('preface group', el('div', as('title', el('h3', 'Chapter 1')), as('notes module', el('div', as('userstuff', el('blockquote', el('p', 'A note'))))))),
+    userstuff,
+  );
+  const blocks = [];
+  const walk = (node, parents) => {
+    const matches = list => list.split(', ').some(one => (one[0] === '.' ? node.classList.contains(one.slice(1)) : one.toUpperCase() === node.tagName));
+    node.closest = list => (matches(list) ? node : parents[0]?.closest(list) ?? null);
+    if (/^(P|PRE|H\d)$/.test(node.tagName)) blocks.push(node);
+    node.childNodes.filter(child => child.nodeType === 1).forEach(child => walk(child, [node, ...parents]));
+  };
+  walk(skin, []);
+  const { tdmTrCollect: collect, tdmTr } = new Function(
+    'window',
+    'document',
+    `const TDM_CHAPTER_KEY = "1:2";\n${POSITION_SCRIPT_BODY}\n${TRANSLATION_SCRIPT_BODY}\nreturn { tdmTrCollect, tdmTr };`,
+  )({ addEventListener() {} }, { addEventListener() {}, getElementById: () => ({ querySelectorAll: () => blocks }) });
+  expect(collect()).toEqual([
+    { seg: 3, text: 'A note', kind: 'notes' },
+    { seg: 5, text: 'A letter', kind: 'title' },
+    { seg: 6, text: 'Signed', kind: 'body' },
+    { seg: 7, text: 'Text\n\nof it', kind: 'body' },
+  ]);
+  expect(tdmTr.segs[7]).toMatchObject({ breaks: [1], plainBreaks: [1] });
+});
+
+test('a divider is no text to translate, whatever it is set in; a word in italics is', () => {
+  const blocks = [
+    el('p', el('em', '***')),
+    el('p', el('strong', el('em', '~ & ~'))),
+    el('p', '&'),
+    el('p', '<3 <3 <3'),
+    el('p', el('em', 'No.')),
+    el('p', 'R&D'),
+  ];
+  for (const block of blocks) block.closest = () => null;
+  const { tdmTrCollect: collect } = new Function(
+    'window',
+    'document',
+    `const TDM_CHAPTER_KEY = "1:2";\n${POSITION_SCRIPT_BODY}\n${TRANSLATION_SCRIPT_BODY}\nreturn { tdmTrCollect };`,
+  )({ addEventListener() {} }, { addEventListener() {}, getElementById: () => ({ querySelectorAll: () => blocks }) });
+  expect(collect()).toEqual([
+    { seg: 4, text: '<i1>No.</i1>', kind: 'body' },
+    { seg: 5, text: 'R&amp;D', kind: 'body' },
+  ]);
 });
 
 describe('command delivery', () => {

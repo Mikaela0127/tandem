@@ -40,6 +40,19 @@ test('an iPad keeps what only it has', () => {
   expect([IS_TABLET, IS_IPAD, WEB_CONTENT_MODE]).toEqual([true, true, 'mobile']);
 });
 
+test('the Mac app is that of an iPad, and knows that it is on a Mac', () => {
+  const { IS_MAC, IS_IPAD, IS_TABLET } = load({ OS: 'ios', isPad: true, isMacCatalyst: true });
+  expect([IS_MAC, IS_IPAD, IS_TABLET]).toEqual([true, true, true]);
+});
+
+test.each([
+  ['an iPhone', { OS: 'ios', isPad: false, isMacCatalyst: false }],
+  ['an iPad', { OS: 'ios', isPad: true, isMacCatalyst: false }],
+  ['an Android tablet', { OS: 'android' }],
+])('%s is not a Mac', (_name, platform) => {
+  expect(load(platform, { width: 800, height: 1280 }).IS_MAC).toBe(false);
+});
+
 test.each([
   ['8 inch, upright', { width: 600, height: 960 }],
   ['8 inch, sideways', { width: 960, height: 600 }],
@@ -78,8 +91,11 @@ test('the iOS app is built for iPad, in every orientation', () => {
 
 test('a line of a chapter has as many letters at any text size of the system', () => {
   const android = load({ OS: 'android' }, { width: 1280, height: 800 });
-  expect([1, 1.3, 2].map(android.readerLine)).toEqual(['40em', '52em', '80em']);
+  expect([1, 1.3, 2].map(scale => android.readerLine(scale))).toEqual(['40em', '52em', '80em']);
   // An iPad does not enlarge the page.
   const ipad = load({ OS: 'ios', isPad: true });
-  expect([1, 1.3, 2].map(ipad.readerLine)).toEqual(['40em', '40em', '40em']);
+  expect([1, 1.3, 2].map(scale => ipad.readerLine(scale))).toEqual(['40em', '40em', '40em']);
+  // Narrow margins make the line longer, wide ones shorter.
+  expect(['narrow', 'normal', 'wide'].map(margin => ipad.readerLine(1, margin))).toEqual(['46em', '40em', '34em']);
+  expect(android.readerLine(1.3, 'wide')).toBe('44.2em');
 });

@@ -1,17 +1,26 @@
 // Messages of the storage screen stay clear of the Back arrow at its top.
 import React from 'react';
 import { act, create } from 'react-test-renderer';
-import { Alert, Platform } from 'react-native';
+import { Alert, NativeModules, Platform } from 'react-native';
 import RNFS from 'react-native-fs';
 import { keepLocalCopy, pick, saveDocuments } from '@react-native-documents/picker';
 import Toast from 'react-native-toast-message';
 import StorageScreen from '../../main/screens/more/StorageScreen';
 import { backupNeedsSaveDialog, exportBackup, importBackup } from '../../main/storage/Backups';
+import { clearUnusedCache } from '../../main/storage/Database';
 
 global.IS_REACT_ACT_ENVIRONMENT = true;
 
+let mockMac = false;
+let mockPad = false;
+jest.mock('../../main/utils/tablet', () => ({
+  ...jest.requireActual('../../main/utils/tablet'),
+  get IS_MAC() { return mockMac; },
+  get IS_IPAD() { return mockPad; },
+}));
 jest.mock('react-native', () => ({
   Alert: { alert: jest.fn() },
+  NativeModules: { TabletInput: { savePanel: jest.fn() } },
   Platform: { OS: 'ios', select: options => options.default },
   ScrollView: 'ScrollView',
   Share: {},
@@ -20,11 +29,21 @@ jest.mock('react-native', () => ({
   TouchableOpacity: 'TouchableOpacity',
   View: 'View',
 }));
-jest.mock('react-native-fs', () => ({ unlink: jest.fn(async () => {}), copyFile: jest.fn(async () => {}), exists: jest.fn(async () => true) }));
+jest.mock('react-native-fs', () => ({
+  CachesDirectoryPath: '/app/Library/Caches',
+  DocumentDirectoryPath: '/app/Documents',
+  readDir: jest.fn(async () => []),
+  mkdir: jest.fn(async () => {}),
+  unlink: jest.fn(async () => {}),
+  copyFile: jest.fn(async () => {}),
+  exists: jest.fn(async () => true),
+}));
 jest.mock('react-native-vector-icons/MaterialIcons', () => 'Icon');
 jest.mock('../../main/components/common/BackButton', () => 'BackButton');
 jest.mock('react-native-toast-message', () => ({ show: jest.fn() }));
-jest.mock('react-i18next', () => ({ useTranslation: () => ({ t: key => key }) }));
+jest.mock('react-i18next', () => ({
+  useTranslation: () => ({ t: (key, { count } = {}) => (count === undefined ? key : `${key} ${count}`) }),
+}));
 jest.mock('@react-navigation/native', () => ({ useNavigation: () => ({ goBack: jest.fn() }) }));
 jest.mock('react-native-safe-area-context', () => ({
   SafeAreaView: 'SafeAreaView',
@@ -44,12 +63,14 @@ jest.mock('@react-native-documents/picker', () => ({
   pick: jest.fn(),
   keepLocalCopy: jest.fn(),
 }));
+jest.mock('../../main/web/requestManager', () => jest.fn());
 jest.mock('../../main/downloads/Downloader', () => ({ countDownloads: async () => ({ chapterCount: 0 }) }));
-jest.mock('../../main/storage/Database', () => ({}));
+jest.mock('../../main/storage/Database', () => ({ clearUnusedCache: jest.fn() }));
 jest.mock('../../main/storage/Backups', () => ({
   backupNeedsSaveDialog: jest.fn(),
   exportBackup: jest.fn(),
   importBackup: jest.fn(),
+  OLD_FILES_NAME: 'old-files',
   PICKED_COPY_NAME: 'restore.zip',
 }));
 jest.mock('../../main/app', () => ({
@@ -77,6 +98,32 @@ test('cancelling a backup import says so at the bottom', async () => {
   expect(message.bottomOffset).toBeGreaterThan(34);
   act(() => tree.unmount());
   jest.restoreAllMocks();
+});
+
+test('clearing the unused cache says what goes, and deletes only after the answer', async () => {
+  jest.clearAllMocks();
+  jest.spyOn(console, 'log').mockImplementation(() => {});
+  clearUnusedCache.mockResolvedValue(2);
+  const databaseObj = {};
+  let tree;
+  await act(async () => {
+    tree = create(<StorageScreen route={{ params: { currentTheme: {}, databaseObj } }} />);
+  });
+  const button = tree.root
+    .findAllByType('TouchableOpacity')
+    .find(b => b.findAllByProps({ children: 'screen_storage_button_clear_unused_cache' }).length);
+  await act(async () => button.props.onPress());
+  expect(clearUnusedCache).not.toHaveBeenCalled();
+  const [[title, message, choices]] = Alert.alert.mock.calls;
+  expect([title, message]).toEqual(['screen_storage_button_clear_unused_cache', 'screen_storage_msg_clear_unused_cache']);
+  expect(choices.find(({ style }) => style === 'cancel').onPress).toBeUndefined();
+  await act(async () => choices.find(({ style }) => style === 'destructive').onPress());
+  expect(clearUnusedCache.mock.calls).toEqual([[databaseObj]]);
+  expect(Toast.show.mock.calls).toEqual([
+    [expect.objectContaining({ type: 'success', text2: 'screen_storage_button_clear_unused_cache_success_2 2' })],
+  ]);
+  act(() => tree.unmount());
+  console.log.mockRestore();
 });
 
 describe('importing a backup', () => {
@@ -162,6 +209,7 @@ describe('creating a backup on Android', () => {
       sourceUris: [`file://${FILE}`],
       mimeType: 'application/zip',
       fileName: 'Tandem-backup-17.zip',
+      copy: true,
     });
     // Nothing is said or deleted while the copy still runs.
     expect(Toast.show).not.toHaveBeenCalled();
@@ -229,6 +277,33 @@ describe('creating a backup on Android', () => {
     });
   });
 
+  describe('a Mac', () => {
+    const { savePanel } = NativeModules.TabletInput;
+    beforeEach(() => {
+      Platform.OS = 'ios';
+      mockMac = true;
+    });
+    afterEach(() => { mockMac = false; });
+
+    test('its save panel, not the share menu', async () => {
+      savePanel.mockResolvedValue(true);
+      await createBackup();
+      expect(savePanel.mock.calls).toEqual([[FILE]]);
+      expect(Toast.show.mock.calls).toEqual([[expect.objectContaining({ type: 'success', text1: SUCCESS })]]);
+      expect(RNFS.unlink).toHaveBeenCalledWith(FILE);
+    });
+
+    test('a full disk is a failure, and the next try works', async () => {
+      savePanel.mockRejectedValueOnce(new Error('No space'));
+      await createBackup();
+      expect(Toast.show.mock.calls).toEqual([[expect.objectContaining({ type: 'error', text1: FAILURE })]]);
+      expect(RNFS.unlink).toHaveBeenCalledWith(FILE);
+      savePanel.mockResolvedValue(true);
+      await createBackup();
+      expect(Toast.show.mock.calls[1][0]).toMatchObject({ type: 'success', text1: SUCCESS });
+    });
+  });
+
   test('Android 11 and later: no dialog, the message names the Download folder, the file stays', async () => {
     backupNeedsSaveDialog.mockReturnValue(false);
     await createBackup();
@@ -239,5 +314,111 @@ describe('creating a backup on Android', () => {
       text1: SUCCESS,
       text2: 'screen_storage_button_create_backup_success_2',
     });
+  });
+});
+
+// v0.1.2 to v0.1.7 left them there on iPhone and iPad, beside the app's own things.
+describe('works saved as files that stayed inside the app', () => {
+  const inDocuments = (name, isFile = true) => ({
+    name,
+    path: `/app/Documents/${name}`,
+    isFile: () => isFile,
+  });
+  const OTHERS = [inDocuments('CO3', false), inDocuments('CO3-Database-Export.db'), inDocuments('A folder.epub', false)];
+  const WORKS = [inDocuments('Ilse’s map #7, 50 % 星星.epub'), inDocuments('Tide tables.html')];
+  const COUNT = 'screen_storage_msg_old_files';
+  let tree;
+
+  const open = async files => {
+    RNFS.readDir.mockResolvedValue([...OTHERS, ...files]);
+    await act(async () => {
+      tree = create(<StorageScreen route={{ params: { currentTheme: {} } }} />);
+    });
+  };
+  const shown = text => tree.root.findAll(node => node.type === 'Text' && node.props.children === text).length === 1;
+  const button = () =>
+    tree.root
+      .findAllByType('TouchableOpacity')
+      .find(b => b.findAllByProps({ children: 'screen_storage_button_old_files' }).length);
+  // Not awaited: a test may hold the dialog open.
+  const press = () => act(async () => { button().props.onPress(); });
+  const deleted = () => RNFS.unlink.mock.calls.flat().filter(path => path.startsWith('/app/Documents'));
+  const folder = () => decodeURIComponent(new URL(saveDocuments.mock.calls[0][0].sourceUris[0]).pathname);
+
+  beforeEach(() => {
+    jest.clearAllMocks();
+    jest.spyOn(console, 'log').mockImplementation(() => {});
+  });
+  afterEach(() => {
+    act(() => tree.unmount());
+    mockPad = false;
+    RNFS.readDir.mockResolvedValue([]);
+    console.log.mockRestore();
+  });
+
+  test.each([
+    ['iPhone', false],
+    ['iPad', true],
+  ])('%s: copies of them, and of nothing else, are saved in one folder; then the app deletes its own', async (device, isPad) => {
+    mockPad = isPad;
+    let answer;
+    saveDocuments.mockReturnValue(new Promise(resolve => { answer = resolve; }));
+    await open(WORKS);
+    expect(shown(`${COUNT} 2`)).toBe(true);
+    await press();
+    expect(saveDocuments.mock.calls).toEqual([[expect.objectContaining({ sourceUris: [expect.anything()], copy: true })]]);
+    expect(folder()).toMatch(new RegExp(`^/app/Library/Caches/old-files/Tandem ${device} \\d{4}-\\d\\d-\\d\\d$`));
+    expect(RNFS.mkdir.mock.calls).toEqual([[folder()]]);
+    expect(RNFS.copyFile.mock.calls).toEqual(WORKS.map(({ name, path }) => [path, `${folder()}/${name}`]));
+    expect(RNFS.unlink).not.toHaveBeenCalled();
+
+    RNFS.readDir.mockResolvedValue(OTHERS);
+    await act(async () => answer([{ uri: 'file:///x', error: null }]));
+    expect(deleted()).toEqual(WORKS.map(({ path }) => path));
+    expect(RNFS.unlink).toHaveBeenLastCalledWith('/app/Library/Caches/old-files');
+    expect(Toast.show.mock.calls).toEqual([
+      [expect.objectContaining({ type: 'success', text1: 'screen_storage_button_old_files_success' })],
+    ]);
+    expect(button()).toBeUndefined();
+  });
+
+  const noSpace = code => Object.assign(new Error('No space'), { code });
+  const FAILURE = [
+    [expect.objectContaining({ type: 'error', text1: 'screen_storage_button_old_files_err', text2: 'No space' })],
+  ];
+  test.each([
+    ['closing the dialog says nothing', () => saveDocuments.mockRejectedValue(noSpace('OPERATION_CANCELED')), []],
+    ['a folder that cannot be saved is a failure', () => saveDocuments.mockResolvedValue([{ error: 'No space' }]), FAILURE],
+    ['a file that cannot be copied is a failure', () => RNFS.copyFile.mockRejectedValueOnce(noSpace('EUNSPECIFIED')), FAILURE],
+  ])('%s, and the app keeps every one of them, but not the copies', async (_, answer, toasts) => {
+    await open(WORKS);
+    answer();
+    await press();
+    expect(Toast.show.mock.calls).toEqual(toasts);
+    expect(deleted()).toEqual([]);
+    expect(RNFS.unlink).toHaveBeenLastCalledWith('/app/Library/Caches/old-files');
+    expect(shown(`${COUNT} 2`)).toBe(true);
+  });
+
+  test('nothing is said of them while there are none', async () => {
+    await open([]);
+    expect(RNFS.readDir.mock.calls).toEqual([['/app/Documents']]);
+    expect(button()).toBeUndefined();
+    expect(JSON.stringify(tree.toJSON())).not.toContain(COUNT);
+  });
+
+  test.each([
+    ['Android', () => { Platform.OS = 'android'; }],
+    ['a Mac', () => { mockMac = true; }],
+  ])('%s: they are not looked for', async (_, isOne) => {
+    isOne();
+    try {
+      await open(WORKS);
+      expect(RNFS.readDir).not.toHaveBeenCalled();
+      expect(button()).toBeUndefined();
+    } finally {
+      Platform.OS = 'ios';
+      mockMac = false;
+    }
   });
 });
