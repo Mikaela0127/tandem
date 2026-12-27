@@ -107,3 +107,34 @@ test('back from a work the page shows what was read there, as far as it was open
   expect(mockPush).toHaveBeenCalledWith('Work', expect.objectContaining({ workId: '9', loadChapter: 0 }));
   act(() => tree.unmount());
 });
+
+test.each([
+  ['picked', { start: '2026-12-25', end: null }],
+  ['cleared', { start: null, end: null }],
+])('days %s in the calendar and never applied change nothing, also not on the way back', async (_name, other) => {
+  mockStrings = require('../../languages/en.json');
+  const days = [];
+  const historyDAO = {
+    getPaginatedHistory: async () => [{ id: 1, workId: '1' }, { id: 2, workId: '2' }],
+    getHistoryByDateRange: async start => (days.push(new Date(start).getDate()), [{ id: 2, workId: '2' }]),
+    getHistoryCountByDateRange: async () => 1,
+    getReadingDates: async () => [],
+    getTotalHistoryCount: async () => 2,
+  };
+  const workDAO = { get: async () => null };
+  const page = () => <HistoryScreen currentTheme={{}} historyDAO={historyDAO} workDAO={workDAO} />;
+  let tree;
+  await act(async () => { tree = create(page()); });
+  const calendar = () => tree.root.findByType('CalendarModal').props;
+  await act(async () => calendar().onDateRangeChange({ start: '2026-12-20', end: null }));
+  await act(async () => calendar().onApplyFilter());
+  await act(async () => calendar().onDateRangeChange(other));
+  await act(async () => calendar().onClose());
+  mockInFront = false;
+  await act(async () => tree.update(page()));
+  mockInFront = true;
+  await act(async () => tree.update(page()));
+  expect(tree.root.findByType('HistoryList').props.history.map(({ id }) => id)).toEqual([2]);
+  expect(days).toEqual([20, 20]);
+  act(() => tree.unmount());
+});

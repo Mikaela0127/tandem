@@ -53,6 +53,8 @@ const HistoryScreen = ({
   const [showCalendar, setShowCalendar] = useState(false);
   const calendarButton = useRef(null);
   const [dateRange, setDateRange] = useState({ start: null, end: null });
+  // The days of the list. The calendar changes the ones above at every tap.
+  const applied = useRef(dateRange);
   const [isFilterActive, setIsFilterActive] = useState(false);
   const [readingDates, setReadingDates] = useState([]);
 
@@ -141,8 +143,9 @@ const HistoryScreen = ({
 
       let historyData;
       let count;
-      if (isFilterActive && dateRange.start) {
-        const [startTimestamp, endTimestamp] = dayBounds(dateRange.start, dateRange.end);
+      const { start, end } = applied.current;
+      if (isFilterActive && start) {
+        const [startTimestamp, endTimestamp] = dayBounds(start, end);
 
         historyData = await historyDAO.getHistoryByDateRange(
           startTimestamp,
@@ -180,8 +183,9 @@ const HistoryScreen = ({
       const offset = nextPage * PAGE_SIZE;
 
       let moreData;
-      if (isFilterActive && dateRange.start) {
-        const [startTimestamp, endTimestamp] = dayBounds(dateRange.start, dateRange.end);
+      const { start, end } = applied.current;
+      if (isFilterActive && start) {
+        const [startTimestamp, endTimestamp] = dayBounds(start, end);
 
         moreData = await historyDAO.getHistoryByDateRange(
           startTimestamp,
@@ -246,6 +250,7 @@ const HistoryScreen = ({
   };
 
   const applyDateFilter = async () => {
+    applied.current = dateRange;
     try {
       setLoading(true);
       setShowCalendar(false);
