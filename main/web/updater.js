@@ -21,6 +21,7 @@ import { getUsername } from '../storage/Credentials';
 import { DEFAULT_CATEGORY, loadCategories } from '../storage/categories';
 import { failureKind, isAboutWork, noteFillTry, worksToCheck, worksToFill } from './updateScope';
 import { RateLimitedError } from './ao3Pace';
+import { notify } from '../utils/notify';
 
 const { LibraryScheduler } = NativeModules;
 
@@ -245,7 +246,7 @@ const runUpdate = async (useCompactNotification, settings) => {
       await saveFillTries(fillTries);
     };
 
-    await notifee.displayNotification({
+    await notify({
       id: 'scanning_progress',
       title: i18n.t('notification_checking'),
       body: i18n.t('notification_checking_count', { n: toUpdate.length }),
@@ -278,7 +279,7 @@ const runUpdate = async (useCompactNotification, settings) => {
       const filling = toFill.has(uwork);
       const noteFailedFill = () =>
         noteTry(uwork.id, uwork.currentChapter, storedChapters.get(String(uwork.id)) || 0);
-      await notifee.displayNotification({
+      await notify({
         id: 'scanning_progress',
         title: i18n.t('notification_updating'),
         body: `${Math.floor((i / toUpdate.length) * 100)}% : ${uwork.title}`,
@@ -353,7 +354,7 @@ const runUpdate = async (useCompactNotification, settings) => {
             const chaptersStr = newChapterNumbers.join(', ');
             const firstChapterNumber = newChapterNumbers[0];
 
-            await notifee.displayNotification({
+            await notify({
               id: `work_${updatedWork.id}`,
               title: updatedWork.title,
               body: i18n.t('notification_new_chapters', { chapters: chaptersStr }),
@@ -397,7 +398,7 @@ const runUpdate = async (useCompactNotification, settings) => {
 
     if (updatedWorks.length > 0) {
       if (useCompactNotification) {
-        await notifee.displayNotification({
+        await notify({
           id: 'updateComplete',
           title: i18n.t('notification_update_done'),
           body: i18n.t('notification_updates_found', { n: updatedWorks.length }),
@@ -411,7 +412,7 @@ const runUpdate = async (useCompactNotification, settings) => {
           },
         });
       } else {
-        await notifee.displayNotification({
+        await notify({
           id: 'group_summary',
           title: i18n.t('notification_updates_channel'),
           subtitle: i18n.t('notification_updates_found', { n: updatedWorks.length }),
@@ -427,7 +428,7 @@ const runUpdate = async (useCompactNotification, settings) => {
     }
 
     if (errorWork.length > 0) {
-      await notifee.displayNotification({
+      await notify({
         id: 'updateError',
         title: i18n.t('notification_update_issues'),
         body: i18n.t(

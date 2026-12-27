@@ -14,6 +14,7 @@ jest.mock('react-native-notify-kit', () => ({
   default: {
     createChannel: jest.fn(async o => o.id),
     displayNotification: jest.fn(async () => {}),
+    requestPermission: async () => {},
     cancelNotification: jest.fn(async () => {}),
     stopForegroundService: jest.fn(async () => {}),
   },

@@ -4,6 +4,7 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import { DeviceEventEmitter } from 'react-native';
 import i18n from 'i18next';
 import { downloadChapter, isDownloaded } from './Downloader';
+import { notify } from '../utils/notify';
 
 const FAILED_LIST_KEY = 'failedDownloads';
 const CHANNEL_ID = 'download_channel';
@@ -82,7 +83,7 @@ export async function processQueue() {
       const currentTotal = processed + queue.length;
       if (currentTotal > initialTotal) initialTotal = currentTotal;
 
-      await notifee.displayNotification({
+      await notify({
         id: NOTIFICATION_ID,
         title: i18n.t('notification_downloading'),
         body: i18n.t('notification_downloading_item', { n: processed + 1, total: initialTotal }),
@@ -120,7 +121,7 @@ export async function processQueue() {
     await notifee.cancelNotification(NOTIFICATION_ID);
 
     if (failedCount > 0 || successCount > 0) {
-      await notifee.displayNotification({
+      await notify({
         id: 'download_summary', // Different ID so it doesn't get cancelled
         title: i18n.t(failedCount > 0 ? 'notification_downloads_done_errors' : 'notification_downloads_done'),
         body: i18n.t('notification_downloads_result', { done: successCount, failed: failedCount }),
