@@ -34,8 +34,9 @@ jest.mock('../../main/components/Reader/ReaderChapters', () => 'ReaderChapters')
 jest.mock('../../main/components/Reader/ReaderPanel', () => 'ReaderPanel');
 jest.mock('../../main/downloads/DownloadManager', () => ({ processQueue: jest.fn() }));
 jest.mock('../../main/downloads/DownloadQueue', () => ({ addToDownloadQueue: jest.fn() }));
+let mockJsonSettings = async () => ({});
 jest.mock('../../main/storage/jsonSettings', () => ({
-  getJsonSettings: async () => ({}),
+  getJsonSettings: () => mockJsonSettings(),
   updateJsonSettings: async () => {},
 }));
 jest.mock('../../main/utils/ChapterNavigationHelpers', () => ({
@@ -110,6 +111,41 @@ describe('the screen', () => {
     await act(async () => chapter().onNextChapter());
     expect(chapter()).toMatchObject({ chapterID: 2, workTitle: 'Work' });
     expect(mockReadingScreen.mock.calls.every(([focused, keepOn]) => focused && keepOn)).toBe(true);
+  });
+});
+
+describe('the next chapter', () => {
+  const ahead = async () => ({ downloadWhileReading: 1 });
+  const fails = async () => { throw new Error('disk'); };
+  const texts = () => tree.root.findAllByType('Text').map(({ props }) => String(props.children));
+  afterEach(() => {
+    mockJsonSettings = async () => ({});
+    params.settingsDAO = undefined;
+    params.libraryDAO.isInLibrary = async () => false;
+  });
+
+  test.each([
+    ['the settings of the app', () => { mockJsonSettings = fails; }],
+    ['those of the reader', () => { params.settingsDAO = { getSettings: fails }; }],
+    ['the library', () => { params.libraryDAO.isInLibrary = fails; }],
+  ])('stays open when %s cannot be read for the download ahead', async (_name, breaks) => {
+    mockJsonSettings = ahead;
+    params.settingsDAO = { getSettings: async () => ({}) };
+    breaks();
+    await open();
+    await act(async () => chapter().onNextChapter());
+    expect(chapter()).toMatchObject({ chapterID: 2 });
+  });
+
+  test('that does not come leads to the error page, and nothing is downloaded ahead', async () => {
+    const { navigateToNextChapter } = require('../../main/utils/ChapterNavigationHelpers');
+    navigateToNextChapter.mockRejectedValueOnce(new Error('Network Error'));
+    mockJsonSettings = jest.fn(ahead);
+    await open();
+    await act(async () => chapter().onNextChapter());
+    expect(tree.root.findAllByType('ChapterReader')).toEqual([]);
+    expect(texts()).toContain('screen_work_toast_failed_to_load_chapter');
+    expect(mockJsonSettings).not.toHaveBeenCalled();
   });
 });
 

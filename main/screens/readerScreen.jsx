@@ -122,7 +122,14 @@ export const ReaderWrapper = ({ route }) => {
         historyDAO,
         settingsDAO,
       });
+    } catch (error) {
+      console.log(error);
+      setError(error);
+      return;
+    }
 
+    // The chapter is open: a download ahead that fails does not take it away again.
+    try {
       const { downloadWhileReading } = await getJsonSettings();
 
       if (
@@ -142,7 +149,6 @@ export const ReaderWrapper = ({ route }) => {
       }
     } catch (error) {
       console.log(error);
-      setError(error);
     }
   }, [
     loading,
