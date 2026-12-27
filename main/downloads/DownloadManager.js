@@ -129,7 +129,8 @@ export async function processQueue() {
             failuresInARow = 0;
           }
         }
-        failedCount += done.length;
+        // The rest of the queue has not been tried, and will be with the next run.
+        failedCount++;
         // Those that were told as failed before, and wait still, are no news.
         hasNews = hasNews || done.some(download => !(waits && download.waits));
         // They stay on the queue if the phone is too full for a longer list.
