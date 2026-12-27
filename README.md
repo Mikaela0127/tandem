@@ -27,8 +27,10 @@ tbvns, licensed under GPL-3.0. It is free: no paid tiers and no ads.
 - AO3 login for kudos, bookmarks and Marked for Later.
 - Themes that can follow the system's light or dark mode, including true black for AMOLED
   screens, custom fonts and a word replacer.
+- Reading tools beside the text: backgrounds, brightness, font, size, spacing and margins; tap the
+  sides to move a screen, swipe to change the chapter, size the text with two fingers.
 - Controls labelled for screen readers.
-- A layout of its own on an iPad and a Mac: a sidebar, works in columns, chapters and
+- A layout of its own on tablets and a Mac: a sidebar, works in columns, chapters and
   comments beside the text, keyboard shortcuts, and windows of any size.
 
 **Bilingual translation:**
@@ -92,7 +94,7 @@ steps in [Safely open apps on your Mac](https://support.apple.com/en-us/102445).
 - **Backups:** Time Machine leaves the library out. Make a backup in Tandem: More > Data and
   storage.
 - **New chapters:** Tandem looks for them when you press the button on the Updates page. On a Mac
-  it does not look by itself yet, and shows no notifications.
+  it does not look by itself yet.
 
 ## Privacy
 
