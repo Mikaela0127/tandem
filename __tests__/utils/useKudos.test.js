@@ -56,6 +56,7 @@ beforeEach(() => {
 });
 afterEach(() => {
   opened.forEach(page => page.close());
+  jest.useRealTimers();
   jest.restoreAllMocks();
 });
 
@@ -134,6 +135,22 @@ test('two pages of one work share it: only one sends, and both fill', async () =
   expect(sendKudo).toHaveBeenCalledTimes(1);
   expect([workPage, next, another].map(page => page.look())).toEqual([GIVEN, GIVEN, EMPTY]);
   expect(said()).toHaveLength(1);
+});
+
+test('an answer that never comes does not keep it busy for ever', async () => {
+  jest.useFakeTimers({ doNotFake: ['Date'] });
+  later();
+  const page = open('7');
+  await page.tap();
+  await act(async () => jest.advanceTimersByTime(170 * 1000));
+  expect(page.look()).toEqual(SENDING);
+  await act(async () => jest.advanceTimersByTime(10 * 1000));
+  expect(page.look()).toEqual(EMPTY);
+  expect(said()).toEqual([['error', 'Error', 'Failed to send kudo. Please try again.']]);
+  // They have got through all the same.
+  sendKudo.mockResolvedValueOnce('before');
+  await page.tap();
+  expect(page.look()).toEqual(GIVEN);
 });
 
 test('a history that cannot be read or written takes nothing from the kudos', async () => {

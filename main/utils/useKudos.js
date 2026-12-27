@@ -11,6 +11,17 @@ const underWay = new Set();
 const hearts = new Set();
 const tellHearts = (id, news) => hearts.forEach(hear => hear(id, news));
 
+// Android waits for an answer for ever, and until there is one no heart of the work can be tapped again. The text of
+// a long work comes twice before that, so this is as long as a request in the background has (ao3Pace.js).
+const PATIENCE_MS = 3 * 60 * 1000;
+const inTime = sent => {
+  let timer;
+  const late = new Promise((_, reject) => {
+    timer = setTimeout(() => reject(new Error('No answer to kudos')), PATIENCE_MS);
+  });
+  return Promise.race([sent, late]).finally(() => clearTimeout(timer));
+};
+
 async function keep(workId, answer, kudoHistoryDAO) {
   try {
     // Kudos from before keep the day that the history has for them.
@@ -61,7 +72,7 @@ export function useKudos(workId, kudoHistoryDAO, { remembered = false, toast } =
     underWay.add(id);
     tellHearts(id, 'sending');
     try {
-      const answer = await sendKudo(workId);
+      const answer = await inTime(sendKudo(workId));
       if (!answer) {
         tellFailed(t('screen_work_toast_failed_to_send_kudo'));
         return;
