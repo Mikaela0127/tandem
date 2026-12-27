@@ -52,10 +52,13 @@ export function redact(text: string, secrets: (string | undefined | null)[] = []
 }
 
 // What a provider's answer says to a person, for a place with room for one line; undefined for data or a
-// page that says nothing. Not parsed: redact() may have cut the answer. Words are given back as they are.
+// page that says nothing. Not parsed: redact() may have cut the answer, also within an escaped sign. Words
+// are given back as they are.
 export function messageIn(answer: string): string | undefined {
-  if (!/^\s*[{[<]/.test(answer)) return answer;
-  const said = /"(?:message|error_msg|msg|detail|error)"\s*:\s*"((?:[^"\\]|\\.)+)/.exec(answer)?.[1];
+  if (!/^\s*(?:\d{3}\s+)?[{[<]/.test(answer)) return answer;
+  const said = /"(?:message|error_msg|msg|detail|error)"\s*:\s*"((?:[^"\\]|\\.)+)/
+    .exec(answer)?.[1]
+    .replace(/\\(?:u[0-9a-f]{0,3})?…$/i, '…');
   if (said === undefined) return undefined;
   try {
     return redact(JSON.parse(`"${said}"`));

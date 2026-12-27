@@ -263,11 +263,15 @@ test.each<[string, string, string | undefined]>([
   ['a gateway', '{"error": "Unauthorized"}', 'Unauthorized'],
   ['a list', '[{"error": {"code": 503, "message": "\\u4f60\\u597d"}}]', '你好'],
   ['one that was cut', '{"error": {"message": "made-up fai…', 'made-up fai…'],
-  ['one cut within a sign', '{"message": "a \\u4f…', 'a \\u4f…'],
+  ['one cut within a sign', '{"message": "\\u4f60\\u5…', '你…'],
+  ['one cut before a sign', '{"message": "a \\…', 'a …'],
   ['a key that was hidden by its escapes', '{"message": "bad key sk\\u002dabcdefghijklmnop"}', 'bad key [redacted]'],
   ['data without a message', '{"code": 7}', undefined],
   ['a page', '<html><body><h1>502 Bad Gateway</h1></body></html>', undefined],
+  // As Anthropic's library gives what is no JSON.
+  ['a page after its status', '403 <!DOCTYPE html>\n<html lang="en">', undefined],
   ['words', 'Network request failed', 'Network request failed'],
+  ['words after the status', '404 page not found', '404 page not found'],
 ])('the message in an answer: %s', (_name, answer, message) => {
   expect(messageIn(answer)).toBe(message);
 });
