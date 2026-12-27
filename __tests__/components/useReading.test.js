@@ -9,9 +9,10 @@ global.IS_REACT_ACT_ENVIRONMENT = true;
 const reader = new ProgressDAO({ executeSql: async () => [{ rows: { length: 0 } }] });
 let place;
 let shown;
+let work = '7';
 const progressDAO = { readingIn: jest.fn(async ids => new Map(ids.map(id => [String(id), place]))) };
 function Card() {
-  shown = useReading('7', progressDAO);
+  shown = useReading(work, progressDAO);
   return null;
 }
 
@@ -34,4 +35,15 @@ test('after a chapter was opened and after a position was saved, in this work', 
   await act(async () => tree.unmount());
   await act(async () => reader.setLastRead('7', 73));
   expect(progressDAO.readingIn).not.toHaveBeenCalled();
+});
+
+test('what is no work has none, and nobody asks for it', async () => {
+  work = null;
+  progressDAO.readingIn.mockClear();
+  let tree;
+  await act(async () => { tree = create(<Card />); });
+  await act(async () => reader.setLastRead('7', 74));
+  expect(shown).toBe(null);
+  expect(progressDAO.readingIn).not.toHaveBeenCalled();
+  await act(async () => tree.unmount());
 });

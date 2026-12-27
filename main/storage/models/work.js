@@ -1,6 +1,8 @@
 export class Work {
     constructor({
                     id = null,
+                    // Its page on AO3, for a bookmark that is no work and has no id.
+                    address = null,
                     title,
                     author,
                     kudos = 0,
@@ -22,6 +24,7 @@ export class Work {
                     isCompleted = null
                 }) {
     this.id = id;
+    this.address = address;
     this.title = title;
     this.author = author;
     this.kudos = kudos;
