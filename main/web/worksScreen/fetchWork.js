@@ -295,13 +295,16 @@ export async function fetchWorkFromWorkID(workId, workDAO, chapterDAO, force = f
     console.log(`[Web] Fetching work from: ${url}`);
 
     const read = readOnce(readWorkPage);
-    const stored = noWebview && {
-      work: await workDAO.get(workId),
-      chapters: await chapterDAO.getChaptersForWork(workId),
-    };
-    const { html, isGuests, guestIndex } = stored
-      ? await fetchWorkQuietly(workId, stored, read)
-      : { html: await getUrl(url, noWebview) };
+    let stored;
+    let answer;
+    if (noWebview) {
+      const work = await workDAO.get(workId);
+      stored = { work, chapters: await chapterDAO.getChaptersForWork(workId) };
+      answer = await fetchWorkQuietly(workId, stored, read);
+    } else {
+      answer = { html: await getUrl(url) };
+    }
+    const { html, isGuests, guestIndex } = answer;
     rememberDownloadLinks(workId, html);
     const page = read(html);
 
