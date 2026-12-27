@@ -1019,7 +1019,7 @@ const ChapterReader = ({
       setCommentsVisible={IS_TABLET ? () => panels.close('right') : setCommentsVisible}
       currentTheme={currentTheme}
       singleChapter={totalChapters < 2}
-      workOrChapterId={chapterID || workId}
+      workOrChapterId={totalChapters < 2 ? workId : chapterID}
       chapterDAO={chapterDAO}
       historyDAO={historyDAO}
       kudoHistoryDAO={kudoHistoryDAO}
