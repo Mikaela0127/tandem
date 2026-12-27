@@ -117,7 +117,7 @@ import { loadReaderSettings } from './reader/readerSettings';
 import {JSErrorScreen} from "./screens/JSErrorScreen";
 import { deleteOldTemporaryBackups, finishInterruptedRestore } from './storage/Backups';
 import { processQueue } from './downloads/DownloadManager';
-import { resumeCookieSweep } from './web/account/logout';
+import { finishInterruptedLogout } from './web/account/logout';
 
 export const AppContext = createContext();
 const Stack = createNativeStackNavigator();
@@ -919,7 +919,7 @@ const App = () => {
       if (Platform.OS === 'ios') return;
     }
 
-    resumeCookieSweep();
+    finishInterruptedLogout();
     // Deletes translation keys left by an earlier install (iOS keeps keychain items
     // after the app is deleted); retried on the first save if it fails here.
     initTranslationKeys().catch(() => undefined);

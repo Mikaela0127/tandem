@@ -22,6 +22,7 @@ import { getUsername } from '../storage/Credentials';
 import { DEFAULT_CATEGORY, loadCategories } from '../storage/categories';
 import { failureKind, isAboutWork, noteFillTry, worksToCheck, worksToFill } from './updateScope';
 import { RateLimitedError } from './ao3Pace';
+import { finishInterruptedLogout } from './account/logout';
 import { notify } from '../utils/notify';
 
 const { LibraryScheduler } = NativeModules;
@@ -51,6 +52,8 @@ async function saveFillTries(tries) {
 
 if (Platform.OS === 'android') {
   AppRegistry.registerHeadlessTask('LibraryUpdate', () => async () => {
+    // This can be the first start since then, without the app being shown (app.jsx).
+    await finishInterruptedLogout();
     await run();
   });
   notifee.registerForegroundService(

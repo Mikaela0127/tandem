@@ -10,6 +10,7 @@ jest.mock('../../main/storage/jsonSettings', () => ({}));
 jest.mock('../../main/web/other/bookmarks', () => ({}));
 jest.mock('../../main/storage/Credentials', () => ({}));
 jest.mock('../../main/web/ao3Pace', () => ({}));
+jest.mock('../../main/web/account/logout', () => ({}));
 
 import { getMergedIconName } from '../../main/web/updater';
 

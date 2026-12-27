@@ -99,9 +99,9 @@ test('readable settings still change as before', async () => {
 
 test('backups leave out the translation settings, the install marker, the mark of a logout and the stopped chapters', () => {
   expect([...DEVICE_ONLY_STORAGE_KEYS].sort()).toEqual([
-    'CookieSweepPending',
     'TranslationInstallMarker',
     'TranslationSettings',
     'TranslationStopped',
+    'UnfinishedLogout',
   ]);
 });

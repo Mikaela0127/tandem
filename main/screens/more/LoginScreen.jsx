@@ -11,7 +11,7 @@ import {
 } from 'react-native';
 import Modal from '../../components/common/AppModal';
 import Icon from 'react-native-vector-icons/MaterialIcons';
-import login, { validateCookie } from '../../web/account/login';
+import login, { keepLogin, validateCookie } from '../../web/account/login';
 import { logout } from '../../web/account/logout';
 import {
   deleteCredsPasswd,
@@ -19,7 +19,6 @@ import {
   getUsername,
   hasSavedPassword,
   setCredsPasswd,
-  setCredsToken,
   setLastLogin,
   setUsernameOnly,
 } from '../../storage/Credentials';
@@ -131,7 +130,7 @@ const LoginScreen = ({ route }) => {
       const sessionToken = await login(username, password);
 
       if (sessionToken) {
-        await setCredsToken(sessionToken);
+        await keepLogin(sessionToken);
 
         if (rememberPassword) {
           await setCredsPasswd(username, password);

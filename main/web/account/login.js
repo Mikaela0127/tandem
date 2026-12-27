@@ -12,7 +12,7 @@ import { AO3_USER_AGENT } from '../userAgent';
 import { pacedFetch } from '../pacedFetch';
 import { RateLimitedError } from '../ao3Pace';
 import { noticeUnlessShown } from '../pauseNotice';
-import { cancelCookieSweep } from './logout';
+import { cancelCookieSweep, forgetLogout } from './logout';
 import { looksSignedIn, looksSignedOut } from './staleLogin';
 
 export const handleLogin = async (username, password) => {
@@ -26,7 +26,7 @@ export const handleLogin = async (username, password) => {
     const sessionToken = await login(username, password);
 
     if (sessionToken) {
-      await setCredsToken(sessionToken);
+      await keepLogin(sessionToken);
 
       if (await hasStoredPassword()) {
         await setCredsToken(sessionToken);
@@ -60,12 +60,21 @@ let loginsStarted = 0;
 export const isLoginInProgress = () => loginsInProgress > 0;
 export const loginStamp = () => (loginsInProgress > 0 ? null : loginsStarted);
 
+/**
+ * Keeps a login that AO3 has accepted. A logout that is not finished ends with it: the next start would
+ * take this login for the old one. If that cannot be prevented, the login counts as failed.
+ */
+export async function keepLogin(sessionToken) {
+  await setCredsToken(sessionToken);
+  await forgetLogout();
+}
+
 export default async function login(username, password) {
-  // A cookie sweep left from a recent logout must not clear this login's cookies.
-  cancelCookieSweep();
   loginsStarted += 1;
   loginsInProgress += 1;
   try {
+    // A cookie sweep left from a recent logout must not clear this login's cookies.
+    await cancelCookieSweep();
     // Prepare the form data
     const formData = new FormData();
     formData.append('authenticity_token', await fetchLoginAuthenticityToken());

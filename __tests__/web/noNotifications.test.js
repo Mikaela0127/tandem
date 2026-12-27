@@ -34,6 +34,7 @@ jest.mock('../../main/downloads/Downloader', () => ({
 jest.mock('../../main/storage/jsonSettings', () => ({ getJsonSettings: async () => ({}) }));
 jest.mock('../../main/storage/Credentials', () => ({ getUsername: async () => null }));
 jest.mock('../../main/web/other/bookmarks', () => ({ fetchBookmarks: jest.fn() }));
+jest.mock('../../main/web/account/logout', () => ({ finishInterruptedLogout: jest.fn() }));
 jest.mock('../../main/web/worksScreen/fetchWork', () => ({ fetchWorkFromWorkID: jest.fn(async () => null) }));
 let mockDb;
 jest.mock('react-native-sqlite-storage', () => ({
@@ -76,4 +77,24 @@ test('looks for new chapters though no notification may be shown', async () => {
   await run();
 
   expect(fetchWorkFromWorkID.mock.calls.map(([id]) => String(id))).toEqual(['7']);
+});
+
+// Android can start the check before the reader has opened the app again.
+test('the check in the background first finishes a logout that was cut off', async () => {
+  const steps = [];
+  let task;
+  jest.resetModules();
+  jest.doMock('react-native', () => ({
+    AppRegistry: { registerHeadlessTask: (_name, get) => { task = get(); } }, NativeModules: {}, Platform: { OS: 'android' },
+  }));
+  require('react-native-notify-kit').default.registerForegroundService = () => {};
+  jest.doMock('../../main/web/account/logout', () => ({
+    finishInterruptedLogout: () => Promise.resolve().then(() => steps.push('the logout')),
+  }));
+  jest.doMock('../../main/storage/jsonSettings', () => ({
+    getJsonSettings: async () => { steps.push('the check'); throw new Error('that is enough'); },
+  }));
+  require('../../main/web/updater');
+  await expect(task()).rejects.toThrow('that is enough');
+  expect(steps).toEqual(['the logout', 'the check']);
 });

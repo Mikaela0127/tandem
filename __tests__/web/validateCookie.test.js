@@ -7,7 +7,7 @@ jest.mock('../../main/web/ao3Pace', () => ({ RateLimitedError: class extends Err
 jest.mock('../../main/web/pauseNotice', () => ({ noticeUnlessShown: jest.fn() }));
 jest.mock('../../main/web/userAgent', () => ({ AO3_USER_AGENT: 'test' }));
 jest.mock('../../main/web/account/fetchAuthenticityToken', () => ({}));
-jest.mock('../../main/web/account/logout', () => ({ cancelCookieSweep: jest.fn() }));
+jest.mock('../../main/web/account/logout', () => ({ cancelCookieSweep: jest.fn(), forgetLogout: jest.fn() }));
 jest.mock('../../main/storage/Credentials', () => ({}));
 jest.mock('react-native-toast-message', () => ({ show: jest.fn() }));
 jest.mock('i18next', () => ({ t: key => key }));

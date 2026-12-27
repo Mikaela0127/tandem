@@ -7,7 +7,7 @@
 // _method=delete, which is what is sent here. Signing out on AO3 also ends
 // "remember me" on the reader's other devices, as AO3's own Log Out link does.
 import AsyncStorage from '@react-native-async-storage/async-storage';
-import { COOKIE_SWEEP_KEY } from '../../translation/deviceOnlyKeys';
+import { UNFINISHED_LOGOUT_KEY } from '../../translation/deviceOnlyKeys';
 import { finishBeforeQuit } from '../../utils/beforeQuit';
 import { IS_MAC } from '../../utils/tablet';
 import { pacedFetch } from '../pacedFetch';
@@ -134,6 +134,12 @@ export function endLocalSession() {
   return clearLocalSession({ steps: [deleteCredsToken, deleteLastLogin] });
 }
 
+// From the first step of a logout until nothing of the login can come back, a mark says that it is not
+// finished: the app may end before that, or the keychain refuse. The next start then does the rest. A login
+// that is stored since must not be taken for the old one: the mark goes with it (see keepLogin).
+const markLogout = () => AsyncStorage.setItem(UNFINISHED_LOGOUT_KEY, '1').catch(() => {});
+export const forgetLogout = () => AsyncStorage.removeItem(UNFINISHED_LOGOUT_KEY);
+
 // Clears the cookies once more after COOKIE_SWEEP_MS, unless a session token is
 // stored again by then. One sweep at a time; logging in cancels it (login()
 // calls cancelCookieSweep), so it cannot clear the cookies of a login under way.
@@ -149,16 +155,24 @@ function stopSweep() {
   sweepTimer = null;
 }
 
-// The app may end before the sweep: a mark from the logout until then has the next start do it.
-const markSweep = () => AsyncStorage.setItem(COOKIE_SWEEP_KEY, '1').catch(() => {});
-const forgetSweep = () => AsyncStorage.removeItem(COOKIE_SWEEP_KEY).catch(() => {});
-
-export function cancelCookieSweep() {
-  stopSweep();
-  forgetSweep();
+// The logout under way, or the rest of one. One at a time, and a login waits for it.
+let clearing = Promise.resolve();
+function inTurn(task) {
+  const done = clearing.then(task);
+  clearing = done.catch(() => {});
+  return done;
 }
 
+/** Before a login. Without the sweep the mark stays until the login is stored. */
+export async function cancelCookieSweep() {
+  stopSweep();
+  await clearing;
+  stopSweep();
+}
+
+/** `finished`: the rest of the logout has worked. If not, a token that is stored may be the old one. */
 export function scheduleCookieSweep({
+  finished = true,
   delayMs = COOKIE_SWEEP_MS,
   setTimer = setTimeout,
   clearTimer = clearTimeout,
@@ -171,31 +185,52 @@ export function scheduleCookieSweep({
     sweepTimer = null;
     const generation = sweepGeneration;
     (async () => {
-      const signedIn = await hasSession();
+      const signedIn = finished && (await hasSession());
       if (generation !== sweepGeneration) return;
       if (!signedIn) await clearCookies();
-      if (generation === sweepGeneration) await forgetSweep();
+      if (finished && generation === sweepGeneration) await forgetLogout();
     })().catch(error => console.error('Cookie sweep failed:', error));
   }, delayMs);
 }
 
-/** At the start of the app: the sweep that the last run was not there for any more. */
-export async function resumeCookieSweep(options) {
-  const generation = sweepGeneration;
-  const pending = await AsyncStorage.getItem(COOKIE_SWEEP_KEY).catch(() => null);
-  if (pending && generation === sweepGeneration) scheduleCookieSweep({ delayMs: 0, ...options });
+async function clearHere({ clearLocal = clearLocalSession, sweep = scheduleCookieSweep } = {}) {
+  let finished = false;
+  try {
+    await clearLocal();
+    finished = true;
+  } finally {
+    sweep({ finished });
+  }
 }
+
+let atStart = null;
+
+/**
+ * At the start of the app: the rest of a logout that the last run did not finish. Once: Android can open
+ * the app's screen again while the same run goes on, and a login may be under way by then.
+ */
+export const finishInterruptedLogout = () =>
+  (atStart ??= inTurn(async () => {
+    if (!(await AsyncStorage.getItem(UNFINISHED_LOGOUT_KEY))) return;
+    await clearHere({
+      clearLocal: async () => {
+        // macOS would ask the reader at every step. After a no to this one the rest waits for the next start.
+        if (IS_MAC) {
+          await clearAllCookies();
+          await getCredsToken({ orThrow: true });
+        }
+        await clearLocalSession();
+      },
+    });
+  }).catch(error => console.error('The logout is not finished yet:', error)));
 
 // Logs out: AO3 first, then this phone, whatever AO3 answered. Returns what AO3
 // answered ('signed-out', 'not-signed-in' or 'failed'); throws only when the local
 // clean-up failed.
-export const logout = options => finishBeforeQuit(() => logOut(options));
+export const logout = options => finishBeforeQuit(() => inTurn(() => logOut(options)));
 
-async function logOut({
-  sendLogout = sendAo3Logout,
-  clearLocal = clearLocalSession,
-  sweep = scheduleCookieSweep,
-} = {}) {
+async function logOut({ sendLogout = sendAo3Logout, ...here } = {}) {
+  await markLogout();
   let remote;
   try {
     remote = await sendLogout();
@@ -203,11 +238,6 @@ async function logOut({
     console.warn('AO3 logout was not sent:', error?.name || error);
     remote = 'failed';
   }
-  await markSweep();
-  try {
-    await clearLocal();
-  } finally {
-    sweep();
-  }
+  await clearHere(here);
   return remote;
 }
