@@ -6,6 +6,8 @@
 // nobody is signed in. A browser sends the DELETE as a form POST with
 // _method=delete, which is what is sent here. Signing out on AO3 also ends
 // "remember me" on the reader's other devices, as AO3's own Log Out link does.
+import AsyncStorage from '@react-native-async-storage/async-storage';
+import { COOKIE_SWEEP_KEY } from '../../translation/deviceOnlyKeys';
 import { finishBeforeQuit } from '../../utils/beforeQuit';
 import { IS_MAC } from '../../utils/tablet';
 import { pacedFetch } from '../pacedFetch';
@@ -141,10 +143,19 @@ let clearSweepTimer = clearTimeout;
 // before it clears anything.
 let sweepGeneration = 0;
 
-export function cancelCookieSweep() {
+function stopSweep() {
   sweepGeneration += 1;
   if (sweepTimer !== null) clearSweepTimer(sweepTimer);
   sweepTimer = null;
+}
+
+// The app may end before the sweep: a mark from the logout until then has the next start do it.
+const markSweep = () => AsyncStorage.setItem(COOKIE_SWEEP_KEY, '1').catch(() => {});
+const forgetSweep = () => AsyncStorage.removeItem(COOKIE_SWEEP_KEY).catch(() => {});
+
+export function cancelCookieSweep() {
+  stopSweep();
+  forgetSweep();
 }
 
 export function scheduleCookieSweep({
@@ -154,17 +165,25 @@ export function scheduleCookieSweep({
   hasSession = async () => Boolean(await getCredsToken()),
   clearCookies = clearAllCookies,
 } = {}) {
-  cancelCookieSweep();
+  stopSweep();
   clearSweepTimer = clearTimer;
   sweepTimer = setTimer(() => {
     sweepTimer = null;
     const generation = sweepGeneration;
     (async () => {
-      if (await hasSession()) return;
+      const signedIn = await hasSession();
       if (generation !== sweepGeneration) return;
-      await clearCookies();
+      if (!signedIn) await clearCookies();
+      if (generation === sweepGeneration) await forgetSweep();
     })().catch(error => console.error('Cookie sweep failed:', error));
   }, delayMs);
+}
+
+/** At the start of the app: the sweep that the last run was not there for any more. */
+export async function resumeCookieSweep(options) {
+  const generation = sweepGeneration;
+  const pending = await AsyncStorage.getItem(COOKIE_SWEEP_KEY).catch(() => null);
+  if (pending && generation === sweepGeneration) scheduleCookieSweep({ delayMs: 0, ...options });
 }
 
 // Logs out: AO3 first, then this phone, whatever AO3 answered. Returns what AO3
@@ -184,6 +203,7 @@ async function logOut({
     console.warn('AO3 logout was not sent:', error?.name || error);
     remote = 'failed';
   }
+  await markSweep();
   try {
     await clearLocal();
   } finally {

@@ -97,6 +97,6 @@ test('readable settings still change as before', async () => {
   expect(mockItems.size).toBe(0);
 });
 
-test('backups leave out the translation settings and the install marker', () => {
-  expect([...DEVICE_ONLY_STORAGE_KEYS].sort()).toEqual(['TranslationInstallMarker', 'TranslationSettings']);
+test('backups leave out the translation settings, the install marker and the mark of a logout', () => {
+  expect([...DEVICE_ONLY_STORAGE_KEYS].sort()).toEqual(['CookieSweepPending', 'TranslationInstallMarker', 'TranslationSettings']);
 });

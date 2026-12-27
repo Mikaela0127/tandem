@@ -8,6 +8,15 @@ jest.mock('react-native-keychain', () => ({
   resetGenericPassword: jest.fn(async () => true),
   getGenericPassword: jest.fn(async () => false),
 }));
+const mockStored = new Map();
+jest.mock('@react-native-async-storage/async-storage', () => ({
+  __esModule: true,
+  default: {
+    getItem: jest.fn(async key => mockStored.get(key) ?? null),
+    setItem: jest.fn(async (key, value) => void mockStored.set(key, value)),
+    removeItem: jest.fn(async key => void mockStored.delete(key)),
+  },
+}));
 jest.mock('@react-native-cookies/cookies', () => ({
   __esModule: true,
   default: { clearAll: jest.fn(async () => true), flush: jest.fn(async () => {}) },
@@ -21,6 +30,7 @@ import {
   findLogoutToken,
   LOGOUT_URL,
   logout,
+  resumeCookieSweep,
   scheduleCookieSweep,
   sendAo3Logout,
 } from '../../main/web/account/logout';
@@ -269,6 +279,81 @@ describe('scheduleCookieSweep', () => {
     expect(clearTimer).toHaveBeenLastCalledWith(1);
     cancelCookieSweep();
     expect(clearTimer).toHaveBeenCalledTimes(2);
+  });
+});
+
+// The sweep waits 45 seconds, and the app may end before.
+describe('an app that ends before the sweep', () => {
+  const turn = () => new Promise(r => setImmediate(r));
+  // A logout, with whatever is left to do at the end, and the next start of the app.
+  const loggedOut = async (clearLocal = async () => {}) => {
+    const timers = [];
+    await logout({
+      sendLogout: async () => 'signed-out',
+      clearLocal,
+      sweep: () => scheduleCookieSweep({ setTimer: fn => timers.push(fn), hasSession: async () => false, clearCookies: async () => {} }),
+    }).catch(() => {});
+    return timers[0];
+  };
+  const start = async ({ hasSession = async () => false, during = () => {} } = {}) => {
+    const clearCookies = jest.fn(async () => {});
+    const started = resumeCookieSweep({ setTimer: fn => fn(), hasSession, clearCookies });
+    during();
+    await started;
+    await turn();
+    return clearCookies;
+  };
+  beforeEach(() => {
+    cancelCookieSweep();
+    mockStored.clear();
+  });
+
+  test('sweeps when it starts again, once', async () => {
+    await loggedOut();
+    expect(await start()).toHaveBeenCalledTimes(1);
+    expect(await start()).not.toHaveBeenCalled();
+  });
+
+  test('sweeps also when it ended in the middle of the clean-up', async () => {
+    loggedOut(() => new Promise(() => {}));
+    await turn();
+    expect(await start()).toHaveBeenCalledTimes(1);
+  });
+
+  test('has nothing left to do after a sweep that ran', async () => {
+    const sweep = await loggedOut();
+    sweep();
+    await turn();
+    expect(await start()).not.toHaveBeenCalled();
+  });
+
+  test('tries again after a sweep that failed', async () => {
+    jest.spyOn(console, 'error').mockImplementation(() => {});
+    await loggedOut();
+    const failed = jest.fn(async () => Promise.reject(new Error('cookies')));
+    await resumeCookieSweep({ setTimer: fn => fn(), hasSession: async () => false, clearCookies: failed });
+    await turn();
+    expect(failed).toHaveBeenCalledTimes(1);
+    expect(await start()).toHaveBeenCalledTimes(1);
+    console.error.mockRestore();
+  });
+
+  test('keeps a login, which also ends the matter', async () => {
+    await loggedOut();
+    expect(await start({ hasSession: async () => true })).not.toHaveBeenCalled();
+    expect(await start()).not.toHaveBeenCalled();
+  });
+
+  test('leaves the cookies of a login that began since', async () => {
+    await loggedOut();
+    cancelCookieSweep(); // as login() does
+    expect(await start()).not.toHaveBeenCalled();
+    await loggedOut();
+    expect(await start({ during: cancelCookieSweep })).not.toHaveBeenCalled();
+  });
+
+  test('without a logout nothing is swept', async () => {
+    expect(await start()).not.toHaveBeenCalled();
   });
 });
 
