@@ -462,6 +462,14 @@ describe('when the lists cannot be written, as on a full phone', () => {
     await processQueue();
     expect((await getDownloadQueue()).map(({ chapterId }) => chapterId)).toEqual([71, 72]);
   });
+
+  test('a chapter that waits stays on the other list if there is no room for it on this one', async () => {
+    const waiting = [{ ...item('7', 71), waits: 1 }];
+    await AsyncStorage.setItem('failedDownloads', JSON.stringify(waiting));
+    AsyncStorage.setItem.mockImplementation((key, value) => (key === 'downloadQueue' ? full() : write(key, value)));
+    await processQueue();
+    expect(JSON.parse(await AsyncStorage.getItem('failedDownloads'))).toEqual(waiting);
+  });
 });
 
 test('a chapter whose styles had no room on the phone is downloaded again as a whole', async () => {
