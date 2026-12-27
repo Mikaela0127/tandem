@@ -109,3 +109,28 @@ test.each(LISTS)('%s: go on while there are more, and stop then', async (_name, 
   expect(fetchList.mock.calls.map(([page]) => page)).toEqual([1, 2, 3]);
   act(() => tree.unmount());
 });
+
+test.each(LISTS)('%s: read anew while the next page is on its way loses no page', async (_name, Screen, fetchList) => {
+  const answers = [];
+  fetchList.mockReset();
+  fetchList.mockImplementation(() => new Promise(resolve => { answers.push(resolve); }));
+  const answer = (which, id) => act(async () => answers[which]({ works: [{ id }], hasMore: true }));
+  let tree;
+  await act(async () => { tree = create(<Screen route={{ params: { currentTheme: {} } }} />); });
+  const list = () => tree.root.findByType('WorkList').props;
+  await answer(0, '1');
+  await act(async () => { list().onEndReached(); });
+  await act(async () => { list().refreshControl.props.onRefresh(); });
+  await answer(2, 'new 1');
+  // The page of the old list comes last, and the new one goes on meanwhile.
+  await act(async () => { list().onEndReached(); });
+  await answer(1, 'old 2');
+  expect(list().data.map(({ id }) => id)).toEqual(['new 1']);
+  await act(async () => { list().onEndReached(); });
+  await answer(3, 'new 2');
+  await act(async () => { list().onEndReached(); });
+  await answer(4, 'new 3');
+  expect(list().data.map(({ id }) => id)).toEqual(['new 1', 'new 2', 'new 3']);
+  expect(fetchList.mock.calls.map(([page]) => page)).toEqual([1, 2, 1, 2, 3]);
+  act(() => tree.unmount());
+});

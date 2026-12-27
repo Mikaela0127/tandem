@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import {
   ActivityIndicator,
   Linking,
@@ -47,6 +47,8 @@ export default function BookmarksScreen({ route }) {
   const [viewMode, setViewMode] = useState('med');
   const [error, setError] = useState(null);
   const [moreError, setMoreError] = useState(null);
+  // Which reading of the list this is: a page that comes for an older one does not belong to it.
+  const reading = useRef(0);
 
   const { t } = useTranslation();
 
@@ -65,8 +67,10 @@ export default function BookmarksScreen({ route }) {
       return;
     }
 
+    const mine = ++reading.current;
     try {
       setLoading(true);
+      setLoadingMore(false);
       setError(null);
       setMoreError(null);
       setCurrentPage(1);
@@ -75,14 +79,16 @@ export default function BookmarksScreen({ route }) {
         : username
         ? await fetchBookmarks(1, username)
         : await fetchBookmarks(1);
+      if (mine !== reading.current) return;
       setBookmarks(res?.works ?? []);
       setHasMore(!!res?.hasMore);
     } catch (error) {
       console.error('Error loading bookmarks:', error);
+      if (mine !== reading.current) return;
       setBookmarks([]);
       setError(error);
     } finally {
-      setLoading(false);
+      if (mine === reading.current) setLoading(false);
     }
   };
 
@@ -90,6 +96,7 @@ export default function BookmarksScreen({ route }) {
     // One that failed is asked for again when the reader says so, not at every movement of the list.
     if (loadingMore || !hasMore || (moreError && retry !== true)) return;
 
+    const mine = reading.current;
     try {
       setLoadingMore(true);
       setMoreError(null);
@@ -100,14 +107,15 @@ export default function BookmarksScreen({ route }) {
         ? await fetchBookmarks(nextPage, username)
         : await fetchBookmarks(nextPage);
 
+      if (mine !== reading.current) return;
       setBookmarks(prev => [...prev, ...(res?.works ?? [])]);
       setCurrentPage(nextPage);
       setHasMore(!!res?.hasMore);
     } catch (error) {
       console.error('Error loading more bookmarks:', error);
-      setMoreError(error);
+      if (mine === reading.current) setMoreError(error);
     } finally {
-      setLoadingMore(false);
+      if (mine === reading.current) setLoadingMore(false);
     }
   };
 
