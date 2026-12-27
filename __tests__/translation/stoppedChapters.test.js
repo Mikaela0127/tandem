@@ -424,6 +424,30 @@ describe('a chapter that the reader has stopped', () => {
   });
 });
 
+describe('a stop that is not stored', () => {
+  it('is stored when the chapter is opened outside incognito mode, and says that it is stopped', async () => {
+    await stopAtTwo(11, { incognito: true });
+    await app.close();
+    await app.open(11);
+    await expectStopped();
+    await startApp();
+    await app.open(11);
+    await expectStopped();
+  });
+
+  it('is stored when the chapter is opened again and the storage works again', async () => {
+    mockStorageFails = { write: true };
+    await stopAtTwo(11);
+    mockStorageFails = {};
+    await app.close();
+    await app.open(11);
+    await expectStopped();
+    await startApp();
+    await app.open(11);
+    await expectStopped();
+  });
+});
+
 describe('in incognito mode', () => {
   const incognito = { incognito: true };
 

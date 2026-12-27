@@ -176,6 +176,8 @@ export function useChapterTranslation({ webViewRef, workId, chapterID, chapterKe
       const mark = stopped => setStopped(name, stopped, incognitoRef.current === false);
       markedRef.current = isStopped(stoppedChapters, name);
       if (switchedOnRef.current && markedRef.current) mark((markedRef.current = false));
+      // It can be known only since the app was started: from incognito mode, or as storing it failed.
+      if (markedRef.current) mark(true);
       switchedOnRef.current = false;
       const pricing = pricingFor(rt.providerId, rt.config.model);
       const overheadTokens = batchOverheadTokens({ target: rt.target, work, instructions: rt.config.instructions });
