@@ -16,18 +16,32 @@ export const onceOnly = (workId, chapters) =>
 // The new ids, by the old ones, since the app was started: a reader that is open and a translation on
 // its way go on with the old one.
 const named = new Map();
+// Those of them whose chapters are not stored yet.
+const unsure = new Set();
 
 /** What to look for a chapter under, and to save under, when its id can be an old one. */
 export const idNow = id => named.get(Number(id)) ?? id;
 
-/** Gives the only chapter of a work this id, or none again. Returns what takes that back. */
+/**
+ * Gives the only chapter of a work this id, or none again. Returns what takes that back if the chapters
+ * cannot be stored, unless another refresh of the work has stored them.
+ */
 export function nameOnly(workId, id) {
   const only = onlyChapterId(workId);
   if (!id) named.delete(only);
   // The first one stays: when the author takes that chapter away, an open reader is not in the next.
   if (!id || named.has(only)) return () => {};
   named.set(only, id);
-  return () => named.delete(only);
+  unsure.add(only);
+  return () => {
+    if (unsure.has(only)) named.delete(only);
+  };
+}
+
+/** Once the chapters are stored. Another refresh that failed can have taken the name back. */
+export function keepName(workId, id) {
+  nameOnly(workId, id);
+  unsure.delete(onlyChapterId(workId));
 }
 
 /** For another library, a restored one. */

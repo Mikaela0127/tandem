@@ -1,7 +1,7 @@
 import { Chapter } from '../models/chapter';
 import { addToDownloadQueue } from '../../downloads/DownloadQueue';
 import { getJsonSettings } from '../jsonSettings';
-import { moveOnly, nameOnly, onceOnly, onlyChapterId } from '../chapterIds';
+import { keepName, moveOnly, nameOnly, onceOnly, onlyChapterId } from '../chapterIds';
 
 export class ChapterDAO {
   constructor(db) {
@@ -108,8 +108,7 @@ export class ChapterDAO {
         takeBack();
         throw error;
       }
-      // Another refresh of the work can have taken it back meanwhile.
-      if (chapter) nameOnly(workId, chapter.id);
+      if (chapter) keepName(workId, chapter.id);
     }
   }
 

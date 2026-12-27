@@ -42,7 +42,7 @@ const { ChapterDAO } = require('../../main/storage/dao/ChapterDAO');
 const { ProgressDAO, onChapterOpened, onProgressSaved } = require('../../main/storage/dao/ProgressDAO');
 const { WorkDAO } = require('../../main/storage/dao/WorkDAO');
 const { keepOnlyChapters } = require('../../main/storage/onlyChapter');
-const { forgetNames, nameOnly } = require('../../main/storage/chapterIds');
+const { forgetNames, idNow, nameOnly } = require('../../main/storage/chapterIds');
 const { chapterKey, lookupChapter, writeTranslations } = require('../../main/translation/cache');
 const { translationCache } = require('../../main/translation/cacheDb');
 const { default: getUrl } = require('../../main/web/requestManager');
@@ -234,6 +234,37 @@ describe('a reader that stays open while the second chapter comes', () => {
     expect(await stored()).toEqual([71, 72]);
     await daos.progress.set('7', -7, 0.9);
     expect(await places()).toEqual([[71, 0.9]]);
+  });
+
+  test('goes on in the chapter whichever of three refreshes can be stored', async () => {
+    const two = [71, 72].map((id, i) => ({ id, workId: '7', number: i + 1, name: '', date: 1 }));
+    const { transaction } = mockLibrary;
+    const wait = async n => { for (let i = 0; i < n; i++) await null; };
+    for (let good = 0; good < 3; good++) {
+      for (let second = 0; second < 16; second++) {
+        for (let third = 0; third < 16; third++) {
+          mockLibrary.transaction = transaction;
+          forgetNames();
+          mockLibrary.raw.exec('DELETE FROM chapters');
+          await daos.chapter.syncChaptersForWork('7', [{ id: -7, workId: '7', number: 1, name: '', date: 1 }]);
+          // One after the other, as in the plugin.
+          let count = 0;
+          let last = Promise.resolve();
+          mockLibrary.transaction = run => {
+            const mine = count++;
+            last = last.catch(() => {}).then(async () => {
+              await wait(4);
+              if (mine !== good) throw new Error('disk full');
+              return transaction(run);
+            });
+            return last;
+          };
+          await Promise.allSettled([0, second, third].map(later => wait(later).then(() => daos.chapter.syncChaptersForWork('7', two))));
+          expect([good, second, third, idNow(-7)]).toEqual([good, second, third, 71]);
+        }
+      }
+    }
+    mockLibrary.transaction = transaction;
   });
 
   // Its cache was cleared meanwhile, so the work is stored as if it were new.
