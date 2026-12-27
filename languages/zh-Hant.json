@@ -560,6 +560,7 @@
   "component_quick_actions_toast_bookmark_failed_title": "新增書籤失敗",
   "component_quick_actions_toast_bookmark_failed_sub": "發生錯誤",
   "component_quick_actions_toast_bookmark_exists": "你已經為這部作品新增過書籤了。",
+  "component_quick_actions_toast_mark_later_exists": "你已經將這部作品標記為稍後閱讀了。",
   "component_quick_actions_button_library_remove": "從文庫移除",
   "component_quick_actions_button_library_add": "新增到文庫",
   "component_quick_actions_button_mark_later": "稍後閱讀",

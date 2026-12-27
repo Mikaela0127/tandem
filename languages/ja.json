@@ -562,6 +562,7 @@
   "component_quick_actions_toast_bookmark_failed_title": "ブックマークに失敗しました",
   "component_quick_actions_toast_bookmark_failed_sub": "エラーが発生しました。",
   "component_quick_actions_toast_bookmark_exists": "この作品はすでにブックマークしています。",
+  "component_quick_actions_toast_mark_later_exists": "この作品はすでに「後で読む」に追加しています。",
   "component_quick_actions_button_library_remove": "ライブラリから削除",
   "component_quick_actions_button_library_add": "ライブラリに追加",
   "component_quick_actions_button_mark_later": "後で読むに追加",

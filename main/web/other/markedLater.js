@@ -7,12 +7,24 @@ import { AO3_USER_AGENT } from '../userAgent';
 import { pacedFetch } from '../pacedFetch';
 import { Ao3Refusal, refusalOn } from './ao3Answer';
 
+let DomParser = require('react-native-html-parser').DOMParser;
+
 export async function fetchMarkedLater(page) {
   const html = await getUrl(`https://archiveofourown.org/users/${await ownName()}/readings?show=to-read&page=${page}`);
   const { works, hasMore } = listOnPage(html);
   // The list of one reader: to others AO3 sends another page.
   if (!works.length && looksSignedOut(html)) throw new Error(i18n.t('screen_read_later_error_not_logged_in'));
   return { works, hasMore };
+}
+
+// AO3's form that does this to this work (works_helper.rb, button_to), or null. It is cut out as text and parsed alone:
+// the page around it can be a whole work, which takes seconds.
+function formTo(html, workId, action) {
+  const start = html.search(new RegExp(`<form\\b[^>]*\\saction="/works/${workId}/${action}["?]`));
+  const end = start < 0 ? -1 : html.indexOf('</form>', start);
+  if (end < 0) return null;
+  const doc = new DomParser().parseFromString(html.slice(start, end + '</form>'.length), 'text/html');
+  return doc?.getElementsByTagName('form')[0] ?? null;
 }
 
 export async function markForLater(work) {
@@ -27,26 +39,29 @@ export async function markForLater(work) {
       }
     });
 
-    //Fuck DOM parsing, this is easier. Imma do more of that since it works so much better
     const html = await pageResponse.text();
 
-    const formMatch = html.match(
-      /action="([^"]*\/mark_for_later[^"]*)"/
-    );
-    if (!formMatch) {
+    const form = formTo(html, workId, 'mark_for_later');
+    if (!form) {
+      const refusal = refusalOn(html);
+      if (refusal) throw refusal;
+      // A work that is marked has "Mark as Read" in its place (_work_header_navigation.html.erb).
+      if (formTo(html, workId, 'mark_as_read')) {
+        throw new Ao3Refusal(i18n.t('component_quick_actions_toast_mark_later_exists'));
+      }
       throw new Error('Mark for later form not found');
     }
 
-    const action = formMatch[1];
+    const action = form.getAttribute('action');
 
-    const tokenMatch = html.match(
-      /name="authenticity_token"\s+value="([^"]+)"/
-    );
-    if (!tokenMatch) {
+    // Rails can give each form a token of its own.
+    const token = Array.from(form.getElementsByTagName('input'))
+      .find(input => input.getAttribute('name') === 'authenticity_token')
+      ?.getAttribute('value');
+    if (!token) {
       throw new Error('Authenticity token not found');
     }
 
-    const token = tokenMatch[1];
     const markUrl = `https://archiveofourown.org${action}`;
 
     const formData = new FormData();

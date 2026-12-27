@@ -614,6 +614,7 @@
   "component_quick_actions_toast_bookmark_failed_title": "添加书签失败",
   "component_quick_actions_toast_bookmark_failed_sub": "发生错误",
   "component_quick_actions_toast_bookmark_exists": "你已经为这部作品添加过书签了。",
+  "component_quick_actions_toast_mark_later_exists": "你已经将这部作品标记为稍后阅读了。",
   "component_quick_actions_button_library_remove": "从文库移除",
   "component_quick_actions_button_library_add": "添加到文库",
   "component_quick_actions_button_mark_later": "稍后阅读",

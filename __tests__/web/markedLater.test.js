@@ -9,16 +9,18 @@ import { Ao3Refusal } from '../../main/web/other/ao3Answer';
 import { markForLater } from '../../main/web/other/markedLater';
 import { pacedFetch } from '../../main/web/pacedFetch';
 
-const PAGE =
-  '<form action="/works/7/mark_for_later" method="post"><input type="hidden" name="authenticity_token" value="TOKEN" /></form>';
+// A form as Rails writes it (button_to): the hidden fields stand after the button, each form can have a token of its own.
+const button = (action, token) =>
+  `<form class="button_to" method="post" action="${action}"><input type="hidden" name="_method" value="patch" autocomplete="off" /><button type="submit">Do it</button><input type="hidden" name="authenticity_token" value="${token}" autocomplete="off" /></form>`;
+const PAGE = button('/users/logout', 'ANOTHER') + button('/works/7/mark_for_later', 'a&#43;b&amp;c==') + button('/works/7/kudos', 'A THIRD');
 // The page that AO3 goes on to, with what its layout says first on it.
 const answer = (notices, link = '<a href="/users/logout">Log Out</a>') =>
   `<body>${link}<div id="main" class="works-show region" role="main">${notices}<div class="flash"></div><div id="workskin">A text.</div></div></body>`;
 const ADDED = '<div class="flash notice">This work was added to your <a href="/users/someone/readings?show=to-read">Marked for Later list</a>.</div>';
-const answered = html => {
+const answered = (html, page = PAGE) => {
   pacedFetch.mockReset();
   pacedFetch
-    .mockResolvedValueOnce({ ok: true, status: 200, text: async () => PAGE })
+    .mockResolvedValueOnce({ ok: true, status: 200, text: async () => page })
     .mockResolvedValueOnce({ ok: true, status: 200, text: async () => html });
   return markForLater({ id: 7 });
 };
@@ -52,4 +54,42 @@ test("what AO3 has refused is not done, and AO3's words say why", async () => {
   expect((await refused(answer('', '<a href="/users/login">Log In</a>'))).message).toBe('ao3_log_in_first');
   // It is no fault of the app.
   expect(console.error).not.toHaveBeenCalled();
+});
+
+test('goes with the token of its own form, wherever that stands in it', async () => {
+  const tokenFrom = async page => {
+    await answered(answer(ADDED), page);
+    return pacedFetch.mock.calls[1][1].body.get('authenticity_token');
+  };
+  expect(await tokenFrom(PAGE)).toBe('a+b&c==');
+  const turned = '<form action="/works/7/mark_for_later" method="post"><input value="TOKEN" type="hidden" name="authenticity_token"></form>';
+  expect(await tokenFrom(button('/users/logout', 'ANOTHER') + turned)).toBe('TOKEN');
+});
+
+describe('a page of the work without the form', () => {
+  const without = async page => {
+    const error = await answered(answer(ADDED), page).catch(e => e);
+    // Nothing is sent.
+    expect(pacedFetch).toHaveBeenCalledTimes(1);
+    return { refused: error instanceof Ao3Refusal, says: error.message };
+  };
+  const READ = button('/works/7/mark_as_read', 'TOKEN');
+
+  test('has the one for "Mark as Read" if the work is marked already', async () => {
+    expect(await without(answer('') + READ)).toEqual({ refused: true, says: 'component_quick_actions_toast_mark_later_exists' });
+    expect(console.error).not.toHaveBeenCalled();
+  });
+
+  test('says itself why, if nobody is logged in or AO3 has something against it', async () => {
+    expect(await without(answer('', '<a href="/users/login">Log In</a>'))).toEqual({ refused: true, says: 'ao3_log_in_first' });
+    expect(await without(answer('<div class="flash error">Not now.</div>') + READ)).toEqual({ refused: true, says: 'Not now.' });
+  });
+
+  test.each([
+    ["none at all, as on the reader's own work", ''],
+    ['that of another work', button('/works/77/mark_as_read', 'T') + button('/works/77/mark_for_later', 'T')],
+    ['the address in the text only', '<p>action="/works/7/mark_as_read" action="/works/7/mark_for_later"</p>'],
+  ])('is an error otherwise: %s', async (_name, rest) => {
+    expect(await without(answer('') + rest)).toEqual({ refused: false, says: 'Mark for later form not found' });
+  });
 });

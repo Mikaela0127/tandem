@@ -614,6 +614,7 @@
   "component_quick_actions_toast_bookmark_failed_title": "Échec de l'ajout aux marque-pages",
   "component_quick_actions_toast_bookmark_failed_sub": "Une erreur est survenue",
   "component_quick_actions_toast_bookmark_exists": "Cette œuvre est déjà dans vos marque-pages.",
+  "component_quick_actions_toast_mark_later_exists": "Cette œuvre est déjà marquée pour plus tard.",
   "component_quick_actions_button_library_remove": "Supprimer de la bibliothèque",
   "component_quick_actions_button_library_add": "Ajouter à la bibliothèque",
   "component_quick_actions_button_mark_later": "Marquer pour plus tard",

@@ -562,6 +562,7 @@
   "component_quick_actions_toast_bookmark_failed_title": "북마크 실패",
   "component_quick_actions_toast_bookmark_failed_sub": "오류가 발생했습니다",
   "component_quick_actions_toast_bookmark_exists": "이미 북마크한 작품입니다.",
+  "component_quick_actions_toast_mark_later_exists": "이미 나중에 읽기로 표시한 작품입니다.",
   "component_quick_actions_button_library_remove": "라이브러리에서 제거",
   "component_quick_actions_button_library_add": "라이브러리에 추가",
   "component_quick_actions_button_mark_later": "나중에 읽기",
