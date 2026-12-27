@@ -4,6 +4,8 @@ import { act, create } from 'react-test-renderer';
 import ChapterInfoScreen from '../../main/screens/workScreen';
 import { useTagTranslations } from '../../main/screens/translation/tagTranslation';
 import { ProgressDAO } from '../../main/storage/dao/ProgressDAO';
+import { database } from '../../main/storage/DatabaseManager';
+import { phoneDb } from '../helpers/phoneDb';
 
 global.IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -83,8 +85,12 @@ jest.mock('../../main/components/WorkScreen/CategorySelectionModal', () => 'Cate
 jest.mock('../../main/components/WorkScreen/DescriptionComponent', () => ({ WorkDescription: 'WorkDescription' }));
 jest.mock('../../main/components/WorkScreen/confirmRemoval', () => ({}));
 jest.mock('../../main/components/WorkScreen/useChapterTitle', () => ({ resultsRevision: () => '', useChapterTitle: () => null }));
-jest.mock('../../main/downloads/DownloadManager', () => ({}));
-jest.mock('../../main/downloads/DownloadQueue', () => ({ getDownloadQueue: async () => [] }));
+jest.mock('../../main/downloads/DownloadManager', () => ({ processQueue: async () => {} }));
+const mockQueue = jest.fn();
+jest.mock('../../main/downloads/DownloadQueue', () => ({
+  addToDownloadQueue: async added => mockQueue(added.map(({ chapterId }) => chapterId)),
+  getDownloadQueue: async () => [],
+}));
 jest.mock('../../main/downloads/Downloader', () => ({ isDownloaded: async () => false }));
 jest.mock('../../main/screens/translation/WholeWorkPanel', () => {
   const state = { reload: () => {}, translated: new Set() };
@@ -101,6 +107,14 @@ jest.mock('../../main/screens/translation/tagTranslation', () => {
   const translations = new Map();
   return { TagAttribution: 'TagAttribution', TagText: 'TagText', useTagTranslations: jest.fn(() => translations) };
 });
+// The reader's place comes from real SQLite.
+let mockDb;
+jest.mock('react-native-sqlite-storage', () => ({
+  __esModule: true,
+  default: { enablePromise: () => {}, openDatabase: async () => mockDb },
+}));
+jest.mock('react-native-fs', () => ({ exists: async () => false }));
+jest.mock('../../main/storage/dbPath', () => ({ databasePath: name => `/db/${name}` }));
 jest.mock('../../main/storage/categories', () => ({ DEFAULT_CATEGORY: 'Default', loadCategories: async () => ['Default'] }));
 jest.mock('../../main/storage/dao/WorkDAO', () => ({}));
 jest.mock('../../main/storage/jsonSettings', () => ({ getJsonSettings: async () => ({}), updateJsonSettings: () => {} }));
@@ -149,11 +163,14 @@ const params = {
   workId: '900002',
   currentTheme: {},
   libraryDAO: { isInLibrary: async () => false },
-  // Nothing read yet.
-  progressDAO: new ProgressDAO({ executeSql: async () => [{ rows: { length: 0 } }] }),
+  progressDAO: new ProgressDAO({ executeSql: (...given) => mockDb.executeSql(...given) }),
   workDAO: { get: async () => WORK },
   openTagSearch,
 };
+const visit = () =>
+  act(async () => {
+    tree = create(<ChapterInfoScreen route={{ params }} />);
+  });
 const draw = () => act(async () => tree.update(<ChapterInfoScreen route={{ params }} />));
 
 const textOf = node => {
@@ -188,11 +205,16 @@ beforeEach(async () => {
   mockSummary = undefined;
   mockDrawn = undefined;
   mockPages = [{ name: 'Main' }, mockPage];
-  await act(async () => {
-    tree = create(<ChapterInfoScreen route={{ params }} />);
-  });
+  jest.spyOn(console, 'log').mockImplementation(() => {});
+  await database.close();
+  mockDb = phoneDb();
+  await database.open();
+  await visit();
 });
-afterEach(() => act(() => tree.unmount()));
+afterEach(() => {
+  act(() => tree.unmount());
+  jest.restoreAllMocks();
+});
 
 const FACTS = [
   '610,692\u00a0words · 3/3\u00a0chapters · Complete',
@@ -243,6 +265,71 @@ test('a chapter opens with its own place, the button to read with that of the ne
   };
   expect(await opened('2. Part 2')).toEqual(['Reader', 2, 1]);
   expect(await opened('Start reading')).toEqual(['Reader', 1, 0]);
+});
+
+describe('the button to read', () => {
+  // What the reader does with a chapter it opens.
+  const read = (chapter, progress) =>
+    act(async () => {
+      await params.progressDAO.setLastRead('900002', chapter);
+      if (progress) await params.progressDAO.set('900002', chapter, progress);
+    });
+  const visitAgain = async () => {
+    act(() => tree.unmount());
+    await visit();
+  };
+
+  test('leads to the chapter read last, past one left early', async () => {
+    await read(1, 0.6);
+    await read(2, 0.42);
+    expect(button('Continue chapter 2, 42%')).toBeDefined();
+    await visitAgain();
+    expect(button('Continue chapter 2, 42%')).toBeDefined();
+  });
+
+  test('leads to the one after it, once it is read to its end', async () => {
+    await read(1, 0.6);
+    await read(2, 1);
+    expect(button('Continue chapter 3')).toBeDefined();
+    await visitAgain();
+    expect(button('Continue chapter 3')).toBeDefined();
+  });
+
+  test('stays there when the chapter just left is saved a moment later, or another work is read', async () => {
+    await read(1, 0.5);
+    await read(3);
+    await act(() => params.progressDAO.set('900002', 1, 0.55));
+    await act(() => params.progressDAO.setLastRead('900003', 1));
+    expect(button('Continue chapter 3')).toBeDefined();
+  });
+
+  test('changes when the page is back, not under the reader that covers it', async () => {
+    mockPages.push({ name: 'Reader' });
+    await read(1, 0.5);
+    await read(2, 0.4);
+    expect(button('Start reading')).toBeDefined();
+    mockPages.pop();
+    mockVisit += 1;
+    await draw();
+    expect(button('Continue chapter 2, 40%')).toBeDefined();
+  });
+
+  test('leads to the one before, when the author has taken the last one away', async () => {
+    await read(2, 0.3);
+    await read(3);
+    mockWork = { ...WORK, chapters: WORK.chapters.slice(0, 2) };
+    await act(async () => list().props.refreshControl.props.onRefresh());
+    expect(button('Continue chapter 2, 30%')).toBeDefined();
+  });
+
+  test('names the next chapter to download; the unread ones are all there are', async () => {
+    await read(1, 1);
+    await read(3, 0.4);
+    await act(async () => button('Download, Next chapter').props.onPress());
+    expect(mockQueue).toHaveBeenLastCalledWith([3]);
+    await act(async () => button('Download, Unread').props.onPress());
+    expect(mockQueue).toHaveBeenLastCalledWith([2, 3]);
+  });
 });
 
 test('nothing of it hides behind a button any more', () => {
