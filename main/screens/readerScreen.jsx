@@ -245,6 +245,8 @@ export const ReaderWrapper = ({ route, navigation }) => {
     }
     const isThisWork = !work || work === String(chapterData.workId);
     const index = chapter && isThisWork ? chapterList.findIndex(({ id }) => String(id) === chapter) : -1;
+    // In the open chapter "#" asks for a place, that of a note for example. The browser goes to it.
+    if (index === chapterData.chapterIndex && url.includes('#')) return false;
     if (index >= 0) openChapter(index);
     // The work's page looks for a chapter that is asked for by its address, also for one newer than this list.
     else if (work) navigation.push('Work', { ...params, workId: work, url: chapter && url });

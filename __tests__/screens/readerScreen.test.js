@@ -220,8 +220,11 @@ describe('a link in the chapter', () => {
     expect(chapter().chapterID).toBe(1);
   });
 
-  // Only AO3 knows the work of a chapter that is not in the list.
-  test.each(['/chapters/42', '/series/77', '/chapters/2#work_endnotes', '/works/9/comments'])('%s is for the browser', async path => {
+  // Only AO3 knows the work of a chapter that is not in the list, and only the browser goes to a place in the open one.
+  test.each([
+    '/chapters/42', '/works/7/chapters/1#note3', '/chapters/1?view_adult=true#note3', '/series/77', '/chapters/2#work_endnotes',
+    '/works/9/comments',
+  ])('%s is for the browser', async path => {
     await open();
     expect(await tap(path)).toBe(false);
     expect(navigateToChapter).not.toHaveBeenCalled();
