@@ -78,6 +78,10 @@ test('in the middle of a long work it begins shortly before the open chapter, an
   expect(panel.ids()[0]).toBe(97);
   expect(panel.row(3)).toMatchObject({ index: 99, selected: true });
   expect(panel.row(2).selected).toBe(false);
+  // The second of two quick taps on the button that opens it falls on a row.
+  panel.row(8).onOpen(panel.row(8).index);
+  panel.wait();
+  panel.wait();
   panel.row(5).onOpen(panel.row(5).index);
   expect(panel.opened).toEqual([102]);
   panel.laidOut();

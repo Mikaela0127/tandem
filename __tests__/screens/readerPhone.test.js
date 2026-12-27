@@ -134,7 +134,14 @@ const wear = appTheme => {
 const page = () => tree.root.findByType('Page').props;
 const say = data => act(async () => page().onMessage({ nativeEvent: { data: JSON.stringify(data) } }));
 const named = name => tree.root.findAll(node => typeof node.type === 'string' && node.props.accessibilityLabel === name)[0];
-const press = name => act(async () => named(name).props.onPress());
+// A while after the tap before it, unless it is a quick one.
+const now = Date.now;
+let mockLater = 0;
+const later = () => { mockLater += 400; };
+const press = (name, { quick = false } = {}) => {
+  if (!quick) later();
+  return act(async () => named(name).props.onPress());
+};
 // As React Native asks: the latest first, until one has done it.
 const back = async () => {
   let done;
@@ -150,6 +157,7 @@ const colours = () => [
 
 const begin = async () => {
   jest.spyOn(console, 'log').mockImplementation(() => {});
+  jest.spyOn(Date, 'now').mockImplementation(() => now() + mockLater);
   mockInjected.length = 0;
   mockNavigationBar.length = 0;
   mockBack = [];
@@ -172,7 +180,7 @@ const begin = async () => {
 beforeEach(begin);
 afterEach(async () => {
   await act(async () => tree.unmount());
-  console.log.mockRestore();
+  jest.restoreAllMocks();
 });
 
 test('a paper covers everything at once, one for the light theme of the app and one for the dark ones', async () => {
@@ -227,6 +235,31 @@ test('the list lies over the text until it is closed or a chapter is chosen', as
   expect(page().source.html).toContain('<p>Two</p>');
 });
 
+test('of two quick taps at one place, the second is not for what the first has opened there or closed', async () => {
+  // Whether a touch is kept from it by a view around it.
+  const kept = name => {
+    let view = named(name);
+    while (!view.props.onStartShouldSetResponderCapture) view = view.parent;
+    return view.props.onStartShouldSetResponderCapture();
+  };
+  const list = () => tree.root.findAllByType('ReaderChapters').length > 0;
+  await press('reader_tool_light');
+  expect(kept('reader_paper_night')).toBe(true);
+  later();
+  expect(kept('reader_paper_night')).toBe(false);
+  await press('general_close');
+  await press('reader_tool_contents');
+  // Held sideways, the dimmed text beside the list.
+  await press('general_close', { quick: true });
+  expect(list()).toBe(true);
+  await press('general_close');
+  expect(list()).toBe(false);
+  const bars = ['component_comments_title', 'screen_work_next_chapter'];
+  expect(bars.map(kept)).toEqual([true, true]);
+  later();
+  expect(bars.map(kept)).toEqual([false, false]);
+});
+
 test("Android's buttons under the comments go by the paper, also when the app comes back", async () => {
   const paper = name => act(async () => { patchReaderSettings({ paperLight: name }); });
   const appState = state => act(async () => { mockAppState.forEach(listener => listener(state)); });
@@ -277,6 +310,7 @@ describe('a screen reader', () => {
       }
     }
     await press('reader_tool_contents');
+    focused();
     await press('general_close');
     expect(focused()).toEqual(['reader_tool_contents']);
   });
@@ -290,6 +324,7 @@ describe('a screen reader', () => {
     expect(hidden()).toBe(false);
     await press('reader_tool_contents');
     expect(hidden()).toBe(true);
+    focused();
     await press('general_close');
     expect(hidden()).toBe(false);
   });

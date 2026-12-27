@@ -35,6 +35,7 @@ import { dressDialog } from '../utils/readingScreen';
 import { useTranslation } from 'react-i18next';
 import { useIsFocused, useNavigation } from '@react-navigation/native';
 import { useBeforeQuit } from '../utils/beforeQuit';
+import { useJustChanged } from '../utils/justChanged';
 import { useKeyCommands } from '../utils/keyCommands';
 import InAppBrowser from '../utils/inAppBrowser';
 import { useChineseFonts } from '../reader/chineseFonts';
@@ -472,6 +473,8 @@ const ChapterReader = ({
     const wait = setTimeout(() => focusScreenReader(toolButtons.current[before]), 100);
     return () => clearTimeout(wait);
   }, [over, beside, screenReader]);
+  // The bars lie under such a panel too, where it was closed.
+  const justUncovered = useJustChanged(over);
 
   // On a phone the comments cover everything. Android's buttons under them are dressed as they show,
   // again for another paper, and whenever the app comes back: React Native then goes by its theme.
@@ -796,6 +799,7 @@ const ChapterReader = ({
         },
       ]}
       pointerEvents={barsVisible ? 'auto' : 'none'}
+      onStartShouldSetResponderCapture={justUncovered}
       onLayout={({ nativeEvent }) => setTopBarHeight(nativeEvent.layout.height)}
     >
       <Fragment key={textScale}>
@@ -919,6 +923,7 @@ const ChapterReader = ({
         },
       ]}
       pointerEvents={barsVisible ? 'auto' : 'none'}
+      onStartShouldSetResponderCapture={justUncovered}
       onLayout={({ nativeEvent }) => setBottomBarHeight(nativeEvent.layout.height)}
     >
       <Fragment key={textScale}>

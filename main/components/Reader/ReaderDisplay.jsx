@@ -38,6 +38,7 @@ import {
   setBrightness,
   useBrightness,
 } from '../../utils/readingScreen';
+import { useJustChanged } from '../../utils/justChanged';
 import { hairline, mono, radius } from '../../utils/tokens';
 import { themes } from '../../utils/themes';
 import { useTextScale } from '../../utils/windowSize';
@@ -340,6 +341,7 @@ export function ReaderSheet({ tool, theme, appTheme, chinese, onClose, onHeight 
   const stacked = textScale >= STACKED;
   const title = useRef(null);
   useScreenReaderFocus(title);
+  const justOpened = useJustChanged();
   return (
     <Animated.View
       entering={FadeInDown.duration(200)}
@@ -354,6 +356,7 @@ export function ReaderSheet({ tool, theme, appTheme, chinese, onClose, onHeight 
         },
       ]}
       onLayout={({ nativeEvent }) => onHeight(nativeEvent.layout.height)}
+      onStartShouldSetResponderCapture={justOpened}
       onAccessibilityEscape={onClose}
     >
       <Fragment key={textScale}>

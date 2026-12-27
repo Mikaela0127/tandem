@@ -3,6 +3,7 @@ import { Dimensions, FlatList, StyleSheet, Text, TouchableOpacity, View } from '
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useTranslation } from 'react-i18next';
 import { onProgressSaved } from '../../storage/dao/ProgressDAO';
+import { useJustChanged } from '../../utils/justChanged';
 import { READ_AT } from '../../utils/readingProgress';
 import { hairline, mono } from '../../utils/tokens';
 import { useTextScale } from '../../utils/windowSize';
@@ -97,7 +98,13 @@ export default function ReaderChapters({
 
   const latest = useRef(onOpen);
   latest.current = onOpen;
-  const open = useCallback(index => latest.current(index), []);
+  const justOpened = useJustChanged();
+  const open = useCallback(
+    index => {
+      if (!justOpened()) latest.current(index);
+    },
+    [justOpened],
+  );
 
   // At first the list has only the chapters from a little before the open one on: in a long work it
   // would have to run through all rows up to there, a screen at a time. The others come right after,

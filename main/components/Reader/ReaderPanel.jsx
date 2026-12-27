@@ -5,6 +5,7 @@ import { useIsFocused } from '@react-navigation/native';
 import { useTranslation } from 'react-i18next';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useScreenReaderFocus } from '../../utils/accessibility';
+import { useJustChanged } from '../../utils/justChanged';
 import { useEscape } from '../../utils/keyCommands';
 import { ShellInset } from '../../utils/shell';
 import { IS_TABLET } from '../../utils/tablet';
@@ -33,6 +34,7 @@ export default function ReaderPanel({ side, panel, besideOther = false, onClose,
   // of it. A panel over the text goes to the edge, with its content beside the camera.
   const inside = side === 'right';
   const cover = { top: inside ? -top : 0, left: inside && !besideOther ? -left : 0, right: inside ? -right : 0 };
+  const justOpened = useJustChanged(panel.where);
   if (panel.where === 'closed') return null;
   const over = panel.where === 'over';
   return (
@@ -41,7 +43,9 @@ export default function ReaderPanel({ side, panel, besideOther = false, onClose,
         <Pressable
           key="backdrop"
           style={[StyleSheet.absoluteFill, styles.backdrop, cover]}
-          onPress={onClose}
+          onPress={() => {
+            if (!justOpened()) onClose();
+          }}
           accessibilityRole="button"
           accessibilityLabel={t('general_close')}
         />
