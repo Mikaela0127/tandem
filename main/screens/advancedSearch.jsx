@@ -1,4 +1,4 @@
-import React, { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
+import React, { createContext, useCallback, useContext, useEffect, useRef, useState } from 'react';
 import {
   ActivityIndicator,
   KeyboardAvoidingView,
@@ -20,6 +20,12 @@ import {
   pushJsonPreset,
   removePreset,
 } from '../storage/jsonSearches';
+import {
+  fetchCharacterSuggestions,
+  fetchFandomSuggestions,
+  fetchFreeformSuggestions,
+  fetchRelationshipSuggestions,
+} from '../web/browse/autoComplete';
 import Icon from 'react-native-vector-icons/MaterialIcons';
 import { useTranslation } from 'react-i18next';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -39,62 +45,6 @@ import {
   useDraft,
   useSearch,
 } from '../utils/currentSearch';
-
-const AO3_BASE_URL = 'https://archiveofourown.org/autocomplete';
-
-/**
- * Debounce function to limit how often a function is called.
- */
-const debounce = (func, delay) => {
-  let timeoutId;
-  return (...args) => {
-    clearTimeout(timeoutId);
-    timeoutId = setTimeout(() => func.apply(null, args), delay);
-  };
-};
-
-/**
- * Fetches autocomplete suggestions from the AO3 API.
- * @param {string} type - The type of tag to search for (e.g., 'fandom', 'character').
- * @param {string} term - The search term.
- * @returns {Promise<Array>} A promise that resolves to an array of suggestions.
- */
-const fetchAutocompleteSuggestions = async (type, term) => {
-  if (!term || term.length < 2) {
-    return [];
-  }
-  const validTypes = ['character', 'relationship', 'freeform', 'fandom'];
-  if (!validTypes.includes(type)) {
-    console.error(`Invalid autocomplete type: ${type}`);
-    return [];
-  }
-  try {
-    const url = `${AO3_BASE_URL}/${type}?term=${encodeURIComponent(term)}`;
-    const response = await fetch(url, {
-      method: 'GET',
-      headers: { Accept: 'application/json' },
-    });
-    if (!response.ok) {
-      throw new Error(`HTTP error! status: ${response.status}`);
-    }
-    const data = await response.json();
-    return Array.isArray(data)
-      ? data.map(item => ({ id: item.id, name: item.name }))
-      : [];
-  } catch (error) {
-    console.error(`Error fetching ${type} autocomplete:`, error);
-    return [];
-  }
-};
-
-export const fetchFandomSuggestions = term =>
-  fetchAutocompleteSuggestions('fandom', term);
-export const fetchCharacterSuggestions = term =>
-  fetchAutocompleteSuggestions('character', term);
-export const fetchRelationshipSuggestions = term =>
-  fetchAutocompleteSuggestions('relationship', term);
-export const fetchFreeformSuggestions = term =>
-  fetchAutocompleteSuggestions('freeform', term);
 
 // Kept above a field for its label.
 const LABEL_ROOM = 48;
@@ -132,25 +82,28 @@ const AutocompleteInput = ({
     if (suggesting) bringToTop?.(input.current);
   }, [suggesting, bringToTop]);
 
-  const debouncedFetch = useMemo(
-    () =>
-      debounce(async term => {
-        if (term) {
-          setLoading(true);
-          const result = await fetchSuggestions(term);
-          setSuggestions(result);
-          setLoading(false);
-        } else {
-          setSuggestions([]);
-        }
-      }, 300),
-    [fetchSuggestions],
-  );
-
-  const handleInputChange = text => {
-    setInputValue(text);
-    debouncedFetch(text);
-  };
+  // Only the field in use asks AO3, and an answer counts only while its words are still in the
+  // field. What was suggested for the words before stays until it comes.
+  useEffect(() => {
+    if (!isFocused || !inputValue) {
+      setSuggestions([]);
+      setLoading(false);
+      return undefined;
+    }
+    let live = true;
+    const timer = setTimeout(async () => {
+      setLoading(true);
+      // None after an error: the form works without them, and a pause has its own notice.
+      const found = await fetchSuggestions(inputValue).catch(() => []);
+      if (!live) return;
+      setSuggestions(found);
+      setLoading(false);
+    }, 300);
+    return () => {
+      live = false;
+      clearTimeout(timer);
+    };
+  }, [isFocused, inputValue, fetchSuggestions]);
 
   const addItem = item => {
     // Avoid adding duplicates
@@ -162,7 +115,6 @@ const AutocompleteInput = ({
       onItemsChange([...selectedItems, item]);
     }
     setInputValue('');
-    setSuggestions([]);
   };
 
   const handleSelectSuggestion = item => {
@@ -241,7 +193,7 @@ const AutocompleteInput = ({
           placeholderTextColor={theme.placeholderColor}
           accessibilityLabel={label}
           value={inputValue}
-          onChangeText={handleInputChange}
+          onChangeText={setInputValue}
           onSubmitEditing={handleSubmit}
           onFocus={() => setIsFocused(true)}
           onBlur={() => setIsFocused(false)}

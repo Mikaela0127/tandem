@@ -109,65 +109,10 @@ export const fetchFandomSuggestions = (term) => {
     return fetchAutocompleteSuggestions('fandom', term);
 };
 
-/**
- * Debounce function to limit API calls
- * @param {Function} func - Function to debounce
- * @param {number} delay - Delay in milliseconds
- * @returns {Function} Debounced function
- */
-export const debounce = (func, delay) => {
-    let timeoutId;
-    return (...args) => {
-        clearTimeout(timeoutId);
-        timeoutId = setTimeout(() => func.apply(null, args), delay);
-    };
-};
-
-/**
- * Parse comma-separated input and return last incomplete term
- * @param {string} input - User input string
- * @returns {Object} Object with fullInput and lastTerm
- */
-export const parseInputForAutocomplete = (input) => {
-    const trimmed = input.trim();
-    const lastCommaIndex = trimmed.lastIndexOf(',');
-
-    if (lastCommaIndex === -1) {
-        return {
-            fullInput: trimmed,
-            lastTerm: trimmed,
-            prefix: ''
-        };
-    }
-
-    const prefix = trimmed.substring(0, lastCommaIndex + 1).trim();
-    const lastTerm = trimmed.substring(lastCommaIndex + 1).trim();
-
-    return {
-        fullInput: trimmed,
-        lastTerm,
-        prefix: prefix ? prefix + ' ' : ''
-    };
-};
-
-/**
- * Replace the last term in comma-separated input with selected suggestion
- * @param {string} input - Current input value
- * @param {string} suggestion - Selected suggestion
- * @returns {string} Updated input value
- */
-export const replaceLastTerm = (input, suggestion) => {
-    const { prefix } = parseInputForAutocomplete(input);
-    return prefix + suggestion;
-};
-
 export default {
     fetchCharacterSuggestions,
     fetchRelationshipSuggestions,
     fetchFreeformSuggestions,
     fetchFandomSuggestions,
-    fetchAutocompleteSuggestions,
-    debounce,
-    parseInputForAutocomplete,
-    replaceLastTerm
+    fetchAutocompleteSuggestions
 };

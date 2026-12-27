@@ -69,6 +69,7 @@ jest.mock('@react-native-async-storage/async-storage', () => {
 });
 jest.mock('../../main/components/common/AppModal', () => ({ visible, children }) => (visible ? children : null));
 jest.mock('../../main/components/common/CustomDropdown', () => {
+jest.mock('react-native-toast-message', () => ({ show: jest.fn() }));
   const Dropdown = () => null;
   return Object.assign(Dropdown, { Item: () => null });
 });
