@@ -1,6 +1,7 @@
 // Reader session (design 6.2, 8, 9): cache first, nearest batches first, retries,
 // halting errors, stop and resume, long paragraphs, stale results.
 import { nodeDb } from './helpers/nodeDb';
+import { forgetNames, nameOnly } from '../../main/storage/chapterIds';
 import {
   chapterKey,
   deleteWork,
@@ -975,6 +976,22 @@ describe('a paragraph that another session has sent', () => {
     expect(t.requests).toHaveLength(1);
     expect((await lookupChapter(t.db, KEY)).size).toBe(3);
     expect((await usageTotals(t.db, { since: 0 }))[0]).toMatchObject({ calls: 1 });
+  });
+
+  test('is waited for also under the id that the only chapter of a work had before the second came', async () => {
+    const g = gated();
+    const first = await setup(g.reply, LIMITS, { scheduler: scheduler() }, { key: chapterKey(42, -42, 'zh-Hant') });
+    await first.session.onSegments(segsOf(3));
+    await settle();
+    nameOnly(42, KEY.chapterId);
+    const second = await again(first, g.reply);
+    await second.session.onSegments(segsOf(6));
+    await settle();
+    g.release();
+    await settle();
+    expect(textsSent(first, second)).toEqual(texts(6));
+    expect([first.last(), second.last()]).toMatchObject([{ done: 3, running: false }, { done: 6, running: false }]);
+    forgetNames();
   });
 
   test('is not waited for in another chapter', async () => {

@@ -26,6 +26,7 @@ import {
   type SqlDb,
   type TranslationRow,
 } from './cache';
+import { idNow } from '../storage/chapterIds';
 import { isRetried, MAX_TRIES, type Scheduler } from './scheduler';
 import { findTerms, type GlossaryEntry } from './glossary/match';
 import { toTraditional } from './opencc';
@@ -282,7 +283,7 @@ function asSeg(v: unknown): number | null {
 interface Sent {
   by: string;
   db: SqlDb;
-  chapter: string;
+  chapter: () => string;
   engine: string; // the provider and its model
   told: string; // what these were told apart from the text
   parts: Map<string, number>; // their names (nameOf), and the index each has in the request
@@ -306,10 +307,11 @@ let sessionCount = 0;
 export function createReaderSession(input: SessionInput, deps: SessionDeps): ReaderSession {
   const now = deps.now ?? (() => Date.now());
   const key = input.key;
-  const chapter = `${key.workId}:${key.chapterId}:${key.target}`;
+  // Asked each time: the only chapter of a work gets another id when the second one comes.
+  const chapter = () => `${key.workId}:${idNow(key.chapterId)}:${key.target}`;
   // What this session's requests are known and cancelled by: its own, so a second session
   // of the same chapter (the reader opened on it twice) never cancels them.
-  const cancelTag = `${deps.tagPrefix ?? ''}${chapter}#${++sessionCount}`;
+  const cancelTag = `${deps.tagPrefix ?? ''}${chapter()}#${++sessionCount}`;
   const kinds = input.kinds ?? KINDS;
   let glossary = input.glossary;
   const segs = new Map<number, SegInfo>();
@@ -505,7 +507,7 @@ export function createReaderSession(input: SessionInput, deps: SessionDeps): Rea
   const engine = `${deps.providerId}\n${deps.adapter.model}`;
   const told = () => JSON.stringify([input.instructions, glossary?.rev]);
 
-  const isOthers = (sent: Sent) => sent.by !== cancelTag && sent.db === deps.db && sent.chapter === chapter;
+  const isOthers = (sent: Sent) => sent.by !== cancelTag && sent.db === deps.db && sent.chapter() === chapter();
 
   // Whether another session's request has brought this part's paragraph, or is out for it. What the
   // reader asks for by hand is sent all the same, and so is what another engine has: that can be the slow
