@@ -151,6 +151,44 @@ describe('an entry that is no work', () => {
   test('a work without a list of tags keeps its fandoms', async () => {
     answer('work', WORK.replace(/<ul.*<\/ul>/, ''));
     expect((await fetchFilteredWorks()).works).toMatchObject([{ id: '1', title: 'Tea', tags: ['Winter'], warnings: [] }]);
+// Of AO3's links to the other pages of a list only this much is known here: each has the number of
+// its page in its address, and the page on show has a class of its own.
+describe("a list with AO3's links to its pages", () => {
+  const link = number => `<li><a href="/works/search?commit=Search&amp;page=${number}">${number}</a></li>`;
+  const SHOWN = '<li><span class="current">2</span></li>';
+  const answer = (kind, count, pages) =>
+    getUrl.mockResolvedValueOnce(
+      `<html><body><div id="main"><ol class="index group">${blurb('').replace('work blurb', `${kind} blurb`).repeat(count)}</ol>` +
+        `<ol class="pagination actions" role="navigation">${pages}</ol></div></body></html>`,
+    );
+
+  test.each(LISTS)('ends with the last of them, though it is full: %s', async (_name, kind, load) => {
+    answer(kind, 20, link(1) + SHOWN);
+    expect((await load()).hasMore).toBe(false);
+  });
+
+  test.each(LISTS)('goes on after one in the middle that is not full: %s', async (_name, kind, load) => {
+    answer(kind, 19, link(1) + SHOWN + link(3));
+    expect((await load()).hasMore).toBe(true);
+  });
+
+  // The list has become shorter since its first page came.
+  test.each(LISTS)('ends with an empty one, wherever its links lead: %s', async (_name, kind, load) => {
+    answer(kind, 0, link(1) + link(2));
+    expect(await load()).toMatchObject({ works: [], hasMore: false });
+  });
+
+  test('goes on rather than end too early when nothing says which of them is on show', async () => {
+    answer('work', 19, link(1) + link(2));
+    expect((await fetchFilteredWorks()).hasMore).toBe(true);
+  });
+
+  test.each([[20, true], [19, false]])('goes by how full it is when no link has a number: %i works', async (count, more) => {
+    answer('work', count, '<li><a href="/works">1</a></li>' + SHOWN);
+    expect((await fetchFilteredWorks()).hasMore).toBe(more);
+  });
+});
+
   });
 
   test('a page of which nothing can be read is an error', async () => {

@@ -99,8 +99,12 @@ function categorizeTagsByClass(workElement) {
   return categorized;
 }
 
+/**
+ * What AO3's own links to the pages of a list say; without them `hasNext` is undefined. When nothing says which
+ * page is on show, it counts as the first: rather a request too many than a list that ends too early.
+ */
 export function extractPaginationInfo(doc) {
-    const paginationElement = doc.getElementsByClassName("pagination")[0];
+    const paginationElement = doc.getElementsByClassName("pagination", false)[0];
     if (!paginationElement) return { currentPage: 1, maxPages: 1 };
 
     const pageLinks = Array.from(paginationElement.getElementsByTagName("a"));
@@ -115,11 +119,11 @@ export function extractPaginationInfo(doc) {
         })
         .filter(num => num !== null);
 
-    const currentSpan = paginationElement.getElementsByClassName("current")[0];
-    const currentPage = currentSpan ? parseInt(getElementText(currentSpan), 10) : 1;
-    const maxPages = pageNumbers.length > 0 ? Math.max(...pageNumbers) : currentPage;
+    const currentSpan = paginationElement.getElementsByClassName("current", false)[0];
+    const currentPage = parseInt(getElementText(currentSpan), 10) || 1;
+    const maxPages = Math.max(currentPage, ...pageNumbers);
 
-    return { currentPage, maxPages };
+    return { currentPage, maxPages, hasNext: pageNumbers.length ? currentPage < maxPages : undefined };
 }
 
 // How many works a search found, from the heading over them ("1,234 Found"), or null.
@@ -151,11 +155,8 @@ export function parseWorkElements(workElements) {
   return works;
 }
 
-// AO3 puts this many entries on a page.
+// AO3 puts this many entries on a page. One that is no work fills it, too.
 const PAGE_SIZE = 20;
-
-// The works on a page of a list, and whether a page may follow. An entry that is no work fills it, too.
-const worksOnPage = entries => ({ works: parseWorkElements(entries), hasMore: entries.length >= PAGE_SIZE });
 
 /**
  * A list of AO3, which can be empty, and its page. `kind`: what the class of an entry has in it. Throws for a
@@ -166,7 +167,10 @@ export function listOnPage(html, kind = 'work blurb') {
   const entries = Array.from(doc?.getElementsByTagName('li') ?? []).filter(li => li.getAttribute('class')?.includes(kind));
   // Of a text without any markup the parser makes a document without a root.
   if (!entries.length && !(doc?.documentElement && doc.getElementById('main'))) throw new Error(i18n.t('ao3_page_unknown'));
-  return { ...worksOnPage(entries), doc };
+  // Without AO3's links to its pages, as for the newest works, a full page may be followed by another.
+  const { hasNext = entries.length >= PAGE_SIZE } = extractPaginationInfo(doc);
+  // An empty one ends the list, whatever its links say: the list has become shorter meanwhile.
+  return { works: parseWorkElements(entries), hasMore: entries.length > 0 && hasNext, doc };
 }
 
 function parseWorkElement(workElement) {
