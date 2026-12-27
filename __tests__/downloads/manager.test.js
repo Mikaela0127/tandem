@@ -17,7 +17,7 @@ import i18n from 'i18next';
 import RNFS from 'react-native-fs';
 import notifee from 'react-native-notify-kit';
 import { processQueue } from '../../main/downloads/DownloadManager';
-import { deleteAllDownloads, deleteDownloaded, downloadChapter, getDownloaded, isDownloaded } from '../../main/downloads/Downloader';
+import { deleteAllDownloads, deleteDownloaded, downloadChapter, getDownloaded, isDownloaded, moveDownloaded } from '../../main/downloads/Downloader';
 import { addToDownloadQueue, getDownloadQueue, renameDownload } from '../../main/downloads/DownloadQueue';
 import { forgetNames, nameOnly } from '../../main/storage/chapterIds';
 import { RateLimitedError } from '../../main/web/ao3Pace';
@@ -371,6 +371,20 @@ test('a waiting download of a backup does not reach the files of the app', async
   // Its library can have a work of that name as well.
   await expect(downloadChapter(LIBRARY, 71)).rejects.toThrow('Not a chapter');
   expect(RNFS.disk.get(path)).toBe('the library');
+});
+
+test('nor do the ids of a restored library, whatever is done with their chapters', async () => {
+  const OUTSIDE = '../../databases';
+  RNFS.disk.set('/doc/CO3', null).set('/doc/CO3/downloads', null);
+  // This disk takes a path as it is written.
+  const all = ['html', 'css'].map(type => `/doc/CO3/downloads/${OUTSIDE}/71.${type}`);
+  all.forEach(path => RNFS.disk.set(path, 'theirs'));
+  expect(await isDownloaded(OUTSIDE, 71)).toBe(false);
+  await expect(getDownloaded(OUTSIDE, 71)).rejects.toThrow('Not a chapter');
+  await expect(moveDownloaded(OUTSIDE, 71, 72)).rejects.toThrow('Not a chapter');
+  await deleteDownloaded(OUTSIDE, 71);
+  expect(all.map(path => RNFS.disk.get(path))).toEqual(all.map(() => 'theirs'));
+  expect(await isDownloaded('7_3', -7)).toBe(false);
 });
 
 describe('what the reader has deleted does not come back with the next start', () => {

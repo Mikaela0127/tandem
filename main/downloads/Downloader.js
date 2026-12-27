@@ -4,7 +4,11 @@ import { DeviceEventEmitter } from 'react-native';
 import { idNow } from '../storage/chapterIds';
 import { forgetFailedDownloads, isChapter } from './DownloadQueue';
 
-const pathUnder = (workId, id) => `${RNFS.DocumentDirectoryPath}/CO3/downloads/${workId}/${id}`;
+// A restored library can have any ids: these are not to lead out of the folder.
+const pathUnder = (workId, id) => {
+  if (!isChapter({ workId, chapterId: id })) throw new Error(`Not a chapter: ${workId}/${id}`);
+  return `${RNFS.DocumentDirectoryPath}/CO3/downloads/${workId}/${id}`;
+};
 
 // An open reader, a translation or a download on its way can still have the id of an only chapter.
 export const buildPath = (workId, chapterId) => pathUnder(workId, idNow(chapterId));
@@ -26,7 +30,6 @@ function inTurn(change) {
 }
 
 const saveFile = async (html, css, workId, chapterId) => {
-  if (!isChapter({ workId, chapterId })) throw new Error(`Not a chapter: ${workId}/${chapterId}`);
   const path = buildPath(workId, chapterId);
   const folder = `${RNFS.DocumentDirectoryPath}/CO3/downloads/${workId}`;
 
@@ -47,6 +50,7 @@ const saveFile = async (html, css, workId, chapterId) => {
 };
 
 export async function isDownloaded(workId, chapterId) {
+  if (!isChapter({ workId, chapterId })) return false;
   const path = buildPath(workId, chapterId);
   return await RNFS.exists(path + ".html") && await RNFS.exists(path + ".css");
 }
