@@ -147,6 +147,17 @@ export function useChapterTranslation({ webViewRef, workId, chapterID, chapterKe
   const incognitoRef = useRef(null);
   incognitoRef.current = isIncognitoMode;
 
+  // Whether the running session's engine cannot read the work. A paragraph that the reader asks for goes
+  // out without the session's question, so it is asked here.
+  const unreadableRef = useRef(false);
+  const askFor = useCallback(
+    (what, seg) => {
+      if (unreadableRef.current) Toast.show({ type: 'error', text2: t('translation_ask_language') });
+      else sessionRef.current?.[what](seg);
+    },
+    [t],
+  );
+
   const stopSession = useCallback(() => {
     if (sessionRef.current) {
       const p = sessionRef.current.progress();
@@ -187,6 +198,7 @@ export function useChapterTranslation({ webViewRef, workId, chapterID, chapterKe
       glossaryRef.current = glossary;
       if (prefs) prefsRef.current = { ...prefsRef.current, costThreshold: prefs.costThreshold };
       stopSession();
+      unreadableRef.current = cannotRead(rt.adapter.kind, language);
       sessionSignatureRef.current = settingsSignature(rt.config, rt.target);
       const name = stopName(workId, chapterID, rt.target);
       nameRef.current = name;
@@ -225,7 +237,7 @@ export function useChapterTranslation({ webViewRef, workId, chapterID, chapterKe
           },
           // A chapter whose estimate is above the reader's threshold waits (design 10).
           approve: ({ chars, segments }) => {
-            if (cannotRead(rt.adapter.kind, language)) {
+            if (unreadableRef.current) {
               if (key === keyRef.current) setEstimate(null);
               return false;
             }
@@ -318,10 +330,10 @@ export function useChapterTranslation({ webViewRef, workId, chapterID, chapterKe
           session?.onVisible(data.first, data.last);
           break;
         case 'tr:retry':
-          session?.retry(data.seg);
+          askFor('retry', data.seg);
           break;
         case 'tr:stale':
-          session?.retranslate(data.seg);
+          askFor('retranslate', data.seg);
           break;
         case 'tr:declined':
           sheetOpenedAtRef.current = Date.now();
@@ -336,7 +348,7 @@ export function useChapterTranslation({ webViewRef, workId, chapterID, chapterKe
       }
       return true;
     },
-    [],
+    [askFor],
   );
 
   const setOn = useCallback(
@@ -703,7 +715,7 @@ export function useChapterTranslation({ webViewRef, workId, chapterID, chapterKe
       {sheet(sheetSeg != null, () => setSheetSeg(null), (
         <>
           {item(t('translation_reader_para_retranslate'), () => {
-            sessionRef.current?.retranslate(sheetSeg);
+            askFor('retranslate', sheetSeg);
             setSheetSeg(null);
           })}
           {sheetSeg != null && sessionRef.current?.texts(sheetSeg)?.translation
@@ -769,7 +781,7 @@ export function useChapterTranslation({ webViewRef, workId, chapterID, chapterKe
         <>
           <Text style={[styles.sheetBody, { color: theme.textColor }]}>{t('translation_reader_declined_hint')}</Text>
           {item(t('translation_reader_retry'), () => {
-            sessionRef.current?.retry(declinedSeg);
+            askFor('retry', declinedSeg);
             setDeclinedSeg(null);
           })}
           {item(t('translation_reader_settings'), () => {

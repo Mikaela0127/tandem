@@ -4,6 +4,7 @@
 
 import React from 'react';
 import { act, create } from 'react-test-renderer';
+import Toast from 'react-native-toast-message';
 
 jest.mock('react-native', () => ({
   Dimensions: { get: () => ({ width: 400, height: 800 }) },
@@ -119,6 +120,8 @@ function fakeSession() {
       stopped = true;
     }),
     setGlossary: jest.fn(),
+    retry: jest.fn(),
+    retranslate: jest.fn(),
     retryFailed: jest.fn(),
     resume: jest.fn(() => {
       error = null;
@@ -385,6 +388,28 @@ describe('a work that is not in English', () => {
   ])('is sent where %s (%s, %s)', async (_why, kind, language) => {
     const deps = await opened(kind, language);
     expect(deps.approve({ chars: 400, segments: 3 })).toBe(true);
+  });
+
+  // Those are not asked about as a chapter is, and another engine can have translated them.
+  it.each([
+    ['openai-compatible', [[1], [4]], [[2], [3]], []],
+    ['deepl', [], [], Array(4).fill([{ type: 'error', text2: 'translation_ask_language' }])],
+  ])('has its single paragraphs translated only by an engine that reads it (%s)', async (kind, retried, translated, said) => {
+    await opened(kind, 'Русский');
+    let time = 0;
+    const clock = jest.spyOn(Date, 'now').mockImplementation(() => (time += 1000)); // a sheet takes no tap at once
+    const page = (type, seg) => act(async () => hook.onMessage({ type, seg, key: '7:11' }));
+    const press = label => act(async () => pressable(label).props.onPress());
+    await page('tr:retry', 1);
+    await page('tr:stale', 2);
+    await page('tr:longpress', 3);
+    await press('translation_reader_para_retranslate');
+    await page('tr:declined', 4);
+    await press('translation_reader_retry');
+    clock.mockRestore();
+    expect(sessions[0].retry.mock.calls).toEqual(retried);
+    expect(sessions[0].retranslate.mock.calls).toEqual(translated);
+    expect(Toast.show.mock.calls).toEqual(said);
   });
 });
 
