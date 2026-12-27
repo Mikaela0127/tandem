@@ -28,7 +28,8 @@ jest.mock('@react-native-cookies/cookies', () => ({
   },
 }));
 
-const { deleteCredsToken, getCredsToken, setCredsToken } = require('../../main/storage/Credentials');
+const { deleteCredsToken, getCredsPasswd, getCredsToken, getUsername, setCredsToken } = require('../../main/storage/Credentials');
+const { getGenericPassword } = require('../../main/storage/keychain');
 
 beforeEach(() => {
   jest.clearAllMocks();
@@ -64,6 +65,17 @@ test('a token that cannot be read is told apart from none, for those who ask', a
   mockKeychain.refuses = true;
   expect(await getCredsToken()).toBeNull();
   await expect(getCredsToken({ orThrow: true })).rejects.toThrow('refused');
+});
+
+// The name can be an e-mail address, as earlier versions kept what was typed.
+test('neither the name nor a secret is written to the log', async () => {
+  const log = jest.spyOn(console, 'log').mockImplementation(() => {});
+  getGenericPassword.mockResolvedValue({ username: 'reader@example.org', password: 'made up' });
+  expect(await getUsername()).toBe('reader@example.org');
+  expect((await getCredsPasswd()).password).toBe('made up');
+  expect(await getCredsToken()).toBe('made up');
+  expect(log.mock.calls.flat().join()).not.toMatch(/reader@|made up/);
+  log.mockRestore();
 });
 
 // macOS can ask about the keychain, and the reader can end the app before the answer.

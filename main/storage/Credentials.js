@@ -47,7 +47,7 @@ export async function getCredsPasswd() {
     });
 
     if (creds) {
-      console.log('Credentials successfully loaded for user ' + creds.username);
+      console.log('Credentials successfully loaded');
       return creds; // { username, password, ... }: callers take .password
     } else {
       console.log('No credentials stored for password service');
@@ -89,7 +89,7 @@ export async function getCredsToken({ orThrow = false } = {}) {
     const creds = await Keychain.getGenericPassword({ service: 'creds_token' });
 
     if (creds) {
-      console.log('Token successfully loaded for user ' + creds.username);
+      console.log('Token successfully loaded');
       return creds.password; // Return the token value (which is stored as password)
     } else {
       console.log('No token stored');
@@ -182,7 +182,7 @@ export async function getUsername() {
     });
 
     if (creds) {
-      console.log('Username retrieved: ' + creds.username);
+      console.log('Username retrieved');
       return creds.username;
     } else {
       console.log('No username stored');
