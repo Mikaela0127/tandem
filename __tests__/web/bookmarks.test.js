@@ -11,8 +11,24 @@ import { askBookmarkVisibility } from '../../main/web/other/bookmarkVisibility';
 import { pacedFetch } from '../../main/web/pacedFetch';
 import getUrl from '../../main/web/requestManager';
 
-const NEW_BOOKMARK_PAGE =
-  '<form><input name="authenticity_token" value="TOKEN" /><input type="hidden" name="bookmark[pseud_id]" value="42" /></form>';
+// AO3's page with the form for a new bookmark, as Rails writes it (_bookmark_form.html.erb). The form that logs
+// out stands above it, with a token of its own.
+const formPage = (pseud, token = 'TOKEN') => `<!DOCTYPE html><html lang="en"><body class="logged-in">
+  <form class="button_to" method="post" action="/users/logout"><input type="hidden" name="_method" value="delete" autocomplete="off" />
+  <button type="submit">Log Out</button><input type="hidden" name="authenticity_token" value="ANOTHER" autocomplete="off" /></form>
+  <a href="/users/logout">Log Out</a>
+  <div id="main" class="bookmarks-new region" role="main"><div class="flash"></div>
+  <h2 class="heading">New bookmark for <a href="/works/7">Tea &amp; Sympathy</a></h2>
+  <div class="post bookmark" id="bookmark-form"><h3 class="landmark heading">Bookmark</h3>
+  <form action="/works/7/bookmarks" accept-charset="UTF-8" method="post"><input type="hidden" name="authenticity_token" value="${token}" autocomplete="off" />
+  <fieldset><legend>Bookmark</legend><h4 class="heading">${pseud} save a bookmark!</h4>
+  <textarea rows="4" id="bookmark_notes" name="bookmark[bookmarker_notes]"></textarea>
+  <input name="bookmark[private]" type="hidden" value="0" autocomplete="off" /><input type="checkbox" value="1" name="bookmark[private]" id="bookmark_private" />
+  <input type="submit" name="commit" value="Create" /></fieldset></form></div></div></body></html>`;
+const ONE_PSEUD =
+  '<span class="byline">someone, <input value="42" autocomplete="off" type="hidden" name="bookmark[pseud_id]" id="bookmark_pseud_id" /></span>';
+const choice = options =>
+  `<select name="bookmark[pseud_id]" id="bookmark_pseud_id" title="choose pseud">${options.join('\n')}</select>`;
 
 describe('bookmarkFormFields', () => {
   test('private sends bookmark[private]=1, public 0; unsaid is private', () => {
@@ -23,14 +39,15 @@ describe('bookmarkFormFields', () => {
 });
 
 describe('bookmark', () => {
-  const posted = async options => {
+  const posted = async (options, page = formPage(ONE_PSEUD)) => {
     pacedFetch.mockReset();
     pacedFetch
-      .mockResolvedValueOnce({ text: async () => NEW_BOOKMARK_PAGE })
-      .mockResolvedValueOnce({ ok: true, status: 200 });
+      .mockResolvedValueOnce({ ok: true, status: 200, url: 'https://archiveofourown.org/works/7/bookmarks/new', text: async () => page })
+      .mockResolvedValueOnce({ ok: true, status: 200, url: 'https://archiveofourown.org/bookmarks/12' });
     await bookmark({ id: 7 }, options);
     return pacedFetch.mock.calls[1][1].body;
   };
+  const pseudOf = async pseud => (await posted({}, formPage(pseud))).get('bookmark[pseud_id]');
 
   test('posts what the reader chose', async () => {
     expect((await posted({ isPrivate: false })).get('bookmark[private]')).toBe('0');
@@ -39,6 +56,25 @@ describe('bookmark', () => {
 
   test('a caller that does not say gets a private bookmark', async () => {
     expect((await posted()).get('bookmark[private]')).toBe('1');
+  });
+
+  test('is made by the only pseud, or by the one that AO3 has chosen among several', async () => {
+    expect(await pseudOf(ONE_PSEUD)).toBe('42');
+    expect(await pseudOf(choice([
+      '<option value="41">old name</option>',
+      '<option selected="selected" value="43">someone</option>',
+      '<option value="44">somebody</option>',
+    ]))).toBe('43');
+    expect(await pseudOf(choice(['<option value="41">old name</option>', '<option value="43" selected="selected">someone</option>']))).toBe('43');
+  });
+
+  test('of several pseuds without a chosen one the first counts, as in a browser', async () => {
+    expect(await pseudOf(choice(['<option value="41">old name</option>', '<option value="43">someone</option>']))).toBe('41');
+  });
+
+  test('goes with the token of its own form, as it is meant', async () => {
+    const body = await posted({}, formPage(ONE_PSEUD, 'a&#43;b&amp;c=='));
+    expect(body.get('authenticity_token')).toBe('a+b&c==');
   });
 });
 
