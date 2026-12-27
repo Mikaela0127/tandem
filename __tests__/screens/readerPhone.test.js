@@ -275,6 +275,22 @@ describe('a chapter that was read to its end before', () => {
     expect(places).toEqual({ 1: END, 2: END, 3: END });
   });
 
+  // By a wrong swipe, or to look something up.
+  test('stands where it was left after a look into the one before it, but not after a longer way back', async () => {
+    await press('screen_work_next_chapter');
+    await say({ type: 'scroll', key: '7:2', ...END });
+    await press('reader_previous_chapter');
+    await say({ type: 'scroll', key: '7:1', progress: 0.4, anchor: null });
+    await press('screen_work_next_chapter');
+    expect(await sentTo(2)).toEqual({ key: '7:2', ...END });
+    await press('screen_work_next_chapter');
+    expect(await sentTo(3)).toBeNull();
+    await press('reader_previous_chapter');
+    await press('reader_previous_chapter');
+    await press('screen_work_next_chapter');
+    expect(await sentTo(2)).toBeNull();
+  });
+
   test('stands where the reader was in it when the one after it could not be loaded', async () => {
     await press('screen_work_next_chapter');
     jest.spyOn(jest.requireMock('../../main/downloads/Downloader'), 'getDownloaded').mockRejectedValue(new Error('offline'));
