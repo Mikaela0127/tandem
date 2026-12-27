@@ -128,6 +128,8 @@ describe("a work's own CSS", () => {
       '<div class="userstuff" data-tdm-own=""><p align="left" class="you sms" data-tdm-own="">.sms class="sms"</p><p class="MsoNormal">a</p>' +
         '<div class="Letter" data-tdm-own="" align="left"><p>b</p></div><p class="letter smsx">c</p><p>d</p></div>',
     );
+    // The <font> goes, what is in it stays.
+    expect(await open('<font color="red"><p class="sms">a</p></font>', css)).toContain('<p class="sms" data-tdm-own="">a</p>');
     expect(await open(text)).toContain(text);
   });
 
