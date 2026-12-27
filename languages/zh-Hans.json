@@ -1173,5 +1173,6 @@
   "keys_page_up": "向上翻页",
   "whole_work_reason_changed": "这项翻译所用的服务或模型已更改或删除。点“继续”改用当前的服务。",
   "ao3_page_unknown": "收到的页面不是 AO3 的。有些 Wi-Fi 要先登录才能上网，登录前会显示自己的页面。",
-  "screen_storage_msg_clear_unused_cache": "将从此设备移除文库、阅读历史和点赞历史中都没有的已缓存作品。这些作品的阅读进度会一并删除，也不再计入统计。"
+  "screen_storage_msg_clear_unused_cache": "将从此设备移除文库、阅读历史和点赞历史中都没有的已缓存作品。这些作品的阅读进度会一并删除，也不再计入统计。",
+  "screen_work_msg_delete_all": "将从此设备移除这部作品所有已下载的章节。阅读进度会保留。"
 }

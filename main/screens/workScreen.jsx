@@ -7,6 +7,7 @@ import React, {
 } from 'react';
 import {
   ActivityIndicator,
+  Alert,
   DeviceEventEmitter,
   FlatList,
   Linking,
@@ -1296,7 +1297,7 @@ const ChapterInfoScreen = ({ route }) => {
           ]}
         />
 
-        <TouchableOpacity style={styles.menuItem} onPress={deleteAllChapters} accessibilityRole="button">
+        <TouchableOpacity style={styles.menuItem} onPress={askDeleteAll} accessibilityRole="button">
           <Icon name="delete" size={20} color={currentTheme.warningTextColor} />
           <Text
             style={[styles.menuItemText, { color: currentTheme.warningTextColor }]}
@@ -1833,6 +1834,14 @@ const ChapterInfoScreen = ({ route }) => {
   async function deleteAllChapters() {
     setDownloadMenuVisible(false);
     for (const chapter of chapters) {
+  // Asked while the menu is open: iOS drops an alert shown while one is closing.
+  function askDeleteAll() {
+    Alert.alert(t('screen_work_delete_all'), t('screen_work_msg_delete_all'), [
+      { text: t('general_cancel'), style: 'cancel' },
+      { text: t('general_delete'), style: 'destructive', onPress: deleteAllChapters },
+    ]);
+  }
+
       if (await isDownloaded(workId, chapter.id)) {
         await deleteDownloaded(workId, chapter.id);
       } else {

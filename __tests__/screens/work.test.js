@@ -1,6 +1,7 @@
 // The page of a work: what stands above its chapters, or beside them on a wide window.
 import React from 'react';
 import { act, create } from 'react-test-renderer';
+import { Alert } from 'react-native';
 import ChapterInfoScreen from '../../main/screens/workScreen';
 import { useTagTranslations } from '../../main/screens/translation/tagTranslation';
 import { useWholeWork } from '../../main/screens/translation/WholeWorkPanel';
@@ -22,6 +23,7 @@ jest.mock('react-native', () => {
     DeviceEventEmitter: {
       addListener: (name, run) => {
         mockHeard[name] = run;
+    Alert: { alert: jest.fn() },
         return { remove: () => {} };
       },
     },
@@ -406,13 +408,24 @@ test('a chapter that failed is off that list only when it waits on the other one
   expect(mockForget.mock.invocationCallOrder[0]).toBeGreaterThan(mockQueue.mock.invocationCallOrder[1]);
 });
 
-test('"Delete all" also takes back the ones that failed and would come with the next start', async () => {
+test('"Delete all" asks first, and also takes back the ones that failed and would come with the next start', async () => {
+  const menu = () => tree.root.findAllByType('Modal').find(node => node.findAllByProps({ children: 'Delete all' }).length).props;
+  await act(async () => button('Download').props.onPress());
+  expect(menu().visible).toBe(true);
   await act(async () => button('Delete all').props.onPress());
   expect(mockForgetAll.mock.calls).toEqual([[1], [2], [3]]);
 });
 
 // A chapter opened from the history, an update or a link lies on this page before the page is
 // drawn: a StatusBar here would come after the reader's, and win.
+  expect(mockForgetAll).not.toHaveBeenCalled();
+  // iOS drops a question that comes while a menu closes.
+  expect(menu().visible).toBe(true);
+  const [[title, question, [cancel, confirm]]] = Alert.alert.mock.calls;
+  expect([title, question]).toEqual(['Delete all', 'Every downloaded chapter of this work is removed from this device. Your reading progress stays.']);
+  expect(cancel).toEqual({ text: 'Cancel', style: 'cancel' });
+  await act(async () => confirm.onPress());
+  expect(menu().visible).toBe(false);
 test('the status bar is left to the app, and to the reader on top', () => {
   expect(tree.root.findAllByType('StatusBar').length).toBe(0);
 });
