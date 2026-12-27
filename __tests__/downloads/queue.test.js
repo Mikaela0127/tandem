@@ -10,6 +10,7 @@ import {
   addToDownloadQueue,
   getDownloadQueue,
   isQueued,
+  queueWaiting,
   removeDownloads,
   forgetFailedDownloads,
 } from '../../main/downloads/DownloadQueue';
@@ -86,6 +87,19 @@ test('the open pages are told of each list by its name, once it is stored', asyn
     ['failures_updated', []],
     ['queue_updated', []],
   ]);
+});
+
+test('failures that a backup brings meanwhile are not taken for those that are queued again', async () => {
+  await AsyncStorage.clear();
+  const waiting = id => ({ ...item('7', id), waits: true });
+  await AsyncStorage.setItem('failedDownloads', JSON.stringify([waiting(71)]));
+  const write = AsyncStorage.setItem.getMockImplementation();
+  AsyncStorage.setItem.mockImplementationOnce(async (...given) => {
+    await write(...given);
+    await write('failedDownloads', JSON.stringify([waiting(72)]));
+  });
+  await queueWaiting();
+  expect(JSON.parse(await AsyncStorage.getItem('failedDownloads'))).toEqual([waiting(72)]);
 });
 
 test('a list that is none is replaced', async () => {

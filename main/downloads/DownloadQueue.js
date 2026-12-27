@@ -32,18 +32,22 @@ export const getDownloadQueue = () =>
 // time the first would be lost.
 let lastChange = Promise.resolve();
 
+/** For a restore, which brings lists of its own: a change under way would put the old ones back. */
+export function betweenChanges(run) {
+  const done = lastChange.then(run);
+  lastChange = done.catch(() => {});
+  return done;
+}
+
 // `change` gets the list and gives the new one, or nothing if it stays as it is.
-function changeList(key, event, change) {
-  const done = lastChange.then(async () => {
+const changeList = (key, event, change) =>
+  betweenChanges(async () => {
     const list = change(await read(key));
     if (!list) return undefined;
     await AsyncStorage.setItem(key, JSON.stringify(list));
     DeviceEventEmitter.emit(event, list);
     return list;
   });
-  lastChange = done.catch(() => {});
-  return done;
-}
 
 const changeQueue = change => changeList(QUEUE_KEY, 'queue_updated', change);
 const changeFailures = change => changeList(FAILED_LIST_KEY, 'failures_updated', change);
@@ -103,7 +107,7 @@ export async function queueWaiting() {
     const queued = await addToDownloadQueue(
       waiting.map(({ workId, chapterId, waits }) => ({ workId, chapterId, waits })),
     );
-    if (queued) await changeFailures(list => list.filter(({ waits }) => !waits));
+    if (queued) await changeFailures(list => list.filter(item => !item.waits || indexIn(waiting, item) < 0));
   } catch (error) {
     console.error('Error queueing failed downloads:', error);
   }

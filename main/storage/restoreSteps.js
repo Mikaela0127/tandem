@@ -7,6 +7,7 @@
 // of them can be repeated.
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import RNFS from 'react-native-fs';
+import { betweenChanges } from '../downloads/DownloadQueue';
 import { DEVICE_ONLY_STORAGE_KEYS } from '../translation/deviceOnlyKeys';
 import { databasePath } from './dbPath';
 import { readBytes } from './fileChunks';
@@ -157,12 +158,14 @@ export async function restoreStorage() {
   const { stagedStorage } = restorePaths();
   if (!(await RNFS.exists(stagedStorage))) return;
   const pairs = JSON.parse(await RNFS.readFile(stagedStorage, 'utf8'));
-  if (pairs.length) await AsyncStorage.multiSet(pairs);
-  const restored = new Set(pairs.map(([key]) => key));
-  const stale = (await AsyncStorage.getAllKeys()).filter(
-    key => !restored.has(key) && !isDeviceOnlyKey(key),
-  );
-  if (stale.length) await AsyncStorage.multiRemove(stale);
+  await betweenChanges(async () => {
+    if (pairs.length) await AsyncStorage.multiSet(pairs);
+    const restored = new Set(pairs.map(([key]) => key));
+    const stale = (await AsyncStorage.getAllKeys()).filter(
+      key => !restored.has(key) && !isDeviceOnlyKey(key),
+    );
+    if (stale.length) await AsyncStorage.multiRemove(stale);
+  });
 }
 
 // Before the first open of library.db. Finishes a restore that was decided, and gives true;

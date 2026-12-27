@@ -132,6 +132,7 @@ jest.mock('react-native-fs', () => {
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import JSZip from 'jszip';
 import { Platform } from 'react-native';
+import { addToDownloadQueue, getDownloadQueue } from '../main/downloads/DownloadQueue';
 import { database } from '../main/storage/DatabaseManager';
 import { backupNeedsSaveDialog, deleteOldTemporaryBackups, endRestoreHold, exportBackup, importBackup } from '../main/storage/Backups';
 
@@ -391,6 +392,25 @@ describe('importBackup', () => {
     expect(mockFs.files.get(DB_PATH)).toEqual(sqlite('new library'));
     expect(mockFs.files.get(`${DOWNLOADS}/123/1.html`).toString()).toBe('chapter');
     expect(mockFs.files.get(`${DOWNLOADS}/9/1.html`).toString()).toBe('kept');
+  });
+
+  test('a change of the waiting downloads that is under way does not put the old ones back', async () => {
+    const mine = [{ workId: '1', chapterId: 11 }];
+    const restored = [{ workId: '2', chapterId: 21 }];
+    await AsyncStorage.setItem('downloadQueue', JSON.stringify(mine));
+    await putZip(zip => {
+      goodBackup(zip);
+      zip.file('async-storage.json', JSON.stringify({ downloadQueue: restored }));
+    });
+    // The phone takes its time: the restore would write in between.
+    const write = AsyncStorage.setItem.getMockImplementation();
+    AsyncStorage.setItem.mockImplementationOnce(async (...given) => {
+      const calls = AsyncStorage.multiSet.mock.calls.length;
+      for (let i = 0; i < 2000 && AsyncStorage.multiSet.mock.calls.length === calls; i++) await new Promise(setImmediate);
+      return write(...given);
+    });
+    await Promise.all([addToDownloadQueue({ workId: '1', chapterId: 12 }), importBackup(PICKED)]);
+    expect(await getDownloadQueue()).toEqual(restored);
   });
 
   test('replaces library.db only while closed, drops its side files, leaves no temporary files', async () => {
