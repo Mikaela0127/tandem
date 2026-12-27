@@ -287,6 +287,7 @@ function SearchPage({
   viewMode,
   searchTerm,
   setActiveScreen,
+  setLibraryWords,
   libraryDAO,
   setScreens,
   settingsDAO,
@@ -465,9 +466,11 @@ function SearchPage({
   const hasResults = hasWorks || hasTags;
 
   // The search field is in the header and stays: its keyboard would cover the page.
-  const openPage = name => {
+  // `matching`: words that all works on show there have.
+  const openLibrary = (matching = '') => {
     Keyboard.dismiss();
-    setActiveScreen(name);
+    setLibraryWords(matching);
+    setActiveScreen('library');
   };
   const openWork = work =>
     navigation.push('Work', {
@@ -522,7 +525,7 @@ function SearchPage({
       <TouchableOpacity
         style={[styles.libraryRow, { backgroundColor: currentTheme.cardBackground, borderColor: currentTheme.borderColor }]}
         activeOpacity={0.7}
-        onPress={() => openPage("library")}
+        onPress={() => openLibrary(words)}
         accessibilityRole="button"
       >
         <View style={[styles.sectionIconWrap, { backgroundColor: currentTheme.tagBackground }]}>
@@ -569,7 +572,7 @@ function SearchPage({
                     text={category}
                     onPress={() => {
                       setSelectedCollection(category);
-                      openPage('library');
+                      openLibrary();
                     }}
                     currentTheme={currentTheme}
                   />
@@ -597,7 +600,7 @@ function SearchPage({
                   library.total > library.works.length
                     ? () => {
                         setSelectedCollection(null);
-                        openPage('library');
+                        openLibrary(words);
                       }
                     : undefined
                 }

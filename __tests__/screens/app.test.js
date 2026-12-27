@@ -24,6 +24,8 @@ for (const [, name] of source.matchAll(/(?:from|import) ['"]([^'"]+)['"]/g)) {
 }
 
 let back;
+// Who is told of a link, and of a tap on a notification: with the app in front, and otherwise.
+const told = {};
 // What index.js hands over.
 let AppWrapper;
 jest.doMock('react-native', () => {
@@ -33,7 +35,7 @@ jest.doMock('react-native', () => {
     Appearance: { setColorScheme: () => {} },
     BackHandler: { addEventListener: (_, listener) => ((back = listener), nothing) },
     Keyboard: { dismiss: () => {} },
-    Linking: { getInitialURL: async () => null, addEventListener: () => nothing },
+    Linking: { getInitialURL: async () => null, addEventListener: (_, listener) => ((told.link = listener), nothing) },
     Platform: { OS: 'ios', select: options => options.ios },
     StyleSheet: { create: styles => styles, hairlineWidth: 1 },
     useColorScheme: () => 'light',
@@ -42,8 +44,6 @@ jest.doMock('react-native', () => {
   return new Proxy(own, { get: (_, name) => own[name] ?? (name === '__esModule' ? undefined : String(name)) });
 });
 jest.doMock('react-i18next', () => ({ useTranslation: () => ({ t: key => key }) }));
-// Who is told of a tap on a notification: with the app in front, and otherwise.
-const told = {};
 jest.doMock('react-native-notify-kit', () => ({
   __esModule: true,
   default: {
@@ -150,7 +150,7 @@ test('a list opens with the words that led to it, and Back leads to the search p
   expect(goBack()).toBe(true);
   expect(shown()).toEqual(['Search', 'tea']);
   expect(goBack()).toBe(true);
-  expect(shown()).toEqual(['Library', 'tea']);
+  expect(shown()).toEqual(['Library', '']);
   // From here it leaves the app.
   expect(goBack()).toBe(false);
 });
@@ -167,7 +167,7 @@ test('works that are there already go with their own words, not with those typed
 test('a tag of the library leads to a list without words, and Back does not lead to a search', async () => {
   await type('tea');
   goBack();
-  expect(shown()).toEqual(['Library', 'tea']);
+  expect(shown()).toEqual(['Library', '']);
   act(() => void place().props.openTagSearch('Fluff'));
   await act(async () => answer());
   expect(shown()).toEqual(['Browse', '']);
@@ -188,7 +188,40 @@ test('so does who goes to another place of the app', async () => {
   act(() => void place().props.openTagSearch('Fluff'));
   goBack();
   await act(async () => answer());
-  expect(shown()).toEqual(['Library', 'tea']);
+  expect(shown()).toEqual(['Library', '']);
+});
+
+test('the library shows only what matches a search when the search page leads to it, and else all', async () => {
+  const filter = () => [place().type, place().props.searchTerm, box().value];
+  const tab = name => {
+    const tabs = tree.root.findAll(({ type: view, props }) => view === 'TouchableOpacity' && props.accessibilityState);
+    act(() => tabs.find(it => it.findAllByProps({ children: `navigation_${name}` }).length).props.onPress());
+  };
+  await type('tea');
+  tab('library');
+  expect(filter()).toEqual(['Library', '', '']);
+
+  await type('tea');
+  act(() => {
+    place().props.setLibraryWords('tea');
+    place().props.setActiveScreen('library');
+  });
+  expect(filter()).toEqual(['Library', 'tea', 'tea']);
+  tab('update');
+  tab('library');
+  expect(filter()).toEqual(['Library', '', '']);
+});
+
+test.each([
+  ['/works/5', '5'],
+  ['/works/5?view_adult=true', '5'],
+  ['/works/5#comments', '5'],
+  ['/works/5/chapters/8?view_adult=true#workskin', '5'],
+  ['/works/search?work_search[query]=tea', undefined],
+])('a link of AO3 opens its work and nothing else: %s', async (address, workId) => {
+  const url = `https://archiveofourown.org${address}`;
+  await act(async () => told.link({ url }));
+  expect(over).toEqual(workId ? [expect.objectContaining({ name: 'Work', workId, url })] : []);
 });
 
 test('the last search of a tablet leads back to its words, which the search page has not heard of', async () => {

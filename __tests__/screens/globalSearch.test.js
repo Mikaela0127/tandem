@@ -228,11 +228,11 @@ test('a preset is searched for, and the library opens without the keyboard', asy
   fetchFilteredWorks.mockResolvedValue({ works: [] });
   const preset = { wordCount: '>100000' };
   searchJsonPreset.mockResolvedValueOnce([{ name: 'Long ones', preset }]);
-  const [open, openSearch] = [jest.fn(), jest.fn()];
+  const [open, openSearch, filter] = [jest.fn(), jest.fn(), jest.fn()];
   const page = (
     <GlobalSearchScreen
       currentTheme={{}} searchTerm="long" libraryDAO={libraryDAO}
-      setActiveScreen={open} openSearch={openSearch} setSelectedCollection={jest.fn()}
+      setActiveScreen={open} setLibraryWords={filter} openSearch={openSearch} setSelectedCollection={jest.fn()}
     />
   );
   await act(async () => { tree = create(page); });
@@ -244,6 +244,7 @@ test('a preset is searched for, and the library opens without the keyboard', asy
   expect(openSearch).toHaveBeenLastCalledWith(preset);
   act(() => rowWith('global_search_search_in_library').props.onPress());
   expect(open).toHaveBeenLastCalledWith('library');
+  expect(filter).toHaveBeenLastCalledWith('long');
   expect(Keyboard.dismiss).toHaveBeenCalledTimes(1);
 });
 
@@ -385,9 +386,9 @@ describe('the works', () => {
       openTagSearch: jest.fn(),
       libraryDAO: { search: async () => [{ work: { id: 7 } }], getSearchCount: async () => 1 },
     });
-    const [setActiveScreen, setSelectedCollection] = [jest.fn(), jest.fn()];
+    const [setActiveScreen, setSelectedCollection, setLibraryWords] = [jest.fn(), jest.fn(), jest.fn()];
     autoComplete.fetchAutocompleteSuggestions.mockResolvedValue([{ id: 'id of the tag', name: 'Winter Tea' }]);
-    await show({ ...given, setActiveScreen, setSelectedCollection, searchTerm: 'winter' });
+    await show({ ...given, setActiveScreen, setSelectedCollection, setLibraryWords, searchTerm: 'winter' });
     await pass(1700);
     await press('Winter Tea');
     expect(given.openTagSearch.mock.calls).toEqual([['id of the tag']]);
@@ -398,6 +399,8 @@ describe('the works', () => {
     await press('Winter');
     expect(setSelectedCollection.mock.calls).toEqual([['Winter']]);
     expect(setActiveScreen.mock.calls).toEqual([['library']]);
+    // All works of the category, whatever they are called.
+    expect(setLibraryWords.mock.calls).toEqual([['']]);
   });
 
   test('the page ends above the bar below, takes taps beside the keyboard, and names its parts', async () => {
@@ -536,15 +539,16 @@ describe('the works', () => {
   });
 
   test('more works of the library than one page are in the library', async () => {
-    const [setActiveScreen, setSelectedCollection] = [jest.fn(), jest.fn()];
+    const [setActiveScreen, setSelectedCollection, setLibraryWords] = [jest.fn(), jest.fn(), jest.fn()];
     const books = numbered(20, id => ({ work: { id } }));
     const dao = { search: async () => books, getSearchCount: async () => 1035 };
-    await show({ libraryDAO: dao, setActiveScreen, setSelectedCollection });
+    await show({ libraryDAO: dao, setActiveScreen, setSelectedCollection, setLibraryWords });
     await pass(700);
     expect(page()).toEqual(expect.arrayContaining(['global_search_section_library', '1,035', 'row 5']));
     await press('global_search_see_all_total 1,035');
     expect(setSelectedCollection).toHaveBeenLastCalledWith(null);
     expect(setActiveScreen).toHaveBeenLastCalledWith('library');
+    expect(setLibraryWords).toHaveBeenLastCalledWith('tea');
     // All of them are here: the section opens.
     act(() => tree.unmount());
     endSessionGeneration();

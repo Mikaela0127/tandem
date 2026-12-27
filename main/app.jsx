@@ -189,6 +189,8 @@ const AppWrapper = () => {
   const { t } = useTranslation();
 
   const [searchTerm, setSearchTerm] = useState('');
+  // The library shows only the works that match these, as long as the search page led to it.
+  const [libraryWords, setLibraryWords] = useState('');
   const [isSideMenuOpen, setIsSideMenuOpen] = useState(false);
   // The setting; `currentTheme` below is what it comes to.
   const [theme, setTheme] = useState(AUTOMATIC);
@@ -263,7 +265,10 @@ const AppWrapper = () => {
   const ready = !loading && !!jsonSettings?.finishedOnboarding;
   const goTo = useCallback((place, category) => {
     closePages();
-    if (place === 'library') setSelectedCollection(category);
+    if (place === 'library') {
+      setSelectedCollection(category);
+      setLibraryWords('');
+    }
     setActiveScreen(place);
   }, []);
 
@@ -283,6 +288,8 @@ const AppWrapper = () => {
           readerOpen: covered,
           searchTerm,
           setSearchTerm,
+          libraryWords,
+          setLibraryWords,
           books,
           viewMode,
           loadBooks,
@@ -644,6 +651,8 @@ const App = () => {
     currentTheme,
     searchTerm,
     setSearchTerm,
+    libraryWords,
+    setLibraryWords,
     books,
     viewMode,
     loadBooks,
@@ -725,8 +734,11 @@ const App = () => {
     }
 
     const handleUrl = async url => {
+      // It can go on after the number: "?view_adult=true", "#comments", "/chapters/...". A page like
+      // /works/search is none of a work.
+      const workId = /\/works\/(\d+)/.exec(url)?.[1];
+      if (!workId) return;
       hasAddedInitialScreen.current = true;
-      const workId = url.split('/')[4];
 
       navigation.push('Work', {
         key: `url_work_${workId}`,
@@ -788,9 +800,13 @@ const App = () => {
     DeviceEventEmitter.emit('doubleTap', screenId);
   };
 
-  // On Browse the search box has the words that led to the list, or none.
+  useEffect(() => {
+    if (activeScreen !== 'library') setLibraryWords('');
+  }, [activeScreen, setLibraryWords]);
+
+  // On Browse and in the library the search box has the words that led to the works there, or none.
   const { typed } = useSearch().form;
-  const words = activeScreen === 'browse' ? typed : searchTerm;
+  const words = { browse: typed, library: libraryWords }[activeScreen] ?? searchTerm;
   const backToSearch = () => {
     // The search page comes back with its own words. After a start of the app it has none.
     if (!searchTerm.trim()) setSearchTerm(typed);
@@ -1013,7 +1029,7 @@ const App = () => {
   const renderScreen = () => {
     switch (activeScreen) {
       case 'library':
-        return <LibraryScreen {...screenProps} />;
+        return <LibraryScreen {...screenProps} searchTerm={libraryWords} />;
       case 'update':
         return <UpdateScreen {...screenProps} newsTaps={newsTaps} />;
       case 'browse':
@@ -1023,9 +1039,9 @@ const App = () => {
       case 'more':
         return <MoreScreen {...screenProps} pages={morePages} barHeight={shell.kind === 'bar' ? barHeight : 0} />;
       case 'search':
-        return <GlobalSearchScreen {...screenProps} />;
+        return <GlobalSearchScreen {...screenProps} setLibraryWords={setLibraryWords} />;
       default:
-        return <LibraryScreen {...screenProps} />;
+        return <LibraryScreen {...screenProps} searchTerm={libraryWords} />;
     }
   };
 
