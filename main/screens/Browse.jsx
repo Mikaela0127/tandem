@@ -138,7 +138,8 @@ const BrowseScreen = ({
     const subscription = BackHandler.addEventListener(
       'hardwareBackPress',
       () => {
-        if (!beside && searchMounted && slideAnim._value === 0) {
+        // Not under a page that a link or a notification opened.
+        if (focused && !beside && searchMounted && slideAnim._value === 0) {
           closeSearch();
           return true;
         }
@@ -147,7 +148,7 @@ const BrowseScreen = ({
     );
 
     return () => subscription.remove();
-  }, [beside, searchMounted, slideAnim, closeSearch]);
+  }, [focused, beside, searchMounted, slideAnim, closeSearch]);
 
   const closeSearch = () => {
     Keyboard.dismiss();
