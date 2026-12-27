@@ -24,6 +24,7 @@ import Modal from '../components/common/AppModal';
 import Icon from 'react-native-vector-icons/MaterialIcons';
 import BookDetailsModal from '../components/Library/BookDetailsModal';
 import { fetchWorkFromWorkID } from '../web/worksScreen/fetchWork';
+import { onlyChapterId } from '../storage/chapterIds';
 import { fetchChapterWithTheme } from '../web/worksScreen/fetchChapter';
 import sendKudo from '../web/other/kudoRequest';
 import AsyncStorage from '@react-native-async-storage/async-storage';
@@ -762,7 +763,7 @@ const ChapterInfoScreen = ({ route }) => {
   }, [workId]);
 
   // Once the work is read: that can give its first chapter another id (keepOnlyChapter).
-  const loadPlaces = async () => {
+  const loadPlaces = useCallback(async () => {
     const [places, readBefore] = await Promise.all([
       progressDAO.getProgressList(workId),
       progressDAO.getReadOrder(workId),
@@ -771,7 +772,20 @@ const ChapterInfoScreen = ({ route }) => {
     // Positions saved and chapters opened while this loaded are newer than the lists.
     setChapterProgress(p => ({ ...saved, ...p }));
     setReadOrder(order => [...order, ...readBefore]);
-  };
+  }, [progressDAO, workId]);
+
+  // An update while this page is open can give the only chapter another id: its place, its text and its
+  // translation are under that one then.
+  useEffect(() => {
+    if (!chapters.some(({ id }) => id === onlyChapterId(workId))) return undefined;
+    const sub = DeviceEventEmitter.addListener('chapters_named', async named => {
+      if (String(named.workId) !== String(workId)) return;
+      const stored = await chapterDAO.getChaptersForWork(workId);
+      await loadPlaces();
+      setChapters(stored);
+    });
+    return () => sub.remove();
+  }, [workId, chapters, chapterDAO, loadPlaces]);
 
   const loadWorkData = async () => {
     try {

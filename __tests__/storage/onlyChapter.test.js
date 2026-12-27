@@ -12,7 +12,7 @@ jest.mock('react-native-sqlite-storage', () => ({
     openDatabase: async ({ name }) => (name === 'translations.db' ? mockTranslations : mockLibrary),
   },
 }));
-jest.mock('react-native', () => ({ Platform: { OS: 'ios' }, DeviceEventEmitter: { emit: () => {} } }));
+jest.mock('react-native', () => ({ Platform: { OS: 'ios' }, DeviceEventEmitter: { emit: jest.fn() } }));
 jest.mock('react-native-fs', () => ({
   DocumentDirectoryPath: '/doc',
   exists: async file => mockFiles.has(file) || file.endsWith('library.db'),
@@ -29,12 +29,14 @@ jest.mock('../../main/web/download/exportWork', () => ({ rememberDownloadLinks: 
 jest.mock('../../main/web/requestManager', () => ({ __esModule: true, default: jest.fn() }));
 jest.mock('../../main/web/worksScreen/fetchChapter', () => ({ fetchChapter: jest.fn() }));
 
+const { DeviceEventEmitter } = require('react-native');
 const { database } = require('../../main/storage/DatabaseManager');
 const { ChapterDAO } = require('../../main/storage/dao/ChapterDAO');
 const { ProgressDAO } = require('../../main/storage/dao/ProgressDAO');
 const { WorkDAO } = require('../../main/storage/dao/WorkDAO');
 const { translationCache } = require('../../main/translation/cacheDb');
 const { default: getUrl } = require('../../main/web/requestManager');
+const { startJob, getJob } = require('../../main/translation/wholeWork/jobStore');
 const { fetchWorkFromWorkID } = require('../../main/web/worksScreen/fetchWork');
 
 const page = ids => `<html><body>
@@ -95,6 +97,8 @@ test('its place, its translation and its downloaded text stay', async () => {
   expect(await translated(-7)).toEqual([]);
   expect(files(71)).toEqual(FILES);
   expect(files(-7)).toEqual([undefined, undefined]);
+  // An open page of the work still has the old id.
+  expect(DeviceEventEmitter.emit).toHaveBeenCalledWith('chapters_named', { workId: '7' });
   // Read again nothing moves any more.
   await read([71, 72, 73]);
   expect(await daos.progress.getReadOrder('7')).toEqual([71]);
@@ -112,9 +116,45 @@ test('what an older version left behind comes back, but not over what was read a
   expect((await translated(71)).sort()).toEqual(['new', 'only there']);
 });
 
+test('a reader that stays open while the second chapter comes loses nothing', async () => {
+  await read([71]);
+  await daos.progress.set('7', -7, 0.2);
+  await read([71, 72]);
+  await daos.progress.set('7', -7, 0.9);
+  await read([71, 72]);
+  expect((await daos.progress.getProgressList('7')).map(({ chapterID, progress }) => [chapterID, progress])).toEqual([[71, 0.9]]);
+});
+
+test('a chapter put before the only one does not get what belongs to that', async () => {
+  await read([71]);
+  await daos.progress.set('7', -7, 1);
+  translate(-7, 'h1', 'Tea');
+  FILES.forEach(type => mockFiles.set(`/doc/CO3/downloads/7/-7.${type}`, type));
+  await read([99, 71]);
+  expect(await daos.progress.get('7', 71)).toBe(1);
+  expect(await daos.progress.get('7', 99)).toBe(0);
+  expect(await translated(71)).toEqual(['Tea']);
+  expect(files(71)).toEqual(FILES);
+  expect(files(99)).toEqual([undefined, undefined]);
+});
+
+test('files whose move was cut off are moved the next time', async () => {
+  mockFiles.set('/doc/CO3/downloads/7/71.css', 'css');
+  mockFiles.set('/doc/CO3/downloads/7/-7.html', 'html');
+  await read([71, 72]);
+  expect(files(71)).toEqual(FILES);
+});
+
+test('a paused translation of the whole work goes on with the chapter it had', async () => {
+  const job = { workId: 7, target: 'zh-Hans', providerId: 'p', model: 'm', chapters: ['-7'] };
+  await startJob(translations, job, 1);
+  await read([71, 72]);
+  expect((await getJob(translations, 7, 'zh-Hans')).chapters).toEqual(['71']);
+});
+
 test('a work that can keep nothing is saved all the same', async () => {
   await read([71]);
-  jest.spyOn(translations, 'executeSql').mockRejectedValue(new Error('disk'));
+  jest.spyOn(translations, 'sqlBatch').mockRejectedValue(new Error('disk'));
   expect((await read([71, 72])).chapters).toHaveLength(2);
 });
 
@@ -123,4 +163,26 @@ test('a work whose chapters a link has stored under another id can be read', asy
   await daos.chapter.syncChaptersForWork('7?view_adult=true', [{ id: 71, number: 1, name: '1', date: 1 }, { id: 72, number: 2, name: '2', date: 1 }]);
   await read([71, 72]);
   expect((await daos.chapter.getChaptersForWork('7')).map(({ id }) => id)).toEqual([71, 72]);
+});
+
+// Every table that names a work, with the work under both ids or only under that of the link.
+test.each([['only', false], ['also', true]])('such a work is one again at the next start (%s under the id of the link)', async (_, both) => {
+  const db = mockLibrary.raw;
+  const LINK = '7?view_adult=true';
+  if (both) await read([71, 72]);
+  db.exec(`INSERT INTO works (id, title, author) VALUES ('${LINK}', 'A', 'B'), ('8', 'C', 'D');
+    INSERT OR REPLACE INTO chapters (id, workId, number) VALUES (71, '${LINK}', 1), (72, '${LINK}', 2), (81, '8', 1);
+    INSERT INTO library (workId, dateAdded) VALUES ('${LINK}', 5), ('8', 6);
+    INSERT INTO progress_entries (workId, chapterID, progress) VALUES ('${LINK}', 71, 0.4);
+    INSERT INTO last_read (workId, chapterID) VALUES ('${LINK}', 71);
+    INSERT INTO history (workId, date, chapter) VALUES ('${LINK}', 1, 0);
+    INSERT INTO kudo_history (workId, date) VALUES ('${LINK}', 1);
+    INSERT INTO updates (workId, chapterNumber, chapterID, date) VALUES ('${LINK}', 2, 72, 1);`);
+  await database.close();
+  await database.open();
+  const of = (table, column = 'workId') => db.prepare(`SELECT ${column} AS id FROM ${table} ORDER BY 1`).all().map(({ id }) => id);
+  expect(of('works', 'id')).toEqual(['7', '8']);
+  expect(of('library')).toEqual(['7', '8']);
+  expect(of('chapters')).toEqual(['7', '7', '8']);
+  for (const table of ['progress_entries', 'last_read', 'history', 'kudo_history', 'updates']) expect([table, of(table)]).toEqual([table, ['7']]);
 });

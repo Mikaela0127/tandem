@@ -4,6 +4,11 @@
  */
 export const onlyChapterId = workId => -parseInt(workId, 10);
 
-/** The first chapter, if this list is not that of a work of one chapter. */
-export const firstOfSeveral = (workId, chapters) =>
-  chapters.some(({ id }) => id === onlyChapterId(workId)) ? undefined : chapters.find(({ number }) => number === 1);
+/**
+ * The chapter that once was the only one, if this list is not that of a work of one chapter. It is the
+ * oldest: AO3 counts its ids up, and an author can put a new chapter before it.
+ */
+export const onceOnly = (workId, chapters) =>
+  chapters.some(({ id }) => id === onlyChapterId(workId))
+    ? undefined
+    : chapters.reduce((oldest, chapter) => (oldest?.id < chapter.id ? oldest : chapter), undefined);

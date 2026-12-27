@@ -10,6 +10,7 @@ import {
   from7to8,
   from8to9,
 } from './dbMigration';
+import { mergeLinkedWorks } from './mergeLinkedWorks';
 import { recoverInterruptedRestore } from './restoreSteps';
 
 // Keep in step with Database.js, which runs the same migrations.
@@ -242,6 +243,7 @@ class DatabaseManager {
 
     await this.initializeSchema();
     await this.runMigrations();
+    await mergeLinkedWorks(this.db).catch(error => console.error('Error merging works of links:', error));
 
     return this.db;
   }

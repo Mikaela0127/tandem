@@ -1,25 +1,27 @@
+import { DeviceEventEmitter } from 'react-native';
 import { moveDownloaded } from '../downloads/Downloader';
 import { moveChapter } from '../translation/cache';
 import { translationCache } from '../translation/cacheDb';
-import { firstOfSeveral, onlyChapterId } from './chapterIds';
+import { onceOnly, onlyChapterId } from './chapterIds';
 
 /**
- * For a work of several chapters: what was saved while it had one goes with the first of them, its
- * translation and its downloaded text. Its place does so in syncChaptersForWork. Nothing here may
- * keep the work from being saved.
+ * For a work of several chapters: what was saved while it had one goes with that one, its translation
+ * and its downloaded text. Its place does so in syncChaptersForWork. Nothing here may keep the work
+ * from being saved. An open page of the work is told, because it can have the old id.
  */
 export async function keepOnlyChapter(workId, chapters) {
-  const first = firstOfSeveral(workId, chapters);
-  if (!first) return;
+  const chapter = onceOnly(workId, chapters);
+  if (!chapter) return;
   const only = onlyChapterId(workId);
   try {
-    await moveChapter(await translationCache(), workId, only, first.id);
+    await moveChapter(await translationCache(), workId, only, chapter.id);
   } catch (error) {
-    console.error('Error keeping the translation of a first chapter:', error);
+    console.error('Error keeping the translation of an only chapter:', error);
   }
   try {
-    await moveDownloaded(workId, only, first.id);
+    await moveDownloaded(workId, only, chapter.id);
   } catch (error) {
-    console.error('Error keeping the text of a first chapter:', error);
+    console.error('Error keeping the text of an only chapter:', error);
   }
+  DeviceEventEmitter.emit('chapters_named', { workId });
 }

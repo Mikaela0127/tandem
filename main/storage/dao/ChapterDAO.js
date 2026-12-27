@@ -1,7 +1,7 @@
 import { Chapter } from '../models/chapter';
 import { addToDownloadQueue } from '../../downloads/DownloadQueue';
 import { getJsonSettings } from '../jsonSettings';
-import { firstOfSeveral, onlyChapterId } from '../chapterIds';
+import { onceOnly, onlyChapterId } from '../chapterIds';
 
 export class ChapterDAO {
   constructor(db) {
@@ -79,12 +79,19 @@ export class ChapterDAO {
       }
     }
 
-    // What was read while the work had one chapter is its first now. A place saved there since stays.
-    const first = firstOfSeveral(workId, newChapters);
-    if (first) {
-      const moved = [first.id, workId, onlyChapterId(workId)];
+    // What was read while the work had one chapter belongs to that one, under the id it has now. Of two
+    // places the later one stays: a reader that was open meanwhile goes on saving under the old id.
+    const chapter = onceOnly(workId, newChapters);
+    if (chapter) {
+      const moved = [chapter.id, workId, onlyChapterId(workId)];
       transactionOps.push(
+        [
+          `DELETE FROM progress_entries WHERE chapterID = ? AND workId = ? AND rowid <
+             (SELECT rowid FROM progress_entries WHERE chapterID = ? AND workId = ?)`,
+          [chapter.id, workId, onlyChapterId(workId), workId],
+        ],
         ['UPDATE OR IGNORE progress_entries SET chapterID = ? WHERE workId = ? AND chapterID = ?', moved],
+        ['DELETE FROM progress_entries WHERE workId = ? AND chapterID = ?', moved.slice(1)],
         ['UPDATE last_read SET chapterID = ? WHERE workId = ? AND chapterID = ?', moved],
       );
     }

@@ -13,11 +13,17 @@ const mockScrollToOffset = jest.fn();
 const mockPush = jest.fn();
 // Runs as soon as the list is drawn, before the effects of the page.
 let mockDrawn;
+const mockHeard = {};
 jest.mock('react-native', () => {
   const React = require('react');
   return {
     ActivityIndicator: 'ActivityIndicator',
-    DeviceEventEmitter: { addListener: () => ({ remove: () => {} }) },
+    DeviceEventEmitter: {
+      addListener: (name, run) => {
+        mockHeard[name] = run;
+        return { remove: () => {} };
+      },
+    },
     // Draws all of its rows in the scroll view it is given.
     FlatList: ({ ref, data, renderItem, keyExtractor, ListHeaderComponent, renderScrollComponent, ...props }) => {
       React.useImperativeHandle(ref, () => ({ scrollToOffset: mockScrollToOffset }));
@@ -254,6 +260,26 @@ test('a translated summary takes the place of the original', async () => {
   mockSummary = 'Une lettre sans nom.';
   await draw();
   expect(texts(list())[4]).toBe('Une lettre sans nom.');
+});
+
+test('a page open while the work gets its second chapter goes on with the new id of the first', async () => {
+  const chapters = [{ id: 71, number: 1, name: '1. Part 1' }, { id: 72, number: 2, name: '2. Part 2' }];
+  params.chapterDAO = { getChaptersForWork: async () => chapters };
+  mockWork = { ...WORK, chapters: [{ id: -900002, number: 1, name: '1. Part 1' }] };
+  await params.progressDAO.set('900002', -900002, 0.4);
+  await params.progressDAO.setLastRead('900002', -900002);
+  act(() => tree.unmount());
+  await visit();
+  expect(button('Continue reading, 40%')).toBeDefined();
+  mockDb.raw.exec('UPDATE progress_entries SET chapterID = 71; UPDATE last_read SET chapterID = 71');
+  await act(async () => mockHeard.chapters_named({ workId: 5 }));
+  expect(button('2. Part 2')).toBeUndefined();
+  await act(async () => mockHeard.chapters_named({ workId: 900002 }));
+  expect(button('2. Part 2')).toBeDefined();
+  await act(async () => button('Continue chapter 1, 40%').props.onPress());
+  expect(mockPush.mock.lastCall[1].initialChapterData).toMatchObject({ chapterId: 71 });
+  mockPages.pop();
+  delete params.chapterDAO;
 });
 
 test('a chapter opens with its own place, the button to read with that of the next one', async () => {
