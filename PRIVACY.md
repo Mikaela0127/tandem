@@ -12,10 +12,10 @@ runs, and the page is a bug.
 
 | What | Where |
 |---|---|
-| Your library, categories, reading history and positions, kudos history, statistics, the details of works you open, work update checks and your glossaries | A SQLite database in the app's private storage (`library.db`) |
+| Your library with the category of each work, reading history and positions, kudos history, statistics, the details of works you open, work update checks and your glossaries | A SQLite database in the app's private storage (`library.db`) |
 | Chapters you download, and the font file you chose for the text | Files in the app's private storage |
 | Translated paragraphs, AO3 tags, titles, summaries, chapter titles and comments, usage records (provider, model, characters and tokens of each request, its time, and the work and chapter it was for) and whole-work translation jobs | A second SQLite database (`translations.db`) |
-| App and reader settings, search presets and your last search, word replacer rules, translation settings (the provider, its address, the model, any extra headers and your extra instructions; never the key), and the last 500 chapters whose translation you stopped or declined (work, chapter and language) | The app's key-value store (AsyncStorage) |
+| Most app and reader settings, the list of your categories, search presets and your last search, word replacer rules, translation settings (the provider, its address, the model, any extra headers and your extra instructions; never the key), and the last 500 chapters whose translation you stopped or declined (work, chapter and language) | The app's key-value store (AsyncStorage) |
 | AO3 tags a provider declined to translate, with that provider, model and a hash of your instructions, kept 30 days so they are not sent again | The app's key-value store (AsyncStorage); part of a backup |
 | The keys of your translation providers | The iOS Keychain or the Android Keystore, for this device only; on iOS they are not synced through iCloud Keychain. On a Mac, the item "Tandem" in the login keychain: it is not synced either, and macOS gives it to no other app without asking you |
 | Your AO3 login: the session, your user name and the time of your last login, and your password only if you ask the app to remember it (then protected by your device's biometrics or passcode) | The iOS Keychain or the Android Keystore; on a Mac, the same item in the login keychain |
@@ -30,7 +30,7 @@ Backups:
   those of any other app.
 - Mac: Time Machine backs up the library database (`library.db`) and the app's other
   files, such as downloaded chapters. It leaves out the translations (`translations.db`)
-  and the key-value store with your settings.
+  and the key-value store with most of your settings.
 - **Create backup** (More > Data and storage) makes a zip file. On Android it is saved
   in the Download folder; on Android 10 and older you choose the place in the system's
   save dialog, and the app deletes its own temporary copy afterwards. On iOS it is a
