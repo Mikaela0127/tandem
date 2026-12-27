@@ -35,7 +35,8 @@ jest.mock('react-native-webview', () => {
     },
   };
 });
-jest.mock('react-native-fs', () => ({ DocumentDirectoryPath: '/d', CachesDirectoryPath: '/c' }));
+let mockThere;
+jest.mock('react-native-fs', () => ({ DocumentDirectoryPath: '/d', CachesDirectoryPath: '/c', exists: async () => mockThere }));
 jest.mock('react-native-safe-area-context', () => ({ SafeAreaView: 'SafeAreaView' }));
 jest.mock('react-native-toast-message', () => ({ show: jest.fn() }));
 jest.mock('react-native-vector-icons/MaterialIcons', () => 'Icon');
@@ -80,6 +81,7 @@ beforeEach(async () => {
   jest.clearAllMocks();
   jest.spyOn(console, 'log').mockImplementation(() => {});
   mockInjected.length = 0;
+  mockThere = true;
   Object.keys(mockStored).forEach(key => delete mockStored[key]);
   await open();
 });
@@ -101,11 +103,25 @@ test('the size: the sample has it from the start and follows it, and it is store
   expect(mockInjected.at(-1)).toContain('font-size: 1em');
 });
 
+const IMPORTED = { font: 'file:///x/Library/Caches/mine.ttf', fontFamily: 'Mine' };
+test.each([
+  ['has been chosen yet', {}],
+  ['is there any more', IMPORTED],
+])('a font of one’s own: where no file %s, the switch asks for one, and stays off without', async (_, font) => {
+  mockThere = false;
+  await act(async () => patchReaderSettings({ ...font, face: 'serif' }));
+  await flip('screen_preferences_setting_custom_font', true);
+  expect(pick).toHaveBeenCalledTimes(1);
+  expect([the('Switch', 'screen_preferences_setting_custom_font').value, getReaderSettings().face]).toEqual([false, 'serif']);
+});
+
 test('a font of one’s own: the switch brings the row, and that asks for a file each time', async () => {
   const rows = () =>
     tree.root.findAll(node => node.type === 'TouchableOpacity' && String(node.props.accessibilityLabel).startsWith('screen_preferences_label_font'));
   expect(rows()).toHaveLength(0);
+  await act(async () => patchReaderSettings(IMPORTED));
   await flip('screen_preferences_setting_custom_font', true);
+  expect(pick).not.toHaveBeenCalled();
   expect(getReaderSettings().face).toBe('file');
   for (const times of [1, 2]) {
     await act(async () => rows()[0].props.onPress());
@@ -114,8 +130,9 @@ test('a font of one’s own: the switch brings the row, and that asks for a file
 });
 
 test('a font of one’s own, switched off again, leaves the one that was chosen in the reader', async () => {
-  await act(async () => patchReaderSettings({ face: 'serif' }));
+  await act(async () => patchReaderSettings({ ...IMPORTED, face: 'serif' }));
   await flip('screen_preferences_setting_custom_font', true);
+  expect(getReaderSettings().face).toBe('file');
   await flip('screen_preferences_setting_custom_font', false);
   expect([the('Switch', 'screen_preferences_setting_custom_font').value, getReaderSettings().face]).toEqual([false, 'serif']);
 });

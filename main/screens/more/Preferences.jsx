@@ -29,7 +29,7 @@ import {
 import { column, IS_TABLET } from '../../utils/tablet';
 import { hairline, radius, switchColors } from '../../utils/tokens';
 import { useTextScale } from '../../utils/windowSize';
-import { chooseFont } from '../../reader/fontFile';
+import { chooseFont, takeFont } from '../../reader/fontFile';
 import { patchReaderSettings, useReaderSettings } from '../../reader/readerSettings';
 import { typeStyles } from '../../reader/typeCss';
 import { usePageType } from '../../reader/usePageType';
@@ -149,7 +149,7 @@ const PreferencesScreen = ({ route }) => {
 
   const toggleCustomSize = () => patchReaderSettings({ customSize: !useCustomSize });
 
-  const toggleCustomFont = () => patchReaderSettings({ fontFile: !useCustomFont });
+  const toggleCustomFont = () => (useCustomFont ? patchReaderSettings({ fontFile: false }) : takeFont(t));
 
   const handleThemeChange = newTheme => {
     setLocalTheme(newTheme);
