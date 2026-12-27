@@ -521,6 +521,7 @@
   "screen_work_toast_failed_to_add_to_library": "添加到文库失败",
   "screen_work_toast_kudo_sent": "点赞成功!",
   "screen_work_toast_failed_to_send_kudo": "点赞失败, 请重试.",
+  "screen_work_toast_kudo_before": "你已经点赞过这部作品了。",
   "screen_work_toast_added_to_bookmarks": "已添加到书签",
   "screen_work_toast_marked_for_later": "已标记为稍后阅读",
   "screen_work_toast_failed_to_load_chapter": "加载章节失败",

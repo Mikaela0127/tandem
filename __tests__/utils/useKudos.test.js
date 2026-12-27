@@ -1,0 +1,151 @@
+// One heart for a work, on its page and at the end of its chapters. No request goes to AO3.
+import React from 'react';
+import { act, create } from 'react-test-renderer';
+import Toast from 'react-native-toast-message';
+import { KudoHistoryDAO } from '../../main/storage/dao/KudosHistoryDAO';
+import { useKudos } from '../../main/utils/useKudos';
+import { Ao3Refusal } from '../../main/web/other/ao3Answer';
+import sendKudo from '../../main/web/other/kudoRequest';
+import { phoneDb } from '../helpers/phoneDb';
+
+global.IS_REACT_ACT_ENVIRONMENT = true;
+
+jest.mock('react-native-toast-message', () => ({ show: jest.fn() }));
+jest.mock('react-i18next', () => ({ useTranslation: () => ({ t: require('../helpers/english').t }) }));
+jest.mock('../../main/web/other/kudoRequest', () => jest.fn());
+
+let db;
+let kudos;
+let opened;
+// A page with a heart of its own, as useKudos gives it.
+const open = (workId, options) => {
+  const page = {};
+  const Page = () => {
+    page.heart = useKudos(workId, kudos, options);
+    return null;
+  };
+  let tree;
+  act(() => { tree = create(<Page />); });
+  page.close = () => act(() => tree.unmount());
+  page.tap = () => act(async () => { page.heart.give(); });
+  page.look = () => [page.heart.given, page.heart.sending];
+  opened.push(page);
+  return page;
+};
+const settled = () => act(async () => {});
+const EMPTY = [false, false];
+const SENDING = [false, true];
+const GIVEN = [true, false];
+const said = () => Toast.show.mock.calls.map(([{ type, text1, text2 }]) => [type, text1, text2].filter(Boolean));
+const kept = () => db.raw.prepare('SELECT * FROM kudo_history ORDER BY workId').all().map(({ workId, date }) => [workId, date]);
+// AO3 answers when the test says so.
+const later = () => {
+  let answer;
+  sendKudo.mockReturnValueOnce(new Promise((resolve, reject) => { answer = { resolve, reject }; }));
+  return { arrives: value => act(async () => answer.resolve(value)), fails: error => act(async () => answer.reject(error)) };
+};
+
+beforeEach(() => {
+  jest.clearAllMocks();
+  jest.spyOn(Date, 'now').mockReturnValue(5000);
+  jest.spyOn(console, 'error').mockImplementation(() => {});
+  db = phoneDb();
+  db.raw.exec('CREATE TABLE kudo_history (workId TEXT PRIMARY KEY, date INTEGER NOT NULL)');
+  kudos = new KudoHistoryDAO(db);
+  opened = [];
+});
+afterEach(() => {
+  opened.forEach(page => page.close());
+  jest.restoreAllMocks();
+});
+
+test('sends once, fills, says so and goes into the history', async () => {
+  const answer = later();
+  const page = open('7', { toast: { position: 'bottom' } });
+  expect(page.look()).toEqual(EMPTY);
+  await page.tap();
+  expect(page.look()).toEqual(SENDING);
+  await page.tap();
+  await answer.arrives('sent');
+  expect(sendKudo.mock.calls).toEqual([['7']]);
+  expect(page.look()).toEqual(GIVEN);
+  expect(Toast.show.mock.calls).toEqual([[{ type: 'success', text1: 'Success', text2: 'Kudo sent successfully!', position: 'bottom' }]]);
+  expect(kept()).toEqual([['7', 5000]]);
+});
+
+test('kudos given before are said to be so, fill the heart, and keep their day in the history', async () => {
+  sendKudo.mockResolvedValue('before');
+  await kudos.add({ workId: '7', date: 1000 });
+  for (const id of ['7', '8']) {
+    const page = open(id);
+    await page.tap();
+    expect(page.look()).toEqual(GIVEN);
+  }
+  expect(said()).toEqual([['info', 'You have already left kudos on this work.'], ['info', 'You have already left kudos on this work.']]);
+  expect(kept()).toEqual([['7', 1000], ['8', 5000]]);
+});
+
+test.each([
+  ["AO3's reason, where it refuses", async () => { throw new Ao3Refusal('Sorry, you have been blocked.'); }, 'Sorry, you have been blocked.'],
+  ['what to do, where there is no answer', async () => { throw new Error('offline'); }, 'Failed to send kudo. Please try again.'],
+  ['the same where another page came', async () => false, 'Failed to send kudo. Please try again.'],
+])('it stays empty and says %s', async (_name, answer, words) => {
+  sendKudo.mockImplementationOnce(answer);
+  const page = open('7');
+  await page.tap();
+  expect(page.look()).toEqual(EMPTY);
+  expect(said()).toEqual([['error', 'Error', words]]);
+  expect(kept()).toEqual([]);
+  // The next tap tries again.
+  sendKudo.mockResolvedValueOnce('sent');
+  await page.tap();
+  expect(page.look()).toEqual(GIVEN);
+});
+
+test('the history fills it from the start only where that is asked for', async () => {
+  await kudos.add({ workId: '7', date: 1000 });
+  const [reader, workPage, another] = [open('7', { remembered: true }), open('7'), open('8', { remembered: true })];
+  await settled();
+  expect([reader, workPage, another].map(page => page.look())).toEqual([GIVEN, EMPTY, EMPTY]);
+});
+
+test('a heart that is full sends nothing more', async () => {
+  await kudos.add({ workId: '7', date: 1000 });
+  const page = open('7', { remembered: true });
+  await settled();
+  await page.tap();
+  expect(sendKudo).not.toHaveBeenCalled();
+  expect(said()).toEqual([['info', 'You have already left kudos on this work.']]);
+  expect(kept()).toEqual([['7', 1000]]);
+});
+
+test('two pages of one work share it: only one sends, and both fill', async () => {
+  const answer = later();
+  const [workPage, reader, another] = [open('7'), open(7, { remembered: true }), open('8')];
+  await reader.tap();
+  await workPage.tap();
+  expect([workPage, reader, another].map(page => page.look())).toEqual([SENDING, SENDING, EMPTY]);
+  // The next chapter comes before AO3 has answered.
+  reader.close();
+  const next = open('7', { remembered: true });
+  expect(next.look()).toEqual(SENDING);
+  await next.tap();
+  await answer.arrives('sent');
+  expect(sendKudo).toHaveBeenCalledTimes(1);
+  expect([workPage, next, another].map(page => page.look())).toEqual([GIVEN, GIVEN, EMPTY]);
+  expect(said()).toHaveLength(1);
+});
+
+test('a history that cannot be read or written takes nothing from the kudos', async () => {
+  db.executeSql = async () => { throw new Error('database or disk is full'); };
+  sendKudo.mockResolvedValue('sent');
+  const page = open('7', { remembered: true });
+  await settled();
+  await page.tap();
+  expect(page.look()).toEqual(GIVEN);
+  expect(said()).toEqual([['success', 'Success', 'Kudo sent successfully!']]);
+  kudos = undefined;
+  const without = open('8', { remembered: true });
+  await without.tap();
+  expect(without.look()).toEqual(GIVEN);
+});

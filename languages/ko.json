@@ -481,6 +481,7 @@
   "screen_work_toast_failed_to_add_to_library": "라이브러리에 추가하지 못했습니다",
   "screen_work_toast_kudo_sent": "Kudos를 보냈습니다!",
   "screen_work_toast_failed_to_send_kudo": "Kudos를 보내지 못했습니다. 다시 시도하십시오.",
+  "screen_work_toast_kudo_before": "이미 이 작품에 Kudos를 보냈습니다.",
   "screen_work_toast_added_to_bookmarks": "북마크에 추가했습니다",
   "screen_work_toast_marked_for_later": "나중에 읽기로 표시했습니다",
   "screen_work_toast_failed_to_load_chapter": "챕터를 불러오지 못했습니다",

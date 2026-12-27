@@ -27,7 +27,6 @@ import BookDetailsModal from '../components/Library/BookDetailsModal';
 import { fetchWorkFromWorkID } from '../web/worksScreen/fetchWork';
 import { onlyChapterId } from '../storage/chapterIds';
 import { fetchChapterWithTheme } from '../web/worksScreen/fetchChapter';
-import sendKudo from '../web/other/kudoRequest';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { DEFAULT_CATEGORY, loadCategories } from '../storage/categories';
 import CategorySelectionModal from '../components/WorkScreen/CategorySelectionModal';
@@ -67,6 +66,7 @@ import { saveAs } from '../utils/saveAs';
 import { PAGE_PADDING, useWideLayout } from '../utils/wideLayout';
 import { useContentWidth } from '../utils/shell';
 import { useDialogInsets } from '../utils/dialogInsets';
+import { useKudos } from '../utils/useKudos';
 import { useStillHere } from '../utils/useStillHere';
 import { StackActions, useFocusEffect, useNavigation } from '@react-navigation/native';
 import { WholeWorkDialog, WholeWorkStrip, useWholeWork } from './translation/WholeWorkPanel';
@@ -87,6 +87,7 @@ import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context'
 import InAppBrowser from '../utils/inAppBrowser';
 
 const NATIVE_DOWNLOAD_FORMATS = ['azw3', 'epub', 'mobi', 'pdf', 'html'];
+const TOAST_PLACE = { position: 'bottom', bottomOffset: 80 };
 
 // Under the work the heading of the chapters is a row of their list: see ChapterScroll.
 const CHAPTERS_HEADING = { id: 'heading' };
@@ -667,8 +668,7 @@ const ChapterInfoScreen = ({ route }) => {
   const [isDescriptionExpanded, setIsDescriptionExpanded] = useState(false);
   const [allTagsVisible, setAllTagsVisible] = useState(false);
   const [inLibrary, setInLibrary] = useState(false);
-  const [liked, setLiked] = useState(false);
-  const [likeLoading, setLikeLoading] = useState(false);
+  const { given: liked, sending: likeLoading, give: handleLike } = useKudos(workId, kudoHistoryDAO, { toast: TOAST_PLACE });
   const [isLoadingContinue, setIsLoadingContinue] = useState(false);
   const [categories, setCategories] = useState([DEFAULT_CATEGORY]);
   const [showCategoryModal, setShowCategoryModal] = useState(false);
@@ -710,8 +710,7 @@ const ChapterInfoScreen = ({ route }) => {
       type: type,
       text1: type === 'success' ? t('general_success') : t('general_error'),
       text2: message,
-      position: 'bottom',
-      bottomOffset: 80,
+      ...TOAST_PLACE,
     });
   };
   useEffect(() => {
@@ -961,34 +960,6 @@ const ChapterInfoScreen = ({ route }) => {
       await showCategorySelection('add');
     }
   }, [inLibrary, workId, libraryDAO, work, categories]);
-
-  const handleLike = useCallback(async () => {
-    if (likeLoading) return;
-
-    setLikeLoading(true);
-    try {
-      const success = await sendKudo(workId);
-      if (success) {
-        setLiked(true);
-
-        const kudoEntry = {
-          workId: workId,
-          date: Date.now(),
-        };
-        await kudoHistoryDAO.add(kudoEntry);
-
-        showToast(t('screen_work_toast_kudo_sent'), 'success');
-      } else {
-        showToast(t('screen_work_toast_failed_to_send_kudo'));
-      }
-    } catch (error) {
-      console.error('Error sending kudo:', error);
-      showToast(t('screen_work_toast_failed_to_send_kudo'));
-      setLiked(false);
-    } finally {
-      setLikeLoading(false);
-    }
-  }, [workId, likeLoading, kudoHistoryDAO, t]);
 
   const handleOpenWebView = useCallback(() => {
     InAppBrowser.open('https://archiveofourown.org/works/' + workId, {
