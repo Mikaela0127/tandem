@@ -16,24 +16,31 @@ import {
 } from 'react-native';
 import { fetchFilteredWorks } from '../web/browse/fetchWorks';
 import { fetchTagWorks } from '../web/browse/fetchTagsWorks';
-import { checkTagCanonical } from '../web/other/tagUtils';
 import BookCard from '../components/Library/BookCard';
 import WorkList from '../components/Library/WorkList';
+import SearchConditions from '../components/Library/SearchConditions';
 import AdvancedSearchScreen from './advancedSearch';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { getJsonSettings } from '../storage/jsonSettings';
-import { getAllPresets, getTempPreset, setTempPreset } from '../storage/jsonSearches';
 import Icon from 'react-native-vector-icons/MaterialIcons';
 import { useTranslation } from 'react-i18next';
-import { formatAO3Date } from '../utils/dates';
+import { listedBook } from '../utils/workFacts';
 import { hairline, radius } from '../utils/tokens';
 import { useIsFocused } from '@react-navigation/native';
 import { useBack } from '../utils/useBack';
 import { focusByKeys, useEscape } from '../utils/keyCommands';
 import { IS_ANDROID_TABLET, IS_TABLET } from '../utils/tablet';
-import { useWideLayout } from '../utils/wideLayout';
+import { usePageSides, useWideLayout } from '../utils/wideLayout';
 import { useTextScale } from '../utils/windowSize';
-import { NO_FILTERS, searchesFor } from '../utils/searchForm';
+import { searchesFor, toSearch } from '../utils/searchForm';
+import { conditionsOf } from '../utils/searchConditions';
+import {
+  clearSearch,
+  removeCondition,
+  restoreSearch,
+  takeFirstPage,
+  useSearch,
+} from '../utils/currentSearch';
 import { hiddenFromScreenReader } from '../utils/accessibility';
 
 // Out of sight whichever way the phone is held: it may be turned while the panel is closed.
@@ -65,13 +72,7 @@ const BrowseScreen = ({
   progressDAO,
   kudoHistoryDAO,
   openTagSearch,
-  selectedTag,
-  setSelectedTag,
   chapterDAO,
-  selectedPreset,
-  setSelectedPreset,
-  applyTempPreset,
-  setApplyTempPreset,
   onSearchPanel,
 }) => {
   const insets = useSafeAreaInsets();
@@ -163,10 +164,8 @@ const BrowseScreen = ({
   const [currentPage, setCurrentPage] = useState(1);
   const [hasMore, setHasMore] = useState(true);
 
-  const [appliedFilters, setAppliedFilters] = useState({});
-  const [hasFilters, setHasFilters] = useState(false);
-
-  const [tagMode, setTagMode] = useState({ active: false, tagName: null });
+  // The search on show: the list and everything that says what is in it come from its form.
+  const { form, number, waiting, ready } = useSearch();
 
   const [jsonSettings, setJsonSettings] = useState();
 
@@ -183,12 +182,7 @@ const BrowseScreen = ({
   const latestLoad = useRef(0);
   const loadWorks = useCallback(
     async (reset = false) => {
-      const isTagMode = tagMode.active && tagMode.tagName;
-      if (!reset && !isTagMode && Object.keys(appliedFilters).length === 0)
-        return;
-
-      if (loadingMore && !reset) return;
-      if (!reset && !hasMore) return;
+      if (!reset && (loadingMore || !hasMore)) return;
 
       // A search that a later one has replaced shows nothing any more.
       latestLoad.current += 1;
@@ -207,10 +201,14 @@ const BrowseScreen = ({
         setError(null);
 
         const pageToLoad = reset ? 1 : currentPage + 1;
+        const { tagName, filters } = toSearch(form, pageToLoad);
 
-        const result = isTagMode
-          ? await fetchTagWorks(tagMode.tagName, appliedFilters, pageToLoad)
-          : await fetchFilteredWorks(appliedFilters, pageToLoad);
+        const result =
+          (reset && takeFirstPage()) ||
+          (tagName
+            ? await fetchTagWorks(tagName, filters, pageToLoad)
+            : await fetchFilteredWorks(filters, pageToLoad));
+        const settings = await getJsonSettings();
         if (mine !== latestLoad.current) return;
         const newWorks = result.works || [];
 
@@ -218,7 +216,7 @@ const BrowseScreen = ({
 
         const isLastPage = newWorks.length < 20;
 
-        setJsonSettings(await getJsonSettings());
+        setJsonSettings(settings);
 
         if (reset) {
           setWorks(newWorks);
@@ -232,11 +230,7 @@ const BrowseScreen = ({
 
         setCurrentPage(pageToLoad);
 
-        if (!isTagMode && Object.keys(appliedFilters).length === 0) {
-          setHasMore(false);
-        } else if (isLastPage) {
-          setHasMore(false);
-        }
+        if (isLastPage) setHasMore(false);
       } catch (err) {
         console.error('Error loading worksScreen:', err);
         if (mine !== latestLoad.current) return;
@@ -257,289 +251,31 @@ const BrowseScreen = ({
         }
       }
     },
-    [tagMode, appliedFilters, currentPage, hasMore, loadingMore],
+    [form, currentPage, hasMore, loadingMore],
   );
 
-  // A tablet shows the form beside the results, and the form keeps the last search: the
-  // page starts with that search too, not with works the form says nothing about.
-  const [restoring, setRestoring] = useState(IS_TABLET);
-  // Something else to show by now: it wins over the last search.
-  const chosen = useRef(false);
-  chosen.current =
-    !!applyTempPreset ||
-    selectedPreset != null ||
-    selectedTag != null ||
-    tagMode.active ||
-    Object.keys(appliedFilters).length > 0;
   useEffect(() => {
-    if (!restoring) return undefined;
-    if (chosen.current) {
-      // A preset is still to be read: until then there is nothing to search for.
-      if (selectedPreset == null) setRestoring(false);
-      return undefined;
-    }
-    let live = true;
-    getTempPreset()
-      .catch(() => null)
-      .then(last => {
-        if (!live) return;
-        if (!chosen.current && searchesFor(last?.preset)) setApplyTempPreset(Date.now());
-        setRestoring(false);
-      });
-    return () => {
-      live = false;
-    };
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- once, as the page opens
+    restoreSearch();
   }, []);
-
   useEffect(() => {
-    if (applyTempPreset || restoring) return;
-    loadWorks(true);
-  }, [tagMode, appliedFilters, applyTempPreset, restoring]);
-
-  // Handle preset selection
-  useEffect(() => {
-    if (selectedPreset == null) return;
-
-    console.log('Applying preset:', selectedPreset);
-
-    const applyPreset = async () => {
-      try {
-        const presets = await getAllPresets();
-        const found = presets.find(p => p.name === selectedPreset);
-        if (!found) {
-          console.warn('Preset not found:', selectedPreset);
-          return;
-        }
-
-        const p = found.preset;
-        const itemsToString = items =>
-          Array.isArray(items)
-            ? items
-                .map(item =>
-                  typeof item === 'string'
-                    ? item.trim()
-                    : (item?.name ?? '').toString().trim(),
-                )
-                .filter(Boolean)
-                .join(',')
-            : '';
-
-        const filters = {};
-        if (p.anyField) filters['work_search[query]'] = p.anyField;
-        if (p.title) filters['work_search[title]'] = p.title;
-        if (p.creator) filters['work_search[creators]'] = p.creator;
-        if (p.date) filters['work_search[revised_at]'] = p.date;
-        if (p.completionStatus)
-          filters['work_search[complete]'] = p.completionStatus;
-        if (p.crossoverStatus)
-          filters['work_search[crossover]'] = p.crossoverStatus;
-        if (p.singleChapter) filters['work_search[single_chapter]'] = '1';
-        if (p.wordCount) filters['work_search[word_count]'] = p.wordCount;
-        if (p.language) filters['work_search[language_id]'] = p.language;
-        if (p.fandoms?.length)
-          filters['work_search[fandom_names]'] = itemsToString(p.fandoms);
-        if (p.rating) filters['work_search[rating_ids]'] = p.rating;
-        if (p.warnings?.length)
-          filters['work_search[archive_warning_ids][]'] = p.warnings;
-        if (p.categories?.length)
-          filters['work_search[category_ids][]'] = p.categories;
-        if (p.characters?.length)
-          filters['work_search[character_names]'] = itemsToString(p.characters);
-        if (p.relationships?.length)
-          filters['work_search[relationship_names]'] = itemsToString(
-            p.relationships,
-          );
-        if (p.additionalTags?.length)
-          filters['work_search[freeform_names]'] = itemsToString(
-            p.additionalTags,
-          );
-        if (p.hits) filters['work_search[hits]'] = p.hits;
-        if (p.kudos) filters['work_search[kudos_count]'] = p.kudos;
-        if (p.comments) filters['work_search[comments_count]'] = p.comments;
-        if (p.bookmarks) filters['work_search[bookmarks_count]'] = p.bookmarks;
-        filters['work_search[sort_column]'] = p.sortBy || 'revised_at';
-        filters['work_search[sort_direction]'] = p.sortDirection || 'desc';
-
-        console.log('Setting filters from preset:', filters);
-        // For the form, which may be on show beside the results.
-        if (IS_TABLET) await setTempPreset({ timestamp: Date.now(), preset: p });
-        setAppliedFilters(filters);
-        setHasFilters(true);
-      } catch (err) {
-        console.error('Error applying preset:', err);
-        setError({
-          message: t('screen_browse_preset_failed', { error: err.message }),
-          status: 'Error',
-          statusText: 'Preset Error',
-        });
-      } finally {
-        setRestoring(false);
-        setTimeout(() => {
-          setSelectedPreset(null);
-        }, 0);
-      }
-    };
-
-    applyPreset();
-  }, [selectedPreset, setSelectedPreset]);
-
-  useEffect(() => {
-    if (!applyTempPreset) return;
-
-    const runTempSearch = async () => {
-      try {
-        const temp = await getTempPreset();
-        const preset = temp?.preset;
-        if (!preset) {
-          setApplyTempPreset(0);
-          return;
-        }
-
-        const itemsToString = items => items.map(item => item.name).join(',');
-
-        const filters = {};
-
-        if (preset.anyField) filters['work_search[query]'] = preset.anyField;
-        if (preset.title) filters['work_search[title]'] = preset.title;
-        if (preset.creator) filters['work_search[creators]'] = preset.creator;
-        if (preset.date) filters['work_search[revised_at]'] = preset.date;
-        if (preset.completionStatus)
-          filters['work_search[complete]'] = preset.completionStatus;
-        if (preset.crossoverStatus)
-          filters['work_search[crossover]'] = preset.crossoverStatus;
-        if (preset.singleChapter) filters['work_search[single_chapter]'] = '1';
-        if (preset.wordCount)
-          filters['work_search[word_count]'] = preset.wordCount;
-        if (preset.language)
-          filters['work_search[language_id]'] = preset.language;
-
-        if (preset.fandoms?.length)
-          filters['work_search[fandom_names]'] = itemsToString(preset.fandoms);
-        if (preset.rating) filters['work_search[rating_ids]'] = preset.rating;
-        if (preset.warnings?.length)
-          filters['work_search[archive_warning_ids][]'] = preset.warnings;
-        if (preset.categories?.length)
-          filters['work_search[category_ids][]'] = preset.categories;
-        if (preset.characters?.length)
-          filters['work_search[character_names]'] = itemsToString(
-            preset.characters,
-          );
-        if (preset.relationships?.length)
-          filters['work_search[relationship_names]'] = itemsToString(
-            preset.relationships,
-          );
-        if (preset.additionalTags?.length)
-          filters['work_search[freeform_names]'] = itemsToString(
-            preset.additionalTags,
-          );
-
-        const allExcluded = [
-          ...(preset.excludedFandoms || []),
-          ...(preset.excludedCharacters || []),
-          ...(preset.excludedRelationships || []),
-          ...(preset.excludedAdditionalTags || []),
-          ...(preset.excludedRatings || []).map(name => ({ name })),
-          ...(preset.excludedWarnings || []).map(name => ({ name })),
-        ];
-        if (allExcluded.length > 0) {
-          filters['work_search[excluded_tag_names]'] =
-            itemsToString(allExcluded);
-        }
-
-        if (preset.hits) filters['work_search[hits]'] = preset.hits;
-        if (preset.kudos) filters['work_search[kudos_count]'] = preset.kudos;
-        if (preset.comments)
-          filters['work_search[comments_count]'] = preset.comments;
-        if (preset.bookmarks)
-          filters['work_search[bookmarks_count]'] = preset.bookmarks;
-
-        filters['work_search[sort_column]'] = preset.sortBy || 'revised_at';
-        filters['work_search[sort_direction]'] = preset.sortDirection || 'desc';
-
-        if (preset.canonicalTagName) {
-          setTagMode({ active: true, tagName: preset.canonicalTagName });
-        } else {
-          setTagMode({ active: false, tagName: null });
-        }
-
-        setAppliedFilters(filters);
-        setHasFilters(
-          Object.keys(filters).length > 0 || !!preset.canonicalTagName,
-        );
-      } catch (err) {
-        console.error('BrowseScreen temp preset apply failed:', err);
-      } finally {
-        setApplyTempPreset(0);
-      }
-    };
-
-    runTempSearch();
-  }, [applyTempPreset, setApplyTempPreset]);;
-
-  useEffect(() => {
-    if (selectedTag == null) return;
-
-    const resolveTag = async () => {
-      setLoading(true);
-      try {
-        const info = await checkTagCanonical(selectedTag);
-        if (info.isCanonical) {
-          setTagMode({ active: true, tagName: selectedTag });
-          setAppliedFilters({});
-          setHasFilters(true);
-        } else {
-          setTagMode({ active: false, tagName: null });
-          setAppliedFilters({ 'work_search[freeform_names]': selectedTag });
-          setHasFilters(true);
-        }
-      } catch (err) {
-        console.warn(
-          'checkTagCanonical failed, falling back to generic search:',
-          err,
-        );
-        setTagMode({ active: false, tagName: null });
-        setAppliedFilters({ 'work_search[freeform_names]': selectedTag });
-        setHasFilters(true);
-      } finally {
-        setSelectedTag(null);
-      }
-    };
-
-    resolveTag();
-  }, [selectedTag, setSelectedTag]);
+    if (ready && !waiting) loadWorks(true);
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- once for each search
+  }, [number, ready]);
 
   const handleRefresh = useCallback(() => {
     setRefreshing(true);
-    loadWorks(true);
-  }, [loadWorks]);
+    // After a condition was taken away the search comes by itself.
+    if (!waiting) loadWorks(true);
+  }, [loadWorks, waiting]);
 
   const handleLoadMore = useCallback(() => {
-    if (!tagMode.active && Object.keys(appliedFilters).length === 0) return;
+    // Not of a list that is about to be another one.
+    if (waiting) return;
 
     if (!loading && !loadingMore && hasMore && works.length > 0) {
       loadWorks(false);
     }
-  }, [
-    tagMode,
-    loading,
-    loadingMore,
-    hasMore,
-    works.length,
-    loadWorks,
-    appliedFilters,
-  ]);
-
-  const handleSearchFilters = (filters, canonicalTagName) => {
-    if (canonicalTagName) {
-      setTagMode({ active: true, tagName: canonicalTagName });
-    } else {
-      setTagMode({ active: false, tagName: null });
-    }
-    setAppliedFilters(filters);
-    setHasFilters(Object.keys(filters).length > 0 || !!canonicalTagName);
-    closeSearch();
-  };
+  }, [waiting, loading, loadingMore, hasMore, works.length, loadWorks]);
 
   const handleClearFilters = () => {
     Alert.alert(
@@ -549,49 +285,11 @@ const BrowseScreen = ({
         { text: t('general_cancel'), style: 'cancel' },
         {
           text: t('component_book_details_modal_clear'),
-          onPress: async () => {
-            // First, for the form that may be on show beside the results.
-            if (IS_TABLET) await setTempPreset({ timestamp: Date.now(), preset: NO_FILTERS });
-            setTagMode({ active: false, tagName: null });
-            setAppliedFilters({});
-            setHasFilters(false);
-          },
+          onPress: clearSearch,
         },
       ],
       { cancelable: true },
     );
-  };
-
-  const formatWork = work => {
-    return {
-      id: work.id,
-      title: work.title,
-      author: work.author,
-      rating: work.rating,
-      category: work.category,
-      warningStatus: work.warningStatus,
-      isCompleted: work.isCompleted,
-      tags: work.tags,
-      warnings: work.warnings,
-      description: work.description,
-      descriptionHTML: work.descriptionHTML,
-      lastUpdated: work.updated
-        ? formatAO3Date(work.updated)
-        : t('general_unknown'),
-      likes: work.kudos,
-      bookmarks: work.bookmarks,
-      words: work.words,
-      views: work.hits,
-      language: work.language,
-      currentChapter: work.currentChapter,
-      chapterCount: work.chapterCount,
-    };
-  };
-
-  const getFilterSummary = () => {
-    if (!hasFilters) return '';
-    const filterCount = Object.keys(appliedFilters).length;
-    return t('screen_browse_filter_summary', { count: filterCount });
   };
 
   const renderHeader = () => (
@@ -600,23 +298,11 @@ const BrowseScreen = ({
         <Text style={[styles.title, { color: currentTheme.textColor }]} accessibilityRole="header">
           {t('screen_browse_title')}
         </Text>
-        <View style={styles.subtitleContainer}>
-          <Text
-            style={[styles.subtitle, { color: currentTheme.placeholderColor }]}
-          >
-            {t('screen_browse_subtitle', { count: works.length })}
-          </Text>
-          {hasFilters && (
-            <Text
-              style={[
-                styles.filterStatus,
-                { color: currentTheme.primaryColor },
-              ]}
-            >
-              • {getFilterSummary()}
-            </Text>
-          )}
-        </View>
+        <Text
+          style={[styles.subtitle, { color: currentTheme.placeholderColor }]}
+        >
+          {t('screen_browse_subtitle', { count: works.length })}
+        </Text>
       </View>
     </View>
   );
@@ -638,7 +324,7 @@ const BrowseScreen = ({
       );
     }
 
-    if (!hasMore && works.length > 0 && hasFilters) {
+    if (!hasMore && works.length > 0) {
       return (
         <View style={styles.footerLoader}>
           <Text
@@ -660,7 +346,7 @@ const BrowseScreen = ({
     ({ item, cardWidth }) => (
       <BookCard
         cardWidth={cardWidth}
-        book={formatWork(item)}
+        book={listedBook(item, t)}
         viewMode={viewMode}
         theme={currentTheme}
         onUpdate={() => {}}
@@ -681,6 +367,8 @@ const BrowseScreen = ({
   );
 
   const textScale = useTextScale();
+  const sides = usePageSides(filterPanel);
+  const conditions = conditionsOf(form, t);
   const renderLoading = () => {
     return (
       <View
@@ -733,7 +421,7 @@ const BrowseScreen = ({
               styles.retryButton,
               { backgroundColor: currentTheme.accentFill },
             ]}
-            onPress={() => loadWorks(true)}
+            onPress={() => waiting || loadWorks(true)}
             accessibilityRole="button"
           >
             <Text style={[styles.retryButtonText, { color: currentTheme.onAccent }]}>{t('general_retry')}</Text>
@@ -751,6 +439,16 @@ const BrowseScreen = ({
         collapsable={false}
         {...hiddenFromScreenReader(searchOpen)}
       >
+        {conditions.length > 0 && (
+          <SearchConditions
+            key={`conditions ${textScale}`}
+            conditions={conditions}
+            onRemove={removeCondition}
+            onMore={beside ? undefined : openSearch}
+            sides={sides}
+            theme={currentTheme}
+          />
+        )}
         {loading ? (
           renderLoading()
         ) : error ? (
@@ -803,7 +501,7 @@ const BrowseScreen = ({
         )}
 
         {/* Clear Filters FAB */}
-        {hasFilters && (
+        {searchesFor(form) && (
           <TouchableOpacity
             style={[
               styles.clearFab,
@@ -843,9 +541,8 @@ const BrowseScreen = ({
           <AdvancedSearchScreen
             currentTheme={currentTheme}
             onClose={beside ? undefined : closeSearch}
-            onSearch={handleSearchFilters}
-            savedFilters={appliedFilters}
-            tagMode={tagMode}
+            onSearch={closeSearch}
+            open={searchOpen || beside}
           />
         </Animated.View>
       )}
@@ -870,18 +567,9 @@ const styles = StyleSheet.create({
     fontSize: 24,
     fontWeight: '600',
   },
-  subtitleContainer: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    marginTop: 4,
-  },
   subtitle: {
     fontSize: 16,
-  },
-  filterStatus: {
-    fontSize: 14,
-    marginLeft: 8,
-    fontWeight: '500',
+    marginTop: 4,
   },
   centerContainer: {
     flex: 1,

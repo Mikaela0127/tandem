@@ -1,0 +1,252 @@
+// How a search gets from the search page to Browse and back: the app itself, with a stand-in for
+// everything it imports that this is not about.
+import React from 'react';
+import fs from 'fs';
+import path from 'path';
+import { act, create } from 'react-test-renderer';
+
+global.IS_REACT_ACT_ENVIRONMENT = true;
+
+// A component that shows its children, a function without a result or a class, whatever is asked for.
+const standIn = () => {
+  const any = function ({ children } = {}) {
+    return new.target ? undefined : children ?? null;
+  };
+  return new Proxy({ __esModule: true, default: any }, { get: (own, name) => own[name] ?? any });
+};
+const REAL = [
+  'react', './components/app/places', './utils/currentSearch', './utils/notificationTaps', './utils/searchField',
+  './utils/tablet', './utils/tokens',
+];
+const source = fs.readFileSync(path.join(__dirname, '../../main/app.jsx'), 'utf8');
+for (const [, name] of source.matchAll(/(?:from|import) ['"]([^'"]+)['"]/g)) {
+  if (!REAL.includes(name)) jest.doMock(name.replace(/^\.\//, '../../main/'), standIn);
+}
+
+let back;
+// What index.js hands over.
+let AppWrapper;
+jest.doMock('react-native', () => {
+  const nothing = { remove: () => {} };
+  const own = {
+    AppRegistry: { registerComponent: (_, app) => (AppWrapper = app()) },
+    Appearance: { setColorScheme: () => {} },
+    BackHandler: { addEventListener: (_, listener) => ((back = listener), nothing) },
+    Keyboard: { dismiss: () => {} },
+    Linking: { getInitialURL: async () => null, addEventListener: () => nothing },
+    Platform: { OS: 'ios', select: options => options.ios },
+    StyleSheet: { create: styles => styles, hairlineWidth: 1 },
+    useColorScheme: () => 'light',
+  };
+  // The rest are its views.
+  return new Proxy(own, { get: (_, name) => own[name] ?? (name === '__esModule' ? undefined : String(name)) });
+});
+jest.doMock('react-i18next', () => ({ useTranslation: () => ({ t: key => key }) }));
+// Who is told of a tap on a notification: with the app in front, and otherwise.
+const told = {};
+jest.doMock('react-native-notify-kit', () => ({
+  __esModule: true,
+  default: {
+    onForegroundEvent: listener => (told.inFront = listener),
+    onBackgroundEvent: listener => (told.behind = listener),
+  },
+  EventType: { PRESS: 1, DELIVERED: 3 },
+}));
+jest.doMock('react-native-safe-area-context', () => ({
+  SafeAreaProvider: ({ children }) => children,
+  useSafeAreaInsets: () => ({ top: 0, right: 0, bottom: 0, left: 0 }),
+}));
+jest.doMock('react-native-system-navigation-bar', () => ({ setNavigationColor: () => {} }));
+// The key of the page that lies over the others.
+let onTop;
+// The pages opened over the places.
+let over = [];
+jest.doMock('@react-navigation/native', () => ({
+  createNavigationContainerRef: () => ({
+    isReady: () => true,
+    canGoBack: () => false,
+    dispatch: ({ type }) => type === 'POP_TO_TOP' && (over = []),
+    getCurrentRoute: () => ({ key: onTop }),
+    getRootState: () => ({ index: over.length }),
+  }),
+  NavigationContainer: ({ children }) => children,
+  StackActions: { popToTop: () => ({ type: 'POP_TO_TOP' }) },
+  useNavigation: () => ({ push: (name, params) => over.push({ name, ...params }) }),
+}));
+jest.doMock('@react-navigation/native-stack', () => ({
+  // Shows the first page, the one with the places.
+  createNativeStackNavigator: () => ({ Navigator: ({ children }) => <>{React.createElement(children[0].props.component)}</> }),
+}));
+jest.doMock('../../main/screens/Browse', () => 'Browse');
+jest.doMock('../../main/screens/GlobalSearchScreen', () => 'Search');
+jest.doMock('../../main/screens/Library', () => 'Library');
+jest.doMock('../../main/screens/Update', () => 'Update');
+jest.doMock('../../main/storage/Backups', () => ({ finishInterruptedRestore: async () => {}, deleteOldTemporaryBackups: () => {} }));
+jest.doMock('../../main/storage/DatabaseManager', () => ({ database: { open: async () => ({}), takeRestoreFinished: () => false } }));
+jest.doMock('../../main/storage/dao/SettingsDAO', () => ({ SettingsDAO: class { getSettings = async () => ({}); } }));
+jest.doMock('../../main/storage/dao/WorkDAO', () => ({ WorkDAO: class { getAll = async () => []; } }));
+jest.doMock('../../main/storage/jsonSearches', () => ({ setTempPreset: () => {} }));
+jest.doMock('../../main/storage/jsonSettings', () => ({ getJsonSettings: async () => ({ finishedOnboarding: true }) }));
+jest.doMock('../../main/translation/configStore', () => ({ initTranslationKeys: async () => {} }));
+jest.doMock('../../main/utils/accessibility', () => ({ hiddenFromScreenReader: () => ({}), silenceIcons: () => {} }));
+jest.doMock('../../main/utils/shell', () => ({
+  loadSidebar: async () => {},
+  ShellReady: React.createContext(true),
+  useOwnTitle: () => false,
+  useShell: () => ({ kind: 'bar' }),
+}));
+jest.doMock('../../main/utils/themeChoice', () => ({ schemeFor: () => 'light', themeFor: () => ({}) }));
+jest.doMock('../../main/utils/useDisplaySettings', () => ({ useDisplaySettings: () => ({}) }));
+jest.doMock('../../main/utils/wideLayout', () => ({ useWideLayout: () => ({ columns: 1 }) }));
+// What AO3 is asked first about a tag.
+let answer;
+jest.doMock('../../main/web/other/tagUtils', () => ({ checkTagCanonical: () => new Promise(done => (answer = done)) }));
+
+require('../../index');
+const { takeFirstPage } = require('../../main/utils/currentSearch');
+
+let tree;
+const start = () =>
+  act(async () => {
+    tree = create(<AppWrapper />, { createNodeMock: () => ({ focus: () => {}, blur: () => {} }) });
+  });
+beforeEach(() => {
+  over = [];
+  return start();
+});
+afterEach(() => act(() => tree.unmount()));
+
+const PLACES = ['Library', 'Search', 'Browse', 'Update'];
+const place = () => tree.root.find(({ type }) => PLACES.includes(type));
+const box = () => tree.root.findByType('TextInput').props;
+// Which page is on show, and what stands in the search box.
+const shown = () => [place().type, box().value];
+const type = words =>
+  act(async () => {
+    box().onFocus();
+    box().onChangeText(words);
+  });
+const goBack = () => {
+  let handled;
+  act(() => {
+    handled = back();
+  });
+  return handled;
+};
+const arrow = () => tree.root.findAllByProps({ accessibilityLabel: 'general_back' })[0];
+
+test('a list opens with the words that led to it, and Back leads to the search page', async () => {
+  expect(shown()).toEqual(['Library', '']);
+  await type('tea');
+  expect(shown()).toEqual(['Search', 'tea']);
+  await act(async () => place().props.openSearch({ fandoms: [{ id: '1', name: 'Tea' }] }));
+  expect(shown()).toEqual(['Browse', 'tea']);
+  expect(takeFirstPage()).toBeUndefined();
+
+  expect(goBack()).toBe(true);
+  expect(shown()).toEqual(['Search', 'tea']);
+  expect(goBack()).toBe(true);
+  expect(shown()).toEqual(['Library', 'tea']);
+  // From here it leaves the app.
+  expect(goBack()).toBe(false);
+});
+
+test('works that are there already go with their own words, not with those typed since', async () => {
+  await type('coffee');
+  await act(async () => place().props.openSearch({ anyField: 'tea' }, { typed: 'tea', firstPage: 'its works' }));
+  expect(shown()).toEqual(['Browse', 'tea']);
+  expect(takeFirstPage()).toBe('its works');
+  act(() => arrow().props.onPress());
+  expect(shown()).toEqual(['Search', 'coffee']);
+});
+
+test('a tag of the library leads to a list without words, and Back does not lead to a search', async () => {
+  await type('tea');
+  goBack();
+  expect(shown()).toEqual(['Library', 'tea']);
+  act(() => void place().props.openTagSearch('Fluff'));
+  await act(async () => answer());
+  expect(shown()).toEqual(['Browse', '']);
+  expect(arrow()).toBeUndefined();
+  expect(goBack()).toBe(false);
+});
+
+test('who opens a chapter before AO3 has answered about a tag stays in it', async () => {
+  onTop = 'work';
+  act(() => void place().props.openTagSearch('Fluff'));
+  onTop = 'chapter';
+  await act(async () => answer());
+  expect(place().type).toBe('Library');
+});
+
+test('so does who goes to another place of the app', async () => {
+  await type('tea');
+  act(() => void place().props.openTagSearch('Fluff'));
+  goBack();
+  await act(async () => answer());
+  expect(shown()).toEqual(['Library', 'tea']);
+});
+
+test('the last search of a tablet leads back to its words, which the search page has not heard of', async () => {
+  await act(async () => place().props.openSearch({ anyField: 'tea' }, { typed: 'tea' }));
+  goBack();
+  expect(shown()).toEqual(['Search', 'tea']);
+});
+
+test('the app starts without the search of its last run, though its modules may still be there', async () => {
+  await type('tea');
+  await act(async () => place().props.openSearch({ anyField: 'tea' }, { firstPage: 'its works' }));
+  act(() => tree.unmount());
+  await start();
+  const tabs = tree.root.findAll(({ type: view, props }) => view === 'TouchableOpacity' && props.accessibilityState);
+  const browse = tabs.find(tab => tab.findAllByProps({ children: 'navigation_browse' }).length);
+  act(() => browse.props.onPress());
+  expect(shown()).toEqual(['Browse', '']);
+  expect(takeFirstPage()).toBeUndefined();
+});
+
+describe('a tap on a notification', () => {
+  const PRESS = 1;
+  const DELIVERED = 3;
+  const newChapters = { id: 'work_5', data: { action: 'OPEN_WORK', workId: '5', chapterNumber: 16 } };
+  const tap = (notification, { how = 'inFront', event = PRESS } = {}) =>
+    act(async () => told[how]({ type: event, detail: { notification } }));
+  const pages = () => over.map(({ name, workId, loadChapter }) => [name, workId, loadChapter]);
+
+  test.each(['inFront', 'behind'])('opens the work at its first new chapter (%s)', async how => {
+    await tap(newChapters, { how });
+    expect(pages()).toEqual([['Work', '5', 15]]);
+    // Back leads to where the reader was.
+    expect(shown()).toEqual(['Library', '']);
+  });
+
+  test('waits for the library when it starts the app, and is followed once', async () => {
+    act(() => tree.unmount());
+    await tap(newChapters, { how: 'behind' });
+    expect(pages()).toEqual([]);
+    await start();
+    expect(pages()).toEqual([['Work', '5', 15]]);
+    act(() => tree.unmount());
+    await start();
+    expect(pages()).toHaveLength(1);
+  });
+
+  test.each(['updateComplete', 'group_summary'])('about all works leads to the updates (%s)', async id => {
+    await tap(newChapters);
+    await tap({ id });
+    expect(pages()).toEqual([]);
+    expect(place().type).toBe('Update');
+    // Who is there already sees the new ones, too: the page reads its list as it opens.
+    const before = place();
+    await tap({ id });
+    expect(place().type).toBe('Update');
+    expect(place()).not.toBe(before);
+  });
+
+  test('about anything else only opens the app', async () => {
+    await tap({ id: 'download_summary' });
+    await tap(newChapters, { event: DELIVERED });
+    expect(pages()).toEqual([]);
+    expect(shown()).toEqual(['Library', '']);
+  });
+});

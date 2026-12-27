@@ -46,15 +46,15 @@ import {
 } from '../downloads/DownloadQueue';
 import { deleteDownloaded, isDownloaded } from '../downloads/Downloader';
 import { WorkDescription } from '../components/WorkScreen/DescriptionComponent';
-import WorkDetails from '../components/WorkScreen/WorkDetails';
+import WorkDetails, { useDetailTranslations } from '../components/WorkScreen/WorkDetails';
+import ChapterScroll from '../components/WorkScreen/ChapterScroll';
 import FourSquare from '../components/common/FourSquare';
 import { exportWork } from '../web/download/exportWork';
 import { RateLimitedError } from '../web/ao3Pace';
 import { noticeUnlessShown, showPauseNotice } from '../web/pauseNotice';
 import { backdropColor, dialogShadow, hairline, mono, radius } from '../utils/tokens';
 import { nextUp, READ_AT } from '../utils/readingProgress';
-import { isWorkComplete } from '../utils/workStatus';
-import { chaptersText, wordsText } from '../utils/workFacts';
+import { factLines } from '../utils/workFacts';
 import { onChapterOpened, onProgressSaved } from '../storage/dao/ProgressDAO';
 import { useTranslation } from 'react-i18next';
 import { formatAO3Date } from '../utils/dates';
@@ -63,6 +63,7 @@ import { saveAs } from '../utils/saveAs';
 import { PAGE_PADDING, useWideLayout } from '../utils/wideLayout';
 import { useContentWidth } from '../utils/shell';
 import { useDialogInsets } from '../utils/dialogInsets';
+import { useStillHere } from '../utils/useStillHere';
 import { StackActions, useFocusEffect, useNavigation } from '@react-navigation/native';
 import { WholeWorkDialog, WholeWorkStrip, useWholeWork } from './translation/WholeWorkPanel';
 import {
@@ -82,6 +83,9 @@ import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context'
 import InAppBrowser from '../utils/inAppBrowser';
 
 const NATIVE_DOWNLOAD_FORMATS = ['azw3', 'epub', 'mobi', 'pdf', 'html'];
+
+// Under the work the heading of the chapters is a row of their list: see ChapterScroll.
+const CHAPTERS_HEADING = { id: 'heading' };
 
 // A chapter's title in its one-line row: the translation with the original after it, or
 // the translation alone when both do not fit. `title`: what useChapterTitle returned.
@@ -465,6 +469,7 @@ const ChapterInfoScreen = ({ route }) => {
   } = route.params;
 
   const navigation = useNavigation();
+  const stillHere = useStillHere();
 
   const { t } = useTranslation();
   const [work, setWork] = useState(null);
@@ -544,6 +549,12 @@ const ChapterInfoScreen = ({ route }) => {
   // On a wide tablet page the work stands at the left, its chapters beside it.
   const { workDetails: detailsWidth } = useWideLayout();
   const beside = detailsWidth > 0;
+  // Its tags are looked up again each time the reader comes back, and with each refresh: by then
+  // the settings or the glossary may be others, or a provider that failed may answer.
+  const [lookUp, setLookUp] = useState(0);
+  const lookUpAgain = useCallback(() => setLookUp(n => n + 1), []);
+  useFocusEffect(lookUpAgain);
+  const detailTranslations = useDetailTranslations(work, !beside, lookUp);
   // Of the list of chapters.
   const width = Math.min(pageWidth - detailsWidth, column?.maxWidth ?? pageWidth);
   const fontScale = PixelRatio.getFontScale();
@@ -649,8 +660,7 @@ const ChapterInfoScreen = ({ route }) => {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
   const [isDescriptionExpanded, setIsDescriptionExpanded] = useState(false);
-  const [modalVisible, setModalVisible] = useState(false);
-  const [modalMode, setModalMode] = useState('summary');
+  const [allTagsVisible, setAllTagsVisible] = useState(false);
   const [inLibrary, setInLibrary] = useState(false);
   const [liked, setLiked] = useState(false);
   const [likeLoading, setLikeLoading] = useState(false);
@@ -669,6 +679,7 @@ const ChapterInfoScreen = ({ route }) => {
   const [showDate, setShowDate] = useState(false);
   const [chapterOrder, setChapterOrder] = useState('newest');
   const orderedChapters = useMemo(() => orderChapters(chapters, chapterOrder), [chapters, chapterOrder]);
+  const headedChapters = useMemo(() => [CHAPTERS_HEADING, ...orderedChapters], [orderedChapters]);
   // Set once the reader taps, so settings still loading do not undo the choice.
   const orderChosenRef = useRef(false);
   const toggleChapterOrder = useCallback(() => {
@@ -808,12 +819,17 @@ const ChapterInfoScreen = ({ route }) => {
         }
 
         if (chapterToLoad && actualIndex !== -1 && actualIndex !== 0) {
+          if (!(await stillHere())) return;
+
           const chapterContent = await fetchChapterWithTheme(
             workId,
             chapterToLoad.id,
             currentTheme,
             settingsDAO,
           );
+
+          // Else the work would take the place of the page on top, which can be the home page.
+          if (!(await stillHere())) return;
 
           if (chapterContent) {
             const initialChapterData = {
@@ -929,16 +945,6 @@ const ChapterInfoScreen = ({ route }) => {
     }
   }, [workId, likeLoading, kudoHistoryDAO, t]);
 
-  const handleMoreInfo = useCallback(() => {
-    setModalMode('full');
-    setModalVisible(true);
-  }, []);
-
-  const handleShowAllTags = useCallback(() => {
-    setModalMode('allTags');
-    setModalVisible(true);
-  }, []);
-
   const handleOpenWebView = useCallback(() => {
     InAppBrowser.open('https://archiveofourown.org/works/' + workId, {
       // Android
@@ -991,8 +997,11 @@ const ChapterInfoScreen = ({ route }) => {
       });
   };
 
+  // Of several chapters tapped while they load, the last one opens, and only once.
+  const tappedRef = useRef(null);
   const handleChapterPress = useCallback(
     async (chapter, originalIndex) => {
+      tappedRef.current = chapter.id;
       try {
         const existingWork = await workDAO.get(workId);
         if (!existingWork) {
@@ -1011,6 +1020,8 @@ const ChapterInfoScreen = ({ route }) => {
           showToast(t('screen_work_toast_failed_to_load_chapter'), 'error');
           return;
         }
+        if (!(await stillHere()) || tappedRef.current !== chapter.id) return;
+        tappedRef.current = null;
 
         const initialChapterData = {
           workId: workId,
@@ -1065,35 +1076,9 @@ const ChapterInfoScreen = ({ route }) => {
       progressDAO,
       workDAO,
       chapterTranslate,
+      stillHere,
       t,
     ],
-  );
-
-  const formatWork = useCallback(
-    work => ({
-      id: work.id,
-      title: work.title,
-      author: work.author,
-      rating: work.rating,
-      category: work.category,
-      warningStatus: work.warningStatus,
-      isCompleted: work.isCompleted,
-      tags: work.tags,
-      warnings: work.warnings,
-      description: work.description,
-      descriptionHTML: work.descriptionHTML,
-      lastUpdated: work.updated
-        ? formatAO3Date(work.updated)
-        : t('general_unknown'),
-      likes: work.kudos,
-      bookmarks: work.bookmarks,
-      words: work.words,
-      views: work.hits,
-      language: work.language,
-      currentChapter: work.currentChapter,
-      chapterCount: work.chapterCount,
-    }),
-    [],
   );
 
   function getTextForNb(nb) {
@@ -1496,54 +1481,48 @@ const ChapterInfoScreen = ({ route }) => {
           selected: liked,
           busy: likeLoading,
         })}
-        {!beside && renderRoundButton({
-          icon: 'info-outline',
-          label: t('screen_work_more_info'),
-          onPress: handleMoreInfo,
-          color: currentTheme.iconColor,
-        })}
       </View>
     );
-  };
-
-  // Words, chapters and state of the work, in one line.
-  const factsLine = () => {
-    return [
-      wordsText(work, t),
-      chaptersText(work, t),
-      t(isWorkComplete(work) ? 'screen_work_complete' : 'screen_work_in_progress'),
-    ].join(' · ');
   };
 
   // The chapters on show stay on show when the work above them goes to their side or back.
   const chapterList = useRef(null);
   const chapterScroll = useRef(0);
-  const infoHeight = useRef(0);
+  // How high the work and the heading of the chapters are where they stand above them, and how
+  // far down the details of the work begin.
+  const heights = useRef({});
+  const detailsTop = useRef(Infinity);
   const wasBeside = useRef(beside);
-  const backUnderInfo = useRef(false);
+  const backUnderInfo = useRef(null);
   const onChapterScroll = useCallback(event => {
     chapterScroll.current = event.nativeEvent.contentOffset.y;
+  }, []);
+  const showUnderInfo = useCallback(() => {
+    const place = backUnderInfo.current;
+    const { info, heading } = heights.current;
+    if (place === null || !info || !heading) return;
+    backUnderInfo.current = null;
+    chapterList.current?.scrollToOffset({ offset: place > 0 ? place + info + heading : 0, animated: false });
   }, []);
   useEffect(() => {
     if (wasBeside.current === beside) return;
     wasBeside.current = beside;
-    backUnderInfo.current = !beside && chapterScroll.current > 0;
-    if (beside) {
-      chapterList.current?.scrollToOffset({
-        offset: Math.max(0, chapterScroll.current - infoHeight.current),
-        animated: false,
-      });
+    if (!beside) {
+      backUnderInfo.current = chapterScroll.current;
+      showUnderInfo();
+      return;
     }
-  }, [beside]);
-  const onInfoLayout = useCallback(event => {
-    infoHeight.current = event.nativeEvent.layout.height;
-    if (!backUnderInfo.current) return;
-    backUnderInfo.current = false;
+    const { info = 0, heading = 0 } = heights.current;
+    heights.current = {};
     chapterList.current?.scrollToOffset({
-      offset: chapterScroll.current + infoHeight.current,
+      offset: Math.max(0, chapterScroll.current - info - heading),
       animated: false,
     });
-  }, []);
+  }, [beside, showUnderInfo]);
+  const measured = (part, event) => {
+    heights.current[part] = event.nativeEvent.layout.height;
+    showUnderInfo();
+  };
 
   const renderChapterItem = useCallback(
     ({ item }) => (
@@ -1615,7 +1594,7 @@ const ChapterInfoScreen = ({ route }) => {
 
       {/* In the table of details beside the chapters. */}
       {!beside && (
-        <Text style={[styles.facts, { color: currentTheme.secondaryTextColor }]}>{factsLine()}</Text>
+        <Text style={[styles.facts, { color: currentTheme.secondaryTextColor }]}>{factLines(work, t)}</Text>
       )}
       {renderActionButtons()}
       <WorkDescription
@@ -1633,6 +1612,17 @@ const ChapterInfoScreen = ({ route }) => {
         />
       ) : null}
     </>
+  );
+
+  const details = (
+    <WorkDetails
+      work={work}
+      translations={detailTranslations}
+      compact={!beside}
+      theme={currentTheme}
+      openTagSearch={openTagSearch}
+      onShowAllTags={() => setAllTagsVisible(true)}
+    />
   );
 
   const chapterHeader = (
@@ -1887,6 +1877,7 @@ const ChapterInfoScreen = ({ route }) => {
   const handleRefresh = async () => {
     // The menu would come back with the page when it has loaded.
     setMenuVisible(false);
+    lookUpAgain();
     try {
       setLoading(true);
       const newWork = await fetchWorkFromWorkID(
@@ -1987,32 +1978,43 @@ const ChapterInfoScreen = ({ route }) => {
             refreshControl={<RefreshControl refreshing={loading} onRefresh={() => handleRefresh()} />}
           >
             {info}
-            {work ? (
-              <WorkDetails
-                work={work}
-                theme={currentTheme}
-                openTagSearch={openTagSearch}
-                onShowAllTags={handleShowAllTags}
-              />
-            ) : null}
+            {details}
           </ScrollView>
         ) : null}
         <View style={styles.page}>
           {beside ? <View style={styles.workInfo}>{chapterHeader}</View> : null}
           <FlatList
             ref={chapterList}
-            onScroll={IS_TABLET ? onChapterScroll : undefined}
-            scrollEventThrottle={100}
-            data={orderedChapters}
-            renderItem={renderChapterItem}
+            renderScrollComponent={props => <ChapterScroll {...props} from={detailsTop} alone={beside} />}
+            onScroll={onChapterScroll}
+            // From 17 on Android would leave out events, the last of a fast fling among them.
+            scrollEventThrottle={16}
+            data={beside ? orderedChapters : headedChapters}
+            // Taken out of sight, Android would no longer count them for ChapterScroll.
+            removeClippedSubviews={false}
+            renderItem={({ item }) =>
+              item === CHAPTERS_HEADING ? (
+                <View style={styles.chaptersHeading} onLayout={event => measured('heading', event)}>
+                  {chapterHeader}
+                </View>
+              ) : (
+                renderChapterItem({ item })
+              )
+            }
             keyExtractor={item =>
               item.id ? String(item.id) : String(item.originalIndex)
             }
             ListHeaderComponent={
               beside ? null : (
-                <View style={styles.workInfo} onLayout={IS_TABLET ? onInfoLayout : undefined}>
+                <View style={styles.workInfo} onLayout={event => measured('info', event)}>
                   {info}
-                  {chapterHeader}
+                  <View
+                    onLayout={event => {
+                      detailsTop.current = event.nativeEvent.layout.y;
+                    }}
+                  >
+                    {details}
+                  </View>
                 </View>
               )
             }
@@ -2034,12 +2036,11 @@ const ChapterInfoScreen = ({ route }) => {
       </View>
 
       <BookDetailsModal
-        book={work ? formatWork(work) : null}
-        isOpen={modalVisible}
-        onClose={() => setModalVisible(false)}
-        mode={modalMode}
+        book={work}
+        isOpen={allTagsVisible}
+        onClose={() => setAllTagsVisible(false)}
+        mode="allTags"
         theme={currentTheme}
-        onShowAllTags={handleShowAllTags}
         openTagSearch={openTagSearch}
       />
 
@@ -2082,6 +2083,7 @@ const styles = StyleSheet.create({
     padding: 16,
     paddingBottom: 0,
   },
+  chaptersHeading: { paddingHorizontal: 16 },
   workTitle: {
     fontSize: 26,
     fontWeight: '600',
@@ -2091,7 +2093,7 @@ const styles = StyleSheet.create({
     fontSize: 15,
     marginBottom: 6,
   },
-  facts: { ...mono, fontSize: 12, marginBottom: 18 },
+  facts: { ...mono, fontSize: 12, lineHeight: 20, marginBottom: 14 },
   actions: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: 8, marginBottom: 16 },
   readButton: {
     flex: 1,

@@ -90,8 +90,9 @@ function stringList(list) {
 // `vocabulary` (ratings, warnings, categories: language files only), as a Map from the
 // text passed in to its translation. Empty while `enabled` is false or the setting is
 // off; a tag shows its original until its translation arrives. `workId` brings in the
-// work's own glossary as well as global and fandom ones.
-export function useTagTranslations(tags, { enabled = true, workId, vocabulary } = {}) {
+// work's own glossary as well as global and fandom ones. Another `revision` asks again: for a
+// page that stays while the reader changes the settings, the provider or a glossary.
+export function useTagTranslations(tags, { enabled = true, workId, vocabulary, revision } = {}) {
   const [translations, setTranslations] = useState(EMPTY);
   const tagsKey = JSON.stringify(stringList(tags));
   const vocabularyKey = JSON.stringify(stringList(vocabulary));
@@ -132,7 +133,7 @@ export function useTagTranslations(tags, { enabled = true, workId, vocabulary } 
       live = false;
       shown.abort();
     };
-  }, [enabled, tagsKey, vocabularyKey, work]);
+  }, [enabled, tagsKey, vocabularyKey, work, revision]);
 
   return translations;
 }

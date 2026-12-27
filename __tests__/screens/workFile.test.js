@@ -32,7 +32,7 @@ jest.mock('react-i18next', () => {
 });
 jest.mock('react-native-safe-area-context', () => ({ SafeAreaView: 'SafeAreaView', useSafeAreaInsets: () => ({ bottom: 0 }) }));
 jest.mock('@react-navigation/native', () => {
-  const navigation = { isFocused: () => true };
+  const navigation = { addListener: () => () => {}, isFocused: () => true };
   return { useFocusEffect: effect => require('react').useEffect(effect, [effect]), useNavigation: () => navigation };
 });
 jest.mock('@react-native-async-storage/async-storage', () => ({}));
@@ -42,7 +42,11 @@ jest.mock('../../main/components/common/Popover', () => 'Popover');
 jest.mock('../../main/components/Library/BookDetailsModal', () => 'BookDetailsModal');
 jest.mock('../../main/components/WorkScreen/CategorySelectionModal', () => 'CategorySelectionModal');
 jest.mock('../../main/components/WorkScreen/DescriptionComponent', () => ({ WorkDescription: 'WorkDescription' }));
-jest.mock('../../main/components/WorkScreen/WorkDetails', () => 'WorkDetails');
+jest.mock('../../main/components/WorkScreen/WorkDetails', () => ({
+  __esModule: true,
+  default: 'WorkDetails',
+  useDetailTranslations: () => new Map(),
+}));
 jest.mock('../../main/components/WorkScreen/confirmRemoval', () => ({}));
 jest.mock('../../main/components/WorkScreen/useChapterTitle', () => ({ resultsRevision: () => '' }));
 jest.mock('../../main/downloads/DownloadManager', () => ({}));

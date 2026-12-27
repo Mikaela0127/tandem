@@ -1,0 +1,535 @@
+// The page of a work: what stands above its chapters, or beside them on a wide window.
+import React from 'react';
+import { act, create } from 'react-test-renderer';
+import ChapterInfoScreen from '../../main/screens/workScreen';
+import { useTagTranslations } from '../../main/screens/translation/tagTranslation';
+import { ProgressDAO } from '../../main/storage/dao/ProgressDAO';
+
+global.IS_REACT_ACT_ENVIRONMENT = true;
+
+const mockScrollToOffset = jest.fn();
+const mockPush = jest.fn();
+// Runs as soon as the list is drawn, before the effects of the page.
+let mockDrawn;
+jest.mock('react-native', () => {
+  const React = require('react');
+  return {
+    ActivityIndicator: 'ActivityIndicator',
+    DeviceEventEmitter: { addListener: () => ({ remove: () => {} }) },
+    // Draws all of its rows in the scroll view it is given.
+    FlatList: ({ ref, data, renderItem, keyExtractor, ListHeaderComponent, renderScrollComponent, ...props }) => {
+      React.useImperativeHandle(ref, () => ({ scrollToOffset: mockScrollToOffset }));
+      React.useLayoutEffect(() => mockDrawn?.());
+      return React.cloneElement(renderScrollComponent({ ...props, testID: 'chapters' }), {}, [
+        <React.Fragment key="$header">{ListHeaderComponent}</React.Fragment>,
+        ...data.map(item => <React.Fragment key={keyExtractor(item)}>{renderItem({ item })}</React.Fragment>),
+      ]);
+    },
+    PixelRatio: { getFontScale: () => 1 },
+    Platform: { OS: 'ios', select: options => options.ios ?? options.default },
+    Pressable: 'Pressable',
+    RefreshControl: 'RefreshControl',
+    ScrollView: 'ScrollView',
+    StatusBar: 'StatusBar',
+    StyleSheet: { create: styles => styles, hairlineWidth: 1 },
+    Text: 'Text',
+    TouchableOpacity: 'TouchableOpacity',
+    View: 'View',
+  };
+});
+jest.mock('react-native-vector-icons/MaterialIcons', () => 'Icon');
+jest.mock('react-native-toast-message', () => ({ show: jest.fn() }));
+jest.mock('react-i18next', () => {
+  const { t } = require('../helpers/english');
+  return { useTranslation: () => ({ t }) };
+});
+jest.mock('react-native-safe-area-context', () => ({ SafeAreaView: 'SafeAreaView', useSafeAreaInsets: () => ({ bottom: 0 }) }));
+// One more each time the page comes back into view.
+let mockVisit = 0;
+// The pages that lie over each other. As in the app, an action changes the one on top,
+// also when the page that sends it is gone.
+const mockPage = { name: 'Work' };
+let mockPages;
+// What the page wants to hear of, such as a swipe that takes it away.
+const mockListeners = {};
+jest.mock('@react-navigation/native', () => {
+  const navigation = {
+    addListener: (event, run) => {
+      mockListeners[event] = run;
+      return () => delete mockListeners[event];
+    },
+    dispatch: action => action(mockPages),
+    isFocused: () => mockPages.at(-1) === mockPage,
+    push: (name, params) => {
+      mockPush(name, params);
+      mockPages.push({ name, params });
+    },
+  };
+  return {
+    StackActions: {
+      push: (name, params) => pages => pages.push({ name, params }),
+      replace: (name, params) => pages => pages.splice(-1, 1, { name, params }),
+    },
+    useFocusEffect: effect => require('react').useEffect(effect, [effect, mockVisit]),
+    useNavigation: () => navigation,
+  };
+});
+jest.mock('@react-native-async-storage/async-storage', () => ({ getItem: async () => null }));
+jest.mock('../../main/components/common/AppModal', () => 'Modal');
+jest.mock('../../main/components/common/FourSquare', () => 'FourSquare');
+jest.mock('../../main/components/common/Popover', () => 'Popover');
+jest.mock('../../main/components/Library/BookDetailsModal', () => 'BookDetailsModal');
+jest.mock('../../main/components/WorkScreen/CategorySelectionModal', () => 'CategorySelectionModal');
+jest.mock('../../main/components/WorkScreen/DescriptionComponent', () => ({ WorkDescription: 'WorkDescription' }));
+jest.mock('../../main/components/WorkScreen/confirmRemoval', () => ({}));
+jest.mock('../../main/components/WorkScreen/useChapterTitle', () => ({ resultsRevision: () => '', useChapterTitle: () => null }));
+jest.mock('../../main/downloads/DownloadManager', () => ({}));
+jest.mock('../../main/downloads/DownloadQueue', () => ({ getDownloadQueue: async () => [] }));
+jest.mock('../../main/downloads/Downloader', () => ({ isDownloaded: async () => false }));
+jest.mock('../../main/screens/translation/WholeWorkPanel', () => {
+  const state = { reload: () => {}, translated: new Set() };
+  return { WholeWorkDialog: 'WholeWorkDialog', WholeWorkStrip: 'WholeWorkStrip', useWholeWork: () => state };
+});
+let mockSummary;
+jest.mock('../../main/screens/translation/resultTranslation', () => ({
+  ResultTitle: 'ResultTitle',
+  showsResult: (original, translation) => Boolean(translation),
+  useResultTranslation: () => ({ madeBy: [], summary: mockSummary }),
+  workLanguage: () => 'en',
+}));
+jest.mock('../../main/screens/translation/tagTranslation', () => {
+  const translations = new Map();
+  return { TagAttribution: 'TagAttribution', TagText: 'TagText', useTagTranslations: jest.fn(() => translations) };
+});
+jest.mock('../../main/storage/categories', () => ({ DEFAULT_CATEGORY: 'Default', loadCategories: async () => ['Default'] }));
+jest.mock('../../main/storage/dao/WorkDAO', () => ({}));
+jest.mock('../../main/storage/jsonSettings', () => ({ getJsonSettings: async () => ({}), updateJsonSettings: () => {} }));
+jest.mock('../../main/translation/chapterName', () => ({}));
+jest.mock('../../main/translation/configStore', () => ({ loadTranslationSettings: async () => ({}) }));
+jest.mock('../../main/translation/readerPrefs', () => ({ loadReaderPrefs: async () => ({}) }));
+jest.mock('../../main/utils/dialogInsets', () => ({ useDialogInsets: () => ({ top: 0, right: 0, bottom: 0, left: 0 }) }));
+jest.mock('../../main/utils/inAppBrowser', () => ({}));
+jest.mock('../../main/utils/saveAs', () => ({}));
+jest.mock('../../main/utils/shell', () => ({ useContentWidth: () => 390 }));
+let mockDetails = 0;
+jest.mock('../../main/utils/wideLayout', () => ({ PAGE_PADDING: 24, useWideLayout: () => ({ workDetails: mockDetails }) }));
+jest.mock('../../main/web/download/exportWork', () => ({}));
+jest.mock('../../main/web/other/bookmarks', () => ({}));
+jest.mock('../../main/web/other/bookmarkVisibility', () => ({}));
+jest.mock('../../main/web/other/kudoRequest', () => jest.fn());
+jest.mock('../../main/web/other/markedLater', () => ({}));
+jest.mock('../../main/web/pauseNotice', () => ({}));
+const mockFetchChapter = jest.fn(async () => '<p>Dear M.</p>');
+jest.mock('../../main/web/worksScreen/fetchChapter', () => ({ fetchChapterWithTheme: (...given) => mockFetchChapter(...given) }));
+let mockWork;
+jest.mock('../../main/web/worksScreen/fetchWork', () => ({ fetchWorkFromWorkID: async () => mockWork }));
+
+const WORK = {
+  id: '900002',
+  title: 'Letters from the Fog',
+  author: 'nightferry',
+  description: 'A letter without a name.',
+  tags: Array.from({ length: 40 }, (_, i) => `Tag ${i + 1}`),
+  rating: 'Explicit',
+  warnings: ['Major Character Death'],
+  category: 'M/M',
+  words: 610692,
+  currentChapter: 3,
+  chapterCount: 3,
+  kudos: 1968,
+  bookmarks: 744,
+  hits: 88140,
+  updated: Date.UTC(2026, 10, 2),
+  language: 'English',
+  chapters: [1, 2, 3].map(number => ({ id: number, number, name: `${number}. Part ${number}` })),
+};
+let tree;
+const openTagSearch = jest.fn();
+const params = {
+  workId: '900002',
+  currentTheme: {},
+  libraryDAO: { isInLibrary: async () => false },
+  // Nothing read yet.
+  progressDAO: new ProgressDAO({ executeSql: async () => [{ rows: { length: 0 } }] }),
+  workDAO: { get: async () => WORK },
+  openTagSearch,
+};
+const draw = () => act(async () => tree.update(<ChapterInfoScreen route={{ params }} />));
+
+const textOf = node => {
+  if (typeof node === 'string') return node;
+  if (node.type === 'TagText') return node.props.tag;
+  if (node.type === 'ResultTitle') return node.props.original;
+  if (node.type === 'WorkDescription') return node.props.translation ?? node.props.work.description;
+  return node.children.map(textOf).join('');
+};
+// The texts from the top to the bottom, one for each piece on show.
+const PIECES = ['Text', 'TagText', 'ResultTitle', 'WorkDescription'];
+const texts = node => {
+  if (typeof node === 'string') return [];
+  if (PIECES.includes(node.type)) return [textOf(node)];
+  return node.children.flatMap(texts);
+};
+const scrollViews = () => tree.root.findAllByType('ScrollView');
+const list = () => scrollViews().find(({ props }) => props.testID === 'chapters');
+// The other one with something to pull down; the menus have none.
+const beside = () => scrollViews().find(({ props }) => props.refreshControl);
+const button = label =>
+  tree.root
+    .findAllByType('TouchableOpacity')
+    .find(node => node.props.accessibilityLabel === label || textOf(node) === label);
+const sheet = () => tree.root.findByType('BookDetailsModal').props;
+const layout = (view, size) => act(() => view.props.onLayout({ nativeEvent: { layout: size } }));
+
+beforeEach(async () => {
+  jest.clearAllMocks();
+  mockDetails = 0;
+  mockWork = WORK;
+  mockSummary = undefined;
+  mockDrawn = undefined;
+  mockPages = [{ name: 'Main' }, mockPage];
+  await act(async () => {
+    tree = create(<ChapterInfoScreen route={{ params }} />);
+  });
+});
+afterEach(() => act(() => tree.unmount()));
+
+const FACTS = [
+  '610,692\u00a0words · 3/3\u00a0chapters · Complete',
+  expect.stringMatching(/^English · Updated \S+$/),
+  '1,968\u00a0likes · 744\u00a0bookmarks · 88,140\u00a0hits',
+];
+
+test('on a phone everything AO3 says of the work stands above its chapters', () => {
+  const shown = texts(list());
+  const [title, author, facts] = shown;
+  expect([title, author]).toEqual(['Letters from the Fog', 'by nightferry']);
+  expect(facts.split('\n')).toEqual(FACTS);
+  expect(shown.slice(3)).toEqual([
+    'Start reading',
+    'A letter without a name.',
+    ...WORK.tags.slice(0, 6),
+    'See all tags (40)',
+    'Rating',
+    'Explicit',
+    'Warnings',
+    'Major Character Death',
+    'Categories',
+    'M/M',
+    'Chapters',
+    '3 chapters',
+    'Newest first',
+    '3. Part 3',
+    '2. Part 2',
+    '1. Part 1',
+  ]);
+  // A screen reader goes from heading to heading, past all that stands above the chapters.
+  const heading = list().findAllByType('Text').find(node => textOf(node) === 'Chapters');
+  expect(heading.props.accessibilityRole).toBe('header');
+});
+
+test('a translated summary takes the place of the original', async () => {
+  mockSummary = 'Une lettre sans nom.';
+  await draw();
+  expect(texts(list())[4]).toBe('Une lettre sans nom.');
+});
+
+test('a chapter opens with its own place, the button to read with that of the next one', async () => {
+  const opened = async label => {
+    await act(async () => button(label).props.onPress());
+    const [page, { initialChapterData }] = mockPush.mock.lastCall;
+    mockPages.pop();
+    return [page, initialChapterData.chapterId, initialChapterData.chapterIndex];
+  };
+  expect(await opened('2. Part 2')).toEqual(['Reader', 2, 1]);
+  expect(await opened('Start reading')).toEqual(['Reader', 1, 0]);
+});
+
+test('nothing of it hides behind a button any more', () => {
+  expect(button('Add to Library')).toBeDefined();
+  expect(button('More Info')).toBeUndefined();
+});
+
+test('all tags open in their sheet, and a tap on one searches for it', () => {
+  expect(sheet()).toMatchObject({ isOpen: false, mode: 'allTags' });
+  act(() => button('See all tags (40)').props.onPress());
+  expect(sheet()).toMatchObject({ isOpen: true, mode: 'allTags' });
+  expect(sheet().book).toMatchObject({ id: '900002', title: 'Letters from the Fog', tags: WORK.tags });
+  act(() => sheet().openTagSearch('Tag 9'));
+  act(() => sheet().onClose());
+  expect(sheet().isOpen).toBe(false);
+  act(() => button('Tag 2').props.onPress());
+  expect(openTagSearch.mock.calls).toEqual([['Tag 9'], ['Tag 2']]);
+});
+
+test('on a wide window it stands beside them, with the numbers in its table', async () => {
+  mockDetails = 400;
+  await draw();
+  const shown = texts(beside());
+  expect(shown).toContain('88,140');
+  expect(shown).toContain('See all tags (40)');
+  expect(shown.join('\n')).not.toContain('Updated ');
+  expect(texts(list())).toEqual(['3. Part 3', '2. Part 2', '1. Part 1']);
+  expect(list().props.maintainVisibleContentPosition).toBeUndefined();
+  expect(tree.root.findAllByProps({ children: 'Chapters' })).not.toHaveLength(0);
+});
+
+test('its tags are translated once, wherever they stand', async () => {
+  const asked = () => useTagTranslations.mock.lastCall[0];
+  expect(asked()).toEqual(WORK.tags.slice(0, 6));
+  mockDetails = 400;
+  await draw();
+  expect(asked()).toEqual(WORK.tags.slice(0, 12));
+  // The page asks, not the part that is drawn anew when it moves.
+  expect(useTagTranslations.mock.results.length).toBeGreaterThan(0);
+  expect(tree.root.findAllByProps({ translations: useTagTranslations.mock.results.at(-1).value })).not.toHaveLength(0);
+});
+
+describe('what takes long to load', () => {
+  const pages = () => mockPages.map(({ name }) => name);
+  const chapter = () => mockPages.at(-1).params.initialChapterData.chapterIndex;
+  const openAt = loadChapter =>
+    act(async () => {
+      tree.unmount();
+      tree = create(<ChapterInfoScreen route={{ params: { ...params, loadChapter } }} />);
+    });
+  // Not to be waited for: that would take until the chapter is there.
+  const press = label =>
+    act(async () => {
+      button(label).props.onPress();
+    });
+  const leave = () =>
+    act(() => {
+      mockPages.pop();
+      tree.unmount();
+    });
+  // The next chapter asked for comes only when the function returned is called.
+  const slow = () => {
+    let arrive;
+    mockFetchChapter.mockReturnValueOnce(new Promise(resolve => (arrive = resolve)));
+    return () => act(async () => arrive('<p>Dear M.</p>'));
+  };
+  // iOS tells of a swipe as it begins. The page is on top until the swipe has taken it away.
+  const swipe = () => act(() => mockListeners.transitionStart?.({ data: { closing: true } }));
+
+  describe.each([
+    ['a work opened at a chapter, as from the history', () => openAt(1)],
+    ['a chapter tapped', () => press('2. Part 2')],
+  ])('%s', (_, start) => {
+    test('shows the chapter over the page of the work', async () => {
+      const arrive = slow();
+      await start();
+      expect(pages()).toEqual(['Main', 'Work']);
+      await arrive();
+      expect(pages()).toEqual(['Main', 'Work', 'Reader']);
+      expect(chapter()).toBe(1);
+    });
+
+    test('opens nothing for whoever has gone back', async () => {
+      const arrive = slow();
+      await start();
+      leave();
+      await arrive();
+      expect(pages()).toEqual(['Main']);
+    });
+
+    test('leaves a page alone that was opened meanwhile, with the work under it', async () => {
+      const arrive = slow();
+      await start();
+      mockPages.push({ name: 'User' });
+      await arrive();
+      expect(pages()).toEqual(['Main', 'Work', 'User']);
+      expect(mockPages[1]).toBe(mockPage);
+      expect(button('Start reading')).toBeDefined();
+    });
+
+    test('opens nothing while the page is swiped away, nor once it is gone', async () => {
+      const arrive = slow();
+      await start();
+      swipe();
+      await arrive();
+      expect(pages()).toEqual(['Main', 'Work']);
+      leave();
+      await act(async () => {});
+      expect(pages()).toEqual(['Main']);
+    });
+
+    test('opens the chapter after all when the swipe is given up', async () => {
+      const arrive = slow();
+      await start();
+      swipe();
+      await arrive();
+      await act(async () => mockListeners.gestureCancel?.());
+      expect(pages()).toEqual(['Main', 'Work', 'Reader']);
+    });
+  });
+
+  test('a work that was left asks for no chapter', async () => {
+    let arrive;
+    mockWork = new Promise(resolve => (arrive = resolve));
+    await openAt(1);
+    leave();
+    await act(async () => arrive(WORK));
+    expect(pages()).toEqual(['Main']);
+    expect(mockFetchChapter).not.toHaveBeenCalled();
+  });
+
+  test('of two chapters tapped the last one opens, whichever comes first', async () => {
+    const second = slow();
+    await press('2. Part 2');
+    const third = slow();
+    await press('3. Part 3');
+    await second();
+    expect(pages()).toEqual(['Main', 'Work']);
+    await third();
+    expect(pages()).toEqual(['Main', 'Work', 'Reader']);
+    expect(chapter()).toBe(2);
+  });
+
+  test('a chapter tapped twice opens once, as soon as it is there', async () => {
+    const [first, again] = [slow(), slow()];
+    await press('2. Part 2');
+    await press('2. Part 2');
+    await first();
+    expect(pages()).toEqual(['Main', 'Work', 'Reader']);
+    // Back from the reader before the second one has come.
+    mockPages.pop();
+    await again();
+    expect(pages()).toEqual(['Main', 'Work']);
+  });
+
+  test('nor does it open twice when both come during a swipe that is given up', async () => {
+    const [first, again] = [slow(), slow()];
+    await press('2. Part 2');
+    await press('2. Part 2');
+    swipe();
+    await first();
+    await again();
+    await act(async () => mockListeners.gestureCancel?.());
+    expect(pages()).toEqual(['Main', 'Work', 'Reader']);
+  });
+
+  test('chapters open again after the way back from the reader', async () => {
+    await press('2. Part 2');
+    // Covered by the reader, and then on top again.
+    act(() => mockListeners.transitionStart?.({ data: { closing: true } }));
+    mockPages.pop();
+    act(() => mockListeners.transitionStart?.({ data: { closing: false } }));
+    await press('3. Part 3');
+    expect(chapter()).toBe(2);
+  });
+});
+
+describe('its tags are looked up again', () => {
+  const revision = () => useTagTranslations.mock.lastCall[1].revision;
+
+  test('each time the reader comes back', async () => {
+    const first = revision();
+    await draw();
+    expect(revision()).toBe(first);
+    mockVisit += 1;
+    await draw();
+    expect(revision()).not.toBe(first);
+  });
+
+  test('with Refresh, which shows what AO3 says of the work by now', async () => {
+    const first = revision();
+    mockWork = { ...WORK, kudos: 1969 };
+    await act(async () => list().props.refreshControl.props.onRefresh());
+    expect(texts(list())[2]).toContain('1,969\u00a0likes');
+    expect(revision()).not.toBe(first);
+  });
+});
+
+describe('the place in the chapters', () => {
+  const views = () => list().findAll(({ type, props }) => type === 'View' && props.onLayout);
+  const measure = (info, heading) => {
+    const [work, details, chapters] = views();
+    layout(details, { y: 330, height: info - 346 });
+    layout(work, { y: 0, height: info });
+    layout(chapters, { y: 0, height: heading });
+  };
+  const scroll = y => act(() => list().props.onScroll({ nativeEvent: { contentOffset: { y } } }));
+  const offsets = () => mockScrollToOffset.mock.calls.map(([{ offset, animated }]) => (animated ? 'animated' : offset));
+  const held = () => list().props.maintainVisibleContentPosition.minIndexForVisible;
+
+  test('stays while tags and titles are translated above it, but not while the summary is in sight', () => {
+    measure(640, 50);
+    scroll(200);
+    expect(held()).toBe(0);
+    scroll(420);
+    expect(held()).toBe(1);
+    // Which is the heading: the chapters turned round under it do not take the page with them.
+    act(() => button('Newest first').props.onPress());
+    expect(held()).toBe(1);
+    expect(texts(list()).slice(-3)).toEqual(['1. Part 1', '2. Part 2', '3. Part 3']);
+    expect(offsets()).toEqual([]);
+    // From 17 on Android may keep the last step of a fling to itself, and it counts only the rows
+    // it has not taken out: with the work gone, the first chapter would be held.
+    expect(list().props).toMatchObject({ scrollEventThrottle: 16, removeClippedSubviews: false });
+  });
+
+  test('stays when the window is made wider and narrower', async () => {
+    measure(640, 50);
+    scroll(1000);
+    mockDetails = 400;
+    await draw();
+    expect(offsets()).toEqual([310]);
+    scroll(310);
+    mockDetails = 0;
+    await draw();
+    // Of another height now. The place holds until both parts are measured.
+    const [work, , heading] = views();
+    layout(work, { y: 0, height: 700 });
+    scroll(1060);
+    expect(offsets()).toEqual([310]);
+    layout(heading, { y: 0, height: 60 });
+    expect(offsets()).toEqual([310, 1070]);
+    // Only once: what grows later is not a move of the page.
+    layout(work, { y: 0, height: 740 });
+    expect(offsets()).toHaveLength(2);
+  });
+
+  test('stays too where the parts are measured before the page has heard of the change', async () => {
+    mockDetails = 400;
+    await draw();
+    scroll(310);
+    mockDetails = 0;
+    mockDrawn = () => {
+      mockDrawn = undefined;
+      const [work, , heading] = views();
+      work.props.onLayout({ nativeEvent: { layout: { y: 0, height: 700 } } });
+      heading.props.onLayout({ nativeEvent: { layout: { y: 0, height: 60 } } });
+    };
+    await draw();
+    expect(offsets().at(-1)).toBe(1070);
+  });
+
+  test('the top of the chapters becomes the top of the page', async () => {
+    mockDetails = 400;
+    await draw();
+    scroll(0);
+    mockDetails = 0;
+    await draw();
+    measure(640, 50);
+    expect(offsets().at(-1)).toBe(0);
+  });
+
+  test('from inside the part above them, the wide window shows the first chapter', async () => {
+    measure(640, 50);
+    scroll(100);
+    mockDetails = 400;
+    await draw();
+    expect(offsets()).toEqual([0]);
+  });
+});
+
+test('a work with little to say', async () => {
+  mockWork = { ...WORK, tags: [], warnings: [], category: 'None', language: null, currentChapter: 1, chapterCount: 1 };
+  mockWork.chapters = WORK.chapters.slice(0, 1);
+  await act(async () => tree.update(<ChapterInfoScreen key="another" route={{ params }} />));
+  const shown = texts(list());
+  expect(shown[2].split('\n')[1]).toMatch(/^Updated \S+$/);
+  expect(shown.slice(5)).toEqual(['Rating', 'Explicit', 'Chapters', '1 chapter', '1. Part 1']);
+  expect(button('See all tags (0)')).toBeUndefined();
+});
