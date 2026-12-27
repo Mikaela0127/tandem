@@ -480,7 +480,12 @@ export function useChapterTranslation({ webViewRef, workId, chapterID, chapterKe
           scope: 'work',
           scopeKey: String(workId),
         }));
-      await store.addEntry(id, { source, target, kind: entry.kind, caseSensitive: true });
+      // Of two entries for a name the first counts: a second one would change nothing.
+      const [first] = (own ? await store.listEntries(id) : [])
+        .filter(e => e.source === source || (!e.caseSensitive && e.source.toLowerCase() === source.toLowerCase()))
+        .sort((a, b) => a.id - b.id);
+      if (first) await store.updateEntry(first.id, { ...first, target, kind: entry.kind });
+      else await store.addEntry(id, { source, target, kind: entry.kind, caseSensitive: true });
       setAddName(null);
       await reloadGlossary();
       Toast.show({ type: 'success', text1: t('glossary_reader_added', { source }) });

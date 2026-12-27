@@ -73,6 +73,8 @@ jest.mock('../../main/screens/translation/estimateText', () => ({ estimateLines:
 jest.mock('../../main/translation/glossary/candidates', () => ({ nameCandidates: () => ['Harry'] }));
 jest.mock('../../main/translation/attribution', () => ({ providerNeedsGoogleAttribution: () => false }));
 
+import { nodeDb } from './helpers/nodeDb';
+import { GlossaryStore } from '../../main/translation/glossary/store';
 import { useChapterTranslation } from '../../main/screens/translation/useChapterTranslation';
 import { activeRuntime } from '../../main/translation/runtime';
 import { translationCache } from '../../main/translation/cacheDb';
@@ -664,6 +666,36 @@ describe('the glossary', () => {
       expect(store.createGlossary).toHaveBeenCalledTimes(1);
       expect(store.addEntry).toHaveBeenCalledTimes(1);
       expect(store.addEntry).toHaveBeenCalledWith(1, { source: 'Harry', target: 'Harry', kind: 'keep', caseSensitive: true });
+    } finally {
+      nowSpy.mockRestore();
+    }
+  });
+
+  it.each([
+    ['as it was added from the reader', { source: 'Harry', caseSensitive: true, note: null }],
+    ['as it was written in the list, in any letter case', { source: 'harry', caseSensitive: false, note: 'the hero' }],
+  ])('a name that is in the list already (%s) gets the new translation, not a second entry', async (_name, old) => {
+    const store = new GlossaryStore(nodeDb());
+    await store.ensureSchema();
+    const id = await store.createGlossary({ name: 'Work', scope: 'work', scopeKey: '7' });
+    await store.addEntry(id, { target: '黑利', kind: 'name', ...old });
+    glossaryStore.mockResolvedValue(store);
+    let now = 1_000_000;
+    const nowSpy = jest.spyOn(Date, 'now').mockImplementation(() => now);
+    try {
+      await mount();
+      await pageReady();
+      await act(async () => hook.onMessage({ type: 'tr:longpress', key: '7:11', seg: 2 }));
+      now += 1000;
+      await act(async () => pressable('glossary_reader_add').props.onPress());
+      const field = label => renderer.root.findByProps({ accessibilityLabel: label });
+      await act(async () => field('glossary_entry_source').props.onChangeText('Harry'));
+      await act(async () => field('glossary_entry_target').props.onChangeText('哈利'));
+      await act(async () => pressable('glossary_reader_save').props.onPress());
+      await flush();
+      const entries = await store.listEntries(id);
+      expect(entries).toEqual([expect.objectContaining({ ...old, target: '哈利', kind: 'name' })]);
+      expect(entries).toHaveLength(1);
     } finally {
       nowSpy.mockRestore();
     }
