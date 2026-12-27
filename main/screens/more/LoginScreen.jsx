@@ -18,6 +18,7 @@ import {
   getCredsToken,
   getUsername,
   hasSavedPassword,
+  runAll,
   setCredsPasswd,
   setLastLogin,
   setUsernameOnly,
@@ -132,12 +133,10 @@ const LoginScreen = ({ route }) => {
       if (sessionToken) {
         await keepLogin(sessionToken);
 
-        if (rememberPassword) {
-          await setCredsPasswd(username, password);
-        } else {
-          await deleteCredsPasswd();
-          await setUsernameOnly(username);
-        }
+        // Signed in, whatever comes of the password: the reader can say no to the fingerprint, and a
+        // device without a lock keeps none.
+        const kept = rememberPassword && (await setCredsPasswd(username, password).then(() => true, () => false));
+        if (!kept) await runAll([deleteCredsPasswd, () => setUsernameOnly(username)]).catch(() => {});
 
         setIsLoggedIn(true);
         await setLastLogin();

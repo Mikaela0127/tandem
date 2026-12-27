@@ -2,8 +2,14 @@
 import React from 'react';
 import { act, create } from 'react-test-renderer';
 import LoginScreen from '../../main/screens/more/LoginScreen';
-import { getCredsToken } from '../../main/storage/Credentials';
-import { validateCookie } from '../../main/web/account/login';
+import {
+  deleteCredsPasswd,
+  getCredsToken,
+  setCredsPasswd,
+  setLastLogin,
+  setUsernameOnly,
+} from '../../main/storage/Credentials';
+import login, { keepLogin, validateCookie } from '../../main/web/account/login';
 
 global.IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -26,11 +32,20 @@ jest.mock('../../main/app', () => ({ AppContext: require('react').createContext(
 jest.mock('../../main/components/common/AppModal', () => 'Modal');
 jest.mock('../../main/components/common/BackButton', () => 'BackButton');
 jest.mock('../../main/components/CustomAlert', () => 'CustomAlert');
-jest.mock('../../main/storage/Credentials', () => ({ getCredsToken: jest.fn() }));
+jest.mock('../../main/storage/Credentials', () => ({
+  deleteCredsPasswd: jest.fn(async () => {}),
+  getCredsToken: jest.fn(),
+  runAll: async steps => { for (const step of steps) await step(); },
+  setCredsPasswd: jest.fn(async () => {}),
+  setLastLogin: jest.fn(async () => {}),
+  setUsernameOnly: jest.fn(async () => {}),
+}));
 jest.mock('../../main/utils/tablet', () => ({ column: null, IS_TABLET: false, get IS_MAC() { return mockMac; } }));
 jest.mock('../../main/utils/tokens', () => ({ dialogShadow: {}, hairline: 1, radius: {} }));
 jest.mock('../../main/utils/windowSize', () => ({ useTextScale: () => 1 }));
-jest.mock('../../main/web/account/login', () => ({ __esModule: true, default: jest.fn(), validateCookie: jest.fn() }));
+jest.mock('../../main/web/account/login', () => ({
+  __esModule: true, default: jest.fn(), keepLogin: jest.fn(async () => {}), validateCookie: jest.fn(),
+}));
 jest.mock('../../main/web/account/logout', () => ({ logout: jest.fn() }));
 
 const refused = ({ orThrow } = {}) => (orThrow ? Promise.reject(new Error('refused')) : Promise.resolve(null));
@@ -89,4 +104,62 @@ test('a phone whose store cannot be read shows the form, as before', async () =>
   getCredsToken.mockImplementation(refused);
   expect(await shows()).toBe('the form');
   expect(validateCookie).not.toHaveBeenCalled();
+});
+
+describe('logging in', () => {
+  // Types a name and a password, asks for the password to be kept or not, and says what the page tells then.
+  const logIn = async ({ keepPassword }) => {
+    let tree;
+    getCredsToken.mockImplementation(none);
+    await act(async () => {
+      tree = create(<LoginScreen route={{}} />);
+    });
+    const press = label => act(async () => {
+      const text = tree.root.findAllByProps({ children: label }).at(-1);
+      let node = text;
+      while (!node.props.onPress) node = node.parent;
+      await node.props.onPress();
+    });
+    const [name, password] = tree.root.findAllByType('TextInput');
+    act(() => {
+      name.props.onChangeText('reader');
+      password.props.onChangeText('made up');
+    });
+    if (keepPassword) await press('screen_account_remember_password');
+    await press('screen_account_login');
+    const { title, message } = tree.root.findByType('CustomAlert').props;
+    const canLogOut = tree.root.findAllByProps({ children: 'screen_account_logout' }).length > 0;
+    act(() => tree.unmount());
+    return { title, message, canLogOut };
+  };
+  const done = { title: 'general_success', message: 'screen_account_login_success', canLogOut: true };
+
+  beforeEach(() => login.mockResolvedValue('token'));
+
+  test('keeps the password when the reader asks for it', async () => {
+    expect(await logIn({ keepPassword: true })).toEqual(done);
+    expect(setCredsPasswd).toHaveBeenCalledWith('reader', 'made up');
+    expect(deleteCredsPasswd).not.toHaveBeenCalled();
+  });
+
+  test('works also when the reader then says no to the fingerprint: only the password is not kept, nor an older one', async () => {
+    setCredsPasswd.mockRejectedValueOnce(new Error('cancelled'));
+    expect(await logIn({ keepPassword: true })).toEqual(done);
+    expect(deleteCredsPasswd).toHaveBeenCalledTimes(1);
+    expect(setUsernameOnly).toHaveBeenCalledWith('reader');
+    expect(setLastLogin).toHaveBeenCalledTimes(1);
+  });
+
+  test('works also when nothing of the name can be kept', async () => {
+    setUsernameOnly.mockRejectedValueOnce(new Error('keychain'));
+    expect(await logIn({ keepPassword: false })).toEqual(done);
+  });
+
+  test('fails when the login itself cannot be kept', async () => {
+    keepLogin.mockRejectedValueOnce(new Error('refused'));
+    expect(await logIn({ keepPassword: true })).toEqual({
+      title: 'screen_account_login_failed', message: 'screen_account_login_failed_generic', canLogOut: false,
+    });
+    expect(setCredsPasswd).not.toHaveBeenCalled();
+  });
 });

@@ -2,7 +2,6 @@ import * as Keychain from './keychain';
 import CookieManager from '@react-native-cookies/cookies';
 import { Platform } from 'react-native';
 import i18n from 'i18next';
-import { IS_MAC } from '../utils/tablet';
 
 const TIMESTAMP_SERVICE = 'creds_timestamp';
 
@@ -121,8 +120,8 @@ export async function setCredsToken(token) {
     console.log('Token successfully stored');
   } catch (error) {
     console.error('Failed to store token:', error);
-    // The reader has said no to the keychain, and is told that the login failed: then nobody is signed in.
-    if (IS_MAC) await clearAllCookies().catch(e => console.error('Failed to clear the cookies:', e));
+    // The reader is told that the login failed: then nobody is signed in.
+    await clearAllCookies().catch(e => console.error('Failed to clear the cookies:', e));
     throw error; // Re-throw to allow calling function to handle
   }
 }
