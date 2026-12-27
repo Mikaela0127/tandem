@@ -156,6 +156,20 @@ test('one that is drawn just as the answer comes is not left busy', async () => 
   expect(looks).toEqual([true, false]);
 });
 
+test('one that is drawn while the history is still asked about earlier kudos fills too', async () => {
+  sendKudo.mockResolvedValue('before');
+  // The statements run in their order, when the test says so.
+  const run = db.executeSql;
+  const waiting = [];
+  db.executeSql = (...statement) => new Promise(resolve => waiting.push(() => resolve(run(...statement))));
+  const page = open('7');
+  await page.tap();
+  const next = open('7', { remembered: true });
+  while (waiting.length > 0) await act(async () => waiting.shift()());
+  expect([page, next].map(one => one.look())).toEqual([GIVEN, GIVEN]);
+  expect(kept()).toEqual([['7', 5000]]);
+});
+
 test('an answer that never comes does not keep it busy for ever', async () => {
   jest.useFakeTimers({ doNotFake: ['Date'] });
   later();
