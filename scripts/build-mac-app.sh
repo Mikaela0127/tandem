@@ -10,7 +10,8 @@
 # Anything after the script's name goes to xcodebuild.
 set -euo pipefail
 
-root="$(cd "$(dirname "$0")/.." && pwd)"
+# The compiler writes the real path, also when the folder is reached through a link.
+root="$(cd "$(dirname "$0")/.." && pwd -P)"
 derived="${DERIVED_DATA:-$root/ios/build/mac}"
 identity="${IDENTITY:--}"
 pods="$root/ios/Pods"
