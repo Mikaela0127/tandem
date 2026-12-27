@@ -4,6 +4,7 @@ import {
   deleteCredsPasswd,
   deleteCredsToken,
   hasStoredPassword,
+  runAll,
   setCredsToken,
   setLastLogin,
   setUsernameOnly,
@@ -24,17 +25,14 @@ export const handleLogin = async (username, password) => {
   }
 
   try {
-    const sessionToken = await login(username, password);
+    const session = await login(username, password);
 
-    if (sessionToken) {
-      await keepLogin(sessionToken);
+    if (session) {
+      await keepLogin(session.token);
 
-      if (await hasStoredPassword()) {
-        await setCredsToken(sessionToken);
-      } else {
-        await deleteCredsPasswd();
-        await setUsernameOnly(username);
-      }
+      // Signed in, whatever comes of the name. A saved password stays.
+      const steps = (await hasStoredPassword()) ? [] : [deleteCredsPasswd];
+      await runAll([...steps, () => setUsernameOnly(session.name)]).catch(() => {});
 
       await setLastLogin();
       Toast.show({
@@ -75,6 +73,10 @@ export async function keepLogin(sessionToken) {
   }
 }
 
+// AO3 takes an e-mail address, too, but its pages go by the name: it leads to that of the reader then.
+const nameOf = (typed, url) => (typed.includes('@') && url.match(/\/users\/([^/?#]+)/)?.[1]) || typed;
+
+/** The session's token and the name of the reader. Null when AO3's answer shows no session. */
 export default async function login(username, password) {
   loginsStarted += 1;
   loginsInProgress += 1;
@@ -127,7 +129,7 @@ export default async function login(username, password) {
           const sessionMatch = trimmedCookie.match(/session=([^;]+)/);
           if (sessionMatch) {
             stranded = false;
-            return sessionMatch[1]; // Return the session cookie value
+            return { token: sessionMatch[1], name: nameOf(username, response.url) };
           }
         }
       }

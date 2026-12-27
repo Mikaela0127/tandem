@@ -1,5 +1,5 @@
 import i18n from 'i18next';
-import { getUsername } from '../../storage/Credentials';
+import { ownName } from '../account/ownName';
 import { looksSignedOut } from '../account/staleLogin';
 import { listOnPage } from '../browse/fetchWorks';
 import getUrl from '../requestManager';
@@ -7,7 +7,7 @@ import { AO3_USER_AGENT } from '../userAgent';
 import { pacedFetch } from '../pacedFetch';
 
 export async function fetchMarkedLater(page) {
-  const html = await getUrl(`https://archiveofourown.org/users/${await getUsername()}/readings?show=to-read&page=${page}`);
+  const html = await getUrl(`https://archiveofourown.org/users/${await ownName()}/readings?show=to-read&page=${page}`);
   const { works, hasMore } = listOnPage(html);
   // The list of one reader: to others AO3 sends another page.
   if (!works.length && looksSignedOut(html)) throw new Error(i18n.t('screen_read_later_error_not_logged_in'));

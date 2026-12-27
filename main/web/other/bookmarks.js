@@ -1,11 +1,11 @@
-import { getUsername } from '../../storage/Credentials';
+import { ownName } from '../account/ownName';
 import { listOnPage } from '../browse/fetchWorks';
 import getUrl from '../requestManager';
 import { AO3_USER_AGENT } from '../userAgent';
 import { pacedFetch } from '../pacedFetch';
 
 export async function fetchBookmarks(page, username, pseud, noWebview = false) {
-  const resolvedUsername = username || await getUsername();
+  const resolvedUsername = username || await ownName();
   const who = pseud ? `${resolvedUsername}/pseuds/${encodeURIComponent(pseud)}` : resolvedUsername;
   const url = `https://archiveofourown.org/users/${who}/bookmarks?page=${page}`;
   const { works, hasMore } = listOnPage(await getUrl(url, noWebview), 'bookmark blurb');

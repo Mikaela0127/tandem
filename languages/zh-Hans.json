@@ -1175,5 +1175,6 @@
   "ao3_page_unknown": "收到的页面不是 AO3 的。有些 Wi-Fi 要先登录才能上网，登录前会显示自己的页面。",
   "screen_storage_msg_clear_unused_cache": "将从此设备移除文库、阅读历史和点赞历史中都没有的已缓存作品。这些作品的阅读进度会一并删除，也不再计入统计。",
   "screen_work_msg_delete_all": "将从此设备移除这部作品所有已下载的章节。阅读进度会保留。",
-  "translation_advice_region": "这项服务不向你目前网络所在的地区开放。如果在用 VPN，请换一个地区，或改用其他服务。"
+  "translation_advice_region": "这项服务不向你目前网络所在的地区开放。如果在用 VPN，请换一个地区，或改用其他服务。",
+  "account_name_needed": "这个列表需要你的 AO3 用户名，但你是用电子邮件地址登录的。请在账户页面退出登录，然后重新登录。"
 }

@@ -97,7 +97,7 @@ const start = async ({ wait = true } = {}) => {
   if (wait) await turn();
   return {
     logout,
-    signIn: async password => keepLogin(await login('reader', password)),
+    signIn: async password => keepLogin((await login('reader', password)).token),
     signInAgain: () => handleLogin('reader', 'right'),
     openScreen: finishInterruptedLogout,
   };

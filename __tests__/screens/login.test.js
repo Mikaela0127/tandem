@@ -152,11 +152,13 @@ describe('logging in', () => {
   };
   const done = { title: 'general_success', message: 'screen_account_login_success', canLogOut: true };
 
-  beforeEach(() => login.mockResolvedValue('token'));
+  beforeEach(() => login.mockResolvedValue({ token: 'token', name: 'Reader_One' }));
 
   test('keeps the password when the reader asks for it', async () => {
     expect(await logIn({ keepPassword: true })).toEqual(done);
-    expect(setCredsPasswd).toHaveBeenCalledWith('reader', 'made up');
+    expect(keepLogin).toHaveBeenCalledWith('token');
+    // With the name that AO3 goes by.
+    expect(setCredsPasswd).toHaveBeenCalledWith('Reader_One', 'made up');
     expect(deleteCredsPasswd).not.toHaveBeenCalled();
   });
 
@@ -164,7 +166,7 @@ describe('logging in', () => {
     setCredsPasswd.mockRejectedValueOnce(new Error('cancelled'));
     expect(await logIn({ keepPassword: true })).toEqual(done);
     expect(deleteCredsPasswd).toHaveBeenCalledTimes(1);
-    expect(setUsernameOnly).toHaveBeenCalledWith('reader');
+    expect(setUsernameOnly).toHaveBeenCalledWith('Reader_One');
     expect(setLastLogin).toHaveBeenCalledTimes(1);
   });
 

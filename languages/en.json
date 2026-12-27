@@ -1142,5 +1142,6 @@
   "ao3_page_unknown": "This page did not come from AO3. Some Wi-Fi networks show a page of their own until you sign in to them.",
   "screen_storage_msg_clear_unused_cache": "Cached works that are not in your library, reading history or kudos history are removed from this device, with your reading progress in them and their share of the statistics.",
   "screen_work_msg_delete_all": "Every downloaded chapter of this work is removed from this device. Your reading progress stays.",
-  "translation_advice_region": "This provider does not serve the region your connection comes from. If you use a VPN, choose another region, or use another provider."
+  "translation_advice_region": "This provider does not serve the region your connection comes from. If you use a VPN, choose another region, or use another provider.",
+  "account_name_needed": "This list needs your AO3 username, and you logged in with an e-mail address. Log out on the page Account and log in again."
 }

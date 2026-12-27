@@ -129,15 +129,15 @@ const LoginScreen = ({ route }) => {
 
     setIsLoading(true);
     try {
-      const sessionToken = await login(username, password);
+      const session = await login(username, password);
 
-      if (sessionToken) {
-        await keepLogin(sessionToken);
+      if (session) {
+        await keepLogin(session.token);
 
         // Signed in, whatever comes of the password: the reader can say no to the fingerprint, and a
         // device without a lock keeps none.
-        const kept = rememberPassword && (await setCredsPasswd(username, password).then(() => true, () => false));
-        if (!kept) await runAll([deleteCredsPasswd, () => setUsernameOnly(username)]).catch(() => {});
+        const kept = rememberPassword && (await setCredsPasswd(session.name, password).then(() => true, () => false));
+        if (!kept) await runAll([deleteCredsPasswd, () => setUsernameOnly(session.name)]).catch(() => {});
 
         setIsLoggedIn(true);
         await setLastLogin();
