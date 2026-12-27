@@ -33,11 +33,12 @@ const typeOf = html =>
   /<style id="tdm-type-font">([^<]*)<\/style>\s*<style id="tdm-type">([^<]*)<\/style>\s*<\/head>/.exec(html).slice(1).join('');
 
 describe('reader page (createCompleteHtml)', () => {
-  test('a script policy comes first in <head>; images, styles, fonts and <base> stay open', async () => {
+  // The released app loads nothing over http, which the pictures of many older works are given with.
+  test('a policy comes first in <head>: no script, https for all; images, styles, fonts and <base> stay open', async () => {
     const html = await page('<p>x</p>');
     expect(html.indexOf(READER_PAGE_POLICY)).toBe(html.indexOf('<head>') + '<head>'.length + 3);
     expect(READER_PAGE_POLICY).toBe(
-      '<meta http-equiv="Content-Security-Policy" content="script-src \'none\'; object-src \'none\'">',
+      '<meta http-equiv="Content-Security-Policy" content="script-src \'none\'; object-src \'none\'; upgrade-insecure-requests">',
     );
     expect(html).toContain('<base href="https://archiveofourown.org" />');
   });

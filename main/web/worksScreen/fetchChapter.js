@@ -150,10 +150,11 @@ function getElementText(element) {
 
 // The page runs none of its own scripts: what the reader needs is injected by React
 // Native (injectedJavaScript, injectJavaScript), which a page policy does not cover.
-// First in <head>, ahead of anything from the chapter. Images, styles, fonts and
-// <base> stay unrestricted.
+// Pictures that the author put in with http:// are asked for with https: the phone loads
+// nothing without it. First in <head>, ahead of anything from the chapter. Images, styles,
+// fonts and <base> stay unrestricted.
 export const READER_PAGE_POLICY =
-  '<meta http-equiv="Content-Security-Policy" content="script-src \'none\'; object-src \'none\'">';
+  '<meta http-equiv="Content-Security-Policy" content="script-src \'none\'; object-src \'none\'; upgrade-insecure-requests">';
 
 // Without a smallest scale, Android gives the page's window the size of the whole page zoomed out, as
 // soon as a table or a line in it is too wide: a screen, a side and the end are not where they show then.
