@@ -316,15 +316,23 @@ describe('coming back to the reader', () => {
 });
 
 describe('the line of a halted chapter', () => {
-  const halted = async kind => {
+  const halted = async (kind, answer = 'halted', said = 'advice halted') => {
     await mount();
     await pageReady();
     await act(async () => {
-      sessions[0].halt(Object.assign(new Error('halted'), { kind }));
+      sessions[0].halt(Object.assign(new Error(answer), { kind }));
       createReaderSession.mock.calls[0][1].onProgress(sessions[0].progress());
     });
-    expect(lineTexts()).toEqual(['advice halted']);
+    expect(lineTexts()).toEqual([said]);
   };
+
+  it('says what the service says, without the rest of its answer', async () => {
+    await halted('rate_limit', '{"error": {"message": "Too fast", "code": "429"}}', 'advice Too fast');
+  });
+
+  it('says nothing of an answer that is a page', async () => {
+    await halted('network', '<html><body>502</body></html>', 'advice');
+  });
 
   it('offers to go on after too many requests, which no setting changes', async () => {
     await halted('rate_limit');

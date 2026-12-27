@@ -26,6 +26,7 @@ import { DEFAULT_COST_THRESHOLD, loadReaderPrefs, updateReaderPrefs } from '../.
 import { pricingFor } from '../../translation/pricing';
 import { batchOverheadTokens, calibratedOutputRatio, estimateChapter, needsApproval } from '../../translation/estimate';
 import { loadTranslationSettings } from '../../translation/configStore';
+import { messageIn } from '../../translation/providers/http';
 import { adviceFor } from '../../translation/setup';
 import { glossaryStore, loadGlossary, workContext } from './glossaryShared';
 import { estimateLines } from './estimateText';
@@ -47,6 +48,12 @@ const STYLES = ['plain', 'muted', 'bar'];
 // target language. runtime.ts compares configurations by the same JSON.
 function settingsSignature(config, target) {
   return JSON.stringify([config ?? null, target]);
+}
+
+function adviceLine(error, t) {
+  const { key, detail } = adviceFor(error);
+  const said = detail && messageIn(detail);
+  return said ? `${t(key)} ${said}` : t(key);
 }
 
 // The line's actions are bare text; this brings them to a comfortable touch size.
@@ -248,8 +255,7 @@ export function useChapterTranslation({ webViewRef, workId, chapterID, chapterKe
       // The session must match the settings or not run (see !rt above). A failed start
       // thus leaves no session, which is what makes coming back start again.
       stopSession();
-      const advice = adviceFor(e);
-      setStartError(advice.detail ? `${t(advice.key)} ${advice.detail}` : t(advice.key));
+      setStartError(adviceLine(e, t));
     }
   }, [workDAO, workId, workTitle, chapterID, sendTo, stopSession, t]);
 
@@ -510,9 +516,8 @@ export function useChapterTranslation({ webViewRef, workId, chapterID, chapterKe
     line = { text: startError, action: 'settings' };
   } else if (enabled && progress && progress.total > 0) {
     if (progress.error) {
-      const advice = adviceFor(progress.error);
       line = {
-        text: advice.detail ? `${t(advice.key)} ${advice.detail}` : t(advice.key),
+        text: adviceLine(progress.error, t),
         // Too many requests: only waiting helps, and then going on.
         action: progress.error.kind === 'rate_limit' ? 'resume' : 'settings',
       };

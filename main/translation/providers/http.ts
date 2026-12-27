@@ -51,6 +51,19 @@ export function redact(text: string, secrets: (string | undefined | null)[] = []
   return out;
 }
 
+// What a provider's answer says to a person, for a place with room for one line; undefined for data or a
+// page that says nothing. Not parsed: redact() may have cut the answer. Words are given back as they are.
+export function messageIn(answer: string): string | undefined {
+  if (!/^\s*[{[<]/.test(answer)) return answer;
+  const said = /"(?:message|error_msg|msg|detail|error)"\s*:\s*"((?:[^"\\]|\\.)+)/.exec(answer)?.[1];
+  if (said === undefined) return undefined;
+  try {
+    return redact(JSON.parse(`"${said}"`));
+  } catch {
+    return said;
+  }
+}
+
 // What redact() must remove for a request: the key, and the values of the reader's
 // own extra headers, which may hold gateway tokens (preset headers are public).
 export function requestSecrets(key: string | undefined | null, extraHeaders?: Record<string, string> | null): string[] {

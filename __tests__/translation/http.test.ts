@@ -6,6 +6,7 @@ import {
   joinUrl,
   kindForStatus,
   mergeHeaders,
+  messageIn,
   nextUtcMidnight,
   parseRetryAfter,
   readProviderKey,
@@ -254,6 +255,21 @@ describe('guardedFetch', () => {
     const same = guardedFetch((async () => reply('')) as unknown as typeof fetch);
     await expect(same('https://api.example.com/v1')).resolves.toBeDefined();
   });
+});
+
+test.each<[string, string, string | undefined]>([
+  ['OpenAI', '{"error": {"message": "Too fast\\nfor \\"you\\"", "code": "429"}}', 'Too fast\nfor "you"'],
+  ['Anthropic', '{"type":"error","error":{"type":"overloaded_error","message":"Overloaded"}}', 'Overloaded'],
+  ['a gateway', '{"error": "Unauthorized"}', 'Unauthorized'],
+  ['a list', '[{"error": {"code": 503, "message": "\\u4f60\\u597d"}}]', '你好'],
+  ['one that was cut', '{"error": {"message": "made-up fai…', 'made-up fai…'],
+  ['one cut within a sign', '{"message": "a \\u4f…', 'a \\u4f…'],
+  ['a key that was hidden by its escapes', '{"message": "bad key sk\\u002dabcdefghijklmnop"}', 'bad key [redacted]'],
+  ['data without a message', '{"code": 7}', undefined],
+  ['a page', '<html><body><h1>502 Bad Gateway</h1></body></html>', undefined],
+  ['words', 'Network request failed', 'Network request failed'],
+])('the message in an answer: %s', (_name, answer, message) => {
+  expect(messageIn(answer)).toBe(message);
 });
 
 describe('readProviderKey', () => {
