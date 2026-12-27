@@ -52,6 +52,12 @@ function settingsSignature(config, target) {
 // The line's actions are bare text; this brings them to a comfortable touch size.
 const ACTION_HIT_SLOP = { top: 12, bottom: 12, left: 6, right: 6 };
 
+// Whether a chapter is stopped, by the progress of its session and what it was `before`. The page's list
+// has to be there. A stop lasts until the question about the cost of going on is answered, and ends when
+// all of the chapter is translated.
+const staysStopped = (p, before) =>
+  p.total && !(before && p.approval) ? p.stopped && p.done < p.total : before;
+
 export function useChapterTranslation({ webViewRef, workId, chapterID, chapterKey, workTitle, workDAO, isIncognitoMode, theme, t, lineBottom = 16, onOpenMenu, onMenuAction }) {
   const navigation = useNavigation();
   const [enabled, setEnabled] = useState(false);
@@ -117,6 +123,8 @@ export function useChapterTranslation({ webViewRef, workId, chapterID, chapterKe
   // can say so, on the line or by switching translation on again. stoppedChapters.ts knows it when the
   // chapter is opened another time; this one is for another language, chosen while it is open.
   const stoppedRef = useRef(false);
+  // What the list of stopped chapters says of it, in the language of the running session.
+  const markedRef = useRef(false);
   // Translation was switched on in this chapter, and no session has been made since.
   const switchedOnRef = useRef(false);
   // Null while it is not known.
@@ -124,7 +132,10 @@ export function useChapterTranslation({ webViewRef, workId, chapterID, chapterKe
   incognitoRef.current = isIncognitoMode;
 
   const stopSession = useCallback(() => {
-    if (sessionRef.current) stoppedRef.current = sessionRef.current.progress().stopped;
+    if (sessionRef.current) {
+      const p = sessionRef.current.progress();
+      stoppedRef.current = staysStopped(p, p.total ? markedRef.current : p.stopped);
+    }
     sessionRef.current?.dispose();
     sessionRef.current = null;
     setProgress(null);
@@ -163,8 +174,8 @@ export function useChapterTranslation({ webViewRef, workId, chapterID, chapterKe
       sessionSignatureRef.current = settingsSignature(rt.config, rt.target);
       const name = stopName(workId, chapterID, rt.target);
       const mark = stopped => setStopped(name, stopped, incognitoRef.current === false);
-      let marked = isStopped(stoppedChapters, name);
-      if (switchedOnRef.current && marked) mark((marked = false));
+      markedRef.current = isStopped(stoppedChapters, name);
+      if (switchedOnRef.current && markedRef.current) mark((markedRef.current = false));
       switchedOnRef.current = false;
       const pricing = pricingFor(rt.providerId, rt.config.model);
       const overheadTokens = batchOverheadTokens({ target: rt.target, work, instructions: rt.config.instructions });
@@ -187,9 +198,8 @@ export function useChapterTranslation({ webViewRef, workId, chapterID, chapterKe
           send: command => sendTo(key, command),
           onProgress: p => {
             if (key === keyRef.current) setProgress(p);
-            // Before the page's list there is nothing to tell; wholly translated it is not stopped any more.
-            const stopped = p.total ? p.stopped && p.done < p.total : marked;
-            if (stopped !== marked) mark((marked = stopped));
+            const stopped = staysStopped(p, markedRef.current);
+            if (stopped !== markedRef.current) mark((markedRef.current = stopped));
           },
           onTermCheck: counts => {
             termStore.then(store => store?.recordChecks(counts)).catch(() => {});
@@ -205,7 +215,7 @@ export function useChapterTranslation({ webViewRef, workId, chapterID, chapterKe
           },
         },
       );
-      if (stoppedRef.current || marked) sessionRef.current.stop();
+      if (stoppedRef.current || markedRef.current) sessionRef.current.stop();
       awaitingSegmentsRef.current = true;
       sendTo(key, {
         cmd: 'init',

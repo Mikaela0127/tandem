@@ -47,12 +47,12 @@ let mockDb;
 jest.mock('../../main/translation/runtime', () => ({ activeRuntime: async () => mockRuntime }));
 jest.mock('../../main/translation/cacheDb', () => ({ translationCache: async () => mockDb }));
 jest.mock('../../main/translation/pricing', () => ({ pricingFor: () => null }));
-let mockAsks;
+let mockAsksFrom; // from this many paragraphs on the reader is asked about the cost
 jest.mock('../../main/translation/estimate', () => ({
   batchOverheadTokens: () => 0,
   calibratedOutputRatio: () => null,
-  estimateChapter: () => ({}),
-  needsApproval: () => mockAsks,
+  estimateChapter: ({ segments }) => segments,
+  needsApproval: segments => segments >= mockAsksFrom,
 }));
 jest.mock('../../main/translation/configStore', () => ({ loadTranslationSettings: async () => ({ activeId: 'c1', configs: [] }) }));
 jest.mock('../../main/translation/setup', () => ({ adviceFor: e => ({ key: 'advice', detail: e?.message }) }));
@@ -180,6 +180,11 @@ async function startApp() {
       await act(async () => hook.keys[0].run());
       await flush();
     },
+    async menu(label) {
+      const items = [].concat(hook.menu.props.children).flat();
+      await act(async () => items.find(item => item?.key === label).props.onPress());
+      await flush();
+    },
     async say(message) {
       await act(async () => hook.onMessage({ ...message, key: hook.key }));
       await flush();
@@ -230,7 +235,7 @@ beforeAll(() => {
 beforeEach(async () => {
   mockStore = new Map([['TranslationReaderPrefs', JSON.stringify({ works: { [WORK]: true } })]]);
   mockStorageFails = {};
-  mockAsks = false;
+  mockAsksFrom = Infinity;
   mockDb = nodeDb();
   sent = [];
   waiting = [];
@@ -286,7 +291,7 @@ describe('a chapter that the reader has stopped', () => {
   });
 
   it.each([...ways, restart])('counts "Not now" about the cost as stopped after %s', async (_, away) => {
-    mockAsks = true;
+    mockAsksFrom = 1;
     await app.open(11);
     await app.tap('translation_estimate_not_now');
     await away(11);
@@ -350,6 +355,35 @@ describe('a chapter that the reader has stopped', () => {
     await app.open(11);
     expect(app.line()).toBeUndefined();
     expect(list()).toEqual([]);
+    // Nor is it stopped in the next language that is chosen here.
+    app.speak('zh-Hant');
+    await app.reload();
+    expect(app.line()).toBe('translation_reader_progress');
+    expect(list()).toEqual([]);
+  });
+
+  // The chapter is loaded again too when the reader chooses another model.
+  it.each([...ways, restart, ['a page that is loaded again', () => app.reload()]])(
+    'stays stopped after %s while the question about translating it again is not answered',
+    async (_, away) => {
+      await stopAtTwo(11);
+      // All six would cost too much; the four that are left would not.
+      mockAsksFrom = 5;
+      await app.menu('translation_reader_retranslate_chapter');
+      expect(app.line()).toBeUndefined();
+      await away(11);
+      await expectStopped();
+    },
+  );
+
+  it('goes on after a yes to translating it again', async () => {
+    await stopAtTwo(11);
+    mockAsksFrom = 5;
+    await app.menu('translation_reader_retranslate_chapter');
+    await app.tap('translation_estimate_translate');
+    expect(list()).toEqual([]);
+    await finish();
+    expect(sent).toHaveLength(PARAGRAPHS);
   });
 
   it('is stopped in the language it was read in', async () => {
