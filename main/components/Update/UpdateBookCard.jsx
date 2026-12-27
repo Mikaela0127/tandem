@@ -129,13 +129,17 @@ const UpdateBookCard = ({ update, workDAO, theme, onPress, style }) => {
       return;
     }
 
+    setIsInQueue(true);
+    if (!(await addToDownloadQueue({ workId: update.workId, chapterId: update.chapterID }))) {
+      // The phone is too full to note it down.
+      setIsInQueue(false);
+      return;
+    }
+    // Only now: it is on one of the lists at any time.
     if (hasFailed) {
       await forgetFailedDownloads(update.chapterID);
       setHasFailed(false);
     }
-
-    setIsInQueue(true);
-    await addToDownloadQueue({ workId: update.workId, chapterId: update.chapterID });
     processQueue();
   };
 

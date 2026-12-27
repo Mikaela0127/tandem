@@ -238,16 +238,21 @@ const ChapterItem = React.memo(
         return;
       }
 
+      setIsInQueue(true);
+      const queued = await addToDownloadQueue({
+        workId: chapter.workId,
+        chapterId: chapter.id,
+      });
+      if (!queued) {
+        // The phone is too full to note it down.
+        setIsInQueue(false);
+        return;
+      }
+      // Only now: it is on one of the lists at any time.
       if (hasFailed) {
         await forgetFailedDownloads(chapter.id);
         setHasFailed(false);
       }
-
-      setIsInQueue(true);
-      await addToDownloadQueue({
-        workId: chapter.workId,
-        chapterId: chapter.id,
-      });
       processQueue();
     };
 

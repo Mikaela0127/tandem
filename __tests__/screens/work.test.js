@@ -82,7 +82,10 @@ jest.mock('@react-navigation/native', () => {
     useNavigation: () => navigation,
   };
 });
-jest.mock('@react-native-async-storage/async-storage', () => ({ getItem: async () => null }));
+let mockFailed;
+jest.mock('@react-native-async-storage/async-storage', () => ({
+  getItem: async key => (key === 'failedDownloads' ? JSON.stringify(mockFailed) : null),
+}));
 jest.mock('../../main/components/common/AppModal', () => 'Modal');
 jest.mock('../../main/components/common/FourSquare', () => 'FourSquare');
 jest.mock('../../main/components/common/Popover', () => 'Popover');
@@ -92,10 +95,10 @@ jest.mock('../../main/components/WorkScreen/DescriptionComponent', () => ({ Work
 jest.mock('../../main/components/WorkScreen/confirmRemoval', () => ({}));
 jest.mock('../../main/components/WorkScreen/useChapterTitle', () => ({ resultsRevision: () => '', useChapterTitle: () => null }));
 jest.mock('../../main/downloads/DownloadManager', () => ({ processQueue: async () => {} }));
-const mockQueue = jest.fn();
+const mockQueue = jest.fn(added => added);
 const mockForget = jest.fn();
 jest.mock('../../main/downloads/DownloadQueue', () => ({
-  addToDownloadQueue: async added => mockQueue(added.map(({ chapterId }) => chapterId)),
+  addToDownloadQueue: async added => mockQueue([added].flat().map(({ chapterId }) => chapterId)),
   forgetFailedDownloads: async chapterId => mockForget(chapterId),
   getDownloadQueue: async () => [],
 }));
@@ -209,6 +212,7 @@ const layout = (view, size) => act(() => view.props.onLayout({ nativeEvent: { la
 beforeEach(async () => {
   jest.clearAllMocks();
   mockDetails = 0;
+  mockFailed = [];
   mockWork = WORK;
   mockSummary = undefined;
   mockDrawn = undefined;
@@ -358,6 +362,20 @@ describe('the button to read', () => {
     await act(async () => button('Download, Unread').props.onPress());
     expect(mockQueue).toHaveBeenLastCalledWith([2, 3]);
   });
+});
+
+// If the app ends in between, or the phone is too full to write it down, the chapter is not lost.
+test('a chapter that failed is off that list only when it waits on the other one', async () => {
+  act(() => tree.unmount());
+  mockFailed = [{ workId: '900002', chapterId: 2 }];
+  await visit();
+  mockQueue.mockReturnValueOnce(undefined);
+  await act(async () => button('Download failed, try again').props.onPress());
+  expect(mockForget).not.toHaveBeenCalled();
+  await act(async () => button('Download failed, try again').props.onPress());
+  expect(mockQueue.mock.calls).toEqual([[[2]], [[2]]]);
+  expect(mockForget.mock.calls).toEqual([[2]]);
+  expect(mockForget.mock.invocationCallOrder[0]).toBeGreaterThan(mockQueue.mock.invocationCallOrder[1]);
 });
 
 test('"Delete all" also takes back the ones that failed and would come with the next start', async () => {
