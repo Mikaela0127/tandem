@@ -40,6 +40,16 @@ link_framework() {
   ln -s "Versions/Current/$name" "$framework/$name"
 }
 
+# After "pod install" and after a debug build, both frameworks are the ones for debugging. The build
+# would put those for a release in their place, without the links, so that is done before it.
+rn="$root/node_modules/react-native"
+version="$(node -p 'require(process.argv[1]).version' "$rn/package.json")"
+(
+  cd "$pods"
+  node "$rn/scripts/replace-rncore-version.js" -c Release -r "$version" -p "$pods"
+  node "$rn/third-party-podspecs/replace_dependencies_version.js" -c Release -r "$version" -p "$pods"
+)
+
 mac=ios-arm64_x86_64-maccatalyst
 link_framework "$pods/React-Core-prebuilt/React.xcframework/$mac/React.framework"
 link_framework "$pods/ReactNativeDependencies/framework/packages/react-native/ReactNativeDependencies.xcframework/$mac/ReactNativeDependencies.framework"
