@@ -153,12 +153,14 @@ async function startApp() {
         n.findAll(c => c.type === 'Text').map(c => ({ label: c.props.children, press: n.props.onPress })),
       );
     const one = {
-      async open(chapterID, { incognito = false, count = PARAGRAPHS } = {}) {
-        paragraphs = Array.from({ length: count }, (_, seg) => ({ seg, text: `${chapterID}/${seg}.`, kind: 'body' }));
+      async open(chapterID, { incognito = false, count = PARAGRAPHS, silent = false } = {}) {
+        // A page that has not sent its list yet.
+        paragraphs = silent ? undefined : Array.from({ length: count }, (_, seg) => ({ seg, text: `${chapterID}/${seg}.`, kind: 'body' }));
         await render({ chapterID, chapterKey: `${WORK}:${chapterID}`, isIncognitoMode: incognito });
         await act(async () => hook.onPageReady());
         await flush();
       },
+      incognito: () => render({ isIncognitoMode: true }),
       // The page is loaded again.
       async reload() {
         await act(async () => hook.onPageReady());
@@ -327,6 +329,26 @@ describe('a chapter that the reader has stopped', () => {
     expect(app.line()).toBe('translation_reader_progress');
   });
 
+  it('stays stopped when the app ends before the page has sent its text', async () => {
+    await stopAtTwo(11);
+    await startApp();
+    await app.open(11, { silent: true });
+    await startApp();
+    await app.open(11);
+    await expectStopped();
+  });
+
+  it('stays stopped when translation is switched on in it once, and it is stopped again', async () => {
+    await stopAtTwo(11);
+    await app.toggle();
+    await app.toggle();
+    await app.tap('translation_reader_stop');
+    waiting = [];
+    sent = [];
+    await app.reload();
+    await expectStopped();
+  });
+
   it('stays stopped when translation is switched off and on in another chapter', async () => {
     await stopAtTwo(11);
     await app.toggle();
@@ -453,6 +475,35 @@ describe('a chapter that the reader has stopped', () => {
     expect(list()).toEqual([]);
   });
 
+  it('is as the reader has said last, under the old id or the new one', async () => {
+    const { only, keepName } = app.names;
+    const { isStopped, renameStopped, setStopped, stopName } = require('../../main/translation/stoppedChapters');
+    const [old, now] = [only, 71].map(id => stopName(WORK, id, 'zh-Hans'));
+    // Not stored: from incognito mode.
+    await setStopped(old, true, false);
+    keepName(WORK, 71);
+    expect(isStopped([], now)).toBe(true);
+    // An open reader goes on with the old id.
+    await setStopped(old, true, true);
+    expect(list()).toEqual([now]);
+    await setStopped(now, false, true);
+    expect([isStopped(list(), old), isStopped(list(), now), list()]).toEqual([false, false, []]);
+    await setStopped(old, true, true);
+    expect([isStopped(list(), old), isStopped(list(), now), list()]).toEqual([true, true, [now]]);
+    await renameStopped(WORK, only, 71);
+    expect(list()).toEqual([now]);
+  });
+
+  it('is found before the list knows its new id, and also when its ids are text', async () => {
+    await stopAtTwo(app.names.only);
+    await startApp();
+    app.names.keepName(WORK, 71);
+    const { isStopped, setStopped, stopName } = require('../../main/translation/stoppedChapters');
+    expect(isStopped(list(), stopName(String(WORK), '71', 'zh-Hans'))).toBe(true);
+    await setStopped(stopName(String(WORK), '71', 'zh-Hans'), false, true);
+    expect(list()).toEqual([]);
+  });
+
   it('does not stop the only chapter of another work, nor another language', async () => {
     const { isStopped, setStopped, stopName } = require('../../main/translation/stoppedChapters');
     await setStopped(stopName(WORK, 71, 'zh-Hans'), true, true);
@@ -552,6 +603,15 @@ describe('in incognito mode', () => {
     await stopAtTwo(11, { incognito: null });
     expect(mockStore.has(STORED)).toBe(false);
   });
+
+  it('nothing is stored when it is switched on while the chapter is open', async () => {
+    await app.open(11);
+    await app.answer(1);
+    await app.incognito();
+    await app.tap('translation_reader_stop');
+    expect(app.line()).toBe(STOPPED);
+    expect(mockStore.has(STORED)).toBe(false);
+  });
 });
 
 describe('a list that fails', () => {
@@ -565,6 +625,12 @@ describe('a list that fails', () => {
     await app.open(11);
     await finish();
     expect(sent).toHaveLength(PARAGRAPHS);
+  });
+
+  it('takes the next stop also when it is cut off', async () => {
+    mockStore.set(STORED, '["7:12:zh-Hans"');
+    await stopAtTwo(11);
+    expect(list()).toEqual(['7:11:zh-Hans']);
   });
 
   it('still holds as long as the app runs when it cannot be written', async () => {
