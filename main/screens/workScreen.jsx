@@ -1101,6 +1101,7 @@ const ChapterInfoScreen = ({ route }) => {
           kudoHistoryDAO: kudoHistoryDAO,
           workDAO: workDAO,
           chapterTitles: chapterTranslate && {
+            title: work.title,
             language: chapterTranslate.language,
             asked: chapterTranslate.asked,
             revision: chapterTranslate.revision,

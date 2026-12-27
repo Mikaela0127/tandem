@@ -119,6 +119,7 @@ let mockSummary;
 let mockTitle;
 let mockLanguage;
 jest.mock('../../main/screens/translation/resultTranslation', () => ({
+  ResultAttribution: 'ResultAttribution',
   ResultTitle: 'ResultTitle',
   showsResult: (original, translation) => Boolean(translation),
   useResultTranslation: () => ({ madeBy: [], summary: mockSummary, title: mockTitle }),
@@ -141,7 +142,8 @@ jest.mock('../../main/storage/dao/WorkDAO', () => ({}));
 jest.mock('../../main/storage/jsonSettings', () => ({ getJsonSettings: async () => ({}), updateJsonSettings: () => {} }));
 jest.mock('../../main/translation/chapterName', () => ({}));
 jest.mock('../../main/translation/configStore', () => ({ loadTranslationSettings: async () => ({}) }));
-jest.mock('../../main/translation/readerPrefs', () => ({ loadReaderPrefs: async () => ({}) }));
+let mockPrefs;
+jest.mock('../../main/translation/readerPrefs', () => ({ loadReaderPrefs: async () => mockPrefs }));
 jest.mock('../../main/utils/dialogInsets', () => ({ useDialogInsets: () => ({ top: 0, right: 0, bottom: 0, left: 0 }) }));
 jest.mock('../../main/utils/inAppBrowser', () => ({}));
 jest.mock('../../main/utils/saveAs', () => ({}));
@@ -242,6 +244,7 @@ beforeEach(async () => {
   mockSummary = undefined;
   mockTitle = undefined;
   mockLanguage = 'en';
+  mockPrefs = {};
   mockDrawn = undefined;
   mockPages = [{ name: 'Main' }, mockPage];
   jest.spyOn(console, 'log').mockImplementation(() => {});
@@ -328,6 +331,17 @@ test('a chapter opens with its own place, the button to read with that of the ne
   };
   expect(await opened('2. Part 2')).toEqual(['Reader', 2, 1]);
   expect(await opened('Start reading')).toEqual(['Reader', 1, 0]);
+});
+
+test('a chapter opened before the title of the work is translated hands that title on', async () => {
+  mockPrefs = { translateResults: true };
+  act(() => tree.unmount());
+  await visit();
+  await act(async () => button('2. Part 2').props.onPress());
+  const { chapterTitles } = mockPush.mock.lastCall[1];
+  mockPages.pop();
+  // By it the reader sees when AO3's own "Chapter 2" can follow (useCurrentTitles).
+  expect(chapterTitles).toMatchObject({ title: 'Letters from the Fog', numbered: false });
 });
 
 describe('the button to read', () => {
