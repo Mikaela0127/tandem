@@ -185,22 +185,25 @@ extension TabletInput {
 
 /// The SQLite module makes the folder of the databases, and marks it as left out of backups. On an iPhone
 /// that is iCloud, on a Mac Time Machine, which would then lose the library. The translations are in the
-/// same folder and go into no backup, so they get the mark themselves.
+/// same folder and go into no backup, so they get the mark themselves: also the file next to them, where
+/// SQLite writes first, and where the newest of them stay.
 enum DatabaseFolder {
   static func keepLibraryInTimeMachine(
     under library: URL = FileManager.default.urls(for: .libraryDirectory, in: .userDomainMask)[0]
   ) {
     let files = FileManager.default
     var folder = library.appendingPathComponent("LocalDatabase", isDirectory: true)
-    var translations = folder.appendingPathComponent("translations.db")
+    let translations = ["translations.db", "translations.db-wal"].map { folder.appendingPathComponent($0) }
     var mark = URLResourceValues()
     do {
       try files.createDirectory(at: folder, withIntermediateDirectories: true)
       // Only a file that is there can have the mark. SQLite takes an empty one for a new database.
-      if !files.fileExists(atPath: translations.path) { try Data().write(to: translations, options: .withoutOverwriting) }
       // First, so that no backup finds them without it, also if this is cut short.
       mark.isExcludedFromBackup = true
-      try translations.setResourceValues(mark)
+      for var file in translations {
+        if !files.fileExists(atPath: file.path) { try Data().write(to: file, options: .withoutOverwriting) }
+        try file.setResourceValues(mark)
+      }
       mark.isExcludedFromBackup = false
       try folder.setResourceValues(mark)
     } catch {
