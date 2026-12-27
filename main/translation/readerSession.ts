@@ -27,7 +27,7 @@ import {
   type TranslationRow,
 } from './cache';
 import { idNow } from '../storage/chapterIds';
-import { isRetried, MAX_TRIES, type Scheduler } from './scheduler';
+import { isRetried, MAX_TRIES, type CancelOptions, type Scheduler } from './scheduler';
 import { findTerms, type GlossaryEntry } from './glossary/match';
 import { toTraditional } from './opencc';
 import {
@@ -230,7 +230,7 @@ interface SegInfo {
   partTexts: (string | null)[];
   translation: string | null;
   state: SegState | 'pending' | 'skipped';
-  byHand: boolean; // the reader has tapped Retry under it
+  byHand: boolean; // the reader has asked for this one: it goes without the question about the cost
   // The glossary key its translation was made with, and its prompt version.
   gkey: string | null;
   promptVersion: number;
@@ -315,6 +315,9 @@ export function createReaderSession(input: SessionInput, deps: SessionDeps): Rea
   // What this session's requests are known and cancelled by: its own, so a second session
   // of the same chapter (the reader opened on it twice) never cancels them.
   const cancelTag = `${deps.tagPrefix ?? ''}${chapter()}#${++sessionCount}`;
+  // For what was asked for by hand, in requests of its own: "Not now", as the answer to the question
+  // about the cost, is not about that.
+  const handTag = `${cancelTag}!`;
   const kinds = input.kinds ?? KINDS;
   let glossary = input.glossary;
   const segs = new Map<number, SegInfo>();
@@ -329,7 +332,8 @@ export function createReaderSession(input: SessionInput, deps: SessionDeps): Rea
   let halt: TranslationError | null = null;
   let view = { first: 0, last: 0 };
   let force = new Set<number>(); // segments to translate even if cached
-  let generation = 0; // bumped by stop/retranslate so stale results are dropped
+  // Bumped by stop/retranslate so stale results are dropped, by tag.
+  const generation = { [cancelTag]: 0, [handTag]: 0 };
   let listGen = 0; // bumped by each segment list, so an older list waiting on the cache stops
   let approved = false; // the current list or chapter retranslation was approved
   let awaiting: PendingWork | null = null; // waiting for approve()
@@ -343,6 +347,7 @@ export function createReaderSession(input: SessionInput, deps: SessionDeps): Rea
   const maxInFlight = Math.max(1, Math.min(8, Math.floor(deps.limits.concurrency) || 1) * 2);
 
   const goes = (p: Part) => !stopped || asked.has(p.seg);
+  const alone = (seg: number) => asked.has(seg) && segs.get(seg)?.byHand === true;
   const askedLeft = () => [...asked].some(seg => segs.get(seg)?.state === 'pending');
 
   function progress(): SessionProgress {
@@ -479,7 +484,15 @@ export function createReaderSession(input: SessionInput, deps: SessionDeps): Rea
     setStates([...new Set(batch.filter(live).map(p => p.seg))], 'none');
   }
 
+  function cancel(tags: string[], options?: CancelOptions) {
+    for (const tag of tags) {
+      generation[tag] += 1;
+      deps.scheduler.cancelChapter(tag, options);
+    }
+  }
+
   function enqueue(s: SegInfo) {
+    s.byHand = false;
     s.translation = force.has(s.seg) ? s.translation : null;
     s.partTexts = s.parts.map(() => null);
     s.state = 'pending';
@@ -549,7 +562,7 @@ export function createReaderSession(input: SessionInput, deps: SessionDeps): Rea
       queue = queue.filter(p => segs.get(p.seg)!.state === 'pending');
       const finished = [...texts].filter(([p]) => queue.includes(p) && !force.has(p.seg) && fill(p, texts.get(p)!));
       queue = queue.filter(p => !texts.has(p) || force.has(p.seg));
-      if (!queue.some(goes)) awaiting = null;
+      if (!queue.some(p => goes(p) && !alone(p.seg))) awaiting = null;
       await finish(finished.map(([p]) => segs.get(p.seg)!), glossary, deps.adapter.model);
       report();
     }
@@ -573,19 +586,20 @@ export function createReaderSession(input: SessionInput, deps: SessionDeps): Rea
       takeArrived();
       return;
     }
-    if (awaiting) return;
-    const given = new Set(queue.filter(p => goes(p) && p.tries >= MAX_TRIES).map(p => p.seg));
+    const free = (p: Part) => goes(p) && (!awaiting || alone(p.seg));
+    if (awaiting && !queue.some(free)) return;
+    const given = new Set(queue.filter(p => free(p) && p.tries >= MAX_TRIES).map(p => p.seg));
     if (given.size) {
       queue = queue.filter(p => !given.has(p.seg));
       setStates([...given], 'failed');
     }
     while (inFlight < maxInFlight) {
-      const ready = queue.filter(p => goes(p) && !sentElsewhere(p));
+      const ready = queue.filter(p => free(p) && !sentElsewhere(p));
       if (!ready.length) break;
       ready.sort((a, b) => distance(a.seg) - distance(b.seg) || a.seg - b.seg || a.id - b.id);
       // Retried parts travel only with parts of the same round, in smaller batches.
       const round = ready[0].attempt;
-      const pool = ready.filter(p => p.attempt === round);
+      const pool = ready.filter(p => p.attempt === round && alone(p.seg) === alone(ready[0].seg));
       const batchSegments =
         round >= 3 ? 1 : Math.max(1, Math.floor(deps.limits.batchSegments / 2 ** round));
       const asSegments: Segment[] = pool.map(p => ({ index: p.id, text: p.text, hash: '' }));
@@ -600,7 +614,9 @@ export function createReaderSession(input: SessionInput, deps: SessionDeps): Rea
 
   function sendBatch(batch: Part[]) {
     inFlight += 1;
-    const gen = generation;
+    const tag = alone(batch[0].seg) ? handTag : cancelTag;
+    const gen = generation[tag];
+    const current = () => gen === generation[tag];
     const segments: Segment[] = batch.map(p => ({ index: p.id, text: p.text, hash: segs.get(p.seg)!.hash }));
     const sourceChars = segments.reduce((n, s) => n + plainChars(s.text), 0);
     setStates([...new Set(batch.map(p => p.seg))], 'waiting');
@@ -621,7 +637,7 @@ export function createReaderSession(input: SessionInput, deps: SessionDeps): Rea
     deps.scheduler
       .submit({
         key: requestKey,
-        chapterId: cancelTag,
+        chapterId: tag,
         priority,
         sourceChars,
         run: async signal => {
@@ -657,8 +673,8 @@ export function createReaderSession(input: SessionInput, deps: SessionDeps): Rea
         },
       })
       .then(
-        result => onResult(gen, batch, sourceChars, result, used, keep).finally(() => ended(requestKey, result)),
-        error => (error === NOT_LIKE_THIS ? backToPending(batch) : onError(gen, batch, error)),
+        result => onResult(current, batch, sourceChars, result, used, keep).finally(() => ended(requestKey, result)),
+        error => (error === NOT_LIKE_THIS ? backToPending(batch) : onError(current, batch, error)),
       )
       .finally(() => {
         inFlight -= 1;
@@ -667,7 +683,7 @@ export function createReaderSession(input: SessionInput, deps: SessionDeps): Rea
   }
 
   async function onResult(
-    gen: number,
+    current: () => boolean,
     batch: Part[],
     sourceChars: number,
     result: BatchResult,
@@ -709,7 +725,7 @@ export function createReaderSession(input: SessionInput, deps: SessionDeps): Rea
     }
     await finish(finished, used, result.model || deps.adapter.model);
     if (missing.length) {
-      if (gen === generation) {
+      if (current()) {
         requeueMissing(missing, result.finish === 'refused' || result.finish === 'filtered');
       } else {
         backToPending(missing);
@@ -839,33 +855,33 @@ export function createReaderSession(input: SessionInput, deps: SessionDeps): Rea
     if (retried.length) setStates(retried, 'none');
   }
 
-  function onError(gen: number, batch: Part[], error: unknown) {
+  function onError(current: () => boolean, batch: Part[], error: unknown) {
     if (disposed) return;
     const e = error instanceof TranslationError ? error : new TranslationError('bad_output');
-    const current = batch.filter(live);
-    if (gen !== generation) {
+    const left = batch.filter(live);
+    if (!current()) {
       // Stopped, superseded or cancelled by this session: back to pending, without a
       // status line.
-      backToPending(current);
+      backToPending(left);
     } else if (e.kind === 'aborted') {
       // Aborted by something other than this session, whose own stop, cancel and new
       // list bump the generation first: a disposed scheduler, or an engine that gave up
       // by itself. Sending again may be refused at once, every time, so the paragraphs
       // fail instead of going back to the queue; the reader can retry them.
-      const failed = [...new Set(current.map(p => p.seg))];
+      const failed = [...new Set(left.map(p => p.seg))];
       queue = queue.filter(p => !failed.includes(p.seg));
       setStates(failed, 'failed');
     } else if (HALTING.has(e.kind)) {
       halt = e;
-      backToPending(current);
+      backToPending(left);
     } else if (DECLINING.has(e.kind)) {
-      requeueMissing(current, true);
+      requeueMissing(left, true);
     } else if (e.kind === 'context_length' || e.kind === 'bad_output') {
-      requeueMissing(current, false);
+      requeueMissing(left, false);
     } else {
       // Network trouble or timeouts after the scheduler's own retries: the reader can
       // retry each paragraph from its chip.
-      setStates([...new Set(current.map(p => p.seg))], 'failed');
+      setStates([...new Set(left.map(p => p.seg))], 'failed');
     }
     report();
   }
@@ -881,9 +897,10 @@ export function createReaderSession(input: SessionInput, deps: SessionDeps): Rea
       return;
     }
     // In a stopped chapter the answer is for what is asked for now, not for the rest.
-    if (deps.approve && (stopped || !approved) && !disposed && !halt && going.length) {
-      const pending: PendingWork = { chars: 0, segments: going.length };
-      for (const p of going) pending.chars += plainChars(p.text);
+    const asking = going.filter(p => !alone(p.seg));
+    if (deps.approve && (stopped || !approved) && !disposed && !halt && asking.length) {
+      const pending: PendingWork = { chars: 0, segments: asking.length };
+      for (const p of asking) pending.chars += plainChars(p.text);
       let ok = false;
       try {
         ok = deps.approve({ ...pending }) === true;
@@ -893,7 +910,8 @@ export function createReaderSession(input: SessionInput, deps: SessionDeps): Rea
       if (!ok) {
         awaiting = pending;
         report();
-        pump(); // of it another session can have finished some, or all
+        // Of it another session can have finished some, or all; and what was asked for by hand goes.
+        pump();
         return;
       }
       if (!stopped) approved = true;
@@ -920,11 +938,10 @@ export function createReaderSession(input: SessionInput, deps: SessionDeps): Rea
   async function onSegments(raw: unknown) {
     if (disposed || segmentListProblem(raw) || !Array.isArray(raw)) return;
     // A later list replaces this one, even while this one waits for the cache.
-    generation += 1;
     const list = ++listGen;
     approved = false;
     awaiting = null;
-    deps.scheduler.cancelChapter(cancelTag, { finishSent: true });
+    cancel([cancelTag, handTag], { finishSent: true });
     segs.clear();
     order.length = 0;
     partsById.clear();
@@ -1001,10 +1018,7 @@ export function createReaderSession(input: SessionInput, deps: SessionDeps): Rea
     retryFailed() {
       const failed = [...segs.values()].filter(s => s.state === 'failed');
       if (!failed.length) return;
-      for (const s of failed) {
-        s.byHand = false;
-        enqueue(s);
-      }
+      for (const s of failed) enqueue(s);
       setStates(failed.map(s => s.seg), 'none');
       approved = false;
       proceed();
@@ -1014,8 +1028,7 @@ export function createReaderSession(input: SessionInput, deps: SessionDeps): Rea
       if (n != null && segs.get(n)?.state === 'done') requeueSegment(n, true);
     },
     retranslateChapter() {
-      generation += 1;
-      deps.scheduler.cancelChapter(cancelTag);
+      cancel([cancelTag, handTag]);
       queue = [];
       for (const seg of order) {
         const s = segs.get(seg)!;
@@ -1031,10 +1044,12 @@ export function createReaderSession(input: SessionInput, deps: SessionDeps): Rea
       if (stopped && !asked.size) return;
       stopped = true;
       halt = null;
+      // As the answer to the question about the cost it is not about what was asked for by hand.
+      const stay = awaiting ? [...asked].filter(seg => alone(seg) && segs.get(seg)!.state === 'pending') : [];
       asked.clear();
+      for (const seg of stay) asked.add(seg);
       awaiting = null;
-      generation += 1;
-      deps.scheduler.cancelChapter(cancelTag);
+      cancel(stay.length ? [cancelTag] : [cancelTag, handTag]);
       report();
     },
     resume() {
@@ -1055,8 +1070,7 @@ export function createReaderSession(input: SessionInput, deps: SessionDeps): Rea
     },
     dispose() {
       if (disposed) return;
-      generation += 1;
-      deps.scheduler.cancelChapter(cancelTag, { finishSent: true });
+      cancel([cancelTag, handTag], { finishSent: true });
       disposed = true;
       sessions.delete(onEnded);
     },

@@ -1597,6 +1597,116 @@ describe('approval gate (design 10)', () => {
     expect(t.last()).toMatchObject({ done: 3, approval: null });
   });
 
+  describe('a paragraph asked for by hand while it waits', () => {
+    // Paragraph 0 has a translation, the other two are what the question is about.
+    async function asking(reply: Reply = translateAll) {
+      const a = asker();
+      const t = await setup(reply, undefined, { approve: a.approve });
+      await writeTranslations(t.db, KEY, [{ segIndex: 0, hash: segmentHash('Paragraph 0.'), translation: '舊譯' }], {
+        providerId: 'p1', model: 'm1', promptVersion: PROMPT_VERSION, now: 1,
+      });
+      await t.session.onSegments(segsOf(3));
+      await settle();
+      expect(t.last()).toMatchObject({ done: 1, approval: { segments: 2 } });
+      const went = () => t.requests.flatMap(r => r.segments.map(s => s.text.match(/\d/)![0])).join('');
+      return { ...t, a, went };
+    }
+
+    test('goes alone and at once; the question stays, and its answer sends the rest', async () => {
+      const t = await asking();
+      t.session.retranslate(0);
+      await settle();
+      expect(t.went()).toBe('0');
+      expect(t.applied().get(0)).toBe('譯Paragraph 0.');
+      expect(t.last()).toMatchObject({ done: 1, approval: { segments: 2 } });
+      t.session.approve();
+      await settle();
+      expect(t.went()).toBe('012');
+      expect(t.last()).toMatchObject({ done: 3, approval: null, running: false });
+      expect(t.a.asks).toHaveLength(1);
+    });
+
+    test('comes also when the answer is no, and nothing else does', async () => {
+      let answer: () => void = () => undefined;
+      const t = await asking(req => new Promise(r => { answer = () => r(translateAll(req)); }));
+      t.session.retranslate(0);
+      await settle();
+      t.session.stop();
+      expect(t.last()).toMatchObject({ stopped: true, approval: null, running: true });
+      answer();
+      await settle();
+      expect(t.went()).toBe('0');
+      expect(t.applied().get(0)).toBe('譯Paragraph 0.');
+      expect(t.last()).toMatchObject({ done: 1, stopped: true, running: false });
+    });
+
+    test('and before it, and is not sent twice when the answer is no', async () => {
+      let answer: () => void = () => undefined;
+      let broken = true;
+      const t = await asking(req => {
+        if (broken) throw new TranslationError('network');
+        return new Promise(r => { answer = () => r(translateAll(req)); });
+      });
+      t.session.approve();
+      await settle();
+      expect(t.last()).toMatchObject({ done: 1, failed: 2 });
+      broken = false;
+      t.requests.length = 0;
+      t.session.retranslate(0);
+      await settle();
+      t.session.retryFailed();
+      await settle();
+      expect(t.last()).toMatchObject({ approval: { segments: 2 } });
+      t.session.stop();
+      answer();
+      await settle();
+      expect(t.went()).toBe('0');
+      expect(t.last()).toMatchObject({ done: 1, stopped: true, running: false });
+    });
+
+    test('is part of the question again once it was stopped', async () => {
+      const t = await asking(
+        req => new Promise((_, no) => req.signal!.addEventListener('abort', () => no(new TranslationError('aborted')))),
+      );
+      t.session.retranslate(0);
+      await settle();
+      t.session.stop();
+      t.session.stop();
+      await settle();
+      t.session.resume();
+      await settle();
+      expect(t.went()).toBe('0');
+      expect(t.last()).toMatchObject({ stopped: false, approval: { segments: 3 } });
+    });
+
+    test('and what is asked for by hand is not what is asked for later with others', async () => {
+      const t = await asking();
+      t.session.retranslate(0);
+      await settle();
+      t.session.retranslateChapter();
+      await settle();
+      expect(t.went()).toBe('0');
+      expect(t.last()).toMatchObject({ approval: { segments: 3 } });
+    });
+
+    test('goes again after an error, and is not counted in the question then', async () => {
+      let wrongKey = true;
+      const t = await asking(async req => {
+        if (wrongKey) throw new TranslationError('auth');
+        return translateAll(req);
+      });
+      t.session.retranslate(0);
+      await settle();
+      expect(t.last()).toMatchObject({ error: { kind: 'auth' }, running: false });
+      wrongKey = false;
+      t.session.resume();
+      await settle();
+      expect(t.went()).toBe('00');
+      expect(t.a.asks.map(({ segments }) => segments)).toEqual([2, 2]);
+      expect(t.last()).toMatchObject({ done: 1, approval: { segments: 2 }, error: null });
+    });
+  });
+
   test('a new segment list asks again; a dep that throws counts as no', async () => {
     let calls = 0;
     const t = await setup(translateAll, undefined, {
