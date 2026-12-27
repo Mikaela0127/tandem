@@ -106,6 +106,8 @@ const ChapterReader = ({
                          previousTitle,
                          chapterTitles,
                          onProgressUpdate,
+                         // The place in the chapter left last, only for as long as the reader is open.
+                         leftAt,
                          progressDAO,
                          historyDAO,
                          settingsDAO,
@@ -249,10 +251,20 @@ const ChapterReader = ({
       movedInRef.current = null;
 
       if (isIncognitoMode) {
+        // It is the open chapter again, after the next one did not come.
+        const left = leftAt?.current?.key === chapterKey ? leftAt.current : null;
         setInitialProgressLoaded(true);
-        setScrollProgress(0); // Ensure progress is 0 in incognito
-        positionRestoredRef.current = true;
+        setScrollProgress(left?.progress ?? 0);
         positionLoadedRef.current = true;
+        if (!left) {
+          positionRestoredRef.current = true;
+          return;
+        }
+        currentProgressRef.current = left.progress;
+        anchorRef.current = left.anchor;
+        placedRef.current = chapterKey;
+        pendingPositionRef.current = left;
+        sendWebViewCommand('restorePosition', left);
         return;
       }
 
@@ -627,6 +639,7 @@ const ChapterReader = ({
             if (isIncognitoMode) {
               // The page stays here when the mode is switched off, and a place counts from then on.
               placedRef.current = chapterKey;
+              if (leftAt) leftAt.current = { key: chapterKey, progress: read, anchor };
               break;
             }
             movedInRef.current = chapterKey;
@@ -709,6 +722,7 @@ const ChapterReader = ({
     },
     [
       onProgressUpdate,
+      leftAt,
       openExternal,
       toggleBars,
       sides,

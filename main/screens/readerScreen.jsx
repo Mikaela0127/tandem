@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import {
   ActivityIndicator,
   StatusBar,
@@ -69,6 +69,8 @@ export const ReaderWrapper = ({ route }) => {
   const [chapterData, setChapterData] = useState(initialChapterData);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState(undefined);
+  // Nothing of it is stored in incognito mode.
+  const leftAt = useRef(null);
 
   // While AO3 wants a pause that another request has met, nothing is sent, and nothing else says why.
   useEffect(() => {
@@ -298,6 +300,7 @@ export const ReaderWrapper = ({ route }) => {
           previousTitle={chapterList[chapterData.chapterIndex - 1]?.title}
           chapterTitles={chapterTitles}
           onProgressUpdate={handleProgress}
+          leftAt={leftAt}
           settingsDAO={settingsDAO}
           progressDAO={progressDAO}
           historyDAO={historyDAO}

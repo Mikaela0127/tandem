@@ -93,9 +93,12 @@ jest.mock('../../main/utils/readerPanels', () => ({
 jest.mock('../../main/utils/readingScreen', () => ({ dressDialog: () => {}, useReadingScreen: () => () => {} }));
 jest.mock('../../main/utils/useBack', () => ({ useBack: () => {} }));
 jest.mock('../../main/utils/windowSize', () => ({ useTextScale: () => 1 }));
-jest.mock('../../main/web/worksScreen/fetchChapter', () => ({ fetchChapterWithTheme: async () => '<p>Two</p>' }));
+const mockFetch = jest.fn(async () => '<p>Two</p>');
+jest.mock('../../main/web/worksScreen/fetchChapter', () => ({ fetchChapterWithTheme: () => mockFetch() }));
 
 let tree;
+const told = []; // what the page of the chapter was told
+const createNodeMock = ({ type }) => (type === 'WebView' ? { injectJavaScript: js => told.push(js) } : null);
 const say = (type, chapterID, data) =>
   act(async () => {
     tree.root.findByType('WebView').props.onMessage({
@@ -125,7 +128,7 @@ const open = async (ids = [71, 72, 73]) => {
     settingsDAO: new SettingsDAO(db),
   };
   const page = () => <ReaderWrapper route={{ params }} />;
-  await act(async () => { tree = create(page()); });
+  await act(async () => { tree = create(page(), { createNodeMock }); });
   return { again: () => act(async () => { tree.update(page()); }) };
 };
 // Reads in one chapter, goes on to the next, reads there and leaves. Tells which tables that changed.
@@ -229,6 +232,25 @@ test('and so does switching it off, which does not move the page', async () => {
   await act(async () => { jest.advanceTimersByTime(5000); });
   await act(async () => tree.unmount());
   expect(place()).toMatchObject([{ chapterID: 71, progress: 0.9 }]);
+});
+
+test.each([[true], [false]])('back from a chapter that did not come, the one before stands where it was (incognito: %s)', async on => {
+  incognito(on);
+  await open();
+  await moveIn(71);
+  const before = everyTable();
+  jest.spyOn(console, 'error').mockImplementation(() => {});
+  mockFetch.mockRejectedValueOnce(new Error('Network Error'));
+  await act(async () => tree.root.findByType(ChapterReader).props.onNextChapter());
+  expect(tree.root.findAllByType('WebView')).toEqual([]);
+  told.length = 0;
+  const back = tree.root.findAllByType('TouchableOpacity').find(it => it.findAllByProps({ children: 'general_back' }).length);
+  await act(async () => back.props.onPress());
+  await say('webview-ready', 71);
+  expect(told.join()).toContain('restorePosition');
+  expect(told.join()).toContain('"progress":0.5');
+  await act(async () => tree.unmount());
+  if (on) expect(everyTable()).toEqual(before);
 });
 
 // Android stops the app's timers there, and can end it at any moment.
