@@ -1345,6 +1345,26 @@ describe('a paragraph that another session has sent', () => {
     }
   });
 
+  test('is waited for also by the retry of outdated ones that have failed', async () => {
+    const g = gated();
+    const { open } = await outdated(g.reply);
+    const second = await open(async () => { throw new TranslationError('bad_output'); }, 2);
+    second.session.retranslateStale();
+    await settle();
+    expect(second.last()).toMatchObject({ failed: 1 });
+    const third = await open(g.reply, 2);
+    third.session.retranslateStale();
+    await settle();
+    expect(third.requests).toHaveLength(1);
+    second.requests.length = 0;
+    second.session.retryFailed();
+    await settle();
+    g.release();
+    await settle();
+    expect(second.requests).toHaveLength(0);
+    expect(second.last()).toMatchObject({ done: 1, failed: 0, running: false });
+  });
+
   test('is not waited for there, nor taken, when it was sent with another glossary', async () => {
     for (const early of [true, false]) {
       const g = gated();
@@ -1898,6 +1918,39 @@ describe('a stopped chapter', () => {
     expect(asks.map(({ segments }) => segments)).toEqual([3, 3]);
     expect(t.last()).toMatchObject({ approval: { chars: 36, segments: 3 }, stopped: false });
     expect(t.went()).toBe('135');
+  });
+
+  test.each([
+    ['the first translation', false],
+    ['one paragraph by hand', true],
+  ])('no paragraph looks as if it were on its way after a no to the whole chapter again: %s was', async (_name, byHand) => {
+    let answered = byHand;
+    let yes = true;
+    const t = await setup(
+      req =>
+        answered
+          ? translateAll(req)
+          : new Promise((_, no) => req.signal!.addEventListener('abort', () => no(new TranslationError('aborted')))),
+      undefined,
+      { approve: () => yes },
+    );
+    await t.session.onSegments(segsOf(3));
+    await settle();
+    answered = false;
+    if (byHand) t.session.retranslate(1);
+    await settle();
+    yes = false;
+    t.session.retranslateChapter();
+    await settle();
+    expect(t.last()).toMatchObject({ approval: { segments: 3 }, running: false });
+    t.session.stop();
+    await settle();
+    const waiting = new Set<number>();
+    for (const c of t.sent) {
+      if (c.cmd === 'state') for (const i of c.items) i.state === 'waiting' ? waiting.add(i.seg) : waiting.delete(i.seg);
+      if (c.cmd === 'apply') for (const i of c.items) waiting.delete(i.seg);
+    }
+    expect([...waiting]).toEqual([]);
   });
 
   test('does not send what the answer was no to when it goes on, though the chapter had a yes before', async () => {

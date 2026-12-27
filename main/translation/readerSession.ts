@@ -1045,7 +1045,11 @@ export function createReaderSession(input: SessionInput, deps: SessionDeps): Rea
     retryFailed() {
       const failed = [...segs.values()].filter(s => s.state === 'failed');
       if (!failed.length) return;
-      for (const s of failed) enqueue(s);
+      for (const s of failed) {
+        const { outdated } = s;
+        enqueue(s);
+        s.outdated = outdated; // what another reader has out for it is waited for, as it was before
+      }
       setStates(failed.map(s => s.seg), 'none');
       approved = false;
       proceed();
@@ -1063,6 +1067,8 @@ export function createReaderSession(input: SessionInput, deps: SessionDeps): Rea
         force.add(seg);
         enqueue(s);
       }
+      // What was on its way is not: the reader may say no.
+      setStates(order, 'none');
       stopped = false;
       approved = false;
       proceed();
