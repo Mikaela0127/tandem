@@ -756,6 +756,56 @@ describe('a paragraph that another session has sent', () => {
     for (const t of [slow, fast]) expect(t.last()).toMatchObject({ done: 9, running: false });
   });
 
+  // Only whole paragraphs are stored, and a long one is sent in parts.
+  const LONG = Array.from({ length: 400 }, (_, i) => `Sentence ${i}.`).join(' ');
+  test.each([
+    ['opened again', 2, {}, 0],
+    ['opened again when the first part had come', 1, {}, 1],
+    ['opened again with other instructions', 2, { instructions: 'Short.' }, 3],
+  ])('comes in parts too: %s', async (_, concurrency, extraInput, sentAgain) => {
+    const parts = splitLongText(LONG);
+    expect(parts).toHaveLength(3);
+    const gates: (() => void)[] = [];
+    const slow: Reply = req => new Promise(come => gates.push(() => come(translateAll(req))));
+    const limits = { ...LIMITS, concurrency };
+    const first = await setup(slow, limits, { scheduler: scheduler(3) });
+    await first.session.onSegments([{ seg: 0, text: LONG, kind: 'body' }]);
+    await settle();
+    if (sentAgain === 1) {
+      gates.shift()!();
+      await settle();
+    }
+    first.session.dispose();
+    const second = await setup(slow, limits, { db: first.db, scheduler: first.scheduler }, extraInput);
+    await second.session.onSegments([{ seg: 0, text: LONG, kind: 'body' }]);
+    await settle();
+    while (gates.length) {
+      gates.shift()!();
+      await settle();
+    }
+    expect(second.last()).toMatchObject({ done: 1, running: false });
+    expect(second.applied().get(0)).toBe(parts.map(p => `譯${p}`).join(''));
+    expect((await lookupChapter(first.db, KEY)).get(segmentHash(LONG))?.translation).toBe(second.applied().get(0));
+    expect(second.requests).toHaveLength(sentAgain);
+  });
+
+  test.each([
+    ['the phone is full', (t: Setup) => { t.db.sqlBatch = async () => { throw new Error('database or disk is full'); }; }],
+    ['the translations were deleted meanwhile', (t: Setup) => deleteWork(t.db, 42)],
+  ])('is shown also when it is not in the cache: %s', async (_, happens) => {
+    const g = gated();
+    const first = await leftAt(0, 3, g.reply, scheduler());
+    first.session.dispose();
+    await happens(first);
+    const second = await again(first);
+    await second.session.onSegments(segsOf(3));
+    await settle();
+    g.release();
+    await settle();
+    expect(textsSent(first, second)).toEqual(texts(3));
+    expect(second.last()).toMatchObject({ done: 3, running: false });
+  });
+
   test('is kept when the reader leaves while it is being stored', async () => {
     const t = await setup(undefined, LIMITS, { scheduler: scheduler() });
     const { executeSql } = t.db;
@@ -867,13 +917,13 @@ describe('a paragraph that another session has sent', () => {
     await settle();
   };
   const FAILS: [string, number, (() => TranslationError) | null][] = [
-    ['the network is gone', 6, () => new TranslationError('network')],
-    ['the provider is overloaded', 6, () => new TranslationError('overloaded')],
-    ['the provider never answers', 6, null],
-    ['the provider wants a pause', 7, () => new TranslationError('rate_limit')],
-    ['the provider refuses the text', 5, () => new TranslationError('refusal')],
-    ['the answers are no use', 14, () => new TranslationError('bad_output')],
-    ['the account is empty', 2, () => new TranslationError('payment')],
+    ['the network is gone', 3, () => new TranslationError('network')],
+    ['the provider is overloaded', 3, () => new TranslationError('overloaded')],
+    ['the provider never answers', 3, null],
+    ['the provider wants a pause', 6, () => new TranslationError('rate_limit')],
+    ['the provider refuses the text', 2, () => new TranslationError('refusal')],
+    ['the answers are no use', 4, () => new TranslationError('bad_output')],
+    ['the account is empty', 1, () => new TranslationError('payment')],
   ];
   test.each(FAILS.flatMap(([what, times, error]) => [1, 2].map(queues => [what, queues, times, error] as const)))(
     'is tried no more often by two than by each alone when %s (queues: %i)',
@@ -886,7 +936,8 @@ describe('a paragraph that another session has sent', () => {
         for (const t of all) await t.session.onSegments(segsOf(4));
         await atRest(...all);
         for (const t of all) expect([t.last().running, t.last().done]).toEqual([false, 0]);
-        return all.map(t => t.requests.length);
+        // How often each sent the paragraph that it sent most often.
+        return all.map(t => Math.max(0, ...texts(4).map(text => textsSent(t).filter(sent => sent === text).length)));
       };
       expect(await tried(await setup(refuse, LIMITS, { scheduler: quick(!error) }))).toEqual([times]);
       const job = await setup(refuse, LIMITS, { scheduler: quick(!error), priorityBase: 1_000_000, tagPrefix: 'job:' });

@@ -279,20 +279,21 @@ interface Sent {
   by: string;
   db: SqlDb;
   chapter: string;
-  hashes: Set<string>;
+  how: string; // the provider and what it was told
+  parts: Map<string, number>; // their names (nameOf), and the index each has in the request
 }
 const sentNow = new Map<string, Sent>(); // by request key
-const sessions = new Set<(sent: Sent) => void>();
+const sessions = new Set<(sent: Sent, result?: BatchResult) => void>();
 // Rejects a request that is not to be sent as it is when its turn has come: another session has sent some
 // of it, or that has been tried often enough.
 const NOT_LIKE_THIS = new TranslationError('aborted');
 
 // After its translations are stored, or when none will come of it.
-function ended(requestKey: string) {
+function ended(requestKey: string, result?: BatchResult) {
   const sent = sentNow.get(requestKey);
   if (!sent) return;
   sentNow.delete(requestKey);
-  for (const tell of [...sessions]) tell(sent);
+  for (const tell of [...sessions]) tell(sent, result);
 }
 
 let sessionCount = 0;
@@ -321,8 +322,9 @@ export function createReaderSession(input: SessionInput, deps: SessionDeps): Rea
   let listGen = 0; // bumped by each segment list, so an older list waiting on the cache stops
   let approved = false; // the current list or chapter retranslation was approved
   let awaiting: PendingWork | null = null; // waiting for approve()
-  // Paragraphs that other sessions' requests were out for and that were not looked up since.
-  const arrived = new Set<string>();
+  // Parts that other sessions' requests were out for and that were not looked at since, with what came if
+  // it was made as here. The cache has it too, but neither one part of a paragraph nor on a full phone.
+  const arrived = new Map<string, string | undefined>();
   let looking = false;
 
   const maxInFlight = Math.max(1, Math.min(8, Math.floor(deps.limits.concurrency) || 1) * 2);
@@ -480,6 +482,9 @@ export function createReaderSession(input: SessionInput, deps: SessionDeps): Rea
   }
 
   const hashOf = (p: Part) => segs.get(p.seg)!.hash;
+  const nameOf = (p: Part) => `${hashOf(p)}/${segs.get(p.seg)!.parts.indexOf(p)}`;
+  const how = () =>
+    JSON.stringify([deps.providerId, deps.adapter.model, input.instructions, glossary?.rev]);
 
   const isOthers = (sent: Sent) => sent.by !== cancelTag && sent.db === deps.db && sent.chapter === chapter;
 
@@ -487,21 +492,27 @@ export function createReaderSession(input: SessionInput, deps: SessionDeps): Rea
   // reader asks for by hand is sent all the same.
   function sentElsewhere(p: Part): boolean {
     if (force.has(p.seg) || segs.get(p.seg)!.byHand) return false;
-    if (arrived.has(hashOf(p))) return true;
-    return [...sentNow.values()].some(sent => isOthers(sent) && sent.hashes.has(hashOf(p)));
+    if (arrived.has(nameOf(p))) return true;
+    return [...sentNow.values()].some(sent => isOthers(sent) && sent.parts.has(nameOf(p)));
   }
 
-  function onEnded(sent: Sent) {
+  function onEnded(sent: Sent, result?: BatchResult) {
     if (!isOthers(sent)) return;
-    for (const hash of sent.hashes) arrived.add(hash);
-    if (queue.some(p => sent.hashes.has(hashOf(p)))) pump();
+    const same = sent.how === how();
+    for (const [name, index] of sent.parts) arrived.set(name, same ? result?.translations.get(index) : undefined);
+    if (queue.some(p => sent.parts.has(nameOf(p)))) pump();
   }
   sessions.add(onEnded);
 
   async function takeArrived() {
     looking = true;
     // The others are in batches that wait for their turn, and are looked at then.
-    for (const part of queue) arrived.delete(hashOf(part));
+    const texts = new Map<Part, string>();
+    for (const p of queue) {
+      const text = arrived.get(nameOf(p));
+      if (text) texts.set(p, text);
+      arrived.delete(nameOf(p));
+    }
     const list = listGen;
     const cached = await lookupChapter(deps.db, key).catch(() => new Map<string, CachedSegment>());
     looking = false;
@@ -510,14 +521,28 @@ export function createReaderSession(input: SessionInput, deps: SessionDeps): Rea
       const queued = new Set(queue.map(p => p.seg));
       showCached([...queued].filter(seg => !force.has(seg)).map(seg => segs.get(seg)!), cached);
       queue = queue.filter(p => segs.get(p.seg)!.state === 'pending');
+      const finished = [...texts].filter(([p]) => queue.includes(p) && !force.has(p.seg) && fill(p, texts.get(p)!));
+      queue = queue.filter(p => !texts.has(p) || force.has(p.seg));
+      await finish(finished.map(([p]) => segs.get(p.seg)!), glossary, deps.adapter.model);
       report();
     }
     pump();
   }
 
+  // Puts the translation of a part in its place. True if it was the last one of its paragraph.
+  function fill(p: Part, text: string): boolean {
+    const s = segs.get(p.seg)!;
+    s.partTexts[s.parts.indexOf(p)] = text;
+    if (!s.partTexts.every(t => t != null)) return false;
+    // Parts are Chinese sentences: joined without a separator.
+    s.translation = s.partTexts.join('');
+    s.state = 'done';
+    return true;
+  }
+
   function pump() {
     if (disposed || stopped || halt || awaiting || looking) return;
-    if (queue.some(p => arrived.has(hashOf(p)))) {
+    if (queue.some(p => arrived.has(nameOf(p)))) {
       takeArrived();
       return;
     }
@@ -564,7 +589,7 @@ export function createReaderSession(input: SessionInput, deps: SessionDeps): Rea
     });
     const keep = (result: BatchResult) => keepSent(sent, sentAt, deletionsAtSend, result, used);
     const requestKey = `${cancelTag}:${batch.map(p => `${hashOf(p)}/${p.id}`).join(',')}`;
-    const hashes = new Set(batch.map(hashOf));
+    const parts = new Map(batch.map(p => [nameOf(p), p.id]));
     deps.scheduler
       .submit({
         key: requestKey,
@@ -574,7 +599,7 @@ export function createReaderSession(input: SessionInput, deps: SessionDeps): Rea
         run: async signal => {
           if (batch.some(p => live(p) && (sentElsewhere(p) || p.tries >= MAX_TRIES))) throw NOT_LIKE_THIS;
           used = glossary;
-          sentNow.set(requestKey, { by: cancelTag, db: deps.db, chapter, hashes });
+          sentNow.set(requestKey, { by: cancelTag, db: deps.db, chapter, how: how(), parts });
           const cameToNothing = (counts: boolean) => {
             if (counts) for (const p of batch) p.tries += 1;
             ended(requestKey);
@@ -600,11 +625,11 @@ export function createReaderSession(input: SessionInput, deps: SessionDeps): Rea
         onDetachedResult: result => {
           keepDetached(sourceChars, result, keep)
             .catch(() => undefined)
-            .finally(() => ended(requestKey));
+            .finally(() => ended(requestKey, result));
         },
       })
       .then(
-        result => onResult(gen, batch, sourceChars, result, used, keep).finally(() => ended(requestKey)),
+        result => onResult(gen, batch, sourceChars, result, used, keep).finally(() => ended(requestKey, result)),
         error => (error === NOT_LIKE_THIS ? backToPending(batch) : onError(gen, batch, error)),
       )
       .finally(() => {
@@ -646,12 +671,7 @@ export function createReaderSession(input: SessionInput, deps: SessionDeps): Rea
       if (s.state === 'done' && !force.has(s.seg)) continue;
       const text = result.translations.get(p.id);
       if (text) {
-        const i = s.parts.indexOf(p);
-        s.partTexts[i] = text;
-        if (s.partTexts.every(t => t != null)) {
-          // Parts are Chinese sentences: joined without a separator.
-          s.translation = s.partTexts.join('');
-          s.state = 'done';
+        if (fill(p, text)) {
           finished.push(s);
           queue = queue.filter(q => q.seg !== s.seg);
         }
@@ -659,6 +679,19 @@ export function createReaderSession(input: SessionInput, deps: SessionDeps): Rea
         missing.push(p);
       }
     }
+    await finish(finished, used, result.model || deps.adapter.model);
+    if (missing.length) {
+      if (gen === generation) {
+        requeueMissing(missing, result.finish === 'refused' || result.finish === 'filtered');
+      } else {
+        backToPending(missing);
+      }
+    }
+    report();
+  }
+
+  // Stores and shows paragraphs whose last part has come.
+  async function finish(finished: SegInfo[], used: SessionInput['glossary'], model: string) {
     if (finished.length) {
       try {
         await writeTranslations(
@@ -671,7 +704,7 @@ export function createReaderSession(input: SessionInput, deps: SessionDeps): Rea
           }),
           {
             providerId: deps.providerId,
-            model: result.model || deps.adapter.model,
+            model,
             promptVersion: PROMPT_VERSION,
             now: now(),
           },
@@ -699,14 +732,6 @@ export function createReaderSession(input: SessionInput, deps: SessionDeps): Rea
       // The glossary may have changed while the batch was out.
       sendStale(finished, false);
     }
-    if (missing.length) {
-      if (gen === generation) {
-        requeueMissing(missing, result.finish === 'refused' || result.finish === 'filtered');
-      } else {
-        backToPending(missing);
-      }
-    }
-    report();
   }
 
   // A batch that was already sent when the session left the chapter or got a new
