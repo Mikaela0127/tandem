@@ -151,7 +151,8 @@ test('the slider and a tap at the side move the page', async () => {
     getElementsByTagName: () => [element()],
     querySelectorAll: () => [],
   };
-  new Function('window', 'document', page().injectedJavaScript)(window, document);
+  // Its clock would keep Jest from ending.
+  new Function('window', 'document', 'setInterval', page().injectedJavaScript)(window, document, () => 0);
   await act(async () => tree.root.findByType('Slider').props.onValueChange(0.5));
   new Function('window', injected.pop())(window);
   expect(window.scrollY).toBe(1000);
