@@ -373,6 +373,16 @@ test.each([['only', false], ['also', true]])('such a work is one again at the ne
   expect(of('glossary', 'scope_key')).toEqual([null, '7']);
 });
 
+// CO3 counts its versions too: its library can have this version's number without the tables of the word lists.
+test('such a work is one again in a library without word lists', async () => {
+  mockLibrary.raw.exec(`DROP TABLE glossary_entry; DROP TABLE glossary;
+    INSERT INTO works (id, title, author) VALUES ('7?view_adult=true', 'A', 'B');
+    INSERT INTO library (workId, dateAdded) VALUES ('7?view_adult=true', 5);`);
+  await database.close();
+  await database.open();
+  expect(mockLibrary.raw.prepare('SELECT workId FROM library').all().map(({ workId }) => workId)).toEqual(['7']);
+});
+
 // Stored once with its only chapter, and once later, when it had two.
 test.each([
   ['the link', '7?view_adult=true', '7'],
