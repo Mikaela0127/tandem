@@ -130,6 +130,7 @@ describe('source text', () => {
     expect(bridge.tdmTrSourceText(p)).toEqual({
       text: 'She <i1>did not</i1> look\nback &amp; &lt;forth&gt; here.',
       markers: { i1: 'EM' },
+      breaks: [1],
     });
   });
 
@@ -151,6 +152,12 @@ describe('source text', () => {
   test('line breaks: trimmed per line, at most one blank line', () => {
     const p = el('div', '  a  ', el('br'), el('br'), el('br'), el('br'), ' b ');
     expect(bridge.tdmTrSourceText(p).text).toBe('a\n\nb');
+  });
+
+  // The text is what the kept translations are found by, so it stays as it always was.
+  test('AO3 writes a line end after each br: sent as before, but told apart from a blank line', () => {
+    const p = el('p', '\n', 'a', el('br'), '\nb', el('br'), '\n', el('br'), '\n c\nd', el('br'));
+    expect(bridge.tdmTrSourceText(p)).toEqual({ text: 'a\n\nb\n\nc\nd', markers: {}, breaks: [1, 2, 1] });
   });
 
   test('Han share ignores markers and entities', () => {
@@ -193,8 +200,19 @@ describe('building a translation', () => {
     expect(html(bridge.tdmTrBuild(doc, '<i1>x</i1>', { i1: 'SCRIPT' }))).toBe('<span class="tdm-tr">x</span>');
   });
 
+  test('a line break is not drawn as a blank line, and a blank line stays one', () => {
+    const drawn = (text, breaks) => html(bridge.tdmTrBuild(doc, text, { i1: 'EM' }, breaks)).slice(21, -7);
+    expect(drawn('一\n\n<i1>二</i1>\n \n三\n四', [1, 2, 2])).toBe('一<br><em>二</em><br> <br>三<br>四');
+    const paragraphs = [el('p', 'One.')];
+    pageOf(paragraphs, [1])({ cmd: 'apply', items: [{ seg: 0, text: '一\n\n二' }] });
+    expect(html(paragraphs[0])).toContain('一<br>二');
+    // Another number of lines than the original: only sure where the original has no blank line.
+    expect(drawn('一\n\n二', [1, 1])).toBe('一<br>二');
+    expect(drawn('一\n\n二', [1, 2])).toBe('一<br><br>二');
+  });
+
   // Sends commands to a page with these paragraphs, as after init.
-  function pageOf(paragraphs) {
+  function pageOf(paragraphs, breaks) {
     const win = { addEventListener() {}, scrollY: 0 };
     const { tdmTr } = new Function(
       'window',
@@ -202,7 +220,7 @@ describe('building a translation', () => {
       `const TDM_CHAPTER_KEY = "1:2";\n${POSITION_SCRIPT_BODY}\n${TRANSLATION_SCRIPT_BODY}\nreturn { tdmTr };`,
     )(win, { ...doc, body: el('body'), addEventListener() {} });
     paragraphs.forEach((p, seg) => {
-      tdmTr.segs[seg] = { el: p, markers: {}, tr: null, st: null, orig: null };
+      tdmTr.segs[seg] = { el: p, markers: {}, breaks, tr: null, st: null, orig: null };
     });
     return c => win.tdmTrCommand({ key: '1:2', ...c });
   }
@@ -349,7 +367,7 @@ test("AO3's own headings of the work and the chapter are not sent, text that the
     as('landmark heading', el('h3', 'Chapter Text')),
     as('title', el('h2', 'A letter')),
     as('byline', el('div', el('p', 'Signed'))),
-    el('p', 'Text'),
+    el('p', 'Text', el('br'), '\nof it'),
     el('pre', 'Code'),
   ));
   const skin = el('div',
@@ -365,17 +383,18 @@ test("AO3's own headings of the work and the chapter are not sent, text that the
     node.childNodes.filter(child => child.nodeType === 1).forEach(child => walk(child, [node, ...parents]));
   };
   walk(skin, []);
-  const collect = new Function(
+  const { tdmTrCollect: collect, tdmTr } = new Function(
     'window',
     'document',
-    `const TDM_CHAPTER_KEY = "1:2";\n${POSITION_SCRIPT_BODY}\n${TRANSLATION_SCRIPT_BODY}\nreturn tdmTrCollect;`,
+    `const TDM_CHAPTER_KEY = "1:2";\n${POSITION_SCRIPT_BODY}\n${TRANSLATION_SCRIPT_BODY}\nreturn { tdmTrCollect, tdmTr };`,
   )({ addEventListener() {} }, { addEventListener() {}, getElementById: () => ({ querySelectorAll: () => blocks }) });
   expect(collect()).toEqual([
     { seg: 3, text: 'A note', kind: 'notes' },
     { seg: 5, text: 'A letter', kind: 'title' },
     { seg: 6, text: 'Signed', kind: 'body' },
-    { seg: 7, text: 'Text', kind: 'body' },
+    { seg: 7, text: 'Text\n\nof it', kind: 'body' },
   ]);
+  expect(tdmTr.segs[7].breaks).toEqual([1]);
 });
 
 describe('command delivery', () => {
