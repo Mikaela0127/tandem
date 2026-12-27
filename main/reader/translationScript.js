@@ -191,9 +191,10 @@ export const TRANSLATION_SCRIPT_BODY = `
       tdmHeightsChanged();
     }
 
-    // Translation-only: the block's own nodes move into a fragment kept aside.
-    function tdmTrHideOriginal(s) {
-      if (s.orig || !s.tr) return;
+    // Translation-only: the block's own nodes move into a fragment kept aside. A translation has
+    // neither pictures nor links, so a block with one keeps its own, unless the reader hides them.
+    function tdmTrHideOriginal(s, asked) {
+      if (s.orig || !s.tr || (!asked && s.el.querySelector('img, a[href]'))) return;
       const frag = document.createDocumentFragment();
       let c = s.el.firstChild;
       while (c) {
@@ -453,7 +454,7 @@ export const TRANSLATION_SCRIPT_BODY = `
         case 'clear': tdmTrClear(); break;
         case 'toggleOriginal': {
           const s = tdmTr.segs[cmd.seg];
-          if (s) tdmTrKeepPlace(function () { if (s.orig) tdmTrShowOriginal(s); else tdmTrHideOriginal(s); });
+          if (s) tdmTrKeepPlace(function () { if (s.orig) tdmTrShowOriginal(s); else tdmTrHideOriginal(s, true); });
           break;
         }
       }

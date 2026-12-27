@@ -33,15 +33,26 @@ class Node {
       remove: c => {
         this.className = list().filter(x => x !== c).join(' ');
       },
+      toggle(c, on) {
+        if (on) this.add(c); else this.remove(c);
+      },
     };
   }
   setAttribute(name, value) {
     this.attributes = { ...this.attributes, [name]: String(value) };
   }
+  // Names of elements, each with one attribute at most: 'img, a[href]'.
+  querySelector(names) {
+    const wanted = names.split(', ').map(name => name.split(/[[\]]/));
+    for (const c of this.childNodes) {
+      const hit = wanted.some(([tag, attribute]) => c.tagName === tag.toUpperCase() && (!attribute || c.attributes?.[attribute]));
+      const found = hit ? c : c.querySelector(names);
+      if (found) return found;
+    }
+    return null;
+  }
   appendChild(c) {
-    c.parent = this;
-    this.childNodes.push(c);
-    return c;
+    return this.insertBefore(c, null);
   }
   get parentNode() {
     return this.parent;
@@ -52,9 +63,11 @@ class Node {
     return false;
   }
   insertBefore(c, ref) {
-    if (!ref) return this.appendChild(c);
-    c.parent = this;
-    this.childNodes.splice(this.childNodes.indexOf(ref), 0, c);
+    for (const one of c.nodeType === 11 ? [...c.childNodes] : [c]) {
+      one.remove();
+      one.parent = this;
+      this.childNodes.splice(ref ? this.childNodes.indexOf(ref) : this.childNodes.length, 0, one);
+    }
     return c;
   }
   remove() {
@@ -75,6 +88,7 @@ class Node {
 const doc = {
   createElement: tag => new Node(1, tag.toUpperCase()),
   createTextNode: text => new Node(3, undefined, text),
+  createDocumentFragment: () => new Node(11),
 };
 
 // el('p', 'text', el('em', 'x'), ...) ; strings become text nodes.
@@ -179,18 +193,23 @@ describe('building a translation', () => {
     expect(html(bridge.tdmTrBuild(doc, '<i1>x</i1>', { i1: 'SCRIPT' }))).toBe('<span class="tdm-tr">x</span>');
   });
 
-  test('a new one takes the place of the one that is there, and the others that come with it show too', () => {
-    const paragraphs = [el('p', 'One.'), el('p', 'Two.')];
+  // Sends commands to a page with these paragraphs, as after init.
+  function pageOf(paragraphs) {
     const win = { addEventListener() {}, scrollY: 0 };
     const { tdmTr } = new Function(
       'window',
       'document',
       `const TDM_CHAPTER_KEY = "1:2";\n${POSITION_SCRIPT_BODY}\n${TRANSLATION_SCRIPT_BODY}\nreturn { tdmTr };`,
-    )(win, { ...doc, addEventListener() {} });
+    )(win, { ...doc, body: el('body'), addEventListener() {} });
     paragraphs.forEach((p, seg) => {
       tdmTr.segs[seg] = { el: p, markers: {}, tr: null, st: null, orig: null };
     });
-    const send = c => win.tdmTrCommand({ key: '1:2', ...c });
+    return c => win.tdmTrCommand({ key: '1:2', ...c });
+  }
+
+  test('a new one takes the place of the one that is there, and the others that come with it show too', () => {
+    const paragraphs = [el('p', 'One.'), el('p', 'Two.')];
+    const send = pageOf(paragraphs);
     send({ cmd: 'apply', items: [{ seg: 0, text: '一。' }] });
     send({ cmd: 'state', items: [{ seg: 0, state: 'waiting' }, { seg: 1, state: 'waiting' }] });
     send({ cmd: 'apply', items: [{ seg: 0, text: '壹。' }, { seg: 1, text: '貳。' }] });
@@ -198,6 +217,26 @@ describe('building a translation', () => {
       '<p class="tdm-has-tr">One.<span class="tdm-tr">壹。</span></p>',
       '<p class="tdm-has-tr">Two.<span class="tdm-tr">貳。</span></p>',
     ]);
+  });
+
+  // It has neither pictures nor links.
+  test('alone it leaves the original of a paragraph with a picture or a link, until the reader hides that', () => {
+    const link = el('a', 'here');
+    link.setAttribute('href', '/works/7');
+    const paragraphs = [el('p', el('a', 'One.')), el('p', 'Next part ', el('em', link)), el('p', el('img'), 'Art')];
+    const send = pageOf(paragraphs);
+    const texts = () => paragraphs.map(p => p.childNodes.map(c => c.textContent));
+    send({ cmd: 'mode', mode: 'translation' });
+    send({ cmd: 'apply', items: [{ seg: 0, text: '一。' }, { seg: 1, text: '下一篇' }, { seg: 2, text: '圖' }] });
+    const alone = [['一。'], ['Next part ', 'here', '下一篇'], ['', 'Art', '圖']];
+    expect(texts()).toEqual(alone);
+    send({ cmd: 'toggleOriginal', seg: 2 });
+    expect(texts()).toEqual([alone[0], alone[1], ['圖']]);
+    send({ cmd: 'toggleOriginal', seg: 2 });
+    expect(texts()).toEqual(alone);
+    send({ cmd: 'mode', mode: 'bilingual' });
+    send({ cmd: 'mode', mode: 'translation' });
+    expect(texts()).toEqual(alone);
   });
 });
 
