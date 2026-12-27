@@ -20,8 +20,8 @@
 // Gaps and pauses run on an elapsed clock that never goes backwards, so a wall
 // clock set back cannot stretch them.
 //
-// Not covered: the few calls that reach AO3 without getUrl (comments, kudos,
-// bookmarks, login, search suggestions). They are single, reader-triggered requests.
+// Every request of the app to AO3 goes through here, those without getUrl (comments,
+// kudos, bookmarks, login, search suggestions) as interactive ones.
 
 export const BULK_GAP_MS = 2000;
 export const DEFAULT_BLOCK_MS = 60 * 1000;
