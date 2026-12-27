@@ -4,8 +4,13 @@ import { EMPTY_FORM, normalizeForm } from '../../main/utils/searchForm';
 import { conditionsOf } from '../../main/utils/searchConditions';
 
 const t = key => key;
+const mockAlert = jest.fn();
 const mockDismiss = jest.fn();
-jest.mock('react-native', () => ({ Keyboard: { dismiss: () => mockDismiss() } }));
+jest.mock('react-native', () => ({
+  Alert: { alert: (...said) => mockAlert(...said) },
+  Keyboard: { dismiss: () => mockDismiss() },
+}));
+jest.mock('i18next', () => ({ t: require('../helpers/english').t }));
 let mockStored;
 let mockCheckTag;
 
@@ -22,6 +27,7 @@ const load = (tablet = false) => {
     }));
     search = {
       ...require('../../main/utils/currentSearch'),
+      ...require('../../main/web/ao3Pace'),
       stored: require('../../main/storage/jsonSearches').setTempPreset,
     };
   });
@@ -36,17 +42,18 @@ const load = (tablet = false) => {
 };
 const form = fields => normalizeForm(fields);
 const names = tags => tags.map(({ name }) => name);
+/** AO3 answers the question about a tag with this status. */
+const refuse = status => async () => {
+  throw Object.assign(new Error(`status ${status}`), { response: { status } });
+};
 
 beforeEach(() => {
   jest.useFakeTimers();
-  jest.spyOn(console, 'warn').mockImplementation(() => {});
+  mockAlert.mockClear();
   mockStored = null;
   mockCheckTag = async tag => ({ isCanonical: tag.includes('|') });
 });
-afterEach(() => {
-  jest.useRealTimers();
-  console.warn.mockRestore();
-});
+afterEach(() => jest.useRealTimers());
 
 describe('who changes what', () => {
   test('a search from elsewhere has nothing of the one before, on show and in the form', () => {
@@ -67,9 +74,10 @@ describe('who changes what', () => {
     expect(search.applied()).toEqual(form({ canonicalTagName: 'B | C', typed: 'b' }));
     await search.runTagSearch('D');
     expect(search.applied()).toEqual(form({ additionalTags: ['D'] }));
-    mockCheckTag = async () => { throw new Error('offline'); };
+    mockCheckTag = refuse(404);
     await search.runTagSearch('E | F');
     expect(search.applied()).toEqual(form({ additionalTags: ['E | F'] }));
+    expect(mockAlert).not.toHaveBeenCalled();
   });
 
   test('a preset picked in the form changes the list only with the search', () => {
@@ -299,6 +307,57 @@ describe('newest wins', () => {
     expect(await run).toBe(false);
     jest.runAllTimers();
     expect(search.applied()).toEqual(form({ creator: 'B' }));
+  });
+});
+
+describe('a tag that AO3 could not be asked about', () => {
+  const paused = ({ RateLimitedError }) => async () => {
+    throw new RateLimitedError(Date.now() + 5 * 60 * 1000);
+  };
+  const offline = async () => {
+    throw new TypeError('Network request failed');
+  };
+
+  test.each([
+    ['AO3 asked for a pause', paused, 'Too many requests from this network. Try again in about 5 min.'],
+    ['no network', () => offline, ''],
+    ['AO3 is overloaded', () => refuse(503), ''],
+    ['AO3 refuses the page', () => refuse(403), ''],
+  ])('changes nothing, is told of, and is asked about again at the next tap: %s', async (_name, check, more) => {
+    const search = load();
+    search.runSearch({ title: 'A' });
+    search.editDraft({ creator: 'B' });
+    const before = [search.useSearch(), search.useDraft(), mockStored];
+    mockCheckTag = check(search);
+    expect(await search.runTagSearch('A | B', { typed: 'a' })).toBe(false);
+    expect([search.useSearch(), search.useDraft(), mockStored]).toEqual(before);
+    expect(mockAlert.mock.calls).toEqual([['Search failed: A | B', more, [{ text: 'OK' }]]]);
+    mockCheckTag = async () => ({ isCanonical: true });
+    expect(await search.runTagSearch('A | B', { typed: 'a' })).toBe(true);
+    expect(search.applied()).toEqual(form({ canonicalTagName: 'A | B', typed: 'a' }));
+  });
+
+  test('is not worth a word to who has gone on or searched for something else', async () => {
+    const search = load();
+    mockCheckTag = offline;
+    expect(await search.runTagSearch('A | B', { wanted: () => false })).toBe(false);
+    const run = search.runTagSearch('A | B');
+    search.runSearch({ title: 'C' });
+    expect(await run).toBe(false);
+    expect(mockAlert).not.toHaveBeenCalled();
+    expect(search.applied()).toEqual(form({ title: 'C' }));
+  });
+
+  test('does not hold up the removal of a condition just before', async () => {
+    const search = load();
+    search.runSearch({ title: 'A', creator: 'B' });
+    const before = search.number();
+    search.remove('title');
+    mockCheckTag = offline;
+    expect(await search.runTagSearch('A | B')).toBe(false);
+    expect(search.useSearch()).toMatchObject({ waiting: false, form: form({ creator: 'B' }) });
+    expect(search.number()).toBeGreaterThan(before);
+    expect(mockStored.preset).toEqual(form({ creator: 'B' }));
   });
 });
 

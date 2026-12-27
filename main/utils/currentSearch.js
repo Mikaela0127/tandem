@@ -2,8 +2,10 @@
 // line of its conditions, the search box and the round button are drawn, and a draft of it in
 // the filter form.
 import { useSyncExternalStore } from 'react';
-import { Keyboard } from 'react-native';
+import { Alert, Keyboard } from 'react-native';
+import i18n from 'i18next';
 import { getTempPreset, setTempPreset } from '../storage/jsonSearches';
+import { RateLimitedError } from '../web/ao3Pace';
 import { checkTagCanonical } from '../web/other/tagUtils';
 import { EMPTY_FORM, normalizeForm, searchesFor, tagForm, typedAfter, withTypedTags } from './searchForm';
 import { IS_TABLET } from './tablet';
@@ -72,22 +74,35 @@ export function runSearch(stored, { number = takeNumber(), firstPage } = {}) {
 }
 
 /**
- * Searches for a tag: its own page of works where AO3 has one, which it is asked for first.
+ * Searches for a tag: its own page of works where AO3 has one, which it is asked for first. If it
+ * cannot be asked, the reader stays and is told, and the next tap asks again.
  * `wanted`: whether the reader still waits for the works once AO3 has answered.
  */
 export async function runTagSearch(tag, { typed, wanted = () => true, number = takeNumber() } = {}) {
   let canonical = false;
+  let failure;
   try {
     canonical = !!(await checkTagCanonical(tag))?.isCanonical;
   } catch (error) {
-    console.warn('checkTagCanonical failed, treating tag as additional:', error);
+    // A 404 is an answer: AO3 has no such tag. No other failure says anything about the tag.
+    if (error?.response?.status !== 404) failure = error;
   }
-  if (number === newest && !wanted()) {
-    // A condition was taken away just before: its search has still to come.
-    if (search.waiting) show(search.form, number, draft);
-    return false;
+  if (number !== newest) return false;
+  const waitedFor = wanted();
+  if (waitedFor && !failure) {
+    return runSearch({ ...tagForm(canonical ? { page: tag } : { included: [tag] }), typed }, { number });
   }
-  return runSearch({ ...tagForm(canonical ? { page: tag } : { included: [tag] }), typed }, { number });
+  // A condition was taken away just before: its search has still to come.
+  if (search.waiting) show(search.form, number, draft);
+  if (waitedFor) {
+    const why =
+      failure instanceof RateLimitedError
+        ? i18n.t('ao3_rate_limited_body', { minutes: Math.max(1, Math.ceil((failure.retryAt - Date.now()) / 60000)) })
+        : '';
+    // No toast: the tags of a card stand in a dialog, which would cover it.
+    Alert.alert(i18n.t('global_search_failed', { section: tag }), why, [{ text: i18n.t('general_ok') }]);
+  }
+  return false;
 }
 
 /** The works handed over with the present search, once. */
