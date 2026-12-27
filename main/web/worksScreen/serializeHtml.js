@@ -170,12 +170,18 @@ export function serializeElement(element, named) {
   return `${open}${serializeChildren(element, named)}</${tag}>`;
 }
 
+// The parser takes "</colgroup>" for the end of a <col> that has none, and puts all that follows into the
+// <col>, where nothing is written from. With a slash it is closed.
+export function closeColumns(html) {
+  return String(html).replace(/<col\b([^<>]*?)\/?>/gi, '<col$1/>');
+}
+
 // Re-sanitises chapter HTML stored on the device (downloads, imported backups), which
 // may predate this serialiser or come from a file the reader imported. Idempotent.
 export function sanitizeStoredHtml(html, named) {
   const { DOMParser } = require('react-native-html-parser');
   const doc = new DOMParser().parseFromString(
-    `<html><body>${String(html || '')}</body></html>`,
+    `<html><body>${closeColumns(html || '')}</body></html>`,
     'text/html',
   );
   const body = doc.getElementsByTagName('body')[0];

@@ -19,6 +19,7 @@ import { Platform } from 'react-native';
 import { getDownloaded, isDownloaded } from '../../main/downloads/Downloader';
 import getUrl from '../../main/web/requestManager';
 import { createCompleteHtml, fetchChapter, fetchChapterWithTheme, READER_PAGE_POLICY } from '../../main/web/worksScreen/fetchChapter';
+import { sanitizeStoredHtml } from '../../main/web/worksScreen/serializeHtml';
 import { loadReaderSettings, patchReaderSettings } from '../../main/reader/readerSettings';
 import { applyRules } from '../../main/reader/wordRules';
 import { themes } from '../../main/utils/themes';
@@ -221,6 +222,23 @@ describe('the page a chapter is fetched from', () => {
     getUrl.mockResolvedValue(page);
     await fetchChapter('55570687', 141038650);
     expect(getUrl.mock.calls[0][0]).toBe('https://archiveofourown.org/works/55570687/chapters/141038650?view_adult=true');
+  });
+
+  // As a word processor makes them. The rest of the chapter was missing, without a word.
+  test.each([
+    '<colgroup><col width="50%"><col></colgroup>',
+    '<colgroup><col width="50%"/><col /></colgroup>',
+    '<colgroup><col width="50%"></col><col></col></colgroup>',
+    '<COLGROUP><COL WIDTH="50%"><COL></COLGROUP>',
+  ])('goes on after a table with column widths: %s', async columns => {
+    const table = inner => `<p>Before</p><table>${inner}<tbody><tr><td>One</td><td>Two</td></tr></tbody></table><p>After</p>`;
+    getUrl.mockResolvedValue(
+      `<html><body><div id="workskin">${table(columns)}</div><div id="feedback"><p>Kudos</p></div></body></html>`,
+    );
+    const [html] = await fetchChapter('7', 71);
+    expect(html).toBe(`<div id="workskin">${table('<colgroup><col width="50%"><col></colgroup>')}</div>`);
+    // Read again, as a download is.
+    expect(sanitizeStoredHtml(html)).toBe(html);
   });
 
   test('comes on the chosen paper, and what an older download holds is cleaned', async () => {

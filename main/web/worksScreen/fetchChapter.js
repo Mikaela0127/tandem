@@ -5,7 +5,7 @@ import { loadedReaderSettings } from '../../reader/readerSettings';
 import { fontWait, pageTypeCss, typeStyles } from '../../reader/typeCss';
 import { getDownloaded, isDownloaded } from '../../downloads/Downloader';
 import getUrl from '../requestManager';
-import { escapeStyleText, sanitizeStoredHtml, serializeElement } from './serializeHtml';
+import { closeColumns, escapeStyleText, sanitizeStoredHtml, serializeElement } from './serializeHtml';
 
 let DomParser = require('react-native-html-parser').DOMParser;
 
@@ -13,7 +13,8 @@ export async function fetchChapter(workId, chapterId, noWebview = false, signal)
   const load = async path => {
     const url = `https://archiveofourown.org/works/${workId}${path}?view_adult=true`;
     console.log(`Fetching chapter from: ${url}`);
-    return new DomParser().parseFromString(await getUrl(url, noWebview, { bulk: noWebview, signal }), 'text/html');
+    const page = closeColumns(await getUrl(url, noWebview, { bulk: noWebview, signal }));
+    return new DomParser().parseFromString(page, 'text/html');
   };
 
   // A one-shot has no chapter id: fetchWork gives its chapter the negated work id.
