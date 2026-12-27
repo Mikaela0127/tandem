@@ -93,7 +93,7 @@ export function useReadingScreen(focused, keepOn) {
     let resting = false;
     // Another app is in use. It can be the other half of a split screen: this half is still seen then,
     // and up to Android 9 no timer runs in it that would let the screen go off.
-    let away = false;
+    let away = IS_ANDROID && AppState.currentState === 'background';
     let timer;
     const send = () => {
       const { own } = brightness;

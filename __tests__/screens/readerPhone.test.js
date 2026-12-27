@@ -260,12 +260,16 @@ test('of two quick taps at one place, the second is not for what the first has o
   // Held sideways, the dimmed text beside the list.
   await press('general_close', { quick: true });
   expect(list()).toBe(true);
+  // Android's slider would take a touch that JavaScript keeps for itself: the bars themselves are shut.
+  const bars = () => tree.root.findAll(({ type, props }) => type === 'Animated.View' && props.onLayout).map(({ props }) => props.pointerEvents);
+  const settle = () => act(async () => { await new Promise(done => setTimeout(done, 420)); });
+  await settle();
+  expect(bars()).toEqual(['auto', 'auto']);
   await press('general_close');
   expect(list()).toBe(false);
-  const bars = ['component_comments_title', 'screen_work_next_chapter'];
-  expect(bars.map(kept)).toEqual([true, true]);
-  later();
-  expect(bars.map(kept)).toEqual([false, false]);
+  expect(bars()).toEqual(['box-only', 'box-only']);
+  await settle();
+  expect(bars()).toEqual(['auto', 'auto']);
 });
 
 test("Android's buttons under the comments go by the paper, also when the app comes back", async () => {

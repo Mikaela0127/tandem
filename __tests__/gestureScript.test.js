@@ -206,7 +206,11 @@ describe('a tap', () => {
     reader.wait(300);
     reader.tap(300);
     expect(reader.posted.pop()).toMatchObject({ atStart: false, atEnd: true, rested: false });
-    reader.wait(100);
+    // Nor is it at rest between quick taps: none of them, however many, leaves the chapter.
+    reader.wait(300);
+    reader.tap(300);
+    expect(reader.posted.pop()).toMatchObject({ atEnd: true, rested: false });
+    reader.wait(400);
     reader.tap(300);
     expect(reader.posted.pop()).toMatchObject({ atEnd: true, rested: true });
   });
@@ -754,6 +758,9 @@ describe('what comes of a tap', () => {
     ['on the last screen the right side goes to the next chapter', { zone: 'right', atEnd: true }, {}, 'next'],
     ['but not when the page has only just come there', { zone: 'right', atEnd: true, rested: false }, {}, null],
     ['and without a next chapter it shows the bars', { zone: 'right', atEnd: true }, { hasNext: false }, 'bars'],
+    ['but not under a finger that taps quickly to the end', { zone: 'right', atEnd: true, rested: false }, { hasNext: false }, null],
+    ['nor to the start, where the next tap would be one on them', { zone: 'left', atStart: true, rested: false }, {}, null],
+    ['one in the middle need not wait', { rested: false }, {}, 'bars'],
     ['the sides show the bars when they are switched off, or when the bars stand there', { zone: 'right' }, { sides: false }, 'bars'],
     ['something unknown shows the bars', { zone: undefined }, {}, 'bars'],
   ])('%s', (_, given, options, expected) => {

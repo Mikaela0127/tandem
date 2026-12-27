@@ -9,8 +9,12 @@ let mockPlatform;
 let mockSystem;
 let mockModule;
 let mockAppState;
+let mockState;
 jest.mock('react-native', () => ({
   AppState: {
+    get currentState() {
+      return mockState;
+    },
     addEventListener: (event, tell) => {
       const listener = { event, tell };
       mockAppState.add(listener);
@@ -76,6 +80,7 @@ beforeEach(() => {
   jest.useFakeTimers();
   mockSystem = { light: 0.5 };
   mockAppState = new Set();
+  mockState = 'active';
   reader = null;
 });
 afterEach(() => {
@@ -129,6 +134,13 @@ describe('the screen', () => {
     expect(last()).toEqual([false, 0.01]);
     // The page has moved by itself. Up to Android 9 no timer runs here now, so nothing would end it.
     touched();
+    expect(last()).toEqual([false, 0.01]);
+    await comeBack();
+    expect(last()).toEqual([true, 0.01]);
+    // The same for a chapter that has come only after the other app was tapped.
+    act(() => reader.unmount());
+    mockState = 'background';
+    await read(module);
     expect(last()).toEqual([false, 0.01]);
     await comeBack();
     expect(last()).toEqual([true, 0.01]);
