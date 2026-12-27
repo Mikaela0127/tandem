@@ -46,7 +46,6 @@ function open({ count = COUNT } = {}) {
       }
     },
     appendChild(child) { this.insertBefore(child, null); return child; },
-    replaceWith(other) { this.parentNode.insertBefore(other, this); this.remove(); },
   }, Object.getOwnPropertyDescriptors(extra));
   const element = tag => node(1, {
     tagName: tag.toUpperCase(), className: '', setAttribute() {}, closest: () => null,

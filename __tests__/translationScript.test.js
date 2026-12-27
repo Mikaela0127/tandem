@@ -4,7 +4,8 @@ import { TRANSLATION_SCRIPT_BODY, translationCommandJs } from '../main/reader/tr
 
 let currentBody = null;
 
-// A minimal DOM: enough for the bridge's pure helpers.
+// A minimal DOM: enough for the bridge's pure helpers. Without replaceWith: the web view that
+// Android 7.0 came with has none.
 class Node {
   constructor(nodeType, tagName, nodeValue) {
     this.nodeType = nodeType;
@@ -36,12 +37,6 @@ class Node {
   }
   setAttribute(name, value) {
     this.attributes = { ...this.attributes, [name]: String(value) };
-  }
-  replaceWith(n) {
-    const list = this.parent.childNodes;
-    n.parent = this.parent;
-    list[list.indexOf(this)] = n;
-    this.parent = null;
   }
   appendChild(c) {
     c.parent = this;
@@ -149,6 +144,12 @@ describe('source text', () => {
     expect(bridge.tdmTrHanShare('Hello &amp; bye')).toBe(0);
     expect(bridge.tdmTrHanShare('***')).toBe(0);
   });
+
+  test('Han share counts every Han character as one letter, the rare ones and 々 too', () => {
+    expect(bridge.tdmTrHanShare('𠮷野家，佐々木。')).toBe(1);
+    expect(bridge.tdmTrHanShare('𠮷野 ок ñà')).toBeCloseTo(2 / 6);
+    expect(bridge.tdmTrHanShare('カタ 한국 漢字')).toBeCloseTo(2 / 6);
+  });
 });
 
 describe('building a translation', () => {
@@ -176,6 +177,27 @@ describe('building a translation', () => {
 
   test('a marker naming a non-inline tag is not created', () => {
     expect(html(bridge.tdmTrBuild(doc, '<i1>x</i1>', { i1: 'SCRIPT' }))).toBe('<span class="tdm-tr">x</span>');
+  });
+
+  test('a new one takes the place of the one that is there, and the others that come with it show too', () => {
+    const paragraphs = [el('p', 'One.'), el('p', 'Two.')];
+    const win = { addEventListener() {}, scrollY: 0 };
+    const { tdmTr } = new Function(
+      'window',
+      'document',
+      `const TDM_CHAPTER_KEY = "1:2";\n${POSITION_SCRIPT_BODY}\n${TRANSLATION_SCRIPT_BODY}\nreturn { tdmTr };`,
+    )(win, { ...doc, addEventListener() {} });
+    paragraphs.forEach((p, seg) => {
+      tdmTr.segs[seg] = { el: p, markers: {}, tr: null, st: null, orig: null };
+    });
+    const send = c => win.tdmTrCommand({ key: '1:2', ...c });
+    send({ cmd: 'apply', items: [{ seg: 0, text: '一。' }] });
+    send({ cmd: 'state', items: [{ seg: 0, state: 'waiting' }, { seg: 1, state: 'waiting' }] });
+    send({ cmd: 'apply', items: [{ seg: 0, text: '壹。' }, { seg: 1, text: '貳。' }] });
+    expect(paragraphs.map(html)).toEqual([
+      '<p class="tdm-has-tr">One.<span class="tdm-tr">壹。</span></p>',
+      '<p class="tdm-has-tr">Two.<span class="tdm-tr">貳。</span></p>',
+    ]);
   });
 });
 

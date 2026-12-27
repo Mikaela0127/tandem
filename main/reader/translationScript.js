@@ -19,15 +19,16 @@
 //   it (React Native decides, by the provider that made each one).
 //
 // Kept as source text: Hermes does not keep function source.
+import { HAN, LETTER } from '../translation/batch';
 
 export const TRANSLATION_SCRIPT_BODY = `
     const TDM_TR_INLINE = { EM: 1, I: 1, STRONG: 1, B: 1, U: 1, S: 1, DEL: 1, SUP: 1, SUB: 1, SMALL: 1 };
     const TDM_TR_DROP = { IMG: 1, AUDIO: 1, VIDEO: 1, IFRAME: 1, SCRIPT: 1, STYLE: 1, PICTURE: 1, SVG: 1,
       OBJECT: 1, EMBED: 1, CANVAS: 1, NOSCRIPT: 1, TEMPLATE: 1, BUTTON: 1, INPUT: 1, SELECT: 1, TEXTAREA: 1 };
     const TDM_TR_EXCLUDE = 'pre, code, script, style, .landmark';
-    const TDM_TR_LETTER = /\\p{L}/u;
-    const TDM_TR_LETTERS = /\\p{L}/gu;
-    const TDM_TR_HAN = /\\p{Script=Han}/gu;
+    const TDM_TR_LETTER = /${LETTER}/;
+    const TDM_TR_LETTERS = /${LETTER}/g;
+    const TDM_TR_HAN = /${HAN}/g;
     const TDM_TR_LONG_PRESS_MS = 550;
     // styleEl and attrEl: the nodes this script made. Chapter HTML may carry the same
     // ids, so they are never looked up by id alone.
@@ -262,7 +263,7 @@ export const TRANSLATION_SCRIPT_BODY = `
           const span = tdmTrBuild(document, items[i].text, s.markers);
           span.setAttribute('lang', tdmTr.target);
           tdmTrShowOriginal(s);
-          if (s.tr) s.tr.replaceWith(span); else s.el.appendChild(span);
+          if (s.tr) { s.el.insertBefore(span, s.tr); s.tr.remove(); } else s.el.appendChild(span);
           s.tr = span;
           tdmTrSetState(s, null);
           s.el.classList.add('tdm-has-tr');

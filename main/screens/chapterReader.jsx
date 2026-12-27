@@ -772,7 +772,7 @@ const ChapterReader = ({
         case 'scrollToProgress':
           tdmReaderScrolls();
           // Scroll based on a progress value (0 to 1)
-          document.documentElement.scrollTop = message.payload.progress * tdmMaxScroll();
+          window.scrollTo(0, message.payload.progress * tdmMaxScroll());
           webViewLog('WebView: Scrolled to progress ' + message.payload.progress);
           break;
         case 'scrollBy':
