@@ -21,6 +21,7 @@ import { activeRuntime } from '../../translation/runtime';
 import { translationCache } from '../../translation/cacheDb';
 import { chapterKey as cacheChapterKey, recentOutputRatios } from '../../translation/cache';
 import { createReaderSession } from '../../translation/readerSession';
+import { isStopped, loadStopped, setStopped, stopName } from '../../translation/stoppedChapters';
 import { DEFAULT_COST_THRESHOLD, loadReaderPrefs, updateReaderPrefs } from '../../translation/readerPrefs';
 import { pricingFor } from '../../translation/pricing';
 import { batchOverheadTokens, calibratedOutputRatio, estimateChapter, needsApproval } from '../../translation/estimate';
@@ -51,7 +52,7 @@ function settingsSignature(config, target) {
 // The line's actions are bare text; this brings them to a comfortable touch size.
 const ACTION_HIT_SLOP = { top: 12, bottom: 12, left: 6, right: 6 };
 
-export function useChapterTranslation({ webViewRef, workId, chapterID, chapterKey, workTitle, workDAO, theme, t, lineBottom = 16, onOpenMenu, onMenuAction }) {
+export function useChapterTranslation({ webViewRef, workId, chapterID, chapterKey, workTitle, workDAO, isIncognitoMode, theme, t, lineBottom = 16, onOpenMenu, onMenuAction }) {
   const navigation = useNavigation();
   const [enabled, setEnabled] = useState(false);
   const [mode, setMode] = useState('bilingual');
@@ -113,8 +114,14 @@ export function useChapterTranslation({ webViewRef, workId, chapterID, chapterKe
 
   // Whether the reader has stopped the translation of this chapter. Every later session of the
   // chapter stays stopped, whatever it was made for: going on could cost them money, so only they
-  // can say so, on the line or by switching translation on again.
+  // can say so, on the line or by switching translation on again. stoppedChapters.ts knows it when the
+  // chapter is opened another time; this one is for another language, chosen while it is open.
   const stoppedRef = useRef(false);
+  // Translation was switched on in this chapter, and no session has been made since.
+  const switchedOnRef = useRef(false);
+  // Null while it is not known.
+  const incognitoRef = useRef(null);
+  incognitoRef.current = isIncognitoMode;
 
   const stopSession = useCallback(() => {
     if (sessionRef.current) stoppedRef.current = sessionRef.current.progress().stopped;
@@ -147,12 +154,18 @@ export function useChapterTranslation({ webViewRef, workId, chapterID, chapterKe
       const prefs = await loadReaderPrefs().catch(() => null);
       // Output per source character measured on this model's recent calls (design 10).
       const outputRatio = await recentOutputRatios(db, rt.providerId, rt.config.model).then(calibratedOutputRatio, () => null);
+      const stoppedChapters = await loadStopped();
       if (!current()) return;
       tagsRef.current = tags;
       glossaryRef.current = glossary;
       if (prefs) prefsRef.current = { ...prefsRef.current, costThreshold: prefs.costThreshold };
       stopSession();
       sessionSignatureRef.current = settingsSignature(rt.config, rt.target);
+      const name = stopName(workId, chapterID, rt.target);
+      const mark = stopped => setStopped(name, stopped, incognitoRef.current === false);
+      let marked = isStopped(stoppedChapters, name);
+      if (switchedOnRef.current && marked) mark((marked = false));
+      switchedOnRef.current = false;
       const pricing = pricingFor(rt.providerId, rt.config.model);
       const overheadTokens = batchOverheadTokens({ target: rt.target, work, instructions: rt.config.instructions });
       sessionRef.current = createReaderSession(
@@ -174,6 +187,9 @@ export function useChapterTranslation({ webViewRef, workId, chapterID, chapterKe
           send: command => sendTo(key, command),
           onProgress: p => {
             if (key === keyRef.current) setProgress(p);
+            // Before the page's list there is nothing to tell; wholly translated it is not stopped any more.
+            const stopped = p.total ? p.stopped && p.done < p.total : marked;
+            if (stopped !== marked) mark((marked = stopped));
           },
           onTermCheck: counts => {
             termStore.then(store => store?.recordChecks(counts)).catch(() => {});
@@ -189,7 +205,7 @@ export function useChapterTranslation({ webViewRef, workId, chapterID, chapterKe
           },
         },
       );
-      if (stoppedRef.current) sessionRef.current.stop();
+      if (stoppedRef.current || marked) sessionRef.current.stop();
       awaitingSegmentsRef.current = true;
       sendTo(key, {
         cmd: 'init',
@@ -245,6 +261,7 @@ export function useChapterTranslation({ webViewRef, workId, chapterID, chapterKe
       startGenRef.current += 1;
       stopSession();
       stoppedRef.current = false;
+      switchedOnRef.current = false;
     },
     [chapterKey, stopSession],
   );
@@ -307,6 +324,7 @@ export function useChapterTranslation({ webViewRef, workId, chapterID, chapterKe
       if (on) {
         stopSession();
         stoppedRef.current = false;
+        switchedOnRef.current = true;
         if (readyKeyRef.current === keyRef.current) start();
       } else {
         stopSession();

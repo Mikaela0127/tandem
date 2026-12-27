@@ -45,6 +45,7 @@ const { keepOnlyChapters } = require('../../main/storage/onlyChapter');
 const { forgetNames, idNow, nameOnly } = require('../../main/storage/chapterIds');
 const { chapterKey, lookupChapter, writeTranslations } = require('../../main/translation/cache');
 const { translationCache } = require('../../main/translation/cacheDb');
+const { loadStopped, setStopped, stopName } = require('../../main/translation/stoppedChapters');
 const { default: getUrl } = require('../../main/web/requestManager');
 const { startJob, getJob } = require('../../main/translation/wholeWork/jobStore');
 const { fetchWorkFromWorkID } = require('../../main/web/worksScreen/fetchWork');
@@ -108,6 +109,7 @@ test('its place, its translation and its downloaded text stay', async () => {
   await daos.progress.setLastRead('7', only.id);
   translate(only.id, 'h1', 'Tea');
   FILES.forEach(type => mockFiles.set(`/doc/CO3/downloads/7/-7.${type}`, type));
+  await setStopped(stopName('7', only.id, 'zh-Hans'), true, true);
 
   await read([71, 72]);
   expect((await daos.chapter.getChaptersForWork('7')).map(({ id }) => id)).toEqual([71, 72]);
@@ -116,6 +118,7 @@ test('its place, its translation and its downloaded text stay', async () => {
   expect((await daos.progress.readingIn(['7'])).get('7')).toMatchObject({ index: 0, progress: 0.6, started: true });
   expect(await translated(71)).toEqual(['Tea']);
   expect(await translated(-7)).toEqual([]);
+  expect(await loadStopped()).toEqual(['7:71:zh-Hans']);
   expect(files(71)).toEqual(FILES);
   expect(files(-7)).toEqual([undefined, undefined]);
   // A reader that has it open does not have to ask AO3 for it.

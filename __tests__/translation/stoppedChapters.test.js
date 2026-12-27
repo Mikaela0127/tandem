@@ -1,0 +1,469 @@
+// A chapter whose translation the reader has stopped stays so until they go on: going on costs money.
+// The reader's hook with the real session, cache and list of stopped chapters. `startApp` loads all of
+// it anew, as after the system has ended the app; what is stored stays.
+import { nodeDb } from './helpers/nodeDb';
+
+let mockStore;
+let mockStorageFails = {};
+jest.mock('@react-native-async-storage/async-storage', () => ({
+  __esModule: true,
+  default: {
+    getItem: async key => {
+      if (mockStorageFails.read === key) throw new Error('unreadable');
+      return mockStore.get(key) ?? null;
+    },
+    setItem: async (key, value) => {
+      if (mockStorageFails.write) throw new Error('disk full');
+      mockStore.set(key, value);
+    },
+  },
+}));
+jest.mock('react-native', () => ({
+  Dimensions: { get: () => ({ width: 400, height: 800 }) },
+  KeyboardAvoidingView: 'KeyboardAvoidingView',
+  Modal: 'Modal',
+  Platform: { OS: 'android', select: o => o.default },
+  Pressable: 'Pressable',
+  ScrollView: 'ScrollView',
+  StyleSheet: { create: s => s, hairlineWidth: 1 },
+  Text: 'Text',
+  TextInput: 'TextInput',
+  TouchableOpacity: 'TouchableOpacity',
+  useWindowDimensions: () => ({ width: 400, height: 800 }),
+  View: 'View',
+}));
+jest.mock('react-native-vector-icons/MaterialIcons', () => 'Icon');
+jest.mock('react-native-safe-area-context', () => ({ useSafeAreaInsets: () => ({ top: 0, right: 0, bottom: 0, left: 0 }) }));
+jest.mock('@react-native-clipboard/clipboard', () => ({ setString: jest.fn() }));
+jest.mock('react-native-toast-message', () => ({ show: jest.fn() }));
+const mockNavigation = { navigate: jest.fn() };
+jest.mock('@react-navigation/native', () => ({ useNavigation: () => mockNavigation, useFocusEffect: () => {} }));
+jest.mock('../../main/reader/translationScript', () => ({
+  TRANSLATION_SCRIPT_BODY: '',
+  translationCommandJs: command => command,
+}));
+let mockRuntime;
+let mockDb;
+jest.mock('../../main/translation/runtime', () => ({ activeRuntime: async () => mockRuntime }));
+jest.mock('../../main/translation/cacheDb', () => ({ translationCache: async () => mockDb }));
+jest.mock('../../main/translation/pricing', () => ({ pricingFor: () => null }));
+let mockAsks;
+jest.mock('../../main/translation/estimate', () => ({
+  batchOverheadTokens: () => 0,
+  calibratedOutputRatio: () => null,
+  estimateChapter: () => ({}),
+  needsApproval: () => mockAsks,
+}));
+jest.mock('../../main/translation/configStore', () => ({ loadTranslationSettings: async () => ({ activeId: 'c1', configs: [] }) }));
+jest.mock('../../main/translation/setup', () => ({ adviceFor: e => ({ key: 'advice', detail: e?.message }) }));
+jest.mock('../../main/screens/translation/glossaryShared', () => ({
+  glossaryStore: async () => undefined,
+  loadGlossary: async () => ({ entries: [], rev: 0 }),
+  workContext: async () => ({ tags: [], title: 'Work', fandoms: [], relationships: [], characters: [] }),
+}));
+jest.mock('../../main/screens/translation/estimateText', () => ({ estimateLines: () => ({ text: 'estimate', notes: [] }) }));
+jest.mock('../../main/translation/glossary/candidates', () => ({ nameCandidates: () => [] }));
+jest.mock('../../main/translation/attribution', () => ({ providerNeedsGoogleAttribution: () => false }));
+
+const PARAGRAPHS = 6;
+const WORK = 7;
+const STOPPED = 'translation_reader_stopped';
+
+let sent; // the paragraphs that were sent, in order
+let waiting; // requests that are out
+let app;
+
+async function startApp() {
+  await app?.end();
+  jest.resetModules();
+  const React = require('react');
+  const { act, create } = require('react-test-renderer');
+  const { createScheduler } = require('../../main/translation/scheduler');
+  const { TranslationError } = require('../../main/translation/providers/types');
+  const { useChapterTranslation } = require('../../main/screens/translation/useChapterTranslation');
+  const names = require('../../main/storage/chapterIds');
+  const { onlyChapterId } = names;
+
+  const scheduler = createScheduler({ limits: { concurrency: 1, rpm: Infinity } });
+  const translateBatch = req =>
+    new Promise((resolve, reject) => {
+      sent.push(...req.segments.map(s => s.text));
+      req.signal.addEventListener('abort', () => reject(new TranslationError('aborted')));
+      waiting.push(() =>
+        resolve({
+          translations: new Map(req.segments.map(s => [s.index, `譯${s.text}`])),
+          finish: 'complete',
+          model: 'm1',
+          usage: { inputTokens: 1, outputTokens: 1 },
+        }),
+      );
+    });
+  const speak = target => {
+    mockRuntime = {
+      config: { id: 'c1', model: 'm1', instructions: '' },
+      providerName: 'P',
+      providerId: 'p',
+      adapter: { kind: 'openai-compatible', model: 'm1', translateBatch },
+      scheduler,
+      limits: { concurrency: 1, batchSegments: 1, batchChars: 2500 },
+      target,
+    };
+  };
+  speak('zh-Hans');
+
+  const flush = () =>
+    act(async () => {
+      for (let i = 0; i < 40; i++) await new Promise(r => setImmediate(r));
+    });
+
+  let hook;
+  let renderer = null;
+  let props;
+  let shown;
+  let paragraphs;
+  const webViewRef = {
+    current: {
+      injectJavaScript: command => {
+        if (command.key !== hook.key) return;
+        if (command.cmd === 'init') shown = new Map();
+        if (command.cmd === 'init') hook.onMessage({ type: 'tr:segments', key: command.key, segments: paragraphs });
+        if (command.cmd === 'apply') command.items.forEach(({ seg, text }) => shown.set(seg, text));
+      },
+    },
+  };
+  function Reader(all) {
+    hook = { ...useChapterTranslation(all), key: all.chapterKey };
+    return React.createElement(React.Fragment, null, hook.button, hook.overlay);
+  }
+  const t = key => key;
+  const still = { webViewRef, workId: WORK, workTitle: 'Work', workDAO: {}, theme: {}, t };
+  const render = async more => {
+    props = { ...props, ...more };
+    const element = React.createElement(Reader, { ...still, ...props });
+    await act(async () => {
+      if (renderer) renderer.update(element);
+      else renderer = create(element);
+    });
+    await flush();
+  };
+  const labels = () =>
+    renderer.root.findAll(n => n.type === 'TouchableOpacity' && n.props.hitSlop).flatMap(n =>
+      n.findAll(c => c.type === 'Text').map(c => ({ label: c.props.children, press: n.props.onPress })),
+    );
+
+  app = {
+    names: { ...names, only: onlyChapterId(WORK) },
+    speak,
+    async open(chapterID, { incognito = false, count = PARAGRAPHS } = {}) {
+      paragraphs = Array.from({ length: count }, (_, seg) => ({ seg, text: `${chapterID}/${seg}.`, kind: 'body' }));
+      await render({ chapterID, chapterKey: `${WORK}:${chapterID}`, isIncognitoMode: incognito });
+      await act(async () => hook.onPageReady());
+      await flush();
+    },
+    // The page is loaded again.
+    async reload() {
+      await act(async () => hook.onPageReady());
+      await flush();
+    },
+    async close() {
+      await act(async () => renderer?.unmount());
+      renderer = null;
+      props = undefined;
+    },
+    async tap(label) {
+      const found = labels().find(l => l.label === label);
+      if (!found) throw new Error(`${label} is not offered, only ${labels().map(l => l.label)}`);
+      await act(async () => found.press());
+      await flush();
+    },
+    async toggle() {
+      await act(async () => hook.keys[0].run());
+      await flush();
+    },
+    async say(message) {
+      await act(async () => hook.onMessage({ ...message, key: hook.key }));
+      await flush();
+    },
+    // The next `n` requests are answered.
+    async answer(n = 1) {
+      for (let i = 0; i < n && waiting.length; i++) {
+        waiting.shift()();
+        await flush();
+      }
+    },
+    line: () => renderer.root.findAll(n => n.type === 'Text' && n.props.numberOfLines === 2).map(n => n.props.children)[0],
+    shown: () => shown,
+    async end() {
+      await this.close();
+      scheduler.dispose();
+      waiting = [];
+    },
+  };
+}
+
+const STORED = 'TranslationStopped';
+const list = () => JSON.parse(mockStore.get(STORED) ?? '[]');
+
+// Two of six paragraphs are translated, then the reader stops.
+async function stopAtTwo(chapterID, options) {
+  await app.open(chapterID, options);
+  await app.answer(2);
+  await app.tap('translation_reader_stop');
+  waiting = [];
+  expect(app.line()).toBe(STOPPED);
+  sent = [];
+}
+
+async function expectStopped(done = 2) {
+  expect(sent).toEqual([]);
+  expect(app.line()).toBe(STOPPED);
+  expect(app.shown().size).toBe(done);
+}
+
+const finish = () => app.answer(100);
+
+beforeAll(() => {
+  global.IS_REACT_ACT_ENVIRONMENT = true;
+  global.IS_REACT_NATIVE_TEST_ENVIRONMENT = true;
+});
+
+beforeEach(async () => {
+  mockStore = new Map([['TranslationReaderPrefs', JSON.stringify({ works: { [WORK]: true } })]]);
+  mockStorageFails = {};
+  mockAsks = false;
+  mockDb = nodeDb();
+  sent = [];
+  waiting = [];
+  await startApp();
+  await require('../../main/translation/cache').migrateCache(mockDb);
+});
+
+afterEach(async () => {
+  await app.end();
+  app = null;
+});
+
+const ways = [
+  ['the next chapter and back', async (id, options) => {
+    await app.open(12, options);
+    await finish();
+    sent = [];
+    await app.open(id, options);
+  }],
+  ['closing the reader and opening it again', async (id, options) => {
+    await app.close();
+    await app.open(id, options);
+  }],
+];
+const restart = ['a new start of the app', async (id, options) => {
+  await startApp();
+  await app.open(id, options);
+}];
+
+describe('a chapter that the reader has stopped', () => {
+  it.each([...ways, restart])('stays stopped after %s', async (_, away) => {
+    await stopAtTwo(11);
+    // Not only when the chapter is left: the system can end the app any time.
+    expect(list()).toEqual(['7:11:zh-Hans']);
+    await away(11);
+    await expectStopped();
+
+    await app.tap('translation_reader_resume');
+    await finish();
+    expect(sent.sort()).toEqual(['11/2.', '11/3.', '11/4.', '11/5.']);
+    expect(app.line()).toBeUndefined();
+  });
+
+  it.each([...ways, restart])('goes on by itself after %s once they have continued', async (_, away) => {
+    await stopAtTwo(11);
+    await away(11);
+    await app.tap('translation_reader_resume');
+    await app.answer(1);
+    waiting = [];
+    await away(11);
+    expect(app.line()).toBe('translation_reader_progress');
+    expect(list()).toEqual([]);
+  });
+
+  it.each([...ways, restart])('counts "Not now" about the cost as stopped after %s', async (_, away) => {
+    mockAsks = true;
+    await app.open(11);
+    await app.tap('translation_estimate_not_now');
+    await away(11);
+    await expectStopped(0);
+    // The question comes again before anything is sent.
+    await app.tap('translation_reader_resume');
+    expect(sent).toEqual([]);
+    await app.tap('translation_estimate_translate');
+    await finish();
+    expect(sent).toHaveLength(PARAGRAPHS);
+  });
+
+  it('goes on when translation is switched off and on in it, and stays so', async () => {
+    await stopAtTwo(11);
+    await startApp();
+    await app.open(11);
+    await app.toggle();
+    await app.toggle();
+    expect(app.line()).toBe('translation_reader_progress');
+    expect(list()).toEqual([]);
+    await startApp();
+    await app.open(11);
+    expect(app.line()).toBe('translation_reader_progress');
+  });
+
+  it('stays stopped when translation is switched off and on in another chapter', async () => {
+    await stopAtTwo(11);
+    await app.toggle();
+    await app.open(12);
+    await app.toggle();
+    await finish();
+    sent = [];
+    await app.open(11);
+    await expectStopped();
+  });
+
+  it('stays stopped when one of its paragraphs is translated again', async () => {
+    await stopAtTwo(11);
+    await startApp();
+    await app.open(11);
+    await app.say({ type: 'tr:stale', seg: 0 });
+    await finish();
+    expect(sent).toEqual(['11/0.']);
+    sent = [];
+    await startApp();
+    await app.open(11);
+    await expectStopped();
+  });
+
+  it('is forgotten when all of it is translated', async () => {
+    await stopAtTwo(11);
+    await app.close();
+    const { chapterKey, segmentHash, writeTranslations } = require('../../main/translation/cache');
+    // By the translation of the whole work, which is a decision of its own.
+    await writeTranslations(
+      mockDb,
+      chapterKey(WORK, 11, 'zh-Hans'),
+      Array.from({ length: PARAGRAPHS }, (_, seg) => ({ segIndex: seg, hash: segmentHash(`11/${seg}.`), translation: 'x' })),
+      { providerId: 'p', model: 'm1', promptVersion: 1, now: 1 },
+    );
+    await app.open(11);
+    expect(app.line()).toBeUndefined();
+    expect(list()).toEqual([]);
+  });
+
+  it('is stopped in the language it was read in', async () => {
+    await stopAtTwo(11);
+    await app.close();
+    app.speak('zh-Hant');
+    await app.open(11);
+    expect(app.line()).toBe('translation_reader_progress');
+  });
+
+  it('stays stopped in another language that is chosen while it is open, and after that', async () => {
+    await stopAtTwo(11);
+    app.speak('zh-Hant');
+    await app.reload();
+    await expectStopped(0);
+    await startApp();
+    app.speak('zh-Hant');
+    await app.open(11);
+    await expectStopped(0);
+  });
+
+  it('is known by the id that it gets with the second chapter of the work', async () => {
+    const { only, keepName } = app.names;
+    await stopAtTwo(only);
+    await app.close();
+    keepName(WORK, 71);
+    // The same text: what is stored is shown.
+    await app.open(71);
+    expect(sent).toEqual([]);
+    expect(app.line()).toBe(STOPPED);
+
+    const { renameStopped } = require('../../main/translation/stoppedChapters');
+    await renameStopped(WORK, only, 71);
+    await startApp();
+    await app.open(71);
+    expect(sent).toEqual([]);
+    expect(app.line()).toBe(STOPPED);
+  });
+});
+
+describe('in incognito mode', () => {
+  const incognito = { incognito: true };
+
+  it.each(ways)('a stopped chapter stays stopped after %s, and nothing is stored', async (_, away) => {
+    await stopAtTwo(11, incognito);
+    await away(11, incognito);
+    await expectStopped();
+    expect(mockStore.has(STORED)).toBe(false);
+  });
+
+  it('a stop from before holds, and what is done here is not stored', async () => {
+    await stopAtTwo(11);
+    await startApp();
+    await app.open(11, incognito);
+    await expectStopped();
+    await app.tap('translation_reader_resume');
+    await app.close();
+    await app.open(11, incognito);
+    expect(app.line()).toBe('translation_reader_progress');
+    expect(list()).toEqual(['7:11:zh-Hans']);
+  });
+
+  it('nothing is stored while it is not known yet whether it is on', async () => {
+    await stopAtTwo(11, { incognito: null });
+    expect(mockStore.has(STORED)).toBe(false);
+  });
+});
+
+describe('a list that fails', () => {
+  it.each([
+    ['cannot be read', () => { mockStorageFails = { read: STORED }; }],
+    ['is cut off', () => mockStore.set(STORED, '["7:11:zh-Hans"')],
+    ['is something else', () => mockStore.set(STORED, '{"7:11:zh-Hans": 1}')],
+    ['has something else in it', () => mockStore.set(STORED, '[null, 7, "7:11", {}]')],
+  ])('keeps no chapter from being translated when it %s', async (_, spoil) => {
+    spoil();
+    await app.open(11);
+    await finish();
+    expect(sent).toHaveLength(PARAGRAPHS);
+  });
+
+  it('still holds as long as the app runs when it cannot be written', async () => {
+    await app.open(11);
+    await app.answer(2);
+    mockStorageFails = { write: true };
+    await app.tap('translation_reader_stop');
+    waiting = [];
+    sent = [];
+    await app.close();
+    await app.open(11);
+    await expectStopped();
+    await app.tap('translation_reader_resume');
+    await finish();
+    expect(sent).toHaveLength(4);
+  });
+
+  it('loses no other chapter when it cannot be read for a moment', async () => {
+    await stopAtTwo(11);
+    await app.close();
+    const { setStopped, stopName } = require('../../main/translation/stoppedChapters');
+    mockStorageFails = { read: STORED };
+    await setStopped(stopName(WORK, 12, 'zh-Hans'), true, true);
+    mockStorageFails = {};
+    expect(list()).toEqual(['7:11:zh-Hans']);
+  });
+});
+
+it('keeps the last 500 chapters', async () => {
+  const { setStopped, stopName } = require('../../main/translation/stoppedChapters');
+  for (let id = 1; id <= 500; id++) setStopped(stopName(WORK, id, 'zh-Hans'), true, true);
+  // Stopped once more: it is the newest then.
+  setStopped(stopName(WORK, 1, 'zh-Hans'), true, true);
+  await setStopped(stopName(WORK, 501, 'zh-Hans'), true, true);
+  expect(list()).toHaveLength(500);
+  expect(list()[0]).toBe('7:3:zh-Hans');
+  expect(list().slice(-2)).toEqual(['7:1:zh-Hans', '7:501:zh-Hans']);
+});

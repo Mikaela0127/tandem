@@ -70,8 +70,9 @@ jest.mock('../../main/components/Reader/ReaderChapters', () => 'ReaderChapters')
 jest.mock('../../main/components/Reader/ReaderDisplay', () => ({ ReaderDisplay: 'ReaderDisplay', ReaderSheet: 'ReaderSheet' }));
 jest.mock('../../main/components/Reader/commentsScreen', () => ({ CommentsScreen: 'CommentsScreen' }));
 jest.mock('../../main/components/Reader/ReaderPanel', () => ({ __esModule: true, default: 'ReaderPanel', PanelHeader: 'PanelHeader' }));
+const mockTranslation = jest.fn(() => ({ onMessage: () => false, onPageReady: () => {}, script: '', keys: [] }));
 jest.mock('../../main/screens/translation/useChapterTranslation', () => ({
-  useChapterTranslation: () => ({ onMessage: () => false, onPageReady: () => {}, script: '', keys: [] }),
+  useChapterTranslation: props => mockTranslation(props),
 }));
 jest.mock('../../main/downloads/DownloadManager', () => ({ processQueue: jest.fn() }));
 jest.mock('../../main/downloads/DownloadQueue', () => ({ addToDownloadQueue: jest.fn() }));
@@ -159,11 +160,14 @@ test('reading is kept: the places, the chapter read last, the history and the or
   expect(await read(false)).toEqual(['history', 'last_read', 'library', 'progress_entries']);
   // With "Download while reading" on, the chapter ahead comes too.
   expect(addToDownloadQueue.mock.calls).toEqual([[{ workId: '7', chapterId: 73 }]]);
+  // The translation stores which chapters are stopped.
+  expect(mockTranslation).toHaveBeenLastCalledWith(expect.objectContaining({ isIncognitoMode: false }));
 });
 
 test('reading in incognito mode leaves everything as it was', async () => {
   expect(await read(true)).toEqual([]);
   expect(addToDownloadQueue).not.toHaveBeenCalled();
+  expect(mockTranslation).toHaveBeenLastCalledWith(expect.objectContaining({ isIncognitoMode: true }));
 });
 
 // The sidebar has the switch, beside a page that lies over the reader: Preferences, by its keys.

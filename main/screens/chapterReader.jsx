@@ -187,6 +187,7 @@ const ChapterReader = ({
     chapterKey,
     workTitle,
     workDAO,
+    isIncognitoMode,
     theme: currentTheme,
     t,
     // The progress line: near the bottom edge while reading, over the bar or sheet while one shows.
