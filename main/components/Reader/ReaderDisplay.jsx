@@ -194,10 +194,10 @@ const Row = ({ label, atEnd = false, onLayout, theme, children }) => {
   );
 };
 
-const Stepper = ({ name, label, value, percent = false, onLayout, theme }) => {
+const Stepper = ({ name, label, value, asPercent = false, onLayout, theme }) => {
   const { t } = useTranslation();
   const { min, max, step } = RANGES[name];
-  const written = number => (percent ? `${number}%` : number.toFixed(1));
+  const written = number => (asPercent ? `${number}%` : number.toFixed(1));
   const button = (icon, by, spoken) => {
     const enabled = by < 0 ? value > min : value < max;
     return (
@@ -308,7 +308,7 @@ export function TextSettings({ theme, chinese, onFold }) {
         onLayout={onFold && (({ nativeEvent: { layout } }) => onFold(Math.round(layout.y + layout.height / 2)))}
         theme={theme}
       />
-      <Stepper name="letters" label={t('reader_text_letters')} value={settings.letters} percent theme={theme} />
+      <Stepper name="letters" label={t('reader_text_letters')} value={settings.letters} asPercent theme={theme} />
       <Row label={t('reader_text_margins')} theme={theme}>
         <Segmented
           theme={theme}

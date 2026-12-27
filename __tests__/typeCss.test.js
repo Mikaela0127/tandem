@@ -149,7 +149,7 @@ describe('on a chapter', () => {
     ]);
   });
 
-  test.each([[undefined], [true]])('the letters of the whole chapter stand further apart, but for those that join (an old web view: %s)', old => {
+  test.each([false, true])('the letters of the whole chapter stand further apart, but for those that join (an old web view: %s)', old => {
     const spaced = which(on({ letters: 5 }, { old }), 'letter-spacing', '0.05em');
     const others = PARAGRAPHS.replace(' #arabic', '');
     expect(spaced(`${PARAGRAPHS} #heading #item`)).toBe(`${others} #heading #item`);
