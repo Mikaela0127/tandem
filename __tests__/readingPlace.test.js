@@ -79,7 +79,7 @@ function open({ count = COUNT } = {}) {
   const height = () => paragraphs.reduce((sum, p) => sum + p.height, 0) + room;
   const doc = {
     readyState: 'complete', addEventListener() {}, getElementById: () => root, head: { appendChild() {} },
-    documentElement: { style: { setProperty(_name, value) { room = parseFloat(value); } } },
+    documentElement: { style: { scrollBehavior: '', setProperty(_name, value) { room = parseFloat(value); } } },
     body: {
       get scrollHeight() { return height(); },
       classList: { toggle: (name, on) => (on ? modes.add(name) : modes.delete(name)) },

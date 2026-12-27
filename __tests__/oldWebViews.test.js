@@ -127,15 +127,19 @@ test('it can read those of the page that takes the paragraphs out of a chapter f
   expect(unread([page().injectedJavaScript, ...injected])).toEqual([]);
 });
 
-// There <html> does not tell where the page stands, and moves nothing.
-test('the slider moves the page', async () => {
+// There <html> does not tell where the page stands, and moves nothing; and scrollTo() knows two numbers only.
+test('the slider and a tap at the side move the page', async () => {
   await openChapter();
   const window = {
     innerHeight: 600,
     innerWidth: 360,
     scrollY: 0,
     addEventListener: () => {},
-    scrollTo: (_x, y) => { window.scrollY = y; },
+    matchMedia: () => ({ matches: false }),
+    scrollTo: (...place) => {
+      if (place.length < 2) throw new TypeError("Failed to execute 'scrollTo' on 'Window': 2 arguments required, but only 1 present.");
+      window.scrollY = place[1];
+    },
   };
   const element = () => ({ appendChild: () => {}, setAttribute: () => {}, style: { setProperty: () => {} } });
   const document = {
@@ -151,4 +155,7 @@ test('the slider moves the page', async () => {
   await act(async () => tree.root.findByType('Slider').props.onValueChange(0.5));
   new Function('window', injected.pop())(window);
   expect(window.scrollY).toBe(1000);
+  await say({ type: 'tap', zone: 'right', atStart: false, atEnd: false, rested: true });
+  new Function('window', injected.pop())(window);
+  expect(window.scrollY).toBe(1000 + 0.88 * 600);
 });

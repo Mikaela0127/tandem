@@ -50,11 +50,14 @@ export const gestureScript = `
       const last = Math.max(0, document.body.scrollHeight - window.innerHeight);
       const to = payload.end === 'top' ? 0 : payload.end === 'bottom' ? last : from + payload.pages * window.innerHeight;
       const top = Math.min(last, Math.max(0, to));
-      const calm = payload.held || window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+      // Before Chromium 61 a page does not move smoothly, and scrollTo() takes nothing but two numbers.
+      const smooth = 'scrollBehavior' in document.documentElement.style;
+      const calm = payload.held || !smooth || window.matchMedia('(prefers-reduced-motion: reduce)').matches;
       tdmReaderScrolls();
       tdmTarget = calm || Math.abs(top - window.scrollY) < 2 ? null : top;
       tdmScrolledAt = Date.now();
-      window.scrollTo({ top: top, behavior: calm ? 'auto' : 'smooth' });
+      if (calm) window.scrollTo(0, top);
+      else window.scrollTo({ top: top, behavior: 'smooth' });
     }
 
     // --- Taps ---

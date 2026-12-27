@@ -54,11 +54,11 @@ function page({ height = 3000, scrollY = 0, width = WIDTH, calm = false, gesture
     getSelection: () => selection,
     getComputedStyle: node => node.looks,
     matchMedia: () => ({ matches: calm }),
-    scrollTo: options => scrolls.push(options),
+    scrollTo: (...place) => scrolls.push(place.length < 2 ? place[0] : { top: place[1], behavior: 'auto' }),
   };
   const document = {
     body: el('BODY'),
-    documentElement: { scrollWidth: width },
+    documentElement: { scrollWidth: width, style: { scrollBehavior: '' } },
     addEventListener: listen,
     getElementById: () => null,
     getElementsByName: () => [],
