@@ -516,7 +516,7 @@ const GERMAN: Subject[] = [
       rule(`${DE_HEAD}nicht\\b${de(8)} (?:fur|in|zum|zur|mit|an|durch)\\b${de(5)}[ -]${DE_AI}`, { about: /verwend|nutz|train|eingeb|einspeis|futter|hochlad|\bgeben|kopier/ }),
       rule(`\\b(?:durfen|darf|mochte|will|erlaube|gestatte)\\b${de(8)} (?:nicht|keine)\\b${de(14)} ${DE_AI}`, { before: DE_MY }),
       rule(`\\b(?:mochte|will|erlaube|gestatte)\\b${de(3)} nicht\\b${de(6)} ${DE_AI}${de(8)} (?:ge)?(?:train|futter|verwend|nutz|lern|lies|les)\\w*`, { about: DE_MY }),
-      rule(`${DE_AI}${de(8)} ${DE_REFUSED}\\b`, { about: new RegExp(`train|futter|${DE_MY.source}`) }),
+      rule(`${DE_AI}${de(8)} ${DE_REFUSED}\\b`, { about: new RegExp(`train|futter|(?<!\\bin )${DE_MY.source}`) }),
     ],
   },
 ];

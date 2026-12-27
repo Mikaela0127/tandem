@@ -305,6 +305,7 @@ const ASKS: Record<string, string[]> = {
     'Ich erlaube keine Nutzung meiner Texte für KI.',
     'Ich erlaube nicht, dass KI mit meinen Texten trainiert wird.',
     'Bitte meine Texte nicht zum Trainieren von KIs verwenden.',
+    'KI ist für meine Texte nicht erlaubt.',
     'Keine Übersetzungen meiner Geschichten, bitte.',
   ],
 };
@@ -696,6 +697,8 @@ const ASKS_NOTHING: Record<string, string[]> = {
     'Ich will keine KI in meinen Texten.',
     'Ich möchte keine KI-Kommentare zu meinen Texten.',
     'KI ist bei diesem Wettbewerb nicht erlaubt.',
+    'In dieser Geschichte ist KI verboten.',
+    'In meiner Geschichte sind KIs verboten, und Connor ist auf der Flucht.',
     'Übersetzung mit Erlaubnis der Autorin.',
     'Das lässt sich nicht übersetzen.',
     'Das Kopieren dieser Übersetzung ist verboten.',
