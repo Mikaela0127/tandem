@@ -30,13 +30,24 @@ export const EMPTY_FORM = Object.freeze({
 
 const text = value => (value ? String(value).trim() : '');
 
-// Tags were plain strings once. One of each name.
-const tags = list => {
+// AO3 allows none of these in the name of a tag.
+const COMMAS = /[,，、]/;
+
+/**
+ * The tags, `{ id, name }`, of a list of tags or plain texts (as they were stored once), one of
+ * each name. A text with commas is several: AO3 itself goes by the plain comma alone, and would
+ * look for "甜，虐" as one name, which finds nothing, or excludes nothing without a word.
+ */
+export const tagList = list => {
   const found = new Map();
   for (const item of Array.isArray(list) ? list : []) {
-    const name = text(typeof item === 'string' ? item : item?.name);
-    const key = name.toLowerCase();
-    if (name && !found.has(key)) found.set(key, { id: item.id ?? `custom-${name}`, name });
+    const typed = text(typeof item === 'string' ? item : item?.name);
+    for (const name of typed.split(COMMAS).map(text)) {
+      const key = name.toLowerCase();
+      // An id is that of the whole text. Chips are taken away by it: parts must not share it.
+      const id = (name === typed ? item?.id : null) ?? `custom-${name}`;
+      if (name && !found.has(key)) found.set(key, { id, name });
+    }
   }
   return [...found.values()];
 };
@@ -47,9 +58,9 @@ export function normalizeForm(stored) {
   return {
     ...each(TEXTS, field => text(from[field])),
     ...each(CHOICES, field => (Array.isArray(from[field]) ? from[field].filter(Boolean) : [])),
-    ...each(TAGS, field => tags(from[field])),
+    ...each(TAGS, field => tagList(from[field])),
     // One list for all kinds of tags, before each kind had its own.
-    excludedAdditionalTags: tags(from.excludedAdditionalTags || from.excludedTags),
+    excludedAdditionalTags: tagList(from.excludedAdditionalTags || from.excludedTags),
     singleChapter: !!from.singleChapter,
     sortBy: text(from.sortBy) || EMPTY_FORM.sortBy,
     sortDirection: text(from.sortDirection) || EMPTY_FORM.sortDirection,

@@ -72,6 +72,22 @@ export const SEARCH_FORMS = [
     null,
     { 'work_search[excluded_tag_names]': 'A,B,C/D,E,Explicit,Major Character Death', ...SORT },
   ],
+  // AO3 takes only the plain comma for the end of a name, and allows neither of the others in one.
+  [
+    'tags typed as one, with the commas of a Chinese or Japanese keyboard',
+    {
+      canonicalTagName: 'A、B', title: 'C，D', creator: 'E、F',
+      additionalTags: ['甜，虐'], excludedCharacters: [tag('甲、 乙')], excludedAdditionalTags: ['丙,丁，'],
+    },
+    'A、B',
+    {
+      'work_search[title]': 'C，D',
+      'work_search[creators]': 'E、F',
+      'work_search[freeform_names]': '甜,虐',
+      'work_search[excluded_tag_names]': '甲,乙,丙,丁',
+      ...SORT,
+    },
+  ],
   ['a canonical tag', { canonicalTagName: '斗罗大陆 | Douluo Dalu' }, '斗罗大陆 | Douluo Dalu', SORT],
   [
     'everything at once',

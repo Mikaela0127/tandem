@@ -32,7 +32,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { column, IS_TABLET } from '../utils/tablet';
 import { useTextScale } from '../utils/windowSize';
 import { backdropColor, dialogShadow, hairline, radius } from '../utils/tokens';
-import { withTypedTags } from '../utils/searchForm';
+import { tagList, withTypedTags } from '../utils/searchForm';
 import { conditionsOf, summaryOf } from '../utils/searchConditions';
 import { searchOptions } from '../utils/searchOptions';
 import {
@@ -110,15 +110,9 @@ const AutocompleteInput = ({
     };
   }, [isFocused, inputValue, fetchSuggestions]);
 
+  // A tag, or a text as it was typed, which can hold several.
   const addItem = item => {
-    // Avoid adding duplicates
-    if (
-      !selectedItems.find(
-        selected => selected.name.toLowerCase() === item.name.toLowerCase(),
-      )
-    ) {
-      onItemsChange([...selectedItems, item]);
-    }
+    onItemsChange(tagList([...selectedItems, item]));
     setInputValue('');
   };
 
@@ -131,13 +125,7 @@ const AutocompleteInput = ({
   };
 
   const handleSubmit = () => {
-    if (inputValue.trim()) {
-      const newItem = {
-        id: `custom-${inputValue.trim()}`,
-        name: inputValue.trim(),
-      };
-      addItem(newItem);
-    }
+    if (inputValue.trim()) addItem(inputValue);
   };
 
   return (

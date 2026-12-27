@@ -224,3 +224,25 @@ test('a request that fails leaves no suggestions, no wheel and no notice', async
   expect(wheel()).toBe(false);
   expect(Toast.show).not.toHaveBeenCalled();
 });
+
+test('names typed with commas between them are a chip each, which go one by one', async () => {
+  const chips = () =>
+    tree.root
+      .findAllByType('TouchableOpacity')
+      .map(({ props }) => props.accessibilityLabel)
+      .filter(label => label?.startsWith('Delete '));
+  const enter = () => act(async () => field().props.onSubmitEditing());
+  await type('克莱恩，阿蒙、');
+  await enter();
+  expect(field().props.value).toBe('');
+  expect(chips()).toEqual(['Delete 克莱恩', 'Delete 阿蒙']);
+  await type('阿蒙, 罗塞尔');
+  await enter();
+  expect(chips()).toEqual(['Delete 克莱恩', 'Delete 阿蒙', 'Delete 罗塞尔']);
+  await press('Delete 阿蒙');
+  expect(chips()).toEqual(['Delete 克莱恩', 'Delete 罗塞尔']);
+  // A closed section says the same, also of names that are not added yet.
+  await type('伦纳德、奥黛丽');
+  await press('Work Tags');
+  await press('Work Tags, 克莱恩 · 罗塞尔 · 伦纳德 · 奥黛丽');
+});

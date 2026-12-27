@@ -1,4 +1,4 @@
-import { EMPTY_FORM, normalizeForm, searchesFor, tagForm, toSearch } from '../../main/utils/searchForm';
+import { EMPTY_FORM, normalizeForm, searchesFor, tagForm, toSearch, withTypedTags } from '../../main/utils/searchForm';
 import { searchOptions } from '../../main/utils/searchOptions';
 import { t } from '../helpers/english';
 import { OLD_FORMS, SEARCH_FORMS } from '../helpers/searchForms';
@@ -146,5 +146,28 @@ test('a form made of tags holds nothing but these', () => {
     ...EMPTY_FORM,
     additionalTags: [{ id: 'custom-B', name: 'B' }],
     excludedAdditionalTags: [{ id: 'custom-C', name: 'C' }],
+  });
+});
+
+describe('a text with commas between its names', () => {
+  const custom = name => ({ id: `custom-${name}`, name });
+
+  test.each([
+    ['full-width', '甜，虐', ['甜', '虐']],
+    ['ideographic', '甜、虐', ['甜', '虐']],
+    ['plain', 'Fluff, Angst', ['Fluff', 'Angst']],
+    ['all kinds, with nothing between some', ' ，甜、 ,虐，， HE, ', ['甜', '虐', 'HE']],
+    ['nothing else', '，、,', []],
+    ['the same name twice', 'Fluff，fluff、FLUFF', ['Fluff']],
+  ])('is as many tags: %s', (_name, typed, names) => {
+    const { additionalTags } = normalizeForm({ additionalTags: [typed] });
+    expect(additionalTags).toEqual(names.map(custom));
+    expect(normalizeForm({ additionalTags: [{ id: `custom-${typed}`, name: typed }] }).additionalTags).toEqual(additionalTags);
+    expect(withTypedTags(EMPTY_FORM, { additionalTags: typed }).additionalTags).toEqual(additionalTags);
+  });
+
+  test('adds only the names that are not there yet, and leaves those as they are', () => {
+    const form = normalizeForm({ excludedFandoms: [{ id: 7, name: 'Tea' }] });
+    expect(withTypedTags(form, { excludedFandoms: 'tea，茶' }).excludedFandoms).toEqual([{ id: 7, name: 'Tea' }, custom('茶')]);
   });
 });
