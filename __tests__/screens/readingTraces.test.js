@@ -80,7 +80,8 @@ jest.mock('../../main/reader/chineseFonts', () => ({ useChineseFonts: () => [{},
 jest.mock('../../main/reader/usePageType', () => ({ usePageType: () => 'body{}' }));
 jest.mock('../../main/reader/wordRules', () => ({ applyWordReplaceRules: async html => html }));
 jest.mock('../../main/storage/dbPath', () => ({ databasePath: name => `/db/${name}` }));
-jest.mock('../../main/storage/jsonSettings', () => ({ getJsonSettings: async () => ({}) }));
+let mockAhead; // "Download while reading": so many chapters
+jest.mock('../../main/storage/jsonSettings', () => ({ getJsonSettings: async () => ({ downloadWhileReading: mockAhead }) }));
 jest.mock('../../main/utils/accessibility', () => ({ hiddenFromScreenReader: () => ({}), useScreenReader: () => false }));
 let mockQuit;
 jest.mock('../../main/utils/beforeQuit', () => ({ useBeforeQuit: save => { mockQuit = save; } }));
@@ -118,7 +119,6 @@ const open = async (ids = [71, 72, 73]) => {
     initialChapterData: { workId: '7', workTitle: 'Work', chapterIndex: 0, chapterId: ids[0], htmlContent: '<p>One</p>', hasNextChapter: ids.length > 1 },
     chapterList: ids.map(id => ({ id, title: `Chapter ${id}` })),
     currentTheme: themes.light,
-    jsonSettings: { downloadWhileReading: 1 },
     historyDAO: new HistoryDAO(db),
     libraryDAO: new LibraryDAO(db),
     progressDAO: new ProgressDAO(db),
@@ -143,6 +143,7 @@ const read = async isIncognitoMode => {
 };
 
 beforeEach(async () => {
+  mockAhead = 1;
   jest.clearAllMocks();
   jest.useFakeTimers();
   jest.spyOn(console, 'log').mockImplementation(() => {});
@@ -162,6 +163,14 @@ test('reading is kept: the places, the chapter read last, the history and the or
   expect(addToDownloadQueue.mock.calls).toEqual([[{ workId: '7', chapterId: 73 }]]);
   // The translation stores which chapters are stopped.
   expect(mockTranslation).toHaveBeenLastCalledWith(expect.objectContaining({ isIncognitoMode: false }));
+});
+
+test('"Download while reading" counts as it is set by now, not when the work was opened', async () => {
+  await open();
+  mockAhead = 0;
+  await act(async () => tree.root.findByType(ChapterReader).props.onNextChapter());
+  await act(async () => tree.unmount());
+  expect(addToDownloadQueue).not.toHaveBeenCalled();
 });
 
 test('reading in incognito mode leaves everything as it was', async () => {

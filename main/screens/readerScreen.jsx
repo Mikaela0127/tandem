@@ -52,7 +52,6 @@ export const ReaderWrapper = ({ route }) => {
     historyDAO,
     progressDAO,
     settingsDAO,
-    jsonSettings,
     libraryDAO,
     chapterDAO,
     kudoHistoryDAO,
@@ -122,7 +121,7 @@ export const ReaderWrapper = ({ route }) => {
         settingsDAO,
       });
 
-      const { downloadWhileReading } = jsonSettings ?? (await getJsonSettings());
+      const { downloadWhileReading } = await getJsonSettings();
 
       if (
         downloadWhileReading &&
@@ -150,7 +149,6 @@ export const ReaderWrapper = ({ route }) => {
     appTheme,
     historyDAO,
     settingsDAO,
-    jsonSettings,
     libraryDAO,
   ]);
 
