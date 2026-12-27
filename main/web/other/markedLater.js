@@ -5,6 +5,7 @@ import { listOnPage } from '../browse/fetchWorks';
 import getUrl from '../requestManager';
 import { AO3_USER_AGENT } from '../userAgent';
 import { pacedFetch } from '../pacedFetch';
+import { Ao3Refusal, refusalOn } from './ao3Answer';
 
 export async function fetchMarkedLater(page) {
   const html = await getUrl(`https://archiveofourown.org/users/${await ownName()}/readings?show=to-read&page=${page}`);
@@ -68,12 +69,15 @@ export async function markForLater(work) {
         `Failed to mark for later: ${response.status} ${response.statusText}`
       );
     }
+    // A suspended reader is led to a page that says so, and that page is ok as well.
+    const refusal = refusalOn(await response.text());
+    if (refusal) throw refusal;
 
     console.log('Marked for later successfully!');
     return true;
 
   } catch (error) {
-    console.error('Error marking for later:', error);
+    if (!(error instanceof Ao3Refusal)) console.error('Error marking for later:', error);
     throw error;
   }
 }
