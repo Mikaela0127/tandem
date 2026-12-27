@@ -247,6 +247,22 @@ describe('the dialog', () => {
     expect(app.texts()).not.toContain(ASKS);
   });
 
+  it('keeps the yes of incognito mode only while the app runs', async () => {
+    incognito = true;
+    work.tags.push(WORDS);
+    await startApp();
+    await app.openDialog();
+    expect(app.texts()).toContain(ASKS);
+    await app.tap('whole_work_start');
+    expect(sent).toEqual(EVERYTHING);
+    expect(prefs().translateAnyway ?? {}).toEqual({});
+    await app.openDialog();
+    expect(app.texts()).not.toContain(ASKS);
+    await startApp();
+    await app.openDialog();
+    expect(app.texts()).toContain(ASKS);
+  });
+
   it('sends nothing and remembers no yes when it is closed', async () => {
     work.tags.push(WORDS);
     await app.openDialog();

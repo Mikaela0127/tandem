@@ -456,6 +456,21 @@ describe('nothing is sent before the yes', () => {
     expect(app.line()).toBe('translation_reader_stopped');
   });
 
+  it('and a paragraph of a chapter that the reader has left stays behind', async () => {
+    await translated(11);
+    await translated(12);
+    await app.open(11);
+    await app.say({ type: 'tr:stale', seg: 1 });
+    await expectAsked();
+    await app.open(12);
+    expect(app.question()).toBeUndefined();
+    await app.say({ type: 'tr:stale', seg: 4 });
+    await expectAsked();
+    await app.tap(YES);
+    await app.answer();
+    expect(sent).toEqual(['12/4.']);
+  });
+
   it('nor is what the author has written told to the provider', async () => {
     await app.open(11, { notes: NOTES });
     await app.tap(YES);
