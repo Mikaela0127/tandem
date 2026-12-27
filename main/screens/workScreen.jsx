@@ -836,15 +836,21 @@ const ChapterInfoScreen = ({ route }) => {
           actualIndex = workData.chapters.findIndex(isAsked);
           if (actualIndex < 0 && stored) {
             // It can have been posted since the work was stored.
-            const newer = await fetchWorkFromWorkID(workId, workDAO, chapterDAO, true);
-            if (!newer) throw new Error(`No data for work ${workId}`);
+            let newer;
+            try {
+              newer = await fetchWorkFromWorkID(workId, workDAO, chapterDAO, true, false, false, { rethrow: true });
+              if (!newer) throw new Error(`No data for work ${workId}`);
+            } catch (err) {
+              // An only chapter has an id of its own, so this can well be the one.
+              if (workData.chapters.length > 1) throw err;
+              return;
+            }
             await loadPlaces();
             workData = newer;
             setWork(workData);
             setChapters(workData.chapters);
             actualIndex = workData.chapters.findIndex(isAsked);
           }
-          // An only chapter has an id of its own.
           if (actualIndex < 0 && workData.chapters.length > 1) throw new Error('No such chapter');
         }
 
@@ -927,7 +933,7 @@ const ChapterInfoScreen = ({ route }) => {
       console.error('Error loading work data:', err);
       if (err instanceof RateLimitedError) noticeUnlessShown(err);
       // The work is there, without the chapter that was asked for.
-      else if (shown) showToast(t('screen_work_toast_failed_to_load_chapter'));
+      else if (shown && (await stillHere())) showToast(t('screen_work_toast_failed_to_load_chapter'));
       if (!shown) setError(t('screen_work_toast_error_loading_work'));
     } finally {
       setLoading(false);

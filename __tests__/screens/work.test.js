@@ -162,7 +162,15 @@ let mockWork;
 // What AO3 has by now, in place of what is stored.
 const mockAsk = jest.fn();
 jest.mock('../../main/web/worksScreen/fetchWork', () => ({
-  fetchWorkFromWorkID: async (id, _works, _chapters, force) => (force ? mockAsk(id) : mockWork),
+  fetchWorkFromWorkID: async (id, _works, _chapters, force, _download, _noWebview, { rethrow } = {}) => {
+    if (!force) return mockWork;
+    try {
+      return await mockAsk(id);
+    } catch (error) {
+      if (rethrow) throw error;
+      return null;
+    }
+  },
 }));
 
 const WORK = {
@@ -653,6 +661,39 @@ describe('what takes long to load', () => {
       expect(texts(tree.root)).toContain('Letters from the Fog');
       expect(mockAsk).toHaveBeenCalledTimes(1);
     });
+
+    test('tells of the pause that AO3 wants, where it had to ask for the chapter', async () => {
+      const pause = new RateLimitedError(1);
+      mockAsk.mockRejectedValueOnce(pause);
+      await openLink(9);
+      expect(noticeUnlessShown.mock.calls).toEqual([[pause]]);
+      expect(said()).toEqual([]);
+    });
+
+    test.each([
+      ['without network', async () => { throw new Error('Network Error'); }],
+      ['while AO3 shows another page', async () => null],
+    ])('of a stored work of one chapter leads to its page without a complaint, also %s', async (_name, answer) => {
+      mockWork = { ...WORK, chapters: [{ id: -900002, number: 1, name: 'Only' }] };
+      mockAsk.mockImplementationOnce(answer);
+      await openLink(9);
+      expect(pages()).toEqual(['Main', 'Work']);
+      expect(said()).toEqual([]);
+      expect(texts(tree.root)).toContain('Letters from the Fog');
+      expect(button('Start reading')).toBeDefined();
+    });
+  });
+
+  test.each([
+    ['who has gone back', leave],
+    ['who has opened another page', () => mockPages.push({ name: 'User' })],
+  ])('a chapter that does not come is no news for the reader %s', async (_name, go) => {
+    let fail;
+    mockFetchChapter.mockReturnValueOnce(new Promise((_, reject) => (fail = reject)));
+    await openAt(1);
+    go();
+    await act(async () => fail(new Error('Network Error')));
+    expect(said()).toEqual([]);
   });
 
   test('the reader is told how to translate the titles, as from the page of the work', async () => {
