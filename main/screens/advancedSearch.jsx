@@ -443,10 +443,6 @@ const AdvancedSearchScreen = ({ currentTheme, onClose, onSearch, open }) => {
   const filledIn = withTypedTags(draft, typing);
   const conditions = conditionsOf(filledIn, t);
   const [openSections, setOpenSections] = useState(OPEN_SECTIONS);
-  // The sheet of a work's tags excludes some without a canonical tag, too. Once open, their
-  // section stays: the last one can be replaced, and no field in use goes (see leaveField).
-  const excluding =
-    !!draft.canonicalTagName || !!openSections.exclude || conditions.some(condition => condition.excluded);
   const section = name => ({
     summary: summaryOf(name, conditions, filledIn, t),
     isOpen: !!openSections[name],
@@ -851,34 +847,7 @@ const AdvancedSearchScreen = ({ currentTheme, onClose, onSearch, open }) => {
               />
             </TouchableOpacity>
           </View>
-        ) : excluding ? null : (
-          <View
-            style={[
-              styles.canonicalTagBanner,
-              {
-                backgroundColor: currentTheme.warningMessageBackground,
-                borderColor: currentTheme.warningMessageTextColor,
-              },
-            ]}
-          >
-            <Icon
-              name="local-offer"
-              size={14}
-              style={{
-                color: currentTheme.warningMessageTextColor,
-                marginRight: 6,
-              }}
-            />
-            <Text
-              style={[
-                styles.canonicalTagBannerText,
-                { color: currentTheme.warningMessageTextColor, flex: 1 },
-              ]}
-            >
-              {t('screen_advancedSearch_no_canonical_tag_banner')}
-            </Text>
-          </View>
-        )}
+        ) : null}
 
         <FilterSection
           title={t('screen_advancedSearch_filter_work_info')}
@@ -1122,73 +1091,71 @@ const AdvancedSearchScreen = ({ currentTheme, onClose, onSearch, open }) => {
           />
         </FilterSection>
 
-        {excluding && (
-          <FilterSection
-            title={t('screen_advancedSearch_filter_exclude')}
-            {...section('exclude')}
-          >
-            <AutocompleteInput
-              field="excludedFandoms"
-              label={t('screen_advancedSearch_label_exclude_fandoms')}
-              placeholder={t('screen_advancedSearch_placeholder_fandoms')}
-              fetchSuggestions={fetchFandomSuggestions}
-              theme={{
-                ...currentTheme,
-                primaryColor: currentTheme.warningTextColor,
-              }}
-              redText={true}
-            />
-            <AutocompleteInput
-              field="excludedCharacters"
-              label={t('screen_advancedSearch_label_exclude_characters')}
-              placeholder={t('screen_advancedSearch_placeholder_characters')}
-              fetchSuggestions={fetchCharacterSuggestions}
-              theme={{
-                ...currentTheme,
-                primaryColor: currentTheme.warningTextColor,
-              }}
-              redText={true}
-            />
-            <AutocompleteInput
-              field="excludedRelationships"
-              label={t('screen_advancedSearch_label_exclude_relationships')}
-              placeholder={t('screen_advancedSearch_placeholder_relationships')}
-              fetchSuggestions={fetchRelationshipSuggestions}
-              theme={{
-                ...currentTheme,
-                primaryColor: currentTheme.warningTextColor,
-              }}
-              redText={true}
-            />
-            <AutocompleteInput
-              field="excludedAdditionalTags"
-              label={t('screen_advancedSearch_label_exclude_additional_tags')}
-              placeholder={t(
-                'screen_advancedSearch_placeholder_additional_tags',
-              )}
-              fetchSuggestions={fetchFreeformSuggestions}
-              theme={{
-                ...currentTheme,
-                primaryColor: currentTheme.warningTextColor,
-              }}
-              redText={true}
-            />
-            <CheckboxGroup
-              title={t('screen_advancedSearch_label_exclude_ratings')}
-              options={options.excludedRatings}
-              selected={draft.excludedRatings}
-              onSelect={set('excludedRatings')}
-              theme={currentTheme}
-            />
-            <CheckboxGroup
-              title={t('screen_advancedSearch_label_exclude_warnings')}
-              options={options.excludedWarnings}
-              selected={draft.excludedWarnings}
-              onSelect={set('excludedWarnings')}
-              theme={currentTheme}
-            />
-          </FilterSection>
-        )}
+        <FilterSection
+          title={t('screen_advancedSearch_filter_exclude')}
+          {...section('exclude')}
+        >
+          <AutocompleteInput
+            field="excludedFandoms"
+            label={t('screen_advancedSearch_label_exclude_fandoms')}
+            placeholder={t('screen_advancedSearch_placeholder_fandoms')}
+            fetchSuggestions={fetchFandomSuggestions}
+            theme={{
+              ...currentTheme,
+              primaryColor: currentTheme.warningTextColor,
+            }}
+            redText={true}
+          />
+          <AutocompleteInput
+            field="excludedCharacters"
+            label={t('screen_advancedSearch_label_exclude_characters')}
+            placeholder={t('screen_advancedSearch_placeholder_characters')}
+            fetchSuggestions={fetchCharacterSuggestions}
+            theme={{
+              ...currentTheme,
+              primaryColor: currentTheme.warningTextColor,
+            }}
+            redText={true}
+          />
+          <AutocompleteInput
+            field="excludedRelationships"
+            label={t('screen_advancedSearch_label_exclude_relationships')}
+            placeholder={t('screen_advancedSearch_placeholder_relationships')}
+            fetchSuggestions={fetchRelationshipSuggestions}
+            theme={{
+              ...currentTheme,
+              primaryColor: currentTheme.warningTextColor,
+            }}
+            redText={true}
+          />
+          <AutocompleteInput
+            field="excludedAdditionalTags"
+            label={t('screen_advancedSearch_label_exclude_additional_tags')}
+            placeholder={t(
+              'screen_advancedSearch_placeholder_additional_tags',
+            )}
+            fetchSuggestions={fetchFreeformSuggestions}
+            theme={{
+              ...currentTheme,
+              primaryColor: currentTheme.warningTextColor,
+            }}
+            redText={true}
+          />
+          <CheckboxGroup
+            title={t('screen_advancedSearch_label_exclude_ratings')}
+            options={options.excludedRatings}
+            selected={draft.excludedRatings}
+            onSelect={set('excludedRatings')}
+            theme={currentTheme}
+          />
+          <CheckboxGroup
+            title={t('screen_advancedSearch_label_exclude_warnings')}
+            options={options.excludedWarnings}
+            selected={draft.excludedWarnings}
+            onSelect={set('excludedWarnings')}
+            theme={currentTheme}
+          />
+        </FilterSection>
 
         <FilterSection
           title={t('screen_advancedSearch_filter_stats')}

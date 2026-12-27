@@ -292,7 +292,6 @@
   "screen_advancedSearch_update_button": "更新",
   "screen_advancedSearch_no_presets": "你還沒有任何預設!",
   "screen_advancedSearch_canonical_tag_banner": "正在瀏覽規範標籤: {{tag}}",
-  "screen_advancedSearch_no_canonical_tag_banner": "未提供規範標籤, 排除項將不可用.",
   "screen_advancedSearch_filter_work_info": "作品資訊",
   "screen_advancedSearch_filter_work_tags": "作品標籤",
   "screen_advancedSearch_filter_exclude": "排除作品標籤",

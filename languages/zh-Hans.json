@@ -316,7 +316,6 @@
   "screen_advancedSearch_no_presets": "你还没有任何预设!",
 
   "screen_advancedSearch_canonical_tag_banner": "正在浏览规范标签: {{tag}}",
-  "screen_advancedSearch_no_canonical_tag_banner": "未提供规范标签, 排除项将不可用.",
 
   "screen_advancedSearch_filter_work_info": "作品信息",
   "screen_advancedSearch_filter_work_tags": "作品标签",

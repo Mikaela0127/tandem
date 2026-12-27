@@ -294,7 +294,6 @@
   "screen_advancedSearch_update_button": "업데이트",
   "screen_advancedSearch_no_presets": "아직 저장된 프리셋이 없습니다.",
   "screen_advancedSearch_canonical_tag_banner": "정규 태그 탐색 중: {{tag}}",
-  "screen_advancedSearch_no_canonical_tag_banner": "정규 태그가 지정되지 않아 제외 기능을 사용할 수 없습니다.",
   "screen_advancedSearch_filter_work_info": "작품 정보",
   "screen_advancedSearch_filter_work_tags": "작품 태그",
   "screen_advancedSearch_filter_exclude": "작품 태그 제외",
