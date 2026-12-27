@@ -13,6 +13,26 @@ export const onceOnly = (workId, chapters) =>
     ? undefined
     : chapters.reduce((oldest, chapter) => (oldest?.id < chapter.id ? oldest : chapter), undefined);
 
+// The new ids, by the old ones, since the app was started: a reader that is open and a translation on
+// its way go on with the old one.
+const named = new Map();
+
+/** What to look for a chapter under, and to save under, when its id can be an old one. */
+export const idNow = id => named.get(Number(id)) ?? id;
+
+/** Gives the only chapter of a work this id, or none again. Returns what takes that back. */
+export function nameOnly(workId, id) {
+  const only = onlyChapterId(workId);
+  if (!id) named.delete(only);
+  // The first one stays: when the author takes that chapter away, an open reader is not in the next.
+  if (!id || named.has(only)) return () => {};
+  named.set(only, id);
+  return () => named.delete(only);
+}
+
+/** For another library, a restored one. */
+export const forgetNames = () => named.clear();
+
 /** The statements that move what a work's tables hold of its only chapter to the id it has now. */
 export function moveOnly(workId, id) {
   const only = onlyChapterId(workId);

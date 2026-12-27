@@ -10,6 +10,7 @@ import {
   from7to8,
   from8to9,
 } from './dbMigration';
+import { forgetNames } from './chapterIds';
 import { mergeLinkedWorks } from './mergeLinkedWorks';
 import { recoverInterruptedRestore } from './restoreSteps';
 
@@ -159,6 +160,7 @@ class DatabaseManager {
   // After a restore: tasks that began before it can no longer read or write.
   libraryReplaced() {
     this._handle = new LibraryHandle(this);
+    forgetNames();
   }
 
   // False for what open() gave before a restore.

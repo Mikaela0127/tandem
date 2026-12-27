@@ -1,4 +1,5 @@
 import { nextUp } from '../../utils/readingProgress';
+import { idNow } from '../chapterIds';
 
 // `offset`: 0 to 1 within the paragraph, 1 to 2 within its translation (positionScript).
 export function normalizeAnchor(anchor) {
@@ -50,6 +51,7 @@ export class ProgressDAO {
    *   Null clears it, so a stale anchor never outlives a new progress value.
    */
   async set(workId, chapterID, progress, anchor = null) {
+    chapterID = idNow(chapterID);
     const validProgress = Math.max(0.0, Math.min(1.0, Number(progress) || 0));
     const validAnchor = normalizeAnchor(anchor);
 
@@ -71,6 +73,7 @@ export class ProgressDAO {
    * position in it is ever saved, because it fits on the screen.
    */
   async setLastRead(workId, chapterID) {
+    chapterID = idNow(chapterID);
     await this.db.executeSql('INSERT OR REPLACE INTO last_read (workId, chapterID) VALUES (?, ?)', [
       workId,
       chapterID,
@@ -102,6 +105,7 @@ export class ProgressDAO {
    * @returns {Promise<{progress: number, anchor: {seg: number, offset: number}|null}>}
    */
   async getPosition(workId, chapterID) {
+    chapterID = idNow(chapterID);
     const [results] = await this.db.executeSql(
       'SELECT progress, anchor_seg, anchor_offset FROM progress_entries WHERE chapterID = ? AND workId = ?',
       [chapterID, workId]

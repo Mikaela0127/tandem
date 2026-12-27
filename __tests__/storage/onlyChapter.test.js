@@ -38,8 +38,9 @@ const AsyncStorage = require('@react-native-async-storage/async-storage');
 const { deleteDownloaded } = require('../../main/downloads/Downloader');
 const { database } = require('../../main/storage/DatabaseManager');
 const { ChapterDAO } = require('../../main/storage/dao/ChapterDAO');
-const { ProgressDAO } = require('../../main/storage/dao/ProgressDAO');
+const { ProgressDAO, onChapterOpened, onProgressSaved } = require('../../main/storage/dao/ProgressDAO');
 const { WorkDAO } = require('../../main/storage/dao/WorkDAO');
+const { chapterKey, lookupChapter, writeTranslations } = require('../../main/translation/cache');
 const { translationCache } = require('../../main/translation/cacheDb');
 const { default: getUrl } = require('../../main/web/requestManager');
 const { startJob, getJob } = require('../../main/translation/wholeWork/jobStore');
@@ -120,8 +121,7 @@ test('its place, its translation and its downloaded text stay', async () => {
 
 test('what an older version left behind comes back, but not over what was read and translated since', async () => {
   await read([71, 72]);
-  await daos.progress.set('7', -7, 0.6);
-  await daos.progress.set('7', 71, 0.2);
+  mockLibrary.raw.exec("INSERT INTO progress_entries (workId, chapterID, progress) VALUES ('7', -7, 0.6), ('7', 71, 0.2)");
   translate(-7, 'h1', 'old');
   translate(-7, 'h2', 'only there');
   translate(71, 'h1', 'new');
@@ -130,13 +130,75 @@ test('what an older version left behind comes back, but not over what was read a
   expect((await translated(71)).sort()).toEqual(['new', 'only there']);
 });
 
-test('a reader that stays open while the second chapter comes loses nothing', async () => {
-  await read([71]);
-  await daos.progress.set('7', -7, 0.2);
-  await read([71, 72]);
-  await daos.progress.set('7', -7, 0.9);
-  await read([71, 72]);
-  expect((await daos.progress.getProgressList('7')).map(({ chapterID, progress }) => [chapterID, progress])).toEqual([[71, 0.9]]);
+describe('a reader that stays open while the second chapter comes', () => {
+  const places = async () => (await daos.progress.getProgressList('7')).map(({ chapterID, progress }) => [chapterID, progress]);
+
+  test('goes on in the chapter under its new id', async () => {
+    const told = [];
+    const quiet = [onProgressSaved(save => told.push(save.chapterID)), onChapterOpened(opened => told.push(opened.chapterID))];
+    await read([71]);
+    // Saved at every moment while the chapters are being stored.
+    let storing = true;
+    const work = read([71, 72]).finally(() => { storing = false; });
+    const saves = [];
+    while (storing) {
+      saves.push(daos.progress.set('7', -7, saves.length / 1000));
+      await null;
+    }
+    await Promise.all([work, ...saves]);
+    expect(await places()).toEqual([[71, (saves.length - 1) / 1000]]);
+    expect(await daos.progress.getPosition('7', -7)).toMatchObject({ progress: (saves.length - 1) / 1000 });
+    await daos.progress.set('7', -7, 0.9);
+    await daos.progress.setLastRead('7', -7);
+    expect(await places()).toEqual([[71, 0.9]]);
+    expect(await daos.progress.getReadOrder('7')).toEqual([71]);
+    // The work's page under the reader lists the new one only.
+    expect(told.slice(-2)).toEqual([71, 71]);
+    // The author takes that chapter away: the reader's place is not one in the next.
+    await read([72, 73]);
+    await daos.progress.set('7', -7, 1);
+    await read([72, 73]);
+    expect(await daos.progress.get('7', 72)).toBe(0);
+    quiet.forEach(stop => stop());
+  });
+
+  test('has its translations in one place', async () => {
+    const segment = (segIndex, hash) => ({ segIndex, hash, translation: hash });
+    const meta = { providerId: 'p', model: 'm', promptVersion: 1, now: 1 };
+    // A translation under way has the key it began with.
+    const key = chapterKey('7', -7, 'zh-Hans');
+    await read([71]);
+    await writeTranslations(translations, key, [segment(0, 'before-1')], meta);
+    await read([71, 72]);
+    await writeTranslations(translations, key, [segment(1, 'after-1')], meta);
+    expect(await translated(71)).toEqual(['before-1', 'after-1']);
+    expect([...(await lookupChapter(translations, key)).keys()]).toEqual(['before-1', 'after-1']);
+  });
+
+  test('goes on as before when the chapters cannot be stored', async () => {
+    await read([71]);
+    await daos.progress.set('7', -7, 0.2);
+    mockLibrary.raw.exec("CREATE TRIGGER full BEFORE INSERT ON chapters BEGIN SELECT RAISE(ABORT, 'disk full'); END");
+    expect(await read([71, 72])).toBeNull();
+    expect(await daos.progress.getPosition('7', -7)).toMatchObject({ progress: 0.2 });
+    await daos.progress.set('7', -7, 0.3);
+    expect(await places()).toEqual([[-7, 0.3]]);
+  });
+
+  test('is not taken for one of a library that is restored afterwards', async () => {
+    await read([71]);
+    translate(-7, 'h1', 'Tea');
+    await read([71, 72]);
+    // Android's restart keeps this JS runtime. The work has one chapter in that library.
+    database.libraryReplaced();
+    await database.close();
+    mockLibrary = phoneDb();
+    daos.progress = new ProgressDAO(await database.open());
+    await daos.progress.set('7', -7, 0.3);
+    expect(await places()).toEqual([[-7, 0.3]]);
+    // The translations are no part of a backup: they stay.
+    expect([...(await lookupChapter(translations, chapterKey('7', -7, 'zh-Hans'))).keys()]).toEqual(['h1']);
+  });
 });
 
 describe('what waits for its download', () => {
@@ -168,6 +230,8 @@ test('what an app that was ended in the middle left behind comes with the next o
   translate(-7, 'h1', 'Tea');
   FILES.forEach(type => mockFiles.set(`/doc/CO3/downloads/7/-7.${type}`, type));
   await AsyncStorage.setItem('downloadQueue', JSON.stringify([{ workId: '7', chapterId: -7 }]));
+  // The reader, opened before that, does not pay for it again.
+  expect([...(await lookupChapter(translations, chapterKey('7', 71, 'zh-Hans'))).keys()]).toEqual(['h1']);
   getUrl.mockReset();
   await fetchWorkFromWorkID('7', daos.work, daos.chapter);
   expect(getUrl).not.toHaveBeenCalled();

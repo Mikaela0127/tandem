@@ -6,6 +6,7 @@ import ChapterReader from '../../main/screens/chapterReader';
 import { ReaderWrapper } from '../../main/screens/readerScreen';
 import { addToDownloadQueue } from '../../main/downloads/DownloadQueue';
 import { database } from '../../main/storage/DatabaseManager';
+import { ChapterDAO } from '../../main/storage/dao/ChapterDAO';
 import { HistoryDAO } from '../../main/storage/dao/HistoryDAO';
 import { LibraryDAO } from '../../main/storage/dao/LibraryDAO';
 import { ProgressDAO } from '../../main/storage/dao/ProgressDAO';
@@ -101,11 +102,11 @@ const everyTable = () => {
   return Object.fromEntries(names.map(({ name }) => [name, mockDb.raw.prepare(`SELECT * FROM ${name}`).all()]));
 };
 const incognito = on => mockDb.raw.exec(`UPDATE settings SET isIncognitoMode = ${Number(on)}`);
-const open = async () => {
+const open = async (ids = [71, 72, 73]) => {
   const db = await database.open();
   const params = {
-    initialChapterData: { workId: '7', workTitle: 'Work', chapterIndex: 0, chapterId: 71, htmlContent: '<p>One</p>', hasNextChapter: true },
-    chapterList: [{ id: 71, title: 'One' }, { id: 72, title: 'Two' }, { id: 73, title: 'Three' }],
+    initialChapterData: { workId: '7', workTitle: 'Work', chapterIndex: 0, chapterId: ids[0], htmlContent: '<p>One</p>', hasNextChapter: ids.length > 1 },
+    chapterList: ids.map(id => ({ id, title: `Chapter ${id}` })),
     currentTheme: themes.light,
     jsonSettings: { downloadWhileReading: 1 },
     historyDAO: new HistoryDAO(db),
@@ -206,4 +207,37 @@ test('and so does switching it off, which does not move the page', async () => {
   await act(async () => { jest.advanceTimersByTime(5000); });
   await act(async () => tree.unmount());
   expect(place()).toMatchObject([{ chapterID: 71, progress: 0.9 }]);
+});
+
+describe('a chapter that is open while its work gets a second one', () => {
+  const store = async ids =>
+    new ChapterDAO(await database.open()).syncChaptersForWork('7', ids.map((id, i) => ({ id, workId: '7', number: i + 1, name: '', date: 1 })));
+
+  test('is read on under its new id', async () => {
+    incognito(false);
+    await store([-7]);
+    await open([-7]);
+    await moveIn(-7);
+    await store([71, 72]);
+    await say('scroll', -7, { progress: 0.9, anchor: { seg: 9, offset: 0 } });
+    await act(async () => { jest.advanceTimersByTime(5000); });
+    expect(place()).toMatchObject([{ chapterID: 71, progress: 0.9 }]);
+    // The Mac app ends with the reader open.
+    await act(async () => mockQuit());
+    await act(async () => tree.unmount());
+    expect(place()).toMatchObject([{ chapterID: 71, progress: 0.9 }]);
+  });
+
+  test('goes to its place when incognito mode is switched off after that', async () => {
+    incognito(true);
+    await store([-7]);
+    mockDb.raw.exec("INSERT INTO progress_entries (workId, chapterID, progress) VALUES ('7', -7, 0.8)");
+    const reader = await open([-7]);
+    await store([71, 72]);
+    await switchOver(reader, false);
+    expect(tree.root.findByType('Slider').props.value).toBe(0.8);
+    expect(everyTable().last_read).toMatchObject([{ chapterID: 71 }]);
+    await act(async () => tree.unmount());
+    expect(place()).toMatchObject([{ chapterID: 71, progress: 0.8 }]);
+  });
 });

@@ -1,7 +1,7 @@
 import { Chapter } from '../models/chapter';
 import { addToDownloadQueue } from '../../downloads/DownloadQueue';
 import { getJsonSettings } from '../jsonSettings';
-import { moveOnly, onceOnly } from '../chapterIds';
+import { moveOnly, nameOnly, onceOnly } from '../chapterIds';
 
 export class ChapterDAO {
   constructor(db) {
@@ -93,11 +93,18 @@ export class ChapterDAO {
     }
 
     if (transactionOps.length > 0) {
-      await this.db.transaction(tx => {
-        transactionOps.forEach(([query, params]) => {
-          tx.executeSql(query, params);
+      // Right before the transaction: a place that is saved from here on comes too late to be moved.
+      const takeBack = nameOnly(workId, chapter?.id);
+      try {
+        await this.db.transaction(tx => {
+          transactionOps.forEach(([query, params]) => {
+            tx.executeSql(query, params);
+          });
         });
-      });
+      } catch (error) {
+        takeBack();
+        throw error;
+      }
     }
   }
 

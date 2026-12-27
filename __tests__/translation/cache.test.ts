@@ -227,6 +227,21 @@ describe('segments', () => {
     expect((await lookupChapter(db, chapterKey(123456, 7890, 'zh-Hant'))).size).toBe(1);
   });
 
+  test('the only chapter of a work is found under both of its ids, with the later translation', async () => {
+    const db = await freshDb();
+    const [only, named] = [chapterKey(7, -7, 'zh-Hant'), chapterKey(7, 71, 'zh-Hant')];
+    await writeTranslations(db, only, [
+      { segIndex: 0, hash: h('Tea.'), translation: '後來的茶。' },
+      { segIndex: 1, hash: h('Cup.'), translation: '杯。' },
+    ], { ...META, now: META.now + 1 });
+    await writeTranslations(db, named, [{ segIndex: 0, hash: h('Tea.'), translation: '先前的茶。' }], META);
+    for (const key of [only, named]) {
+      expect(Array.from((await lookupChapter(db, key)).values(), s => s.translation).sort()).toEqual(['後來的茶。', '杯。'].sort());
+    }
+    expect((await lookupChapter(db, chapterKey(7, -7, 'zh-Hans'))).size).toBe(0);
+    expect((await lookupChapter(db, chapterKey(8, -8, 'zh-Hant'))).size).toBe(0);
+  });
+
   test('an edited paragraph misses; a moved one keeps its translation', async () => {
     const db = await freshDb();
     await writeTranslations(
