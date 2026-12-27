@@ -247,6 +247,32 @@ describe('the list', () => {
     expect(last()).toMatchObject({ page: 2 });
   });
 
+  test('stays, and says so, when the next page does not come; the reader asks for it again', async () => {
+    runSearch({ title: 'A' });
+    fetchFilteredWorks.mockResolvedValueOnce(page('first')).mockRejectedValueOnce(new Error('No answer'));
+    await open();
+    await act(async () => list().onEndReached());
+    const footer = () => {
+      let part;
+      act(() => { part = create(list().ListFooterComponent()); });
+      return part;
+    };
+    const says = () => JSON.stringify(footer().toJSON());
+    expect(works()).toHaveLength(20);
+    expect(says()).toContain('Failed to Load Works\\nNo answer');
+    expect(says()).not.toContain('No more works');
+    // Not by itself.
+    await act(async () => list().onEndReached());
+    expect(asked()).toBe(2);
+
+    fetchFilteredWorks.mockResolvedValue(page('second', 5));
+    const { root } = footer();
+    await act(async () => root.findByType('TouchableOpacity').props.onPress());
+    expect(last()).toMatchObject({ page: 2 });
+    expect(works()).toHaveLength(25);
+    expect(says()).toContain('No more works');
+  });
+
   test('is asked for again after another tab, with the form as it was left', async () => {
     runSearch({ title: 'A' });
     await open();

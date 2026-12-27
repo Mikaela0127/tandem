@@ -84,6 +84,8 @@ const BrowseScreen = ({
   const [loadingMore, setLoadingMore] = useState(false);
   const [refreshing, setRefreshing] = useState(false);
   const [error, setError] = useState(null);
+  // The next page did not come: the list waits for the reader, not to ask AO3 again and again.
+  const [moreError, setMoreError] = useState(null);
 
   const [searchMounted, setSearchMounted] = useState(true); // mount once, never unmount
   // Beside the results where the window has room for both: always open then.
@@ -200,6 +202,7 @@ const BrowseScreen = ({
         }
 
         setError(null);
+        setMoreError(null);
 
         const pageToLoad = reset ? 1 : currentPage + 1;
         const { tagName, filters } = toSearch(form, pageToLoad);
@@ -242,7 +245,7 @@ const BrowseScreen = ({
             statusText: err.response?.statusText || 'Network Error',
           });
         } else {
-          setHasMore(false);
+          setMoreError(err);
         }
       } finally {
         if (mine === latestLoad.current) {
@@ -273,10 +276,10 @@ const BrowseScreen = ({
     // Not of a list that is about to be another one.
     if (waiting) return;
 
-    if (!loading && !loadingMore && hasMore && works.length > 0) {
+    if (!loading && !loadingMore && !moreError && hasMore && works.length > 0) {
       loadWorks(false);
     }
-  }, [waiting, loading, loadingMore, hasMore, works.length, loadWorks]);
+  }, [waiting, loading, loadingMore, moreError, hasMore, works.length, loadWorks]);
 
   const handleClearFilters = () => {
     Alert.alert(
@@ -321,6 +324,23 @@ const BrowseScreen = ({
           >
             {t('screen_browse_loading_more')}
           </Text>
+        </View>
+      );
+    }
+
+    if (moreError) {
+      return (
+        <View style={[styles.footerLoader, styles.footerError]}>
+          <Text style={[styles.errorMessage, { color: currentTheme.secondaryTextColor }]}>
+            {`${t('screen_browse_error')}\n${moreError.message || ''}`.trim()}
+          </Text>
+          <TouchableOpacity
+            style={[styles.retryButton, { backgroundColor: currentTheme.accentFill }]}
+            onPress={() => waiting || loadWorks(false)}
+            accessibilityRole="button"
+          >
+            <Text style={[styles.retryButtonText, { color: currentTheme.onAccent }]}>{t('general_retry')}</Text>
+          </TouchableOpacity>
         </View>
       );
     }
@@ -624,6 +644,10 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     paddingVertical: 20,
     marginBottom: 20,
+  },
+  footerError: {
+    flexDirection: 'column',
+    paddingHorizontal: 20,
   },
   footerText: {
     marginLeft: 10,
