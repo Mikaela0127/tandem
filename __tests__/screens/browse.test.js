@@ -52,9 +52,11 @@ jest.mock('react-native', () => {
 });
 jest.mock('react-native-vector-icons/MaterialIcons', () => 'Icon');
 jest.mock('react-native-vector-icons/MaterialCommunityIcons', () => 'Icon');
+// Another one for each language, as react-i18next gives it.
+let mockT;
 jest.mock('react-i18next', () => {
   const { t } = require('../helpers/english');
-  return { useTranslation: () => ({ t }) };
+  return { useTranslation: () => ({ t: mockT ?? t }) };
 });
 jest.mock('react-native-safe-area-context', () => ({ useSafeAreaInsets: () => ({ top: 0, right: 0, bottom: 0, left: 0 }) }));
 let mockOnTop = true;
@@ -67,9 +69,9 @@ jest.mock('@react-native-async-storage/async-storage', () => {
     clear: () => kept.clear(),
   };
 });
+jest.mock('react-native-toast-message', () => ({ show: jest.fn() }));
 jest.mock('../../main/components/common/AppModal', () => ({ visible, children }) => (visible ? children : null));
 jest.mock('../../main/components/common/CustomDropdown', () => {
-jest.mock('react-native-toast-message', () => ({ show: jest.fn() }));
   const Dropdown = () => null;
   return Object.assign(Dropdown, { Item: () => null });
 });
@@ -151,6 +153,7 @@ beforeEach(() => {
   mockBeside = 0;
   mockOnTop = true;
   mockTablet = false;
+  mockT = undefined;
   fetchFilteredWorks.mockReset().mockResolvedValue({ works: [] });
   fetchTagWorks.mockReset().mockResolvedValue({ works: [] });
   AsyncStorage.clear();
@@ -275,6 +278,19 @@ describe('the list', () => {
     expect(last()).toMatchObject({ page: 2 });
     expect(works()).toHaveLength(25);
     expect(says()).toContain('No more works');
+  });
+
+  // On the Mac the settings lie over the list, which stays as it is under them.
+  test('says that the day of a work is not known in the language chosen meanwhile', async () => {
+    fetchFilteredWorks.mockResolvedValue({ works: [{ id: '1', updated: null }] });
+    await open();
+    const says = () => list().renderItem({ item: list().data[0] }).props.book.lastUpdated;
+    expect(says()).toBe('Unknown');
+    mockT = key => `[fr] ${key}`;
+    // With the props it has: a new one would make the cards anew by itself.
+    const { props } = tree.root.findByType(BrowseScreen);
+    await act(async () => tree.update(<BrowseScreen {...props} />));
+    expect(says()).toBe('[fr] general_unknown');
   });
 
   test('is asked for again after another tab, with the form as it was left', async () => {

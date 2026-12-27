@@ -382,7 +382,7 @@ const BrowseScreen = ({
         chapterDAO={chapterDAO}
       />
     ),
-    [viewMode, currentTheme, jsonSettings],
+    [viewMode, currentTheme, jsonSettings, t],
   );
 
   const textScale = useTextScale();
