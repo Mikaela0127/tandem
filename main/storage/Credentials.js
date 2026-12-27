@@ -158,11 +158,11 @@ export async function clearAllCookies({ cookies = CookieManager, os = Platform.O
   ]);
 }
 
-// The stored session token and every cookie; the cookies are cleared even if the
-// keychain fails.
+// Every cookie and the stored session token, each also when the other fails. The cookies go
+// first: macOS may ask before it gives up the token, and the app may end before the answer.
 export async function deleteCredsToken() {
   try {
-    await runAll([() => Keychain.resetGenericPassword({ service: 'creds_token' }), () => clearAllCookies()]);
+    await runAll([() => clearAllCookies(), () => Keychain.resetGenericPassword({ service: 'creds_token' })]);
     console.log('Token credentials deleted.');
   } catch (error) {
     console.error('Failed to delete token credentials:', error);
