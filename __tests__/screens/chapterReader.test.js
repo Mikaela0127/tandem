@@ -4,6 +4,7 @@ import React, { cloneElement } from 'react';
 import { act, create } from 'react-test-renderer';
 import Toast from 'react-native-toast-message';
 import { DEFAULTS, getReaderSettings, patchReaderSettings } from '../../main/reader/readerSettings';
+import { pageThemeJs } from '../../main/reader/pageTheme';
 import ChapterReader from '../../main/screens/chapterReader';
 
 global.IS_REACT_ACT_ENVIRONMENT = true;
@@ -309,6 +310,75 @@ describe('at the end of the Mac app', () => {
     await say('swipeEnd', { next: true, distance: 200 });
     expect(onNext).toHaveBeenCalledTimes(1);
     expect(dao.set).not.toHaveBeenCalled();
+  });
+});
+
+describe('a page whose process the system has ended', () => {
+  const ENDS = ['onContentProcessDidTerminate', 'onRenderProcessGone'];
+  const page = () => tree.root.findAllByType('WebView')[0];
+  const end = (event = ENDS[0]) => act(async () => page().props[event]({ nativeEvent: {} }));
+  const pass = ms => act(async () => { jest.advanceTimersByTime(ms); });
+  const barsShown = () => tree.root.findAllByType('Animated.View')[0].props.pointerEvents !== 'none';
+  const MOVED = { progress: 0.7, anchor: { seg: 20, offset: 0.1 } };
+
+  test.each(ENDS)('gives way to a new one with the same place (%s)', async event => {
+    const { change } = await open(HALF);
+    await restored();
+    await say('scroll', MOVED);
+    await second();
+    dao.set.mockClear();
+    const old = page();
+    await end(event);
+    // Android's cannot be used any more, whatever comes meanwhile.
+    expect(page()).toBeUndefined();
+    await change({ currentTheme: { name: 'black' } });
+    await pass(0);
+    expect(page()).toBeDefined();
+    expect(page()).not.toBe(old);
+    inject.mockClear();
+    await say('webview-ready');
+    const sent = inject.mock.calls.map(([js]) => js).join('');
+    expect(sent).toContain(`"action":"restorePosition","payload":${JSON.stringify({ key: '7:1', ...MOVED })}`);
+    expect(sent).toContain(pageThemeJs({ name: 'black' }));
+    // At the top, where it starts, nobody has read.
+    await say('scroll', { ...NOTHING, moved: true });
+    await second();
+    expect(dao.set).not.toHaveBeenCalled();
+    expect(barsShown()).toBe(false);
+  });
+
+  test('is not loaded without end if it ends each time; the bars show the way out', async () => {
+    await open(HALF);
+    await restored();
+    await end();
+    await pass(0);
+    await end();
+    expect(barsShown()).toBe(true);
+    await pass(9999);
+    expect(page()).toBeUndefined();
+    await pass(1);
+    expect(page()).toBeDefined();
+    // Much later it is a new matter.
+    await pass(10000);
+    await end();
+    await pass(0);
+    expect(page()).toBeDefined();
+  });
+
+  test('is not waited for by a reader that is closed', async () => {
+    await open(HALF);
+    await restored();
+    await end();
+    await pass(0);
+    const timers = jest.spyOn(global, 'setTimeout');
+    const cleared = jest.spyOn(global, 'clearTimeout');
+    await end();
+    const { value } = timers.mock.results[timers.mock.calls.findIndex(([, wait]) => wait === 10000)];
+    expect(cleared).not.toHaveBeenCalledWith(value);
+    act(() => tree.unmount());
+    expect(cleared).toHaveBeenCalledWith(value);
+    timers.mockRestore();
+    cleared.mockRestore();
   });
 });
 

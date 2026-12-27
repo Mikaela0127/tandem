@@ -64,6 +64,8 @@ import { applyWordReplaceRules } from '../reader/wordRules';
 import { useChapterTranslation } from './translation/useChapterTranslation';
 
 const PROGRESS_SAVE_DEBOUNCE = 1000;
+// Between two new web views for a page whose process ends again and again.
+const PAGE_PAUSE = 10000;
 // Height of the bottom bar's first row, and of the second one that phones have.
 const BOTTOM_BAR_HEIGHT = 50;
 const TOOLS_HEIGHT = 56;
@@ -370,6 +372,27 @@ const ChapterReader = ({
     setInitialProgressLoaded(false); // Reset this so it reloads for the new chapter
     setInitialScrollAttempted(false); // Reset scroll attempt status
   }, [currentChapterIndex, workId, chapterID]);
+
+  // The system can end the process of the page when memory is short, mostly while the app is away. An
+  // empty page is left, which brings no bars either, so another web view takes its place: the chapter
+  // is loaded again, at the same place. Android's old one must go at once.
+  const [pageEnded, setPageEnded] = useState(false);
+  const newPageAt = useRef(0);
+  useEffect(() => {
+    if (!pageEnded) return undefined;
+    const pause = Math.max(0, newPageAt.current + PAGE_PAUSE - Date.now());
+    // The way out of a chapter that ends it each time.
+    if (pause > 0) setBarsShown(true);
+    const wait = setTimeout(() => {
+      newPageAt.current = Date.now();
+      setPageEnded(false);
+    }, pause);
+    return () => clearTimeout(wait);
+  }, [pageEnded]);
+  const onPageEnded = () => {
+    setWebViewReady(false);
+    setPageEnded(true);
+  };
 
   useEffect(() => {
     Animated.timing(fadeAnim, {
@@ -999,32 +1022,36 @@ const ChapterReader = ({
         // As iOS does by itself under a view that is modal.
         {...(Platform.OS === 'android' && hiddenFromScreenReader(!!over))}
       >
-        <WebView
-          ref={webViewRef}
-          contentMode={WEB_CONTENT_MODE}
-          textZoom={Platform.OS === 'android' ? Math.round(textScale * 100) : undefined}
-          originWhitelist={['*']}
-          allowFileAccess={true}
-          source={{ html: modifiedHtmlContent || `<p>${t('reader_error_fallback')}</p>` }}
-          style={styles.webView}
-          containerStyle={screenReader ? { marginTop: topBarHeight, marginBottom: bottomHeight } : undefined}
-          injectedJavaScript={IS_MAC ? macClickScript + injectedJavaScript : injectedJavaScript}
-          onMessage={handleMessage}
-          showsVerticalScrollIndicator={false}
-          bounces={false}
-          overScrollMode="never"
-          onOpenWindow={(syntheticEvent) => openExternal(syntheticEvent.nativeEvent.targetUrl)}
-          onShouldStartLoadWithRequest={(req) => {
-            const url = req.url ?? '';
-            if (url === 'about:blank' || url.startsWith('about:blank#')) return true;
-            // Only a link the reader tapped opens: not a subframe's load and, on iOS,
-            // which reports it, not a navigation the page started by itself.
-            if (req.isTopFrame === false) return false;
-            if (Platform.OS === 'ios' && req.navigationType !== 'click') return false;
-            openExternal(url);
-            return false;
-          }}
-        />
+        {pageEnded ? null : (
+          <WebView
+            ref={webViewRef}
+            contentMode={WEB_CONTENT_MODE}
+            textZoom={Platform.OS === 'android' ? Math.round(textScale * 100) : undefined}
+            originWhitelist={['*']}
+            allowFileAccess={true}
+            source={{ html: modifiedHtmlContent || `<p>${t('reader_error_fallback')}</p>` }}
+            style={styles.webView}
+            containerStyle={screenReader ? { marginTop: topBarHeight, marginBottom: bottomHeight } : undefined}
+            injectedJavaScript={IS_MAC ? macClickScript + injectedJavaScript : injectedJavaScript}
+            onMessage={handleMessage}
+            onContentProcessDidTerminate={onPageEnded}
+            onRenderProcessGone={onPageEnded}
+            showsVerticalScrollIndicator={false}
+            bounces={false}
+            overScrollMode="never"
+            onOpenWindow={(syntheticEvent) => openExternal(syntheticEvent.nativeEvent.targetUrl)}
+            onShouldStartLoadWithRequest={(req) => {
+              const url = req.url ?? '';
+              if (url === 'about:blank' || url.startsWith('about:blank#')) return true;
+              // Only a link the reader tapped opens: not a subframe's load and, on iOS,
+              // which reports it, not a navigation the page started by itself.
+              if (req.isTopFrame === false) return false;
+              if (Platform.OS === 'ios' && req.navigationType !== 'click') return false;
+              openExternal(url);
+              return false;
+            }}
+          />
+        )}
         <GestureIndicator
           ref={indicatorRef}
           bottom={bottomHeight || insets.bottom}
