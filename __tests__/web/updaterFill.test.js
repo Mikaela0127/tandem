@@ -37,12 +37,13 @@ jest.mock('../../main/storage/jsonSettings', () => ({
 }));
 jest.mock('../../main/storage/Credentials', () => ({ getUsername: async () => (mockSettings.addBookmarksToCategory ? 'reader' : null) }));
 jest.mock('../../main/web/other/bookmarks', () => ({ fetchBookmarks: jest.fn() }));
-// For the one test that reads the bookmarks from a page.
+// For the tests that read a page of AO3.
 jest.mock('../../main/web/requestManager', () => ({ __esModule: true, default: jest.fn() }));
 jest.mock('../../main/web/pacedFetch', () => ({}));
 jest.mock('../../main/web/userAgent', () => ({}));
 jest.mock('../../main/web/worksScreen/fetchWork', () => ({ fetchWorkFromWorkID: jest.fn() }));
-jest.mock('../../main/storage/onlyChapter', () => ({ keepOnlyChapters: jest.fn(async () => {}) }));
+jest.mock('../../main/web/download/exportWork', () => ({ rememberDownloadLinks: jest.fn() }));
+jest.mock('../../main/storage/onlyChapter', () => ({ keepOnlyChapters: jest.fn(async () => {}), keepOnlyChapter: jest.fn(async () => {}) }));
 let mockDb;
 jest.mock('react-native-sqlite-storage', () => ({
   __esModule: true,
@@ -212,6 +213,27 @@ it('stops when a backup is restored meanwhile, and writes nothing into its libra
   expect(all('SELECT currentChapter AS n FROM works').map(w => w.n)).toEqual([3, 3]);
   expect(shown()).not.toContain('updateError');
   expect(notifee.cancelNotification).toHaveBeenCalledWith('scanning_progress');
+});
+
+it('does not make a work a complete one of one chapter when the reader has opened it meanwhile and it has two', async () => {
+  const [workDAO, chapterDAO] = [new WorkDAO(db), new ChapterDAO(db)];
+  await workDAO.add(work(1, '?'));
+  await chapterDAO.syncChaptersForWork('7', [{ ...chapters(1)[0], id: -7 }]);
+  fetchWorkFromWorkID.mockImplementation(jest.requireActual('../../main/web/worksScreen/fetchWork').fetchWorkFromWorkID);
+  // As AO3 had it when the check asked.
+  getUrl.mockResolvedValue(
+    '<html><body><dl class="work meta group"><dt class="stats">Stats:</dt><dd class="stats"><dl class="stats">' +
+      '<dt class="chapters">Chapters:</dt><dd class="chapters">1/1</dd></dl></dd></dl>' +
+      '<div id="workskin"><h2 class="title heading">A Title</h2></div></body></html>',
+  );
+  jest.spyOn(ChapterDAO.prototype, 'hadOwnIds').mockImplementationOnce(async () => {
+    await chapterDAO.syncChaptersForWork('7', chapters(2));
+    await workDAO.add(work(2, '?'));
+    return false;
+  });
+  await run();
+  expect(all('SELECT id FROM chapters').map(c => c.id)).toEqual([70, 71]);
+  expect(all('SELECT currentChapter, chapterCount FROM works')).toEqual([{ currentChapter: 2, chapterCount: '?' }]);
 });
 
 describe('the bookmarks that are put into the library', () => {

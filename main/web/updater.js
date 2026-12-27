@@ -466,18 +466,7 @@ const runUpdate = async (useCompactNotification, settings) => {
   }
 };
 
+// The fetch saves the work, unless the answer is older than what is stored by now.
 export async function updateWork(workId, workDAO, chapterDAO, settings) {
-  const work = await fetchWorkFromWorkID(
-    workId,
-    workDAO,
-    chapterDAO,
-    true,
-    settings.downloadOnUpdate,
-    true,
-    { rethrow: true },
-  );
-  if (work) {
-    await workDAO.update(work);
-  }
-  return work;
+  return fetchWorkFromWorkID(workId, workDAO, chapterDAO, true, settings.downloadOnUpdate, true, { rethrow: true });
 }
