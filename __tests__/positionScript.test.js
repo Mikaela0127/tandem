@@ -137,6 +137,9 @@ describe('position script', () => {
     moved.api.tdmRestorePosition(position);
     expect(moved.win.scrollY).toBe(40);
     expect(moved.posted).toEqual([{ type: 'restored', key: 'w1:7' }]);
+    moved.win.scrollTo(0, 0);
+    moved.api.tdmRestorePosition(position);
+    expect(moved.win.scrollY).toBe(0);
   });
 
   // On Android the script comes only when every picture is there, and the text shows long before.

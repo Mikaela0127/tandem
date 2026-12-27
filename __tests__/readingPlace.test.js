@@ -185,6 +185,14 @@ describe('a chapter opened again gets its translations after the place was put b
     expect(after.win.scrollY).toBeCloseTo(7 * 160 + 20, 1);
   });
 
+  test('it is put back also where the page only seems to be past it, being shorter without them', () => {
+    const page = open();
+    page.win.scrollTo(0, 1190);
+    page.init('bilingual');
+    page.restore({ key: '1:2', progress: 0.68, anchor: { seg: 12, offset: 0.5 } });
+    expect(page.win.scrollY).toBeCloseTo(1249, 1);
+  });
+
   test('nor if the reader has gone on before the saved place came, whatever else has come by then', () => {
     const page = open();
     page.win.scrollTo(0, 1210);

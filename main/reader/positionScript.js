@@ -426,16 +426,30 @@ export const POSITION_SCRIPT_BODY = `
       }
     }
 
+    // Whether the page stands further on than a saved place.
+    function tdmPast(position) {
+      const el = position.anchor ? tdmBlocks()[position.anchor.seg] : null;
+      return el && el.getClientRects().length > 0
+        ? tdmPlaceTop(el, position.anchor) < 1
+        : tdmCurrentPosition().progress > position.progress;
+    }
+
     // Applies a saved position once per page, never after the reader has moved the page, and
     // acknowledges only when the layout has settled (images loaded). A mere tap moves nothing.
-    // A page that is not at its top was moved by the reader, also where no touch was heard: on
-    // Android this script comes only after the last picture.
+    // On Android this script comes only after the last picture: whoever has read on from the saved
+    // place by then was not heard, and stays there, too. Whoever is before it was on the way.
     function tdmRestorePosition(position) {
       if (!position || position.key !== TDM_CHAPTER_KEY) return;
-      if (tdmRestoredKey === TDM_CHAPTER_KEY || window.scrollY > 0) {
+      const taken = window.scrollY > 0 && (tdmUserMoved || tdmPast(position));
+      if (tdmRestoredKey === TDM_CHAPTER_KEY || taken) {
         // Already applied (an acknowledgement may still be waiting for images) or the
         // reader has taken over: do not move them.
         if (!tdmAckPending) tdmAcknowledge();
+        if (tdmRestoredKey === TDM_CHAPTER_KEY) return;
+        // The app has taken no report until now.
+        tdmRestoredKey = TDM_CHAPTER_KEY;
+        tdmMoveNoticed = true;
+        if (tdmOnSettled) tdmOnSettled();
         return;
       }
       tdmRestoredKey = TDM_CHAPTER_KEY;

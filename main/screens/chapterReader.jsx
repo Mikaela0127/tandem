@@ -822,6 +822,8 @@ const ChapterReader = ({
     if (window.ReactNativeWebView) {
       window.ReactNativeWebView.postMessage(JSON.stringify({ type: 'webview-ready', key: TDM_CHAPTER_KEY }));
     }
+    // The reader has scrolled before anything could tell the app.
+    if (window.scrollY > 0) handleScroll();
     true;
   `;
 

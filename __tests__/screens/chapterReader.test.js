@@ -196,6 +196,69 @@ describe('the place in a chapter', () => {
     expect(dao.set.mock.calls).toEqual([['7', 1, 0, { seg: 0, offset: 0 }]]);
   });
 
+  // On Android the page can tell nothing until its last picture is there, and the text shows long before.
+  // Here it has 40 paragraphs of 100, and its end is at 3360; the reader has scrolled to `at`.
+  describe('in a page that was scrolled before it could tell so', () => {
+    const load = async (place, at) => {
+      await open(place);
+      const element = () => ({ style: { setProperty() {} }, setAttribute() {}, appendChild() {}, classList: { toggle() {} } });
+      const body = { ...element(), scrollHeight: 4000 };
+      const paragraphs = Array.from({ length: 40 }, (_, i) => ({
+        tagName: 'P',
+        getClientRects: () => [1],
+        getBoundingClientRect: () => ({ top: i * 100 - page.scrollY, bottom: i * 100 + 100 - page.scrollY, height: 100 }),
+      }));
+      const told = [];
+      const page = {
+        scrollY: at,
+        innerWidth: 360,
+        innerHeight: 640,
+        addEventListener() {},
+        scrollTo: (_x, y) => { page.scrollY = y; },
+        ReactNativeWebView: { postMessage: data => told.push(data) },
+      };
+      // eslint-disable-next-line no-new-func -- the page's script is source text
+      const run = js => new Function('window', 'document', js)(page, {
+        body,
+        head: element(),
+        documentElement: element(),
+        readyState: 'complete',
+        addEventListener() {},
+        createElement: element,
+        getElementById: id => (id === 'workskin' ? { querySelectorAll: () => paragraphs } : null),
+        getElementsByTagName: () => [element()],
+        querySelectorAll: () => [],
+      });
+      inject.mockImplementation(js => { if (js.includes('onMessageFromReactNative')) run(js); });
+      run(tree.root.findByType('WebView').props.injectedJavaScript);
+      for (let i = 0; i < 25; i += 1) {
+        const data = told.shift();
+        await act(async () => {
+          if (data) tree.root.findByType('WebView').props.onMessage({ nativeEvent: { data } });
+          else jest.advanceTimersByTime(100);
+        });
+      }
+      return page.scrollY;
+    };
+    afterEach(() => inject.mockReset());
+    const SAVED = { progress: 0.6, anchor: { seg: 20, offset: 0.5 } };
+
+    test.each([['a few pixels', 3], ['but not as far as the place', 1200]])('the page goes there still: %s', async (_name, at) => {
+      expect(await load(SAVED, at)).toBe(2049);
+      expect(dao.set).not.toHaveBeenCalled();
+    });
+
+    test.each([
+      ['on from the place', SAVED, 2500, 0.744, { seg: 25, offset: 0.01 }],
+      ['which is known late', () => new Promise(done => setTimeout(done, 300, SAVED)), 2500, 0.744, { seg: 25, offset: 0.01 }],
+      ['to the end of the chapter', SAVED, 3360, 1, { seg: 33, offset: 0.61 }],
+      ['in a chapter without one', NOTHING, 3360, 1, { seg: 33, offset: 0.61 }],
+    ])('the page stays, and the new place is saved: %s', async (_name, place, at, progress, anchor) => {
+      expect(await load(typeof place === 'function' ? place() : place, at)).toBe(at);
+      expect(dao.set.mock.calls).toEqual([['7', 1, expect.closeTo(progress, 3), { seg: anchor.seg, offset: expect.closeTo(anchor.offset, 3) }]]);
+    });
+  });
+
   test('stays as it is saved when only the page moves: a read chapter stays read', async () => {
     const end = { progress: 1, anchor: { seg: 38, offset: 0.4 } };
     await again(end);
