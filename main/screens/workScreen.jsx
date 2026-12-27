@@ -762,8 +762,10 @@ const ChapterInfoScreen = ({ route }) => {
     loadWorkData();
   }, [workId]);
 
-  // Once the work is read: that can give its first chapter another id (keepOnlyChapter).
+  // Once the work is read: that can give its first chapter another id (keepOnlyChapter), also for its
+  // mark that it is translated.
   const loadPlaces = useCallback(async () => {
+    reloadWholeWork();
     const [places, readBefore] = await Promise.all([
       progressDAO.getProgressList(workId),
       progressDAO.getReadOrder(workId),
@@ -772,7 +774,7 @@ const ChapterInfoScreen = ({ route }) => {
     // Positions saved and chapters opened while this loaded are newer than the lists.
     setChapterProgress(p => ({ ...saved, ...p }));
     setReadOrder(order => [...order, ...readBefore]);
-  }, [progressDAO, workId]);
+  }, [progressDAO, workId, reloadWholeWork]);
 
   // An update while this page is open can give the only chapter another id: its place, its text and its
   // translation are under that one then.

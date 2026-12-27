@@ -3,6 +3,7 @@ import React from 'react';
 import { act, create } from 'react-test-renderer';
 import ChapterInfoScreen from '../../main/screens/workScreen';
 import { useTagTranslations } from '../../main/screens/translation/tagTranslation';
+import { useWholeWork } from '../../main/screens/translation/WholeWorkPanel';
 import { ProgressDAO } from '../../main/storage/dao/ProgressDAO';
 import { database } from '../../main/storage/DatabaseManager';
 import { phoneDb } from '../helpers/phoneDb';
@@ -104,7 +105,7 @@ jest.mock('../../main/downloads/DownloadQueue', () => ({
 }));
 jest.mock('../../main/downloads/Downloader', () => ({ isDownloaded: async () => false }));
 jest.mock('../../main/screens/translation/WholeWorkPanel', () => {
-  const state = { reload: () => {}, translated: new Set() };
+  const state = { reload: jest.fn(), translated: new Set() };
   return { WholeWorkDialog: 'WholeWorkDialog', WholeWorkStrip: 'WholeWorkStrip', useWholeWork: () => state };
 });
 let mockSummary;
@@ -280,8 +281,12 @@ test('a page open while the work gets its second chapter goes on with the new id
   mockDb.raw.exec('UPDATE progress_entries SET chapterID = 71; UPDATE last_read SET chapterID = 71');
   await act(async () => mockHeard.chapters_named({ workId: 5 }));
   expect(button('2. Part 2')).toBeUndefined();
+  const marks = useWholeWork().reload;
+  marks.mockClear();
   await act(async () => mockHeard.chapters_named({ workId: 900002 }));
   expect(button('2. Part 2')).toBeDefined();
+  // Which chapters are translated is read again too: this one had its mark under the old id.
+  expect(marks).toHaveBeenCalledTimes(1);
   await act(async () => button('Continue chapter 1, 40%').props.onPress());
   expect(mockPush.mock.lastCall[1].initialChapterData).toMatchObject({ chapterId: 71 });
   mockPages.pop();
