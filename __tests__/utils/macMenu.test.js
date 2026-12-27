@@ -16,9 +16,7 @@ const entriesOf = menus => menus.flatMap(menu => menu.groups.flat());
 
 test.each(LANGUAGES)('%s: every menu and entry has a name', language => {
   const words = require(`../../languages/${language}.json`);
-  const english = require('../../languages/en.json');
-  // As i18next: French has English for what is about translation.
-  const menus = macMenus(key => words[key] ?? english[key] ?? key);
+  const menus = macMenus(key => words[key] ?? key);
   const named = [...menus.filter(menu => 'title' in menu), ...entriesOf(menus)];
   expect(named.length).toBeGreaterThan(12);
   for (const { title } of named) expect(title).not.toMatch(/^$|_/);

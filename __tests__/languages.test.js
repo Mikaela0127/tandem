@@ -44,13 +44,9 @@ test('every string asked for exists', () => {
   expect(missing).toEqual([]);
 });
 
-// French has no texts for the translation features yet (see the README).
-const NOT_IN_FRENCH =
-  /^(translation|glossary|whole_work|allowance|ao3_(rating|warning|category))_|^screen_preferences_(setting_sync_bookmarks|label_bookmarks_category)$|^screen_work_translate_screen$|^component_comments_translate$/;
-
 test.each(LANGUAGES)('%s has every string', language => {
   const missing = Object.keys(strings.en).filter(key => !(key in strings[language]));
-  expect(missing.filter(key => language !== 'fr' || !NOT_IN_FRENCH.test(key))).toEqual([]);
+  expect(missing).toEqual([]);
 });
 
 const placeholders = text => [...new Set(text.match(/\{\{\s*\w+\s*\}\}/g))].sort();

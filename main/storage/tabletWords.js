@@ -11,7 +11,10 @@ const IPAD_WORDS = {
     [/\bon-phone\b/g, 'on-device'],
     [/An iPhone needs iOS 18/, 'It needs iPadOS 18'],
   ],
-  fr: [[/\bsur ce téléphone\b/g, 'sur cet iPad']],
+  fr: [
+    [/\bsur ce téléphone\b/g, 'sur cet iPad'],
+    [/Un iPhone doit avoir iOS 18/, 'Il doit avoir iPadOS 18'],
+  ],
   'zh-Hans': [
     [/这部手机/g, '这台 iPad '],
     [/手机上翻译/g, '设备上翻译'],
@@ -59,6 +62,9 @@ const MAC_WORDS = {
   ],
   fr: [
     [/\bce téléphone\b/g, 'ce Mac'],
+    [/Un iPhone doit avoir iOS 18 ou une version ultérieure ; le simulateur iOS n'est pas pris en charge/, 'Il doit avoir macOS 26 ou une version ultérieure'],
+    [/iPhone : il faut iOS 18/, 'Mac : il faut macOS 26'],
+    [/\biOS 26\.4/, 'macOS 26.4'],
     [/\bappuyez sur\b/g, 'cliquez sur'],
     [/\bAppuyez sur\b/g, 'Cliquez sur'],
     [/\bTouchez pour\b/g, 'Cliquez pour'],

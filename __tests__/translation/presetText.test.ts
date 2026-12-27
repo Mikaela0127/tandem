@@ -2,6 +2,7 @@
 import { noticeKey, presetName, presetNameKey, presetNotice } from '../../main/translation/presetText';
 import { PRESETS } from '../../main/translation/providers/presets';
 
+const fr = require('../../languages/fr.json');
 const hans = require('../../languages/zh-Hans.json');
 const hant = require('../../languages/zh-Hant.json');
 const ja = require('../../languages/ja.json');
@@ -17,6 +18,7 @@ test('keys are stable, short and distinct', () => {
 });
 
 test.each([
+  ['fr', fr],
   ['zh-Hans', hans],
   ['zh-Hant', hant],
   ['ja', ja],

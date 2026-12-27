@@ -8,9 +8,9 @@ const LANGUAGES = ['en', 'fr', 'ja', 'ko', 'zh-Hans', 'zh-Hant'].map(code => [
 ]);
 
 const PHONE = {
-  // "phone number" stays: Azure and Baidu ask for one.
+  // "phone number" stays: some providers ask for one.
   en: /\bphone\b(?! number)|iPhone needs/i,
-  fr: /téléphone\b/i,
+  fr: /(?<!numéro de )téléphone\b/i,
   ja: /携帯|スマートフォン|iPhoneは/,
   ko: /휴대폰|휴대전화|스마트폰|iPhone은/,
   'zh-Hans': /手机(?!号)/,
@@ -108,6 +108,7 @@ describe('the words of a Mac', () => {
     expect(say('zh-Hant', unsupported)).toBe('這台 Mac 無法自行翻譯。需要 macOS 26 或更高版本。');
     expect(say('ja', unsupported)).toBe('この端末では端末内翻訳を利用できません。macOS 26以降が必要です。');
     expect(say('ko', unsupported)).toBe('이 기기에서는 자체 번역을 지원하지 않습니다. macOS 26 이상이 필요합니다.');
+    expect(say('fr', unsupported)).toBe('Cet appareil ne peut pas traduire par lui-même. Il doit avoir macOS 26 ou une version ultérieure.');
     expect(say('fr', 'component_calendar_sub_start')).toBe('Sélectionnée : {{start}} (cliquer sur une autre date pour définir la fin)');
     expect(say('fr', 'screen_category_empty')).toBe("Aucune catégorie pour l'instant. Cliquez sur le bouton ci-dessous pour en ajouter une.");
     expect(say('zh-Hant', 'translation_settings_key_saved')).toBe('金鑰已儲存在這台 Mac 上');
