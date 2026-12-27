@@ -294,6 +294,13 @@ describe('a chapter that was read to its end before', () => {
     expect(await sentTo(2)).toBeNull();
   });
 
+  test('begins at its start again after such a look where nobody has moved in it', async () => {
+    await press('screen_work_next_chapter');
+    await press('reader_previous_chapter');
+    await press('screen_work_next_chapter');
+    expect(await sentTo(2)).toBeNull();
+  });
+
   test('stands where the reader was in it when the one after it could not be loaded', async () => {
     await press('screen_work_next_chapter');
     jest.spyOn(jest.requireMock('../../main/downloads/Downloader'), 'getDownloaded').mockRejectedValue(new Error('offline'));

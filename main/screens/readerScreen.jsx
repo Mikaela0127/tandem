@@ -163,12 +163,13 @@ export const ReaderWrapper = ({ route }) => {
         chapterList: chapterList,
         currentChapterIndex: chapterData.chapterIndex,
         currentTheme: appTheme,
-        // After a look into the chapter before it, the one that was left opens where it was. Not from
-        // further back: there the reader is reading anew.
+        // After a look into the chapter before it, the one that was left opens where it was, or at its
+        // start again where nobody has moved in it yet. Not from further back: there the reader is
+        // reading anew.
         onChapterChange: previous =>
           handleChapterChange({
             ...previous,
-            cameFrom: chapterData.cameFrom === undefined ? chapterData.chapterId : null,
+            cameFrom: chapterData.cameFrom === undefined && !chapterData.fromStart ? chapterData.chapterId : null,
           }),
         historyDAO,
         settingsDAO,
