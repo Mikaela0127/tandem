@@ -188,7 +188,10 @@ export default function TranslationSettingsScreen() {
       const states = {};
       for (const c of s.configs) {
         const preset = findPreset(c.presetId);
-        states[c.id] = !preset || !keyRequired(preset) ? 'none' : (await hasKey(c)) ? 'saved' : 'missing';
+        const required = !!preset && keyRequired(preset);
+        // A service of the reader's own can have a key without needing one.
+        const saved = (required || preset?.group === 'custom') && (await hasKey(c));
+        states[c.id] = saved ? 'saved' : required ? 'missing' : 'none';
       }
       setSettings(s);
       setKeyState(states);
