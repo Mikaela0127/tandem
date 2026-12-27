@@ -60,8 +60,7 @@ const PreferencesScreen = ({ route }) => {
 
   // Size and font belong to the reader, whose own tools change them too.
   const readerSettings = useReaderSettings();
-  const { size: fontSize, customSize: useCustomSize, fontFamily } = readerSettings;
-  const useCustomFont = readerSettings.face === 'file';
+  const { size: fontSize, customSize: useCustomSize, fontFile: useCustomFont, fontFamily } = readerSettings;
 
   // DB Settings State
   const [theme, setLocalTheme] = useState(route.params.theme ?? currentTheme.name);
@@ -150,7 +149,7 @@ const PreferencesScreen = ({ route }) => {
 
   const toggleCustomSize = () => patchReaderSettings({ customSize: !useCustomSize });
 
-  const toggleCustomFont = () => patchReaderSettings({ face: useCustomFont ? 'system' : 'file' });
+  const toggleCustomFont = () => patchReaderSettings({ fontFile: !useCustomFont });
 
   const handleThemeChange = newTheme => {
     setLocalTheme(newTheme);

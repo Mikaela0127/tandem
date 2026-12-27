@@ -343,52 +343,55 @@ export function ReaderSheet({ tool, theme, appTheme, chinese, onClose, onHeight 
   useScreenReaderFocus(title);
   const justOpened = useJustChanged();
   return (
-    <Animated.View
-      entering={FadeInDown.duration(200)}
-      exiting={FadeOutDown.duration(150)}
-      style={[
-        styles.sheet,
-        {
-          maxHeight: Math.round(height * 0.7),
-          paddingBottom: Math.max(16, insets.bottom + 4),
-          backgroundColor: theme.cardBackground,
-          borderColor: theme.borderColor,
-        },
-      ]}
-      onLayout={({ nativeEvent }) => onHeight(nativeEvent.layout.height)}
-      onStartShouldSetResponderCapture={justOpened}
-      onAccessibilityEscape={onClose}
-    >
-      <Fragment key={textScale}>
-        <View style={[styles.header, styles.sheetPart, stacked && styles.headerStacked]}>
-          <View style={[styles.heading, stacked && styles.headingStacked]}>
-            <Text
-              ref={title}
-              style={[styles.title, stacked && styles.titleStacked, { color: theme.textColor }]}
-              accessibilityRole="header"
+    // Not faded in like the sheet itself: iOS gives a touch to what lies under a view that is still
+    // transparent, and the second of two quick taps would get to the text and close the sheet.
+    <View style={styles.sheetPlace} onStartShouldSetResponderCapture={justOpened}>
+      <Animated.View
+        entering={FadeInDown.duration(200)}
+        exiting={FadeOutDown.duration(150)}
+        style={[
+          styles.sheet,
+          {
+            maxHeight: Math.round(height * 0.7),
+            paddingBottom: Math.max(16, insets.bottom + 4),
+            backgroundColor: theme.cardBackground,
+            borderColor: theme.borderColor,
+          },
+        ]}
+        onLayout={({ nativeEvent }) => onHeight(nativeEvent.layout.height)}
+        onAccessibilityEscape={onClose}
+      >
+        <Fragment key={textScale}>
+          <View style={[styles.header, styles.sheetPart, stacked && styles.headerStacked]}>
+            <View style={[styles.heading, stacked && styles.headingStacked]}>
+              <Text
+                ref={title}
+                style={[styles.title, stacked && styles.titleStacked, { color: theme.textColor }]}
+                accessibilityRole="header"
+              >
+                {tool === 'light' ? lightTitle(t) : t('reader_text_title')}
+              </Text>
+              {tool === 'text' ? <Reset theme={theme} /> : null}
+            </View>
+            <TouchableOpacity
+              style={styles.close}
+              onPress={onClose}
+              accessibilityRole="button"
+              accessibilityLabel={t('general_close')}
             >
-              {tool === 'light' ? lightTitle(t) : t('reader_text_title')}
-            </Text>
-            {tool === 'text' ? <Reset theme={theme} /> : null}
+              <Icon name="close" size={22} color={theme.iconColor} />
+            </TouchableOpacity>
           </View>
-          <TouchableOpacity
-            style={styles.close}
-            onPress={onClose}
-            accessibilityRole="button"
-            accessibilityLabel={t('general_close')}
-          >
-            <Icon name="close" size={22} color={theme.iconColor} />
-          </TouchableOpacity>
-        </View>
-        <ScrollView style={styles.content} contentContainerStyle={styles.sheetPart} bounces={false}>
-          {tool === 'light' ? (
-            <LightSettings theme={theme} appTheme={appTheme} />
-          ) : (
-            <TextSettings theme={theme} chinese={chinese} />
-          )}
-        </ScrollView>
-      </Fragment>
-    </Animated.View>
+          <ScrollView style={styles.content} contentContainerStyle={styles.sheetPart} bounces={false}>
+            {tool === 'light' ? (
+              <LightSettings theme={theme} appTheme={appTheme} />
+            ) : (
+              <TextSettings theme={theme} chinese={chinese} />
+            )}
+          </ScrollView>
+        </Fragment>
+      </Animated.View>
+    </View>
   );
 }
 
@@ -426,11 +429,8 @@ const styles = StyleSheet.create({
   off: { opacity: 0.3 },
   // One pixel past the edges: only the line at the top shows, and Android draws the last row of
   // pixels of a view with round corners half transparent.
+  sheetPlace: { position: 'absolute', left: -1, right: -1, bottom: -1 },
   sheet: {
-    position: 'absolute',
-    left: -1,
-    right: -1,
-    bottom: -1,
     paddingTop: 6,
     borderWidth: hairline,
     borderTopLeftRadius: radius.surface,

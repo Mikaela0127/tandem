@@ -113,6 +113,13 @@ test('a font of one’s own: the switch brings the row, and that asks for a file
   }
 });
 
+test('a font of one’s own, switched off again, leaves the one that was chosen in the reader', async () => {
+  await act(async () => patchReaderSettings({ face: 'serif' }));
+  await flip('screen_preferences_setting_custom_font', true);
+  await flip('screen_preferences_setting_custom_font', false);
+  expect([the('Switch', 'screen_preferences_setting_custom_font').value, getReaderSettings().face]).toEqual([false, 'serif']);
+});
+
 test.each([
   ['screen_preferences_setting_side_taps', 'sideTaps', 'readerSideTaps'],
   ['screen_preferences_setting_keep_on', 'keepOn', 'readerKeepOn'],

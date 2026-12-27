@@ -121,6 +121,19 @@ describe('the screen', () => {
     expect(last()).toEqual([true, -1]);
   });
 
+  test('may go off while another app is used, which can be the other half of a split screen', async () => {
+    const module = load(ANDROID);
+    await read(module);
+    act(() => module.setBrightness(0));
+    await appState('background');
+    expect(last()).toEqual([false, 0.01]);
+    // The page has moved by itself. Up to Android 9 no timer runs here now, so nothing would end it.
+    touched();
+    expect(last()).toEqual([false, 0.01]);
+    await comeBack();
+    expect(last()).toEqual([true, 0.01]);
+  });
+
   test('goes off as always if the reader wants that', async () => {
     const show = await read(load(ANDROID), { keepOn: false });
     touched();

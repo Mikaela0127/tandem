@@ -83,6 +83,24 @@ test('the switch for the font file counts where an earlier version has moved it 
   expect(await start()).toMatchObject({ face: 'file' });
 });
 
+test('a font file switched off leaves the font from before it, also after the next start', async () => {
+  await start();
+  store.patchReaderSettings({ face: 'serif' });
+  await store.patchReaderSettings({ fontFile: true });
+  expect(store.getReaderSettings().face).toBe('file');
+  expect(await start()).toMatchObject({ face: 'file' });
+  store.patchReaderSettings({ fontFile: false });
+  expect(store.getReaderSettings().face).toBe('serif');
+  // The same after "Imported" in the reader, but not after "Reset".
+  store.patchReaderSettings({ face: 'file' });
+  store.patchReaderSettings({ fontFile: false });
+  expect(store.getReaderSettings().face).toBe('serif');
+  store.patchReaderSettings(store.TEXT_DEFAULTS);
+  store.patchReaderSettings({ fontFile: true });
+  await store.patchReaderSettings({ fontFile: false });
+  expect(await start()).toMatchObject({ face: 'system' });
+});
+
 test('a remembered size does not count while the switch for it is off', async () => {
   raw.exec('UPDATE settings SET fontSize = 2');
   const settings = await start();
@@ -168,7 +186,7 @@ test('a stored value that means nothing counts as the default, a number outside 
   await store.patchReaderSettings({ line: 1.7000000000000002, size: NaN });
   expect(store.getReaderSettings()).toMatchObject({ line: 1.7, size: 1 });
   expect(json().readerLine).toBe(1.7);
-  mockStored.set('Settings', JSON.stringify({ readerMargin: 'huge', readerPaperLight: 'pink', readerPaperDark: 'green ' }));
+  mockStored.set('Settings', JSON.stringify({ readerFace: 'file', readerMargin: 'huge', readerPaperLight: 'pink', readerPaperDark: 'green ' }));
   expect(await start()).toEqual(store.DEFAULTS);
 });
 

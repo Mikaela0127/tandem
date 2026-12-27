@@ -6,7 +6,8 @@
 import { useSyncExternalStore } from 'react';
 import { getJsonSettings, updateJsonSettings } from '../storage/jsonSettings';
 
-export const FACES = ['system', 'serif', 'kai', 'file'];
+const PLAIN_FACES = ['system', 'serif', 'kai'];
+export const FACES = [...PLAIN_FACES, 'file'];
 export const MARGINS = ['narrow', 'normal', 'wide'];
 export const PAPERS = ['app', 'white', 'cream', 'parchment', 'green', 'grey', 'night', 'black'];
 
@@ -35,7 +36,10 @@ const VALUES = {
   customSize: { column: 'useCustomSize', check: Boolean },
   font: { column: 'font', check: text('') },
   fontFamily: { column: 'fontFamily', check: text('Helvetica') },
-  face: { key: 'readerFace', check: oneOf(FACES, 'system') },
+  // The font is that of the file, or one of the others, which is remembered while the file is used.
+  // `face` tells and sets both. Before 0.1.8 there was only the switch for the file.
+  fontFile: { column: 'useCustomFont', check: Boolean },
+  plainFace: { key: 'readerFace', check: oneOf(PLAIN_FACES, 'system') },
   line: { key: 'readerLine', check: number('line', 1.6) },
   para: { key: 'readerPara', check: number('para', 1) },
   margin: { key: 'readerMargin', check: oneOf(MARGINS, 'normal') },
@@ -47,8 +51,9 @@ const VALUES = {
   hintSeen: { key: 'readerTapHintSeen', check: flag(false) },
 };
 const NAMES = Object.keys(VALUES);
+const withFace = values => Object.freeze({ ...values, face: values.fontFile ? 'file' : values.plainFace });
 
-export const DEFAULTS = Object.freeze(Object.fromEntries(NAMES.map(name => [name, VALUES[name].check(undefined)])));
+export const DEFAULTS = withFace(Object.fromEntries(NAMES.map(name => [name, VALUES[name].check(undefined)])));
 
 /** The values of the text alone, for "Reset". The font file is kept for another time. */
 export const TEXT_DEFAULTS = Object.freeze({
@@ -74,22 +79,17 @@ const listeners = new Set();
 
 function show(next) {
   if (NAMES.every(name => next[name] === state[name])) return;
-  state = Object.freeze(next);
+  state = withFace(next);
   listeners.forEach(listener => listener());
 }
 
-function fromStorage(row, json) {
-  // Before 0.1.8 there was only the switch for a font file. It still says whether that one is used:
-  // here it always goes with the font, and where it does not, an earlier version has set it since.
-  const other = json.readerFace === 'file' ? undefined : json.readerFace;
-  const stored = { ...json, readerFace: row.useCustomFont ? 'file' : other };
-  return Object.fromEntries(
+const fromStorage = (row, json) =>
+  Object.fromEntries(
     NAMES.map(name => {
       const { column, key, check } = VALUES[name];
-      return [name, check(column ? row[column] : stored[key])];
+      return [name, check(column ? row[column] : json[key])];
     }),
   );
-}
 
 /** Reads the stored values, and from now on writes to this SettingsDAO: for the start of the app. */
 export function loadReaderSettings(settingsDAO) {
@@ -147,17 +147,20 @@ function nextWrite() {
 export function patchReaderSettings(changes) {
   waiting ??= nextWrite();
   const { row, json, written } = waiting;
+  const given = { ...changes };
+  if ('face' in changes) {
+    given.fontFile = changes.face === 'file';
+    if (!given.fontFile) given.plainFace = changes.face;
+  }
   const next = { ...state };
-  NAMES.filter(name => name in changes).forEach(name => {
+  NAMES.filter(name => name in given).forEach(name => {
     const { column, key, check } = VALUES[name];
-    const value = check(changes[name]);
+    const value = check(given[name]);
     next[name] = value;
     early[name] = value;
     if (column) row[column] = value;
     else json[key] = value;
   });
-  // Follows the font, for a backup that an earlier version opens.
-  if ('face' in changes) row.useCustomFont = next.face === 'file';
   show(next);
   return written;
 }
