@@ -1858,19 +1858,20 @@ const ChapterInfoScreen = ({ route }) => {
     exportingRef.current = true;
     setNativeDownloadingFormat(format);
     try {
-      const { filename, path } = await exportWork(workId, format, work?.title, {
+      const { filename, path, saveAsType } = await exportWork(workId, format, work?.title, {
         onBlocked: showPauseNotice,
       });
-      if (Platform.OS === 'ios') {
+      if (saveAsType) {
         // iOS cannot present the save dialog over a list that is closing, so it waits for that.
+        // Android can, and does not say when the list has closed.
         await new Promise(resolve => {
           formatsClosedRef.current = resolve;
           setNativeDownloadModalVisible(false);
           // The page is gone, and the list with it.
-          if (goneRef.current) resolve();
+          if (goneRef.current || Platform.OS !== 'ios') resolve();
         });
         // No second line: it names the Downloads folder, and the reader chose the place.
-        if (await saveAs(path)) {
+        if (await saveAs(path, saveAsType)) {
           Toast.show({ type: 'success', text1: t('screen_work_toast_download_complete') });
         }
         return;

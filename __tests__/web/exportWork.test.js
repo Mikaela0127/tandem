@@ -75,6 +75,7 @@ const contents = f => Object.fromEntries(f.files);
 
 beforeEach(() => {
   Platform.OS = 'android';
+  Platform.Version = 36;
   forgetDownloadLinks();
 });
 
@@ -112,6 +113,19 @@ test('without a Downloads folder, as on iOS, the file stays in the cache for the
   await expect(exportWork(123, 'epub', 'T', { fs: f.fs, pacer: createPacer() })).resolves.toEqual({
     filename: 'T (123).epub',
     path: '/cache/T (123).epub',
+    saveAsType: 'application/epub+zip',
+  });
+  expect(contents(f)).toEqual({ '/cache/T (123).epub': 'new' });
+});
+
+test.each([24, 29])('so it does on Android with API %i, where Downloads needs a permission', async version => {
+  Platform.Version = version;
+  rememberDownloadLinks(123, PAGE);
+  const f = fakeFs([{ status: 200 }]);
+  await expect(exportWork(123, 'epub', 'T', { fs: f.fs, pacer: createPacer() })).resolves.toEqual({
+    filename: 'T (123).epub',
+    path: '/cache/T (123).epub',
+    saveAsType: 'application/epub+zip',
   });
   expect(contents(f)).toEqual({ '/cache/T (123).epub': 'new' });
 });

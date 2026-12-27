@@ -84,7 +84,8 @@ jest.mock('../../main/web/worksScreen/fetchWork', () => ({
   fetchWorkFromWorkID: async () => ({ title: 'A Title', chapters: [] }),
 }));
 
-const FILE = { filename: 'A Title.epub', path: '/caches/A Title.epub' };
+const TYPE = 'application/epub+zip';
+const FILE = { filename: 'A Title.epub', path: '/caches/A Title.epub', saveAsType: TYPE };
 const DONE = 'screen_work_toast_download_complete';
 let tree;
 
@@ -128,7 +129,7 @@ test('on iOS the reader chooses the place, once the list of formats is gone', as
   expect(formats().props.visible).toBe(false);
   expect(saveAs).not.toHaveBeenCalled();
   await formatsHaveClosed();
-  expect(saveAs.mock.calls).toEqual([[FILE.path]]);
+  expect(saveAs.mock.calls).toEqual([[FILE.path, TYPE]]);
   expect(Toast.show).not.toHaveBeenCalled();
   await act(async () => save(true));
   // The usual second line names the Downloads folder.
@@ -154,7 +155,7 @@ describe('a page that goes meanwhile', () => {
     saveAs.mockResolvedValue(true);
     await choose('EPUB');
     await leave();
-    expect(saveAs.mock.calls).toEqual([[FILE.path]]);
+    expect(saveAs.mock.calls).toEqual([[FILE.path, TYPE]]);
   });
 
   test('while the file is fetched: likewise, once it is there', async () => {
@@ -165,7 +166,7 @@ describe('a page that goes meanwhile', () => {
     await leave();
     expect(saveAs).not.toHaveBeenCalled();
     await act(async () => fetched(FILE));
-    expect(saveAs.mock.calls).toEqual([[FILE.path]]);
+    expect(saveAs.mock.calls).toEqual([[FILE.path, TYPE]]);
   });
 });
 
@@ -178,8 +179,19 @@ test('a file that cannot be saved is a failure', async () => {
   ]);
 });
 
+// Android says nothing of a list that has closed.
+test('on Android 10 and older the reader chooses the place, too', async () => {
+  Platform.OS = 'android';
+  saveAs.mockResolvedValue(true);
+  await choose('EPUB');
+  expect(formats().props.visible).toBe(false);
+  expect(saveAs.mock.calls).toEqual([[FILE.path, TYPE]]);
+  expect(Toast.show.mock.calls).toEqual([[{ type: 'success', text1: DONE }]]);
+});
+
 test('on Android the file is in Downloads, and the message says so', async () => {
   Platform.OS = 'android';
+  exportWork.mockResolvedValue({ ...FILE, saveAsType: undefined });
   await choose('EPUB');
   expect(saveAs).not.toHaveBeenCalled();
   expect(formats().props.visible).toBe(false);
