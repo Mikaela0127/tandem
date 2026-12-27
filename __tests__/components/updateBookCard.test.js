@@ -45,16 +45,19 @@ const write = AsyncStorage.setItem.getMockImplementation();
 let card;
 const button = () => card.root.findAll(({ type, props }) => type === 'TouchableOpacity' && /ownload/.test(props.accessibilityLabel))[0].props;
 
+const draw = chapterID =>
+  act(async () => {
+    card = create(
+      <UpdateBookCard update={{ workId: '7', chapterID, chapterNumber: 1 }} workDAO={{ get: async () => ({ title: 'A' }) }} theme={{}} />,
+    );
+  });
+
 beforeEach(async () => {
   jest.spyOn(console, 'error').mockImplementation(() => {});
   AsyncStorage.setItem.mockImplementation(write);
   await AsyncStorage.clear();
   await AsyncStorage.setItem('failedDownloads', JSON.stringify([{ workId: '7', chapterId: 71, waits: true }]));
-  await act(async () => {
-    card = create(
-      <UpdateBookCard update={{ workId: '7', chapterID: 71, chapterNumber: 1 }} workDAO={{ get: async () => ({ title: 'A' }) }} theme={{}} />,
-    );
-  });
+  await draw(71);
 });
 afterEach(() => {
   act(() => card.unmount());
@@ -80,4 +83,13 @@ test('a tap that the phone has no room for changes nothing, and the next one can
   await act(async () => button().onPress());
   expect(await lists()).toEqual([[], [71]]);
   expect(button().accessibilityLabel).toBe('Download failed, try again');
+});
+
+// The library update makes one up when AO3 counts a chapter that its list does not have yet.
+test('a chapter without an id of AO3 does not wait for ever', async () => {
+  act(() => card.unmount());
+  await draw('7_5');
+  await act(async () => button().onPress());
+  expect(button().accessibilityLabel).toBe('Download');
+  expect(await lists()).toEqual([[], [71]]);
 });

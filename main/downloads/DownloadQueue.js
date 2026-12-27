@@ -53,7 +53,7 @@ const indexIn = (queue, item) => queue.findIndex(q => nameOf(q) === nameOf(item)
 
 export async function addToDownloadQueue(items) {
   try {
-    const itemsToAdd = Array.isArray(items) ? items : [items];
+    const itemsToAdd = [items].flat().filter(isChapter);
     return await changeQueue(queue => {
       const newQueue = [...queue];
       itemsToAdd.forEach(newItem => {
