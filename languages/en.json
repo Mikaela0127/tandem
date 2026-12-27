@@ -446,6 +446,8 @@
   "reader_text_size": "Size",
   "reader_text_line": "Line spacing",
   "reader_text_para": "Paragraph spacing",
+  "reader_text_indent": "First-line indent",
+  "reader_text_letters": "Letter spacing",
   "reader_text_less": "{{what}}: less",
   "reader_text_more": "{{what}}: more",
   "reader_text_margins": "Margins",

@@ -444,6 +444,8 @@
   "reader_text_size": "字号",
   "reader_text_line": "行距",
   "reader_text_para": "段距",
+  "reader_text_indent": "首行缩进",
+  "reader_text_letters": "字距",
   "reader_text_less": "减小{{what}}",
   "reader_text_more": "增大{{what}}",
   "reader_text_margins": "页边距",
