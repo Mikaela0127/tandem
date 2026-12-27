@@ -1996,6 +1996,7 @@ const ChapterInfoScreen = ({ route }) => {
         chapterIds={chapterIds}
         words={work.words}
         state={wholeWork}
+        language={work.language}
         theme={currentTheme}
         t={t}
       />

@@ -27,6 +27,7 @@ import { pricingFor } from '../../translation/pricing';
 import { batchOverheadTokens, calibratedOutputRatio, estimateChapter, needsApproval } from '../../translation/estimate';
 import { loadTranslationSettings } from '../../translation/configStore';
 import { messageIn } from '../../translation/providers/http';
+import { cannotRead } from '../../translation/tags/translator';
 import { adviceFor } from '../../translation/setup';
 import { glossaryStore, loadGlossary, workContext } from './glossaryShared';
 import { estimateLines } from './estimateText';
@@ -71,7 +72,8 @@ export function useChapterTranslation({ webViewRef, workId, chapterID, chapterKe
   const [mode, setMode] = useState('bilingual');
   const [style, setStyle] = useState('plain');
   const [progress, setProgress] = useState(null);
-  // The estimate of the chapter waiting for approval, with the names it is shown with.
+  // The estimate of the chapter waiting for approval, with the names it is shown with. Null for one
+  // that is not sent at all, as the engine cannot read it.
   const [estimate, setEstimate] = useState(null);
   const [startError, setStartError] = useState(null);
   const [menuOpen, setMenuOpen] = useState(false);
@@ -171,7 +173,7 @@ export function useChapterTranslation({ webViewRef, workId, chapterID, chapterKe
         return;
       }
       const db = await translationCache();
-      const { tags, ...work } = await workContext(workDAO, workId, workTitle);
+      const { tags, language, ...work } = await workContext(workDAO, workId, workTitle);
       const glossary = await loadGlossary(workId, tags);
       // Now, not when names are counted: a restored backup brings other glossaries.
       const termStore = glossaryStore().catch(() => null);
@@ -223,6 +225,10 @@ export function useChapterTranslation({ webViewRef, workId, chapterID, chapterKe
           },
           // A chapter whose estimate is above the reader's threshold waits (design 10).
           approve: ({ chars, segments }) => {
+            if (cannotRead(rt.adapter.kind, language)) {
+              if (key === keyRef.current) setEstimate(null);
+              return false;
+            }
             const e = estimateChapter({ chars, segments, pricing, limits: rt.limits, overheadTokens, outputRatio });
             const ask = needsApproval(e, prefsRef.current.costThreshold);
             if (ask && key === keyRef.current) {
@@ -522,7 +528,9 @@ export function useChapterTranslation({ webViewRef, workId, chapterID, chapterKe
         action: progress.error.kind === 'rate_limit' ? 'resume' : 'settings',
       };
     } else if (progress.approval) {
-      line = { ...estimateLines(estimate, t), action: 'approve' };
+      line = estimate
+        ? { ...estimateLines(estimate, t), action: 'approve' }
+        : { text: t('translation_ask_language'), action: 'settings' };
     } else if (progress.running) {
       line = { text: t('translation_reader_progress', { done: progress.done, total: progress.total }), action: 'stop' };
     } else if (progress.stopped && progress.done < progress.total) {

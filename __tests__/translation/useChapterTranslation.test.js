@@ -349,6 +349,43 @@ describe('the line of a halted chapter', () => {
   });
 });
 
+describe('a work that is not in English', () => {
+  const opened = async (kind, language) => {
+    activeRuntime.mockImplementation(async () => ({ ...runtime(), adapter: { kind } }));
+    workContext.mockResolvedValueOnce({ tags: [], title: 'Work', language });
+    await mount();
+    await pageReady();
+    const [input, deps] = createReaderSession.mock.calls[0];
+    // What the prompt is made from says nothing of the language.
+    expect(input.work).toEqual({ title: 'Work' });
+    return deps;
+  };
+
+  it('is not sent to an engine that reads only English, and the line says so', async () => {
+    const deps = await opened('deepl', 'Русский');
+    const chapter = { chars: 400, segments: 3 };
+    let sent;
+    await act(async () => {
+      sent = deps.approve(chapter);
+      deps.onProgress({ ...sessions[0].progress(), running: false, approval: chapter });
+    });
+    expect(sent).toBe(false);
+    expect(lineTexts()).toEqual(['translation_ask_language']);
+    expect(lineActions()).toEqual(['translation_reader_settings']);
+  });
+
+  it.each([
+    ['a language model reads it', 'openai-compatible', 'Русский'],
+    ['the work is in English', 'deepl', 'English'],
+    ['the page leaves out what is Chinese', 'deepl', '中文-普通话 國語'],
+    ['its language is not known', 'deepl', undefined],
+    ['its language is not known', 'deepl', 'Unknown'],
+  ])('is sent where %s (%s, %s)', async (_why, kind, language) => {
+    const deps = await opened(kind, language);
+    expect(deps.approve({ chars: 400, segments: 3 })).toBe(true);
+  });
+});
+
 describe('the line of a chapter with failed paragraphs', () => {
   it('has them all tried again', async () => {
     await mount();

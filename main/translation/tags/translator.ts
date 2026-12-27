@@ -38,6 +38,7 @@ import { makeBatches, plainText, splitForRetry } from '../batch';
 import { recordUsage, segmentHash, type SqlDb } from '../cache';
 import { findTerms, type GlossaryEntry } from '../glossary/match';
 import { paragraphGlossaryKey } from '../readerSession';
+import { workLanguage } from '../resultLanguage';
 import type { Scheduler } from '../scheduler';
 import {
   TranslationError,
@@ -186,6 +187,12 @@ const ENGLISH_ONLY: ReadonlySet<AdapterKind> = new Set<AdapterKind>([
 // Whether an engine translates only English, so other works are not sent to it.
 export function readsOnlyEnglish(kind: AdapterKind): boolean {
   return ENGLISH_ONLY.has(kind);
+}
+
+// Whether an engine is of no use for a work that AO3 lists in this language. A Chinese work is none of
+// these: what is Chinese in a chapter is left out before anything is sent.
+export function cannotRead(kind: AdapterKind, language: unknown): boolean {
+  return readsOnlyEnglish(kind) && !!language && language !== 'Unknown' && workLanguage({ language }) === 'und';
 }
 
 export interface TagProvider {

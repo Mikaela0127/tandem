@@ -38,7 +38,7 @@ export const wholeWorkJobs = createJobController({
     if (!rt) return activeId == null ? null : 'changed';
     // Read a second time for the runtime: it can have been saved with another model in between.
     if (rt.providerId !== job.providerId || rt.config.model !== job.model) return 'changed';
-    const { tags, ...work } = await workContext(host?.workDAO, job.workId, '');
+    const { tags, language, ...work } = await workContext(host?.workDAO, job.workId, '');
     const glossary = await loadGlossary(job.workId, tags);
     return {
       providerId: rt.providerId,

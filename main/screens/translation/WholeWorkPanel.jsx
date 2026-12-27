@@ -21,6 +21,7 @@ import { loadReaderPrefs } from '../../translation/readerPrefs';
 import { presetName } from '../../translation/presetText';
 import { budgetWarning, monthRanges, usageRows } from '../../translation/usage';
 import { adviceFor } from '../../translation/setup';
+import { cannotRead } from '../../translation/tags/translator';
 import { TranslationError } from '../../translation/providers/types';
 import { estimateLines } from './estimateText';
 import { allowanceLines, readAllowance } from './allowanceText';
@@ -174,7 +175,7 @@ export function WholeWorkStrip({ workId, state, theme, t }) {
   );
 }
 
-export function WholeWorkDialog({ visible, onClose, workId, chapterIds, words, state, theme, t }) {
+export function WholeWorkDialog({ visible, onClose, workId, chapterIds, words, language, state, theme, t }) {
   // { rt, estimate, upperBound, chapters, done, total, warning, allowance, need } | { none: true } | { error }
   const [info, setInfo] = useState(null);
   const [starting, setStarting] = useState(false);
@@ -198,14 +199,18 @@ export function WholeWorkDialog({ visible, onClose, workId, chapterIds, words, s
           if (live) setInfo({ none: true });
           return;
         }
+        // The work block the job's prompts will carry (wholeWorkJobs), so the per-batch
+        // overhead counts this work's title and relationship tags.
+        const { language: stored, ...context } = await workContext(workDAORef.current, workId, '');
+        if (cannotRead(rt.adapter.kind, stored ?? language)) {
+          if (live) setInfo({ error: t('translation_ask_language') });
+          return;
+        }
         const db = await translationCache();
         const have = await translatedChapters(db, workId, rt.target);
         const done = chapterIds.filter(id => have.has(String(id))).length;
         const pricing = pricingFor(rt.providerId, rt.config.model);
         const outputRatio = await recentOutputRatios(db, rt.providerId, rt.config.model).then(calibratedOutputRatio, () => null);
-        // The work block the job's prompts will carry (wholeWorkJobs), so the per-batch
-        // overhead counts this work's title and relationship tags.
-        const context = await workContext(workDAORef.current, workId, '');
         const work = estimateWorkJob({
           words: parseWords(words),
           chapters: chapterIds.length,
@@ -244,7 +249,7 @@ export function WholeWorkDialog({ visible, onClose, workId, chapterIds, words, s
     return () => {
       live = false;
     };
-  }, [visible, workId, chapterIds, words, t]);
+  }, [visible, workId, chapterIds, words, language, t]);
 
   const start = async () => {
     if (!info?.rt || starting) return;
@@ -272,7 +277,7 @@ export function WholeWorkDialog({ visible, onClose, workId, chapterIds, words, s
   } else if (info.none) {
     body = <Text style={[styles.body, { color: theme.textColor }]}>{t('whole_work_no_provider')}</Text>;
   } else if (info.error && !info.rt) {
-    // The estimate could not be read: there is nothing else to say.
+    // Not for this engine, or the estimate could not be read: there is nothing else to say.
     body = <Text style={[styles.body, { color: theme.textColor }]}>{info.error}</Text>;
   } else {
     const e = info.estimate;
