@@ -856,6 +856,154 @@ describe('a paragraph that another session has sent', () => {
     expect(late.last()).toMatchObject({ done: 1, running: false });
   });
 
+  // The job and the reader, on one queue and on two. The waits between the attempts are left out.
+  const quick = (timeLimits = false) =>
+    createScheduler({
+      limits: { concurrency: 2, rpm: Infinity },
+      setTimer: (fn, ms) => (!timeLimits && ms > 30_000 && ms < 40_000 ? undefined : setTimeout(fn, 0)),
+    });
+  const atRest = async (...all: Setup[]) => {
+    for (let i = 0; i < 1000 && all.some(t => t.last().running); i++) await new Promise(r => setTimeout(r, 1));
+    await settle();
+  };
+  const FAILS: [string, number, (() => TranslationError) | null][] = [
+    ['the network is gone', 6, () => new TranslationError('network')],
+    ['the provider is overloaded', 6, () => new TranslationError('overloaded')],
+    ['the provider never answers', 6, null],
+    ['the provider wants a pause', 7, () => new TranslationError('rate_limit')],
+    ['the provider refuses the text', 5, () => new TranslationError('refusal')],
+    ['the answers are no use', 14, () => new TranslationError('bad_output')],
+    ['the account is empty', 2, () => new TranslationError('payment')],
+  ];
+  test.each(FAILS.flatMap(([what, times, error]) => [1, 2].map(queues => [what, queues, times, error] as const)))(
+    'is tried no more often by two than by each alone when %s (queues: %i)',
+    async (_, queues, times, error) => {
+      const refuse: Reply = async () => {
+        await new Promise(r => error && setImmediate(r));
+        throw error!();
+      };
+      const tried = async (...all: Setup[]) => {
+        for (const t of all) await t.session.onSegments(segsOf(4));
+        await atRest(...all);
+        for (const t of all) expect([t.last().running, t.last().done]).toEqual([false, 0]);
+        return all.map(t => t.requests.length);
+      };
+      expect(await tried(await setup(refuse, LIMITS, { scheduler: quick(!error) }))).toEqual([times]);
+      const job = await setup(refuse, LIMITS, { scheduler: quick(!error), priorityBase: 1_000_000, tagPrefix: 'job:' });
+      const both = await tried(job, await again(job, refuse, queues === 2 ? { scheduler: quick(!error) } : {}));
+      for (const n of both) expect(n).toBeLessThanOrEqual(times);
+    },
+  );
+
+  test('has all its attempts again after Retry, and after a stop', async () => {
+    let onTry: () => void = () => undefined;
+    const t = await setup(
+      async () => {
+        onTry();
+        throw new TranslationError('network');
+      },
+      LIMITS,
+      { scheduler: quick() },
+    );
+    const ends = async () => {
+      await atRest(t);
+      return [t.last().failed, t.requests.length];
+    };
+    await t.session.onSegments(segsOf(1));
+    expect(await ends()).toEqual([1, 3]);
+    t.session.retry(0);
+    expect(await ends()).toEqual([1, 6]);
+    onTry = () => t.requests.length === 8 && t.session.stop();
+    t.session.retry(0);
+    expect(await ends()).toEqual([0, 8]);
+    t.session.resume();
+    expect(await ends()).toEqual([1, 11]);
+  });
+
+  test('is waited for while the second attempt is out, also when the first one ends late', async () => {
+    const answers: { fail: () => void; come: () => void }[] = [];
+    let timeIsUp: () => void = () => undefined;
+    const s = createScheduler({
+      limits: { concurrency: 1, rpm: Infinity },
+      setTimer: (fn, ms) => (ms < 5_000 ? setTimeout(fn, 0) : void (timeIsUp = fn)),
+      clearTimer: () => undefined,
+    });
+    const first = await setup(
+      req => new Promise((come, fail) => answers.push({ come: () => come(translateAll(req)), fail: () => fail(new Error('late')) })),
+      LIMITS,
+      { scheduler: s },
+    );
+    await first.session.onSegments(segsOf(3));
+    await settle();
+    timeIsUp();
+    for (let i = 0; i < 100 && answers.length < 2; i++) await settle();
+    const second = await again(first, undefined, { scheduler: scheduler(), providerId: 'p2' });
+    await second.session.onSegments(segsOf(3));
+    answers[0].fail();
+    await settle();
+    expect(second.requests).toHaveLength(0);
+    answers[1].come();
+    await settle();
+    expect(second.requests).toHaveLength(0);
+    for (const t of [first, second]) expect(t.last()).toMatchObject({ done: 3, failed: 0, running: false });
+  });
+
+  test('is taken from the other one that comes through while the first waits for its next attempt', async () => {
+    let next: () => void = () => undefined;
+    const s = createScheduler({
+      limits: { concurrency: 2, rpm: Infinity },
+      setTimer: (fn, ms) => (ms < 5_000 ? (next = fn) : undefined),
+    });
+    let refuse = true;
+    const first = await setup(
+      async req => {
+        if (refuse) throw new TranslationError('network');
+        return translateAll(req);
+      },
+      LIMITS,
+      { scheduler: s },
+    );
+    await first.session.onSegments(segsOf(3));
+    await settle();
+    const second = await again(first, undefined, { scheduler: scheduler(), providerId: 'p2' });
+    await second.session.onSegments(segsOf(3));
+    await settle();
+    refuse = false;
+    next();
+    await settle();
+    expect(textsSent(first, second).length).toBe(6); // the one that failed, and one that came
+    for (const t of [first, second]) expect(t.last()).toMatchObject({ done: 3, failed: 0, running: false });
+  });
+
+  // It was asked for by hand, and nothing on the page would say what it waits for.
+  test('is sent at once when the reader taps Retry under it', async () => {
+    let refuse = true;
+    const g = gated();
+    const reader = await setup(
+      async req => {
+        if (refuse) throw new TranslationError('content_filter');
+        return translateAll(req);
+      },
+      { ...LIMITS, batchSegments: 1 },
+      { scheduler: scheduler() },
+    );
+    await reader.session.onSegments(segsOf(1));
+    await settle();
+    expect(reader.last()).toMatchObject({ declined: 1 });
+    const job = await again(reader, g.reply, { scheduler: scheduler(), tagPrefix: 'job:' });
+    await job.session.onSegments(segsOf(1));
+    await settle();
+    expect(job.requests).toHaveLength(1);
+    refuse = false;
+    reader.session.retry(0);
+    await settle();
+    expect(reader.last()).toMatchObject({ done: 1, running: false });
+    g.release();
+    await settle();
+    expect(job.last()).toMatchObject({ done: 1, running: false });
+    expect(reader.requests).toHaveLength(2);
+  });
+
   test('a stop, and the question about the cost, hold also while one is waited for', async () => {
     const g = gated();
     const first = await leftAt(0, 6, g.reply, scheduler(1));

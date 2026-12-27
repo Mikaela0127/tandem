@@ -26,7 +26,7 @@ import {
   type SqlDb,
   type TranslationRow,
 } from './cache';
-import type { Scheduler } from './scheduler';
+import { isRetried, MAX_TRIES, type Scheduler } from './scheduler';
 import { findTerms, type GlossaryEntry } from './glossary/match';
 import { toTraditional } from './opencc';
 import {
@@ -208,6 +208,9 @@ interface Part {
   seg: number;
   text: string;
   attempt: number;
+  // How often it was sent and came to nothing for a reason that has nothing to do with it (MAX_TRIES).
+  // The scheduler counts that by request; a paragraph that goes to another session and back has several.
+  tries: number;
 }
 
 interface SegInfo {
@@ -219,6 +222,7 @@ interface SegInfo {
   partTexts: (string | null)[];
   translation: string | null;
   state: SegState | 'pending' | 'skipped';
+  byHand: boolean; // the reader has tapped Retry under it
   // The glossary key its translation was made with, and its prompt version.
   gkey: string | null;
   promptVersion: number;
@@ -279,8 +283,9 @@ interface Sent {
 }
 const sentNow = new Map<string, Sent>(); // by request key
 const sessions = new Set<(sent: Sent) => void>();
-// Rejects a request whose turn has come after another session had sent some of it.
-const SENT_ELSEWHERE = new TranslationError('aborted');
+// Rejects a request that is not to be sent as it is when its turn has come: another session has sent some
+// of it, or that has been tried often enough.
+const NOT_LIKE_THIS = new TranslationError('aborted');
 
 // After its translations are stored, or when none will come of it.
 function ended(requestKey: string) {
@@ -453,6 +458,7 @@ export function createReaderSession(input: SessionInput, deps: SessionDeps): Rea
     s.state = 'pending';
     for (const p of s.parts) {
       p.attempt = 0;
+      p.tries = 0;
       queue.push(p);
     }
   }
@@ -477,10 +483,10 @@ export function createReaderSession(input: SessionInput, deps: SessionDeps): Rea
 
   const isOthers = (sent: Sent) => sent.by !== cancelTag && sent.db === deps.db && sent.chapter === chapter;
 
-  // Whether another session's request has brought this part's paragraph, or is out for it. A new
-  // translation that the reader asked for is sent all the same.
+  // Whether another session's request has brought this part's paragraph, or is out for it. What the
+  // reader asks for by hand is sent all the same.
   function sentElsewhere(p: Part): boolean {
-    if (force.has(p.seg)) return false;
+    if (force.has(p.seg) || segs.get(p.seg)!.byHand) return false;
     if (arrived.has(hashOf(p))) return true;
     return [...sentNow.values()].some(sent => isOthers(sent) && sent.hashes.has(hashOf(p)));
   }
@@ -514,6 +520,11 @@ export function createReaderSession(input: SessionInput, deps: SessionDeps): Rea
     if (queue.some(p => arrived.has(hashOf(p)))) {
       takeArrived();
       return;
+    }
+    const given = new Set(queue.filter(p => p.tries >= MAX_TRIES).map(p => p.seg));
+    if (given.size) {
+      queue = queue.filter(p => !given.has(p.seg));
+      setStates([...given], 'failed');
     }
     while (inFlight < maxInFlight) {
       const ready = queue.filter(p => !sentElsewhere(p));
@@ -561,11 +572,15 @@ export function createReaderSession(input: SessionInput, deps: SessionDeps): Rea
         priority,
         sourceChars,
         run: async signal => {
-          if (batch.some(p => live(p) && sentElsewhere(p))) throw SENT_ELSEWHERE;
+          if (batch.some(p => live(p) && (sentElsewhere(p) || p.tries >= MAX_TRIES))) throw NOT_LIKE_THIS;
           used = glossary;
           sentNow.set(requestKey, { by: cancelTag, db: deps.db, chapter, hashes });
+          const cameToNothing = (counts: boolean) => {
+            if (counts) for (const p of batch) p.tries += 1;
+            ended(requestKey);
+          };
           // An engine may not hear that it was stopped, or that its time is up.
-          signal.addEventListener('abort', () => ended(requestKey));
+          signal.addEventListener('abort', () => cameToNothing(true));
           try {
             return await deps.adapter.translateBatch({
               segments,
@@ -577,7 +592,8 @@ export function createReaderSession(input: SessionInput, deps: SessionDeps): Rea
               signal,
             });
           } catch (e) {
-            ended(requestKey);
+            // Else the next attempt can be out already.
+            if (!signal.aborted) cameToNothing(isRetried(e));
             throw e;
           }
         },
@@ -589,7 +605,7 @@ export function createReaderSession(input: SessionInput, deps: SessionDeps): Rea
       })
       .then(
         result => onResult(gen, batch, sourceChars, result, used, keep).finally(() => ended(requestKey)),
-        error => (error === SENT_ELSEWHERE ? backToPending(batch) : onError(gen, batch, error)),
+        error => (error === NOT_LIKE_THIS ? backToPending(batch) : onError(gen, batch, error)),
       )
       .finally(() => {
         inFlight -= 1;
@@ -863,7 +879,7 @@ export function createReaderSession(input: SessionInput, deps: SessionDeps): Rea
       if (seg == null || segs.has(seg) || typeof text !== 'string' || !text.trim()) continue;
       if (text.length > MAX_SEGMENT_CHARS || !KINDS.has(kind)) continue;
       const parts = splitLongText(text).map(t => {
-        const p: Part = { id: nextPartId++, seg, text: t, attempt: 0 };
+        const p: Part = { id: nextPartId++, seg, text: t, attempt: 0, tries: 0 };
         partsById.set(p.id, p);
         return p;
       });
@@ -876,6 +892,7 @@ export function createReaderSession(input: SessionInput, deps: SessionDeps): Rea
         partTexts: parts.map(() => null),
         translation: null,
         state: kinds.has(kind) ? 'pending' : 'skipped',
+        byHand: false,
         gkey: null,
         promptVersion: PROMPT_VERSION,
         by: null,
@@ -903,6 +920,7 @@ export function createReaderSession(input: SessionInput, deps: SessionDeps): Rea
     if (s.state === 'pending') return; // queued or in flight already
     if (forced) force.add(seg);
     enqueue(s);
+    s.byHand = true;
     pump();
   }
 
@@ -948,6 +966,7 @@ export function createReaderSession(input: SessionInput, deps: SessionDeps): Rea
     resume() {
       stopped = false;
       halt = null;
+      for (const p of partsById.values()) p.tries = 0;
       deps.scheduler.resume();
       proceed();
     },

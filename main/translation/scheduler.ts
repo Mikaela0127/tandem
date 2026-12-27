@@ -56,6 +56,8 @@ export const TIMEOUT_MAX_MS = 120_000;
 // Network errors, timeouts, 408 and 5xx: up to 2 retries after 1 s and 2 s (+<=10%).
 const RETRY_DELAYS_MS = [1_000, 2_000];
 const RETRY_JITTER = 0.1;
+// How often a request is sent before such an error is the last word.
+export const MAX_TRIES = RETRY_DELAYS_MS.length + 1;
 // 429 without Retry-After: 5 s doubling per consecutive pause, at most 5 minutes.
 // With the stop after 5 consecutive pauses the longest pause is 80 s, so the cap only
 // matters if MAX_CONSECUTIVE_PAUSES is raised; it is kept as the design's bound.
@@ -108,6 +110,10 @@ function errorFromUnknown(e: unknown): TranslationError {
   }
   return new TranslationError('bad_output', { providerMessage: UNEXPECTED_MESSAGE });
 }
+
+/** Whether the scheduler sends a request that ended like this again, and counts how often. */
+export const isRetried = (e: unknown): boolean =>
+  RETRYABLE.has((e instanceof TranslationError ? e : errorFromUnknown(e)).kind);
 
 // The pause a 429 asks for (Retry-After or retry-after-ms), capped at RETRY_AFTER_MAX_MS,
 // or null when the error carries no usable value.
