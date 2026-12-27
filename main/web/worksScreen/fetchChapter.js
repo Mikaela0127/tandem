@@ -140,7 +140,8 @@ function getElementText(element) {
   let text = "";
   if (element.nodeType === 3) return element.nodeValue?.trim() || null;
 
-  for (let i = 0; i < element.childNodes.length; i++) {
+  // A comment has null for its children.
+  for (let i = 0; i < (element.childNodes?.length ?? 0); i++) {
     const child = element.childNodes[i];
     text += child.nodeType === 3 ? child.nodeValue : getElementText(child) || "";
   }

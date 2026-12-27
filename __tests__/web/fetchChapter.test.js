@@ -224,6 +224,17 @@ describe('the page a chapter is fetched from', () => {
     expect(getUrl.mock.calls[0][0]).toBe('https://archiveofourown.org/works/55570687/chapters/141038650?view_adult=true');
   });
 
+  test('opens with a comment in the CSS of the work, or in its text', async () => {
+    const styled = '<style><!-- old --> #workskin .sms { color: red; } <!----></style>';
+    getUrl.mockResolvedValue(`<html><body><div id="workskin">${styled}<!-- x --><p class="sms">Text</p></div></body></html>`);
+    const [html, css] = await fetchChapter('7', 71);
+    expect(html).toBe('<div id="workskin"><p class="sms" data-tdm-own="">Text</p></div>');
+    expect(css).toContain('#workskin .sms { color: red; }');
+    // Without #workskin the length of the text decides.
+    getUrl.mockResolvedValue('<html><body><div class="userstuff"><!-- x --><p>Text</p></div></body></html>');
+    expect((await fetchChapter('7', 71))[0]).toContain('<p>Text</p>');
+  });
+
   // As a word processor makes them. The rest of the chapter was missing, without a word.
   test.each([
     '<colgroup><col width="50%"><col></colgroup>',
