@@ -219,6 +219,24 @@ describe('a reader that stays open while the second chapter comes', () => {
     expect(await places()).toEqual([[71, 0.9]]);
   });
 
+  // The library update and the reader ask for the work at the same moment.
+  test.each(['fails', 'still has one chapter'])('goes on in the chapter when the other of two refreshes %s', async how => {
+    await read([71]);
+    await daos.progress.set('7', -7, 0.2);
+    let failures = how === 'fails' ? 1 : 0;
+    const { transaction } = mockLibrary;
+    mockLibrary.transaction = async run => {
+      if (failures-- > 0) throw new Error('disk full');
+      return transaction(run);
+    };
+    let asked = 0;
+    getUrl.mockImplementation(async () => page(asked++ || how === 'fails' ? [71, 72] : [71]));
+    await Promise.all([1, 2].map(() => fetchWorkFromWorkID('7', daos.work, daos.chapter, true)));
+    expect(await stored()).toEqual([71, 72]);
+    await daos.progress.set('7', -7, 0.9);
+    expect(await places()).toEqual([[71, 0.9]]);
+  });
+
   // Its cache was cleared meanwhile, so the work is stored as if it were new.
   test('is one of the only chapter when the work has one again', async () => {
     await read([71]);
@@ -505,6 +523,30 @@ test('such a work is one again in a library without word lists', async () => {
   await database.close();
   await database.open();
   expect(mockLibrary.raw.prepare('SELECT workId FROM library').all().map(({ workId }) => workId)).toEqual(['7']);
+});
+
+// The library update leaves out a work that is complete.
+test.each([
+  ['1/1', '2/?', '2/?'],
+  ['1/1', '1/?', '1/?'],
+  ['3/?', '2/2', '3/?'],
+  ['2/?', '2/2', '2/?'],
+])('such a work is looked at for new chapters again (stored as %s and by the link as %s)', async (plain, link, left) => {
+  const row = (id, stat) => `('${id}', 'A', 'B', ${stat.split('/').map(n => (n === '?' ? "'?'" : n)).join(', ')})`;
+  mockLibrary.raw.exec(`INSERT INTO works (id, title, author, currentChapter, chapterCount)
+    VALUES ${row('7', plain)}, ${row('7?view_adult=true', link)}, ${row('8', '1/1')}`);
+  await database.close();
+  await database.open();
+  const works = mockLibrary.raw.prepare('SELECT id, currentChapter, chapterCount FROM works ORDER BY id').all();
+  expect(works.map(work => `${work.id}: ${work.currentChapter}/${work.chapterCount}`)).toEqual([`7: ${left}`, '8: 1/1']);
+});
+
+// "Clear unused works" leaves the word lists, for the work can be opened again.
+test('the word list of such a work is found again also when the work itself was cleared', async () => {
+  mockLibrary.raw.exec("INSERT INTO glossary (name, scope, scope_key, updated_at) VALUES ('Names', 'work', '7?view_adult=true', 1)");
+  await database.close();
+  await database.open();
+  expect(mockLibrary.raw.prepare('SELECT scope_key FROM glossary').all().map(row => row.scope_key)).toEqual(['7']);
 });
 
 // Stored once with its only chapter, and once later, when it had two.
