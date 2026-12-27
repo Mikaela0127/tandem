@@ -63,6 +63,15 @@ test('"no comments" when AO3 has none', async () => {
   expect(retryIn(tree.root)).toBeUndefined();
 });
 
+test('a comment keeps its paragraphs', async () => {
+  const comment = { id: '1', author: 'someone', content: 'One.Two.', text: 'One.\n\nTwo.', children: [] };
+  fetchComments.mockResolvedValueOnce([comment]);
+  await open();
+  let drawn;
+  act(() => { drawn = create(list().props.renderItem({ item: comment })); });
+  expect(shows(drawn.root, 'One.\n\nTwo.')).toBe(true);
+});
+
 test('a failed load says so, and Retry loads the comments', async () => {
   fetchComments.mockImplementationOnce(offline).mockImplementationOnce(page(['1'], true));
   await open();

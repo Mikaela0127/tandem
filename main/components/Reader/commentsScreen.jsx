@@ -280,7 +280,7 @@ export const CommentsScreen = ({
                       { color: currentTheme.textColor },
                     ]}
                   >
-                    {comment.content}
+                    {comment.text}
                   </Text>
                 )}
               </CommentTranslation>
