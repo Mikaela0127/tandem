@@ -248,3 +248,70 @@ describe('what the reader has deleted does not come back with the next start', (
     expect(DeviceEventEmitter.emit.mock.calls).toEqual([['chapter_deleted', { chapterId: '71', success: true }]]);
   });
 });
+
+describe('when the lists cannot be written, as on a full phone', () => {
+  const full = () => Promise.reject(Object.assign(new Error('database or disk is full (code 13 SQLITE_FULL)'), { code: 'EUNSPECIFIED' }));
+  const { exists } = RNFS;
+  let write;
+  beforeEach(() => {
+    write = AsyncStorage.setItem.getMockImplementation();
+    // A run without an end would leave the test without one as well.
+    let looks = 0;
+    RNFS.exists = path => (++looks > 60 ? new Promise(() => {}) : exists(path));
+  });
+  afterEach(() => {
+    AsyncStorage.setItem.mockImplementation(write);
+    RNFS.exists = exists;
+  });
+
+  test('the downloads end, and go on with the next tap once there is room', async () => {
+    await addToDownloadQueue([item('7', 71), item('7', 72)]);
+    AsyncStorage.setItem.mockImplementation(full);
+    RNFS.fails = call => {
+      if (call === 'writeFile') throw Object.assign(new Error('ENOSPC'), { code: 'EUNSPECIFIED' });
+    };
+    await processQueue();
+    expect(fetchChapter).toHaveBeenCalledTimes(1);
+    // The reader hears of it.
+    expect(notifee.displayNotification).toHaveBeenLastCalledWith(expect.objectContaining({ id: 'download_summary' }));
+    AsyncStorage.setItem.mockImplementation(write);
+    RNFS.fails = () => {};
+    await addToDownloadQueue([item('8', 81)]);
+    await processQueue();
+    for (const [work, id] of [['7', 71], ['7', 72], ['8', 81]]) expect([id, await isDownloaded(work, id)]).toEqual([id, true]);
+  });
+
+  test('a chapter that came in is not looked at again and again', async () => {
+    await addToDownloadQueue([item('7', 71), item('7', 72)]);
+    AsyncStorage.setItem.mockImplementation(full);
+    await processQueue();
+    expect(fetchChapter).toHaveBeenCalledTimes(1);
+    expect(await getDownloaded('7', 71)).toEqual(['<p>7 71</p>', '']);
+    expect((await getDownloadQueue()).map(({ chapterId }) => chapterId)).toEqual([71, 72]);
+  });
+
+  // The list of the failures gets longer, the one of the waiting shorter.
+  test('a chapter that failed stays on the one list if there is no room for the other', async () => {
+    await addToDownloadQueue([item('7', 71), item('7', 72)]);
+    AsyncStorage.setItem.mockImplementation((key, value) => (key === 'failedDownloads' ? full() : write(key, value)));
+    fetchChapter.mockRejectedValue(OFFLINE);
+    await processQueue();
+    expect((await getDownloadQueue()).map(({ chapterId }) => chapterId)).toEqual([71, 72]);
+  });
+});
+
+test('a chapter whose styles had no room on the phone is downloaded again as a whole', async () => {
+  await addToDownloadQueue([item('7', 71)]);
+  fetchChapter.mockImplementation(async () => ['<p>text</p>', '.sms { color: red }']);
+  // Android leaves what had room.
+  RNFS.fails = (call, path) => {
+    if (call !== 'writeFile' || !path.endsWith('.css')) return;
+    RNFS.disk.set(path, '.sms {');
+    throw Object.assign(new Error('ENOSPC'), { code: 'EUNSPECIFIED' });
+  };
+  await processQueue();
+  RNFS.fails = () => {};
+  expect(await isDownloaded('7', 71)).toBe(false);
+  await processQueue();
+  expect(await getDownloaded('7', 71)).toEqual(['<p>text</p>', '.sms { color: red }']);
+});

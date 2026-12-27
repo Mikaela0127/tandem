@@ -24,8 +24,14 @@ const saveFile = async (html, css, workId, chapterId) => {
   if ((await RNFS.exists(folder)) && (await RNFS.stat(folder)).isFile()) await RNFS.unlink(folder);
   await RNFS.mkdir(`${folder}/`);
 
-  await RNFS.writeFile(path + ".html", html, 'utf8');
-  await RNFS.writeFile(path + ".css", css, 'utf8');
+  try {
+    await RNFS.writeFile(path + ".html", html, 'utf8');
+    await RNFS.writeFile(path + ".css", css, 'utf8');
+  } catch (error) {
+    // A full phone keeps the piece that had room, and the chapter would count as downloaded.
+    for (const type of ['html', 'css']) await RNFS.unlink(`${path}.${type}`).catch(() => {});
+    throw error;
+  }
   console.log(`Download successful ${chapterId} from work ${workId} to ${path}.html and .css`);
 };
 

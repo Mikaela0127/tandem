@@ -116,16 +116,16 @@ export async function processQueue() {
         if (kind === 'pause') failuresInARow = MAX_FAILURES_IN_A_ROW;
         else failuresInARow = waits ? failuresInARow + 1 : 0;
         // A backup restored meanwhile brought its own queue and failures.
-        if (await isQueued(item)) {
-          const failed = failuresInARow < MAX_FAILURES_IN_A_ROW ? done : await getDownloadQueue();
-          if (await addFailedDownloads(failed, error.message, waits)) done = failed;
-        }
+        const queued = await isQueued(item);
+        if (queued && failuresInARow >= MAX_FAILURES_IN_A_ROW) done = await getDownloadQueue();
         // Those that were told as failed before, and wait still, are no news.
         failedCount += done.filter(download => !(waits && download.waits)).length;
-      } finally {
-        await removeDownloads(done);
-        processed += done.length;
+        // They stay on the queue if the phone is too full for a longer list.
+        if (queued && !(await addFailedDownloads(done, error.message, waits))) break;
       }
+      // Else the same one would come again and again. The next run goes on with it.
+      if (!(await removeDownloads(done))) break;
+      processed += done.length;
     }
 
   } catch (error) {

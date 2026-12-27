@@ -65,13 +65,15 @@ export async function isQueued(item) {
   return indexIn(await getDownloadQueue(), item) >= 0;
 }
 
-// Takes these off the queue. By name: a restored backup can bring another queue meanwhile.
+// Takes these off the queue, and tells whether they are off it. By name: a restored backup can bring
+// another queue meanwhile.
 export async function removeDownloads(items) {
   try {
     await changeQueue(queue => {
       const left = queue.filter(q => indexIn(items, q) < 0);
       return left.length < queue.length ? left : undefined;
     });
+    return true;
   } catch (error) {
     console.error('Error popping from queue:', error);
   }
