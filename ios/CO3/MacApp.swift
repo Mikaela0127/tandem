@@ -1,5 +1,6 @@
 // What only the Mac app has: a menu bar with the app's own commands, a save panel that says when
-// a file could not be written, and time to save when it quits. Nothing here is in the iOS app.
+// a file could not be written, time to save when it quits, and a library that Time Machine keeps.
+// Nothing here is in the iOS app.
 
 #if targetEnvironment(macCatalyst)
 import React
@@ -179,6 +180,32 @@ extension TabletInput {
   func quitNow() -> NSNumber {
     TabletInput.saved.signal()
     return true
+  }
+}
+
+/// The SQLite module makes the folder of the databases, and marks it as left out of backups. On an iPhone
+/// that is iCloud, on a Mac Time Machine, which would then lose the library. The translations are in the
+/// same folder and go into no backup, so they get the mark themselves.
+enum DatabaseFolder {
+  static func keepLibraryInTimeMachine(
+    under library: URL = FileManager.default.urls(for: .libraryDirectory, in: .userDomainMask)[0]
+  ) {
+    let files = FileManager.default
+    var folder = library.appendingPathComponent("LocalDatabase", isDirectory: true)
+    var translations = folder.appendingPathComponent("translations.db")
+    var mark = URLResourceValues()
+    do {
+      try files.createDirectory(at: folder, withIntermediateDirectories: true)
+      // Only a file that is there can have the mark. SQLite takes an empty one for a new database.
+      if !files.fileExists(atPath: translations.path) { try Data().write(to: translations, options: .withoutOverwriting) }
+      // First, so that no backup finds them without it, also if this is cut short.
+      mark.isExcludedFromBackup = true
+      try translations.setResourceValues(mark)
+      mark.isExcludedFromBackup = false
+      try folder.setResourceValues(mark)
+    } catch {
+      NSLog("The library may be missing in Time Machine: %@", error.localizedDescription)
+    }
   }
 }
 

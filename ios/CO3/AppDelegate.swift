@@ -17,6 +17,10 @@ class AppDelegate: UIResponder, UIApplicationDelegate {
   ) -> Bool {
     // Before React Native, whose network session takes the shared cache it finds.
     NetworkCache.keepOffDisk()
+    #if targetEnvironment(macCatalyst)
+    // Before the SQLite module, which marks the folder when it is not there yet.
+    DatabaseFolder.keepLibraryInTimeMachine()
+    #endif
 
     let delegate = ReactNativeDelegate()
     let factory = RCTReactNativeFactory(delegate: delegate)

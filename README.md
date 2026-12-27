@@ -91,8 +91,8 @@ steps in [Safely open apps on your Mac](https://support.apple.com/en-us/102445).
   macOS asks once whether the new version may use what is stored in "Tandem" in your keychain.
   Enter your Mac's password and click **Allow**. If you click **Deny**, Tandem still opens, but
   it cannot use your keys and login until you start it again and allow it.
-- **Backups:** Time Machine leaves the library out. Make a backup in Tandem: More > Data and
-  storage.
+- **Backups:** Time Machine keeps your library, but not the translations. You can also make a
+  backup in Tandem: More > Data and storage.
 - **New chapters:** Tandem looks for them when you press the button on the Updates page. On a Mac
   it does not look by itself yet.
 
