@@ -27,7 +27,7 @@ export class Work {
     this.kudos = kudos;
     this.hits = hits;
     this.language = language;
-    this.updated = updated || Date.now();
+    this.updated = updated ?? null;
     this.bookmarks = bookmarks;
     this.words = words;
     this.tags = tags;

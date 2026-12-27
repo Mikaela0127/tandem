@@ -17,7 +17,7 @@ import { fetchUserWorks } from '../../web/user/userWorks';
 import EmptyState from '../../components/History/Empty';
 import LoadFailed from '../../components/common/LoadFailed';
 import { useTranslation } from 'react-i18next';
-import { formatAO3Date } from '../../utils/dates';
+import { listedBook } from '../../utils/workFacts';
 import { useNavigation } from '@react-navigation/native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import InAppBrowser from '../../utils/inAppBrowser';
@@ -53,35 +53,6 @@ export default function UserWorkScreen({ route }) {
   useEffect(() => {
     loadInitialUserWork();
   }, []);
-
-  const formatWork = work => {
-    return {
-      id: work.id,
-      title: work.title,
-      author: work.author,
-      rating: work.rating,
-      category: work.category,
-      warningStatus: work.warningStatus,
-      isCompleted: work.isCompleted,
-      tags: work.tags,
-      warnings: work.warnings,
-      description: work.description,
-      lastUpdated: work.updated
-        ? formatAO3Date(work.updated)
-        : t('general_unknown'),
-      likes: work.kudos,
-      bookmarks: work.bookmarks,
-      words: work.words,
-      views: work.hits,
-      language: work.language,
-      currentChapter: work.currentChapter,
-      chapterCount: work.chapterCount,
-      dateAdded: undefined,
-      collection: undefined,
-      readIndex: undefined,
-      lastRead: undefined,
-    };
-  };
 
   const loadInitialUserWork = async () => {
     try {
@@ -146,7 +117,7 @@ export default function UserWorkScreen({ route }) {
     <BookCard
       cardWidth={cardWidth}
       key={index}
-      book={formatWork(item)}
+      book={listedBook(item, t)}
       viewMode={viewMode}
       theme={currentTheme}
       onUpdate={loadInitialUserWork}

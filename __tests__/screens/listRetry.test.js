@@ -86,6 +86,17 @@ test.each(LISTS)('%s: one request that fails takes nothing away, and the next pa
   quiet.mockRestore();
 });
 
+test.each(LISTS)('%s: a card knows the day of the last update and the formatted summary', async (_name, Screen, fetchList) => {
+  const work = { id: '7', title: 'Tea', updated: Date.UTC(2021, 2, 3), descriptionHTML: '<p>Two cups.</p>' };
+  fetchList.mockReset();
+  fetchList.mockResolvedValueOnce({ works: [work], hasMore: false });
+  let tree;
+  await act(async () => { tree = create(<Screen route={{ params: { currentTheme: {} } }} />); });
+  const card = tree.root.findByType('WorkList').props.renderItem({ item: work, index: 0 });
+  expect(card.props.book).toMatchObject(work);
+  act(() => tree.unmount());
+});
+
 test.each(LISTS)('%s: go on while there are more, and stop then', async (_name, Screen, fetchList) => {
   fetchList.mockReset();
   // Entries that are no works fill a page as well: how many came does not say.

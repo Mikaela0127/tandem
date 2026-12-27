@@ -14,6 +14,7 @@ export const listedBook = (work, t) => ({
   warnings: work.warnings,
   description: work.description,
   descriptionHTML: work.descriptionHTML,
+  updated: work.updated,
   lastUpdated: work.updated ? formatAO3Date(work.updated) : t('general_unknown'),
   likes: work.kudos,
   bookmarks: work.bookmarks,

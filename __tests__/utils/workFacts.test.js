@@ -20,8 +20,10 @@ test('a work of a list as its card takes it', () => {
     descriptionHTML: '<p>Two cups.</p>', words: '48,210', language: 'English', currentChapter: 3, chapterCount: 7,
     bookmarks: 3,
   };
-  const work = { ...same, kudos: 0, hits: 95, updated: '2026-11-02' };
-  expect(listedBook(work, t)).toEqual({ ...same, likes: 0, views: 95, lastUpdated: formatAO3Date('2026-11-02') });
+  // The day itself goes along: the card's menu saves the work from this.
+  const updated = Date.UTC(2026, 10, 2);
+  const work = { ...same, kudos: 0, hits: 95, updated };
+  expect(listedBook(work, t)).toEqual({ ...same, likes: 0, views: 95, updated, lastUpdated: formatAO3Date(updated) });
   expect(listedBook({ ...work, updated: null }, t).lastUpdated).toBe('general_unknown');
 });
 
