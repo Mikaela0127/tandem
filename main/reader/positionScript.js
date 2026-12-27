@@ -426,11 +426,11 @@ export const POSITION_SCRIPT_BODY = `
       }
     }
 
-    // Applies a saved position once per page, never after the reader has moved, and
-    // acknowledges only when the layout has settled (images loaded).
+    // Applies a saved position once per page, never after the reader has moved the page, and
+    // acknowledges only when the layout has settled (images loaded). A mere tap moves nothing.
     function tdmRestorePosition(position) {
       if (!position || position.key !== TDM_CHAPTER_KEY) return;
-      if (tdmRestoredKey === TDM_CHAPTER_KEY || tdmUserMoved) {
+      if (tdmRestoredKey === TDM_CHAPTER_KEY || (tdmUserMoved && window.scrollY > 0)) {
         // Already applied (an acknowledgement may still be waiting for images) or the
         // reader has taken over: do not move them.
         if (!tdmAckPending) tdmAcknowledge();
@@ -438,12 +438,13 @@ export const POSITION_SCRIPT_BODY = `
       }
       tdmRestoredKey = TDM_CHAPTER_KEY;
       tdmGoTo(position);
+      const placedAt = window.scrollY;
       if (document.readyState === 'complete') {
         tdmAcknowledge();
       } else {
         tdmAckPending = true;
         window.addEventListener('load', function () {
-          if (!tdmUserMoved) tdmGoTo(position);
+          if (!tdmUserMoved || Math.abs(window.scrollY - placedAt) < 2) tdmGoTo(position);
           if (tdmAckPending) tdmAcknowledge();
         }, { once: true });
       }

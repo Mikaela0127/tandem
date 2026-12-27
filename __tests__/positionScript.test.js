@@ -133,9 +133,26 @@ describe('position script', () => {
 
     const moved = load(paragraphs(20));
     moved.api.setMoved(true);
+    moved.win.scrollTo(0, 40);
     moved.api.tdmRestorePosition(position);
-    expect(moved.win.scrollY).toBe(0);
+    expect(moved.win.scrollY).toBe(40);
     expect(moved.posted).toEqual([{ type: 'restored', key: 'w1:7' }]);
+  });
+
+  test('a tap before the page has come to rest keeps nothing from its place', () => {
+    const position = { key: 'w1:7', progress: 0, anchor: { seg: 3, offset: 0 } };
+    const early = load(paragraphs(20));
+    early.api.tdmUserTookOver();
+    early.api.tdmRestorePosition(position);
+    expect(early.win.scrollY).toBe(299);
+
+    // Pictures come in after the tap, and push the text down.
+    const late = load(paragraphs(20), { readyState: 'loading' });
+    late.api.tdmRestorePosition(position);
+    late.api.tdmUserTookOver();
+    late.grow(200);
+    late.win.listeners.load();
+    expect(late.win.scrollY).toBe(599);
   });
 
   test('while images load: re-applies, then acknowledges after load', () => {
