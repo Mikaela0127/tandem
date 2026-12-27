@@ -115,6 +115,7 @@ jest.mock('../../main/utils/inAppBrowser', () => ({ __esModule: true, default: {
 jest.mock('../../main/utils/keyCommands', () => ({ useKeyCommands: () => {}, useEscape: () => {} }));
 jest.mock('../../main/web/pauseNotice', () => ({ noticeUnlessShown: jest.fn() }));
 jest.mock('../../main/web/requestManager', () => () => {});
+jest.mock('../../main/web/other/kudoRequest', () => jest.fn());
 
 const params = {
   chapterList: [{ id: 1, title: 'One' }, { id: 2, title: 'Two' }],
