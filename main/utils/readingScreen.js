@@ -116,6 +116,8 @@ export function useReadingScreen(focused, keepOn) {
       clearTimeout(settling);
       if (state === 'active') settling = setTimeout(comeBack, SETTLED);
     });
+    // Android's notifications only take the focus from the app, and have the brightness in them too.
+    const focus = CURVED ? AppState.addEventListener('focus', lookAtBrightness) : null;
     const unsubscribe = subscribe(send);
     awake.current();
     send();
@@ -126,6 +128,7 @@ export function useReadingScreen(focused, keepOn) {
       clearTimeout(timer);
       clearTimeout(settling);
       appState.remove();
+      focus?.remove();
       unsubscribe();
       native.set(false, -1);
     };

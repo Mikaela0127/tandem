@@ -11,7 +11,8 @@ let mockModule;
 let mockAppState;
 jest.mock('react-native', () => ({
   AppState: {
-    addEventListener: (_event, listener) => {
+    addEventListener: (event, tell) => {
+      const listener = { event, tell };
       mockAppState.add(listener);
       return { remove: () => mockAppState.delete(listener) };
     },
@@ -52,7 +53,9 @@ const read = async ({ useReadingScreen }, { focused = true, keepOn = true } = {}
   await act(async () => { reader = create(<Reader focused={focused} keepOn={keepOn} />); });
   return changes => act(async () => reader.update(<Reader focused={focused} keepOn={keepOn} {...changes} />));
 };
-const appState = state => act(async () => { mockAppState.forEach(listener => listener(state)); });
+const happens = (name, state) =>
+  act(async () => { mockAppState.forEach(({ event, tell }) => event === name && tell(state)); });
+const appState = state => happens('change', state);
 const wait = ms => act(async () => { jest.advanceTimersByTime(ms); });
 const comeBack = async () => {
   await appState('active');
@@ -169,6 +172,21 @@ describe('the brightness', () => {
     mockSystem = { light: -1 };
     await act(async () => module.lookAtBrightness());
     expect(shown(module).system).toBe(0.8);
+  });
+
+  test('is looked at again after it can have been changed in Android’s notifications', async () => {
+    const module = load(ANDROID);
+    mockSystem = { light: 1 / 12, darkest: 0 };
+    await read(module);
+    expect(shown(module)).toEqual({ own: null, system: 0.5 });
+    mockSystem = { light: 0, darkest: 0 };
+    await happens('blur');
+    expect(shown(module).system).toBe(0.5);
+    await happens('focus');
+    expect(shown(module)).toEqual({ own: null, system: 0 });
+    // iOS knows no such event, and React Native complains there.
+    await read(load(IPHONE));
+    expect([...mockAppState].filter(({ event }) => event === 'focus')).toHaveLength(1);
   });
 
   test('is set anew when the app comes back to the front: iOS has put the old one back', async () => {
