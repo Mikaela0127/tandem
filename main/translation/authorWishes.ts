@@ -251,6 +251,9 @@ const RULES_OF_OTHERS =
 const AI_MADE =
   '(?!(?:[- ](?:generated|written|made|assisted))?[- ](?:comments?|art|artworks?|images?|pictures?|covers?|reviews?|slop|fics?|stories|writing|works|characters?|au|trolls?|detect(?:ors?|ion)|checkers?|bros?|users?|fans?|lovers?|haters?|supporters?|enthusiasts?|apologists?|artists?|authors?|writers?)\\b)';
 const AI = `(?<![\\w'])(?:(?:any|an?|your|generative|gen) )*(?:ais?|a\\.i\\.?|artificial intelligences?|chat ?gpt|gpt|llms?|(?:large )?language models?|machine learning|chat ?bots?|c(?:haracter)?\\.ai|notebooklm|deepseek)(?![\\w']|-(?:chan|kun|san|sama))${AI_MADE}`;
+// "Do not use AI to comment on my works" is about what somebody makes with it.
+const NOT_TO_MAKE =
+  '(?! (?:to|for) (?:writ|mak|creat|generat|draw|comment|leav|repl|(?:fan ?)?art\\b|covers?\\b|illustrat|images?\\b|pictures?\\b))';
 const AI_USE = '(?:training|scraping|scrapers?|learning|data ?mining|mining|datasets?)';
 // "Works written with AI" is about how they were made.
 const TO_AI = `(?<!\\b(?:written|made|created|generated|produced|drawn|done) )(?:to|into|in|through|for|with|by|on|onto|via|using|as|train|training|teach|teaching) (?:(?!the )\\w+ ){0,3}?${AI}`;
@@ -307,19 +310,20 @@ const ENGLISH: Subject[] = [
     not: new RegExp(RULES_OF_OTHERS),
     rules: [
       rule(`(?:${INNER}${DONT}|${YOU_MAY_NOT}) (?:${REUSE}|enter|insert|submit|give(?! in\\b)|paste|plug|run|send|add|expose|subject|process|hand|throw|dump|translate|store|make|turn)(?= (?:${THE_WORK}|any (?:part|portion)s? of|to|in|into|through|for|or|and|nor|anything|everything)\\b|[,/&])${en(16)}[ ,/&+-]+${TO_AI}`),
-      rule(`(?:${INNER}${DONT}|${YOU_MAY_NOT}) use ${AI}(?! (?:to|for) (?:writ|mak|creat|generat|draw|comment|leav|repl|(?:fan ?)?art\\b|covers?\\b|illustrat|images?\\b|pictures?\\b))(?:[ ,/]+[\\w'-]+){0,8}? (?:on|with|for|to|\\w+e?|or|and) (?:(?:any|parts?|all) of )?(?:my|this|these) (?:\\w+ )?(?:works?|fics?|fanfics?|fan ?fictions?|stor(?:y|ies)|writings?|texts?|chapters?|series|content)\\b`),
+      rule(`(?:${INNER}${DONT}|${YOU_MAY_NOT}) use ${AI}${NOT_TO_MAKE}(?:[ ,/]+[\\w'-]+){0,8}? (?:on|with|for|to|\\w+e?|or|and) (?:(?:any|parts?|all) of )?(?:my|this|these) (?:\\w+ )?(?:works?|fics?|fanfics?|fan ?fictions?|stor(?:y|ies)|writings?|texts?|chapters?|series|content)\\b`),
       rule(`${INNER}${DONT} (?:train|teach) ${AI} (?:\\w+ ){0,3}(?:on|with|using|from|off) (?:any of )?(?:my|this|these)\\b`),
       rule(`${NOT}(?: \\w+){0,4} ${CONSENT}\\b${en(16)}[ ,/&+-]+${USED}\\b${en(16)} ${TO_AI}`, { about: new RegExp(MY_WORK) }),
-      rule(`${NOT}(?: \\w+){0,4} ${CONSENT}(?: \\w+){0,2} ${AI}(?! to be)${en(4)}[ ,/&+-]+${USED}\\b${en(8)}[ ,/&+-]+${MY_WORK}`),
+      rule(`${NOT}(?: \\w+){0,4} ${CONSENT}(?: \\w+){0,2} ${AI}(?! to be (?!trained\\b))${en(4)}[ ,/&+-]+${USED}\\b${en(8)}[ ,/&+-]+${MY_WORK}`),
       rule(`${NOT}(?: \\w+){0,4} ${CONSENT}\\b${en(10)}[ ,/&+-]+${AI}[- ]${AI_USE}\\b`),
-      rule(`${NOT}(?: \\w+){0,4} ${CONSENT}(?: \\w+){0,3} (?:use|usage|forms?|kinds?) of ${AI}${en(6)} (?:on|with|for|to \\w+) (?:any of )?${MY_WORK}`),
+      rule(`${NOT}(?: \\w+){0,4} ${CONSENT}(?: \\w+){0,3} (?:use|usage|forms?|kinds?) of ${AI}${NOT_TO_MAKE}${en(6)} (?:on|with|for|to \\w+) (?:any of )?${MY_WORK}`),
+      rule(`${NOT}(?: \\w+){0,4} ${CONSENT}(?: \\w+){0,3} (?:any ?one|any ?body|people|others|readers|you)(?: to)? us(?:e|ing) ${AI}${NOT_TO_MAKE}${en(6)} (?:on|with|for|to \\w+) (?:any of )?(?!their\\b)${MY_WORK}`),
       rule(`\\b(?:author|writer|creator) (?:\\w+ )?(?:does not|doesn'?t) (?:consent to|allow|permit|give (?:\\w+ )?(?:permission|consent) (?:for|to)) (?:(?:this|it) (?:to be|being) )?(?:\\w+ ){0,3}${AI}`),
       rule(`\\b(?:i|we) (?:(?:hereby|also|do|therefore|strictly|explicitly|expressly|absolutely|completely|specifically) ){0,2}(?:forbid|prohibit|refuse(?! to)|object to|opt out of|disallow)\\b${en(20)}[ ,/&+-]+${AI}`, { before: new RegExp(MY) }),
       rule(`\\b(?:i|we) (?:\\w+ )?(?:forbid|prohibit|disallow)\\b${en(6)} ${AI} (?:from|to)\\b${en(6)} ${MY_WORK}`),
       rule(`(?:\\b|\\bcan)${NOT_TO_BE} (?:\\w+ )?${USED}\\b${en(20)} ${TO_AI}`, { about: new RegExp(MY_WORK) }),
       rule(`\\b(?:none|no (?:parts?|portions?)) of (?:my|this|these|the)\\b${en(6)} (?:may|can|shall|should|must|(?:is|are) to) (?:\\w+ )?be\\b${en(16)} ${TO_AI}`),
-      rule(`(?:^|[^\\w '] ?|\\b(?:and|or) )no (?:\\w+[ ,/]+){0,4}?${AI}[- ]${AI_USE}\\b(?! (?:data|was|were|has|have|is|could|can|will|would|arc|montage|used|involved|needed)\\b)`),
-      rule(`(?:^|[^\\w '] ?|\\b(?:and|or) )no ${FEEDING}\\b${en(12)}[ ,/&+-]+${AI}`, { before: new RegExp(MY) }),
+      rule(`(?:^|[^\\w '] ?|\\b(?:please|pls|absolutely|strictly|and|or) )no (?:\\w+[ ,/]+){0,4}?${AI}[- ]${AI_USE}\\b(?! (?:data|was|were|has|have|is|could|can|will|would|arc|montage|used|involved|needed)\\b)`),
+      rule(`(?:^|[^\\w '] ?|\\b(?:please|pls|absolutely|strictly|and|or) )no ${FEEDING}\\b${en(12)}[ ,/&+-]+${AI}`, { before: new RegExp(MY) }),
       rule(`(?:^|[^\\w '] ?|\\b(?:is|are) )not (?:to be used )?(?:for|to train|for training|for use (?:in|by|with))(?: \\w+)? ${AI}`),
       // "In this story AI is forbidden" is about the world of the story.
       rule(`${NOT_WHERE}${AI}(?:[- ]${AI_USE}\\b)?${AND_OTHERS}${en(10, PLAIN)}${IS_REFUSED}(?! in\\b)`, { about: new RegExp(`(?<!\\bin )${MY_WORK}|${AI}[- ]${AI_USE}\\b`) }),
