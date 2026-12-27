@@ -645,7 +645,8 @@ function SearchPage({
                 currentTheme={currentTheme}
                 cards={cards}
               />
-              {inTwo && !hasWorks && (
+              {/* A half of a wide page is never blank; elsewhere only what did not come is worth a line. */}
+              {(failed.works || (inTwo && !hasWorks)) && (
                 <NothingHere searching={searching} failed={failed.works} currentTheme={currentTheme} t={t} />
               )}
             </View>
@@ -675,7 +676,7 @@ function SearchPage({
                 values={freeform}
                 openTagSearch={openTagSearch}
               />
-              {inTwo && !hasTags && (
+              {!hasTags && (inTwo || (failed.tags && failed.tags.title !== failed.works?.title)) && (
                 <NothingHere searching={searching} failed={failed.tags} currentTheme={currentTheme} t={t} />
               )}
             </View>

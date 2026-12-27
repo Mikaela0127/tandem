@@ -173,12 +173,27 @@ describe('what AO3 did not answer is no "nothing found"', () => {
     expect(texts(tree)).not.toContain(said[0]);
   });
 
-  test.each([
+  const inLibrary = () => {
+    jest.spyOn(libraryDAO, 'search').mockResolvedValueOnce([{ id: '5' }]);
+    jest.spyOn(libraryDAO, 'getSearchCount').mockResolvedValueOnce(1);
+  };
+  afterEach(() => jest.restoreAllMocks());
+
+  const ONE_ANSWERS = [
     [
       'the works',
       () => {
         fetchFilteredWorks.mockRejectedValueOnce(new Error('offline'));
         autoComplete.fetchAutocompleteSuggestions.mockResolvedValueOnce([{ id: '1', name: 'Snow' }]);
+      },
+      WORKS_FAILED,
+    ],
+    [
+      'the works, with one from the library',
+      () => {
+        fetchFilteredWorks.mockRejectedValueOnce(new Error('offline'));
+        autoComplete.fetchAutocompleteSuggestions.mockResolvedValueOnce([{ id: '1', name: 'Snow' }]);
+        inLibrary();
       },
       WORKS_FAILED,
     ],
@@ -190,13 +205,38 @@ describe('what AO3 did not answer is no "nothing found"', () => {
       },
       'global_search_failed global_search_section_all_tags',
     ],
-  ])('also beside what was found, on a wide iPad: %s', async (_name, answer, said) => {
-    mockColumns = 2;
+  ];
+  test.each([['a phone', 1], ['a wide iPad', 2]].flatMap(([device, columns]) =>
+    ONE_ANSWERS.map(([name, answer, said]) => [device, name, columns, answer, said]),
+  ))('also beside what was found, on %s: %s', async (_device, _name, columns, answer, said) => {
+    mockColumns = columns;
     answer();
     await search('zzz');
     await pass(1700);
-    expect(texts(tree)).toEqual(expect.arrayContaining(['global_search_end', said]));
-    expect(texts(tree)).not.toContain('global_search_no_results');
+    expect(texts(tree)).toContain('global_search_end');
+    expect(texts(tree).filter(text => /global_search_(failed|no_results)/.test(text))).toEqual([said]);
+  });
+
+  test.each([['on a phone nothing', 1, 0], ['on a wide iPad so much in the half that is empty', 2, 1]])(
+    'of what AO3 has none of, %s is said',
+    async (_name, columns, times) => {
+      mockColumns = columns;
+      fetchFilteredWorks.mockResolvedValueOnce({ works: [] });
+      autoComplete.fetchAutocompleteSuggestions.mockResolvedValueOnce([{ id: '1', name: 'Snow' }]);
+      await search('zzz');
+      await pass(1700);
+      expect(texts(tree)).toContain('global_search_end');
+      expect(texts(tree).filter(text => text === 'global_search_no_results')).toHaveLength(times);
+    },
+  );
+
+  test('a pause that kept both away is told of once, under what the library has', async () => {
+    fetchFilteredWorks.mockRejectedValueOnce(pause);
+    autoComplete.fetchAutocompleteSuggestions.mockRejectedValueOnce(pause);
+    inLibrary();
+    await search('zzz');
+    await pass(1700);
+    expect(texts(tree).filter(text => /^pause|no_results/.test(text))).toEqual(['pause']);
   });
 });
 
