@@ -15,8 +15,17 @@ import { themes } from '../../main/utils/themes';
 
 global.IS_REACT_ACT_ENVIRONMENT = true;
 
+const mockAppState = new Set();
+let mockState = 'active';
 jest.mock('react-native', () => ({
   AccessibilityInfo: {},
+  AppState: {
+    get currentState() { return mockState; },
+    addEventListener: (event, listener) => {
+      mockAppState.add(listener);
+      return { remove: () => mockAppState.delete(listener) };
+    },
+  },
   ActivityIndicator: 'ActivityIndicator',
   Animated: { Value: class {}, View: 'Animated.View', timing: () => ({ start: () => {} }) },
   Dimensions: { get: () => ({ width: 360, height: 800 }) },
@@ -207,6 +216,47 @@ test('and so does switching it off, which does not move the page', async () => {
   await act(async () => { jest.advanceTimersByTime(5000); });
   await act(async () => tree.unmount());
   expect(place()).toMatchObject([{ chapterID: 71, progress: 0.9 }]);
+});
+
+// Android stops the app's timers there, and can end it at any moment.
+describe('the app goes to the background', () => {
+  const away = state => act(async () => {
+    mockState = state;
+    mockAppState.forEach(listener => listener(state));
+  });
+  afterEach(() => { mockState = 'active'; });
+
+  test('the place is saved at once, not after the second it waits otherwise', async () => {
+    incognito(false);
+    await open();
+    await moveIn(71);
+    await say('scroll', 71, { progress: 0.9, anchor: { seg: 9, offset: 0 } });
+    expect(place()).toMatchObject([{ chapterID: 71, progress: 0.5 }]);
+    await away('background');
+    expect(place()).toMatchObject([{ chapterID: 71, progress: 0.9 }]);
+    // The page was still moving.
+    await say('scroll', 71, { progress: 0.95, anchor: { seg: 10, offset: 0 } });
+    expect(place()).toMatchObject([{ chapterID: 71, progress: 0.95 }]);
+    await act(async () => tree.unmount());
+    expect(mockAppState.size).toBe(0);
+  });
+
+  test('nothing is saved of a chapter that was only opened, or in incognito mode', async () => {
+    mockDb.raw.exec("INSERT INTO progress_entries (workId, chapterID, progress) VALUES ('7', 71, 0.8)");
+    const before = place();
+    for (const on of [false, true]) {
+      incognito(on);
+      await open();
+      await say('webview-ready', 71);
+      await say('restored', 71);
+      if (on) await say('scroll', 71, { progress: 0.2, anchor: { seg: 2, offset: 0 } });
+      await away('inactive');
+      await away('background');
+      await away('active');
+      await act(async () => tree.unmount());
+      expect(place()).toEqual(before);
+    }
+  });
 });
 
 describe('a chapter that is open while its work gets a second one', () => {

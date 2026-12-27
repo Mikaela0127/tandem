@@ -12,6 +12,7 @@ global.IS_REACT_ACT_ENVIRONMENT = true;
 let mockQuit;
 const mockShow = jest.fn();
 jest.mock('react-native', () => ({
+  AppState: { addEventListener: () => ({ remove: () => {} }) },
   Animated: { Value: class {}, View: 'Animated.View', timing: () => ({ start: () => {} }) },
   Linking: {},
   NativeModules: {},

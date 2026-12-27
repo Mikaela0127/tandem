@@ -168,6 +168,13 @@ const ChapterReader = ({
     save?.();
   }, []);
   useEffect(() => saveNow, [chapterKey, saveNow]);
+  // And when the app goes away: Android stops its timers then, and can end it.
+  useEffect(() => {
+    const appState = AppState.addEventListener('change', state => {
+      if (state !== 'active') saveNow();
+    });
+    return () => appState.remove();
+  }, [saveNow]);
   // The reader runs under the home indicator; its controls sit above it.
   const insets = useSafeAreaInsets();
   // What stands at the bottom, over the page.
@@ -609,7 +616,9 @@ const ChapterReader = ({
             movedInRef.current = chapterKey;
             waitingSaveRef.current = () => progressDAO.set(workId, chapterID, read, anchor);
             clearTimeout(saveTimerRef.current);
-            saveTimerRef.current = setTimeout(saveNow, PROGRESS_SAVE_DEBOUNCE);
+            // The page goes on for a moment when the app goes away in the middle of a scroll.
+            if (AppState.currentState === 'background') saveNow();
+            else saveTimerRef.current = setTimeout(saveNow, PROGRESS_SAVE_DEBOUNCE);
             break;
           }
           case 'tap': {
