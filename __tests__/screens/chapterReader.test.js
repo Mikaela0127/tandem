@@ -41,7 +41,8 @@ jest.mock('react-i18next', () => {
   const t = key => key;
   return { useTranslation: () => ({ t }) };
 });
-jest.mock('@react-navigation/native', () => ({ useIsFocused: () => true, useNavigation: () => ({ goBack: () => {} }) }));
+let mockFocused = true;
+jest.mock('@react-navigation/native', () => ({ useIsFocused: () => mockFocused, useNavigation: () => ({ goBack: () => {} }) }));
 jest.mock('../../main/components/common/AppModal', () => 'Modal');
 jest.mock('../../main/components/common/AccessibleSlider', () => 'Slider');
 jest.mock('../../main/components/Reader/commentsScreen', () => ({ CommentsScreen: 'CommentsScreen' }));
@@ -147,6 +148,7 @@ beforeEach(() => {
   jest.useFakeTimers();
   jest.clearAllMocks();
   mockScreenReader = false;
+  mockFocused = true;
   jest.spyOn(console, 'log').mockImplementation(() => {});
   jest.spyOn(console, 'error').mockImplementation(() => {});
 });
@@ -631,6 +633,58 @@ describe('a page whose process the system has ended', () => {
     jest.setSystemTime(Date.now() - 3 * 3600 * 1000);
     await end();
     await pass(10000);
+    expect(page()).toBeDefined();
+  });
+
+  // Another screen lies over the reader, or is gone again.
+  const comeInFront = (change, focused) => {
+    mockFocused = focused;
+    return change({});
+  };
+
+  test('is not loaded under another screen; back in front it comes at once, with the same place', async () => {
+    const { change } = await open(HALF);
+    await restored();
+    await say('scroll', MOVED);
+    await second();
+    // It has ended once before, so that the next one has to wait.
+    await end();
+    await pass(0);
+    await restored();
+    await comeInFront(change, false);
+    await end();
+    await pass(3600 * 1000);
+    expect(page()).toBeUndefined();
+    expect(barsShown()).toBe(false);
+    dao.set.mockClear();
+    await comeInFront(change, true);
+    await pass(0);
+    expect(page()).toBeDefined();
+    expect(barsShown()).toBe(false);
+    inject.mockClear();
+    await say('webview-ready');
+    const sent = inject.mock.calls.map(([js]) => js).join('');
+    expect(sent).toContain(`"action":"restorePosition","payload":${JSON.stringify({ key: '7:1', ...MOVED })}`);
+    expect(dao.set).not.toHaveBeenCalled();
+  });
+
+  test('that is covered during its ten seconds comes when they are over, but only in front', async () => {
+    const { change } = await open(HALF);
+    await restored();
+    await end();
+    await pass(0);
+    await end();
+    await pass(4000);
+    await comeInFront(change, false);
+    await pass(2000);
+    await comeInFront(change, true);
+    await pass(3999);
+    expect(page()).toBeUndefined();
+    await comeInFront(change, false);
+    await pass(60 * 1000);
+    expect(page()).toBeUndefined();
+    await comeInFront(change, true);
+    await pass(0);
     expect(page()).toBeDefined();
   });
 

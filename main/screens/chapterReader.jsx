@@ -435,11 +435,12 @@ const ChapterReader = ({
 
   // The system can end the process of the page when memory is short, mostly while the app is away. An
   // empty page is left, which brings no bars either, so another web view takes its place: the chapter
-  // is loaded again, at the same place. Android's old one must go at once.
+  // is loaded again, at the same place. Android's old one must go at once. Under another screen it waits
+  // until it is in front: readers that lie on one another would take the memory from each other without end.
   const [pageEnded, setPageEnded] = useState(false);
   const newPageAt = useRef(0);
   useEffect(() => {
-    if (!pageEnded) return undefined;
+    if (!pageEnded || !focused) return undefined;
     // At most that long, also when the clock has been set back meanwhile.
     const pause = Math.min(PAGE_PAUSE, Math.max(0, newPageAt.current + PAGE_PAUSE - Date.now()));
     // The way out of a chapter that ends it each time.
@@ -449,7 +450,7 @@ const ChapterReader = ({
       setPageEnded(false);
     }, pause);
     return () => clearTimeout(wait);
-  }, [pageEnded]);
+  }, [pageEnded, focused]);
   const onPageEnded = () => {
     setWebViewReady(false);
     setPageEnded(true);
