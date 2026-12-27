@@ -6,6 +6,8 @@ import { act, create } from 'react-test-renderer';
 import { DEFAULTS, loadReaderSettings, patchReaderSettings } from '../../main/reader/readerSettings';
 import { ReaderWrapper } from '../../main/screens/readerScreen';
 import { themes } from '../../main/utils/themes';
+import { RateLimitedError } from '../../main/web/ao3Pace';
+import { noticeUnlessShown } from '../../main/web/pauseNotice';
 import { createCompleteHtml } from '../../main/web/worksScreen/fetchChapter';
 
 global.IS_REACT_ACT_ENVIRONMENT = true;
@@ -110,6 +112,7 @@ jest.mock('../../main/screens/translation/useChapterTranslation', () => ({
 jest.mock('../../main/utils/beforeQuit', () => ({ useBeforeQuit: () => {} }));
 jest.mock('../../main/utils/inAppBrowser', () => ({}));
 jest.mock('../../main/utils/keyCommands', () => ({ useKeyCommands: () => {}, useEscape: () => {} }));
+jest.mock('../../main/web/pauseNotice', () => ({ noticeUnlessShown: jest.fn() }));
 jest.mock('../../main/web/requestManager', () => () => {});
 
 const params = {
@@ -305,6 +308,22 @@ describe('a chapter that was read to its end before', () => {
     await say({ type: 'scroll', key: '7:2', ...END });
     await goOnAndBack();
     expect(await sentTo(2)).toEqual({ key: '7:2', ...END });
+  });
+
+  // Nothing is sent then, and so no request says it.
+  test('tells of the pause that AO3 wants, whichever way it was to open', async () => {
+    await press('screen_work_next_chapter');
+    const pauses = [1, 2, 3].map(retryAt => new RateLimitedError(retryAt));
+    const load = jest.spyOn(jest.requireMock('../../main/downloads/Downloader'), 'getDownloaded');
+    pauses.forEach(pause => load.mockRejectedValueOnce(pause));
+    const leaveError = () => act(async () => tree.root.findByType('TouchableOpacity').props.onPress());
+    await press('screen_work_next_chapter');
+    await leaveError();
+    await press('reader_previous_chapter');
+    await leaveError();
+    await press('reader_tool_contents');
+    await act(async () => tree.root.findByType('ReaderChapters').props.onOpen(2));
+    expect(noticeUnlessShown.mock.calls).toEqual(pauses.map(pause => [pause]));
   });
 });
 

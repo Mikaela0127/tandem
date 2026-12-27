@@ -918,6 +918,7 @@ const ChapterInfoScreen = ({ route }) => {
       }
     } catch (err) {
       console.error('Error loading work data:', err);
+      if (err instanceof RateLimitedError) noticeUnlessShown(err);
       setError(t('screen_work_toast_error_loading_work'));
     } finally {
       setLoading(false);
@@ -1093,7 +1094,8 @@ const ChapterInfoScreen = ({ route }) => {
         });
       } catch (error) {
         console.error('Error opening chapter reader:', error);
-        showToast(t('screen_work_toast_failed_to_load_chapter'));
+        if (error instanceof RateLimitedError) noticeUnlessShown(error);
+        else showToast(t('screen_work_toast_failed_to_load_chapter'));
       }
     },
     [

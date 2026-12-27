@@ -30,6 +30,8 @@ import { useReaderPanels } from '../utils/readerPanels';
 import { useReadingScreen } from '../utils/readingScreen';
 import { IS_TABLET } from '../utils/tablet';
 import { radius } from '../utils/tokens';
+import { RateLimitedError } from '../web/ao3Pace';
+import { noticeUnlessShown } from '../web/pauseNotice';
 
 const paintNavigationBar = theme =>
   SystemNavigationBar.setNavigationColor(
@@ -68,6 +70,11 @@ export const ReaderWrapper = ({ route }) => {
   const [chapterData, setChapterData] = useState(initialChapterData);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState(undefined);
+
+  // While AO3 wants a pause that another request has met, nothing is sent, and nothing else says why.
+  useEffect(() => {
+    if (error instanceof RateLimitedError) noticeUnlessShown(error);
+  }, [error]);
 
   // Android's buttons stand on the page, and toasts over it. Both are the app's again when the
   // reader is left.

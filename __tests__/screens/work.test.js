@@ -9,6 +9,7 @@ import { useWholeWork } from '../../main/screens/translation/WholeWorkPanel';
 import { ProgressDAO } from '../../main/storage/dao/ProgressDAO';
 import { database } from '../../main/storage/DatabaseManager';
 import { RateLimitedError } from '../../main/web/ao3Pace';
+import { noticeUnlessShown } from '../../main/web/pauseNotice';
 import { phoneDb } from '../helpers/phoneDb';
 
 global.IS_REACT_ACT_ENVIRONMENT = true;
@@ -152,7 +153,7 @@ jest.mock('../../main/web/other/bookmarks', () => ({ bookmark: () => mockAnswer(
 jest.mock('../../main/web/other/bookmarkVisibility', () => ({ askBookmarkVisibility: async () => 'public' }));
 jest.mock('../../main/web/other/kudoRequest', () => jest.fn());
 jest.mock('../../main/web/other/markedLater', () => ({ markForLater: () => mockAnswer() }));
-jest.mock('../../main/web/pauseNotice', () => ({}));
+jest.mock('../../main/web/pauseNotice', () => ({ noticeUnlessShown: jest.fn() }));
 const mockFetchChapter = jest.fn(async () => '<p>Dear M.</p>');
 jest.mock('../../main/web/worksScreen/fetchChapter', () => ({ fetchChapterWithTheme: (...given) => mockFetchChapter(...given) }));
 let mockWork;
@@ -535,6 +536,14 @@ describe('what takes long to load', () => {
     ['a work opened at a chapter, as from the history', () => openAt(1)],
     ['a chapter tapped', () => press('2. Part 2')],
   ])('%s', (_, start) => {
+    test('tells of the pause that AO3 wants, and of nothing else', async () => {
+      const pause = new RateLimitedError(1);
+      mockFetchChapter.mockRejectedValueOnce(pause);
+      await start();
+      expect(noticeUnlessShown.mock.calls).toEqual([[pause]]);
+      expect(Toast.show).not.toHaveBeenCalled();
+    });
+
     test('shows the chapter over the page of the work', async () => {
       const arrive = slow();
       await start();
