@@ -709,11 +709,67 @@ describe('a paragraph that another session has sent', () => {
     expect(second.last()).toMatchObject({ total: 18, done: 18, running: false });
   });
 
-  test('is waited for when a new batch would have only some of the old one, also with another model', async () => {
+  // Who chooses another one while the first is slow wants to see what that makes of the page.
+  test.each([[{ providerId: 'p2' }], [{ adapter: 'm2' }]])('is sent at once when the reader has chosen another provider or model', async other => {
+    const g = gated();
+    const first = await leftAt(0, 3, g.reply, scheduler());
+    first.session.dispose();
+    const t = await setup();
+    const adapter = { kind: 'openai-compatible', model: 'm2', translateBatch: async (r: BatchRequest) => (t.requests.push(r), translateAll(r)) };
+    const second = await again(first, undefined, { scheduler: scheduler(), ...('adapter' in other ? { adapter: adapter as any } : other) });
+    await second.session.onSegments(segsOf(3));
+    await settle();
+    expect(second.last()).toMatchObject({ done: 3, running: false });
+    g.release();
+  });
+
+  test('looks like one that is sent here, while it is waited for', async () => {
+    const waiting = (t: Setup) => {
+      const shown = new Map<number, string>();
+      for (const c of t.sent) for (const i of c.items) shown.set(i.seg, c.cmd === 'apply' ? 'text' : (i as { state: string }).state);
+      return [...shown].filter(([, state]) => state === 'waiting').map(([seg]) => seg).sort();
+    };
+    let fail: () => void = () => undefined;
+    const failing = new Promise<never>((_, reject) => (fail = () => reject(new TranslationError('bad_output'))));
+    const first = await leftAt(0, 6, () => failing, scheduler(1));
+    first.session.dispose();
+    const g = gated();
+    const second = await setup(g.reply, { ...LIMITS, concurrency: 1 }, { db: first.db, scheduler: first.scheduler });
+    await second.session.onSegments(segsOf(12));
+    await settle();
+    // Three are waited for, six are sent, three are left.
+    expect(second.requests.length).toBe(0);
+    expect(waiting(second)).toEqual([0, 1, 2, 3, 4, 5, 6, 7, 8]);
+    second.session.stop();
+    await settle();
+    expect(waiting(second)).toEqual([]);
+    second.session.resume();
+    await settle();
+    expect(waiting(second)).toEqual([0, 1, 2, 3, 4, 5, 6, 7, 8]);
+    // The page of one that has nothing out itself is loaded again, without any line.
+    const third = await again(first);
+    for (let i = 0; i < 2; i++) {
+      third.sent.length = 0;
+      await third.session.onSegments(segsOf(3));
+      await settle();
+      expect(waiting(third)).toEqual([0, 1, 2]);
+    }
+    third.session.dispose();
+    // Nothing comes: they are in the queue again, and the six before them.
+    fail();
+    await settle();
+    expect(waiting(second)).toEqual([3, 4, 5, 6, 7, 8]);
+    g.release();
+    await settle();
+    expect(second.last()).toMatchObject({ done: 12, running: false });
+    expect(waiting(second)).toEqual([]);
+  });
+
+  test('is waited for when a new batch would have only some of the old one, also on another queue', async () => {
     const g = gated();
     const first = await leftAt(3, 9, g.reply, scheduler(1));
     first.session.dispose();
-    const second = await again(first, undefined, { scheduler: scheduler(), providerId: 'p2' });
+    const second = await again(first, undefined, { scheduler: scheduler() });
     second.session.onVisible(4, 5);
     await second.session.onSegments(segsOf(9));
     await settle();
@@ -747,7 +803,7 @@ describe('a paragraph that another session has sent', () => {
     const slow = await setup(g.reply, { ...LIMITS, concurrency: 1 }, { scheduler: scheduler(1) });
     await slow.session.onSegments(segsOf(9)); // three are out, three wait for their turn, three are queued
     await settle();
-    const fast = await again(slow, undefined, { scheduler: scheduler(1), providerId: 'p2' });
+    const fast = await again(slow, undefined, { scheduler: scheduler(1) });
     await fast.session.onSegments(segsOf(9));
     await settle();
     g.release();
@@ -759,10 +815,11 @@ describe('a paragraph that another session has sent', () => {
   // Only whole paragraphs are stored, and a long one is sent in parts.
   const LONG = Array.from({ length: 400 }, (_, i) => `Sentence ${i}.`).join(' ');
   test.each([
-    ['opened again', 2, {}, 0],
-    ['opened again when the first part had come', 1, {}, 1],
-    ['opened again with other instructions', 2, { instructions: 'Short.' }, 3],
-  ])('comes in parts too: %s', async (_, concurrency, extraInput, sentAgain) => {
+    ['opened again', 2, {}, 0, {}],
+    ['opened again when the first part had come', 1, {}, 1, {}],
+    ['opened again with other instructions', 2, { instructions: 'Short.' }, 3, {}],
+    ['but not from another provider', 2, {}, 3, { providerId: 'p2' }],
+  ])('comes in parts too: %s', async (_, concurrency, extraInput, sentAgain, other: Partial<SessionDeps>) => {
     const parts = splitLongText(LONG);
     expect(parts).toHaveLength(3);
     const gates: (() => void)[] = [];
@@ -776,7 +833,8 @@ describe('a paragraph that another session has sent', () => {
       await settle();
     }
     first.session.dispose();
-    const second = await setup(slow, limits, { db: first.db, scheduler: first.scheduler }, extraInput);
+    // One part of it is not sent yet when the others come.
+    const second = await setup(slow, { ...limits, concurrency: 1 }, { db: first.db, scheduler: first.scheduler, ...other }, extraInput);
     await second.session.onSegments([{ seg: 0, text: LONG, kind: 'body' }]);
     await settle();
     while (gates.length) {
@@ -838,8 +896,8 @@ describe('a paragraph that another session has sent', () => {
     const [one, two] = [await again(busy, g.reply), await again(busy, g.reply)];
     await one.session.onSegments(segsOf(3));
     await two.session.onSegments(segsOf(3));
-    // Sent by a third, with another provider, before the turn of theirs has come.
-    const third = await again(busy, g.reply, { scheduler: scheduler(), providerId: 'p2' });
+    // Sent by a third, on another queue, before the turn of theirs has come.
+    const third = await again(busy, g.reply, { scheduler: scheduler() });
     await third.session.onSegments(segsOf(3));
     await settle();
     g.release();
@@ -910,7 +968,7 @@ describe('a paragraph that another session has sent', () => {
   const quick = (timeLimits = false) =>
     createScheduler({
       limits: { concurrency: 2, rpm: Infinity },
-      setTimer: (fn, ms) => (!timeLimits && ms > 30_000 && ms < 40_000 ? undefined : setTimeout(fn, 0)),
+      setTimer: (fn, ms) => (!timeLimits && ms > 30_000 && ms < 31_000 ? undefined : setTimeout(fn, 0)),
     });
   const atRest = async (...all: Setup[]) => {
     for (let i = 0; i < 1000 && all.some(t => t.last().running); i++) await new Promise(r => setTimeout(r, 1));
@@ -988,7 +1046,7 @@ describe('a paragraph that another session has sent', () => {
     await settle();
     timeIsUp();
     for (let i = 0; i < 100 && answers.length < 2; i++) await settle();
-    const second = await again(first, undefined, { scheduler: scheduler(), providerId: 'p2' });
+    const second = await again(first, undefined, { scheduler: scheduler() });
     await second.session.onSegments(segsOf(3));
     answers[0].fail();
     await settle();
@@ -1053,6 +1111,18 @@ describe('a paragraph that another session has sent', () => {
     await settle();
     expect(job.last()).toMatchObject({ done: 1, running: false });
     expect(reader.requests).toHaveLength(2);
+  });
+
+  test('is not taken from an older request when a new translation of the chapter was asked for', async () => {
+    const g = gated();
+    const first = await leftAt(9, 12, g.reply, scheduler(1));
+    const second = await setup(undefined, { ...LIMITS, concurrency: 1 }, { db: first.db, scheduler: scheduler(1) });
+    await second.session.onSegments(segsOf(12));
+    second.session.retranslateChapter();
+    g.release();
+    await settle();
+    expect(new Set(textsSent(second))).toEqual(new Set(texts(12)));
+    expect(second.last()).toMatchObject({ done: 12, running: false });
   });
 
   test('a stop, and the question about the cost, hold also while one is waited for', async () => {

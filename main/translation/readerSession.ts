@@ -279,7 +279,8 @@ interface Sent {
   by: string;
   db: SqlDb;
   chapter: string;
-  how: string; // the provider and what it was told
+  engine: string; // the provider and its model
+  told: string; // what these were told apart from the text
   parts: Map<string, number>; // their names (nameOf), and the index each has in the request
 }
 const sentNow = new Map<string, Sent>(); // by request key
@@ -326,6 +327,7 @@ export function createReaderSession(input: SessionInput, deps: SessionDeps): Rea
   // it was made as here. The cache has it too, but neither one part of a paragraph nor on a full phone.
   const arrived = new Map<string, string | undefined>();
   let looking = false;
+  let held = new Set<number>(); // paragraphs whose status line says so while they wait for another session
 
   const maxInFlight = Math.max(1, Math.min(8, Math.floor(deps.limits.concurrency) || 1) * 2);
 
@@ -385,7 +387,14 @@ export function createReaderSession(input: SessionInput, deps: SessionDeps): Rea
   }
 
   function report() {
-    if (!disposed) deps.onProgress(progress());
+    if (disposed) return;
+    const { running } = progress();
+    const queued = new Set(queue.map(p => p.seg));
+    const waiting = new Set(running ? queue.filter(sentElsewhere).map(p => p.seg) : []);
+    setStates([...waiting].filter(seg => !held.has(seg)), 'waiting');
+    setStates([...held].filter(seg => !waiting.has(seg) && queued.has(seg)), 'none');
+    held = waiting;
+    deps.onProgress(progress());
   }
 
   // deps.credit by provider id, asked once per provider.
@@ -483,22 +492,23 @@ export function createReaderSession(input: SessionInput, deps: SessionDeps): Rea
 
   const hashOf = (p: Part) => segs.get(p.seg)!.hash;
   const nameOf = (p: Part) => `${hashOf(p)}/${segs.get(p.seg)!.parts.indexOf(p)}`;
-  const how = () =>
-    JSON.stringify([deps.providerId, deps.adapter.model, input.instructions, glossary?.rev]);
+  const engine = `${deps.providerId}\n${deps.adapter.model}`;
+  const told = () => JSON.stringify([input.instructions, glossary?.rev]);
 
   const isOthers = (sent: Sent) => sent.by !== cancelTag && sent.db === deps.db && sent.chapter === chapter;
 
   // Whether another session's request has brought this part's paragraph, or is out for it. What the
-  // reader asks for by hand is sent all the same.
+  // reader asks for by hand is sent all the same, and so is what another engine has: that can be the slow
+  // one that the reader has just replaced.
   function sentElsewhere(p: Part): boolean {
     if (force.has(p.seg) || segs.get(p.seg)!.byHand) return false;
     if (arrived.has(nameOf(p))) return true;
-    return [...sentNow.values()].some(sent => isOthers(sent) && sent.parts.has(nameOf(p)));
+    return [...sentNow.values()].some(sent => isOthers(sent) && sent.engine === engine && sent.parts.has(nameOf(p)));
   }
 
   function onEnded(sent: Sent, result?: BatchResult) {
     if (!isOthers(sent)) return;
-    const same = sent.how === how();
+    const same = sent.engine === engine && sent.told === told();
     for (const [name, index] of sent.parts) arrived.set(name, same ? result?.translations.get(index) : undefined);
     if (queue.some(p => sent.parts.has(nameOf(p)))) pump();
   }
@@ -599,7 +609,7 @@ export function createReaderSession(input: SessionInput, deps: SessionDeps): Rea
         run: async signal => {
           if (batch.some(p => live(p) && (sentElsewhere(p) || p.tries >= MAX_TRIES))) throw NOT_LIKE_THIS;
           used = glossary;
-          sentNow.set(requestKey, { by: cancelTag, db: deps.db, chapter, how: how(), parts });
+          sentNow.set(requestKey, { by: cancelTag, db: deps.db, chapter, engine, told: told(), parts });
           const cameToNothing = (counts: boolean) => {
             if (counts) for (const p of batch) p.tries += 1;
             ended(requestKey);
@@ -926,6 +936,7 @@ export function createReaderSession(input: SessionInput, deps: SessionDeps): Rea
     }
     order.sort((a, b) => a - b);
     arrived.clear();
+    held.clear();
     let cached = new Map<string, CachedSegment>();
     try {
       cached = await lookupChapter(deps.db, key);
