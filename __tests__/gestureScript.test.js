@@ -33,7 +33,8 @@ function el(tagName, parent = null, { attributes = {}, wide = false, more = 0, o
   };
   return node;
 }
-const link = (parent, href = '/') => el('A', parent, { attributes: { href } });
+const link = (parent, href = '/works/1') =>
+  Object.assign(el('A', parent, { attributes: { href } }), { href: new URL(href, 'https://archiveofourown.org').href });
 
 // Runs the script on a page that is `height` high in a window of 400 x 800, scrolled to `scrollY`.
 function page({ height = 3000, scrollY = 0, width = WIDTH, calm = false, gestures = { previous: true, next: true, pinch: true } } = {}) {
@@ -139,8 +140,6 @@ describe('a tap', () => {
   });
 
   test.each([
-    ['a link', text => link(text)],
-    ['italic text in a link', text => el('EM', link(text))],
     ['a button', text => el('BUTTON', text)],
     ['a field', text => el('INPUT', text)],
     ['the label of a field', text => el('LABEL', text)],
@@ -152,6 +151,15 @@ describe('a tap', () => {
     const { tap, posted, text } = page();
     expect(tap(200, { target: target(text) })).toBe(false);
     expect(posted).toEqual([]);
+  });
+
+  test.each([
+    ['a link', text => link(text), 'https://archiveofourown.org/works/1'],
+    ['italic text in a link', text => el('EM', link(text, 'https://e.example/a#b')), 'https://e.example/a#b'],
+  ])('on %s tells the app where it leads, and the page stays', (_, target, url) => {
+    const { tap, posted, text } = page();
+    expect(tap(200, { target: target(text) })).toBe(true);
+    expect(posted).toEqual([{ type: 'link', url }]);
   });
 
   test('on a link to a note goes to the note, by its id or its name', () => {

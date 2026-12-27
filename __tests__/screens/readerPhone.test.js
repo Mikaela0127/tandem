@@ -110,7 +110,8 @@ jest.mock('../../main/screens/translation/useChapterTranslation', () => ({
   useChapterTranslation: () => ({ onMessage: () => false, onPageReady: () => {}, script: '', keys: [] }),
 }));
 jest.mock('../../main/utils/beforeQuit', () => ({ useBeforeQuit: () => {} }));
-jest.mock('../../main/utils/inAppBrowser', () => ({}));
+const mockOpen = jest.fn(async () => {});
+jest.mock('../../main/utils/inAppBrowser', () => ({ __esModule: true, default: { open: url => mockOpen(url) } }));
 jest.mock('../../main/utils/keyCommands', () => ({ useKeyCommands: () => {}, useEscape: () => {} }));
 jest.mock('../../main/web/pauseNotice', () => ({ noticeUnlessShown: jest.fn() }));
 jest.mock('../../main/web/requestManager', () => () => {});
@@ -192,6 +193,20 @@ beforeEach(begin);
 afterEach(async () => {
   await act(async () => tree.unmount());
   jest.restoreAllMocks();
+});
+
+test('a link tapped in the chapter opens in the browser, and a page that is not the chapter is not heard', async () => {
+  mockOpen.mockClear();
+  await say({ type: 'link', url: 'https://e.example/a' });
+  await say({ type: 'link', url: 'mailto:someone@e.example' });
+  expect(mockOpen.mock.calls).toEqual([['https://e.example/a']]);
+  const from = url => act(async () => page().onMessage({
+    nativeEvent: { url, data: JSON.stringify({ type: 'link', url: 'https://e.example/b' }) },
+  }));
+  await from('https://e.example/a');
+  expect(mockOpen).toHaveBeenCalledTimes(1);
+  await from('about:blank');
+  expect(mockOpen).toHaveBeenCalledTimes(2);
 });
 
 test('a paper covers everything at once, one for the light theme of the app and one for the dark ones', async () => {

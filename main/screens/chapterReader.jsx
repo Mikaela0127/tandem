@@ -568,6 +568,8 @@ const ChapterReader = ({
   const handleMessage = useCallback(
     (event) => {
       try {
+        // Not from the chapter, whose page has no address of the web.
+        if (/^https?:/i.test(event.nativeEvent.url ?? '')) return;
         const data = JSON.parse(event.nativeEvent.data);
         // Tandem: translation messages (tr:*) are handled, and never logged, there.
         if (translation.onMessage(data)) return;
@@ -596,6 +598,9 @@ const ChapterReader = ({
             }
             break;
           }
+          case 'link':
+            openExternal(data.url);
+            break;
           case 'restored': {
             if (data.key === chapterKey) {
               pendingPositionRef.current = null;
@@ -704,6 +709,7 @@ const ChapterReader = ({
     },
     [
       onProgressUpdate,
+      openExternal,
       toggleBars,
       sides,
       showTapHint,

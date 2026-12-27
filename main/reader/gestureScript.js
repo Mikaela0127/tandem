@@ -101,10 +101,13 @@ export const gestureScript = `
     }
 
     document.addEventListener('click', function (e) {
-      const within = e.target.closest('a[href^="#"]');
-      if (within) {
+      const link = e.target.closest('a[href]');
+      if (link) {
         e.preventDefault();
-        tdmGoWithin(within);
+        // The page itself goes nowhere: while the app is busy Android would not wait for its
+        // answer, and the page there would get the reader's scripts.
+        if (link.getAttribute('href')[0] === '#') tdmGoWithin(link);
+        else tdmTell({ type: 'link', url: link.href });
         return;
       }
       if (e.target.closest(TDM_CONTROLS)) return;
