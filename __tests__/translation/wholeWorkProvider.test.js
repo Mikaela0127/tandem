@@ -110,3 +110,85 @@ describe('a job that an error of the provider has paused', () => {
     await reaches('done');
   });
 });
+
+describe('the provider of a job', () => {
+  // The app goes to the background while the job's first request is out, and comes back.
+  const awayAtFirst = async meanwhile => {
+    let come;
+    const answer = new Promise(resolve => (come = resolve));
+    mockEngine.answer = () => (mockEngine.sent.length === 1 ? answer : Promise.resolve());
+    return async () => {
+      await until(() => mockEngine.sent.length === 1);
+      meanwhile();
+      wholeWorkJobs.setActive(false);
+      come();
+      await new Promise(r => setTimeout(r, 5));
+      wholeWorkJobs.setActive(true);
+    };
+  };
+  const engines = () => mockEngine.sent.map(s => s.split(' ')[0]);
+
+  it('stays the one that the reader has accepted when the app comes back', async () => {
+    const away = await awayAtFirst(() => use('dear', CHEAP, DEAR));
+    await start(CHEAP, ['1', '2', '3']);
+    await away();
+    await reaches('done');
+    expect(new Set(engines())).toEqual(new Set(['cheap']));
+    expect(await job()).toMatchObject({ providerId: 'deepseek', model: 'deepseek-flash' });
+  });
+
+  it('stays the same for a job that waits its turn', async () => {
+    const away = await awayAtFirst(() => undefined);
+    await start(CHEAP, ['1']);
+    work += 1;
+    await start(CHEAP, ['2']);
+    use('dear', CHEAP, DEAR);
+    await away();
+    await reaches('done');
+    expect(new Set(engines())).toEqual(new Set(['cheap']));
+  });
+
+  it('is the one in use when the reader resumes the job, and stays that one', async () => {
+    mockEngine.answer = async () => {
+      throw new TranslationError('quota');
+    };
+    await start(CHEAP, ['1', '2']);
+    await reaches('paused');
+    use('dear', CHEAP, DEAR);
+    mockEngine.sent = [];
+    const away = await awayAtFirst(() => use('cheap', CHEAP, DEAR));
+    await resume();
+    await away();
+    await reaches('done');
+    expect(new Set(engines())).toEqual(new Set(['dear']));
+  });
+
+  it.each([
+    ['removed', () => use('dear', DEAR)],
+    ['given another model', () => use('cheap', { ...CHEAP, model: 'deepseek-pro' }, DEAR)],
+  ])('pauses the job when it was %s meanwhile, until the reader resumes it', async (_, change) => {
+    const away = await awayAtFirst(change);
+    await start(CHEAP, ['1', '2']);
+    await away();
+    await reaches('paused');
+    expect(await job()).toMatchObject({ error: 'changed', model: 'deepseek-flash' });
+    expect(mockEngine.sent).toHaveLength(1);
+    await resume();
+    await reaches('done');
+    expect((await job()).model).not.toBe('deepseek-flash');
+  });
+
+  it('is asked for when none is in use any more', async () => {
+    const away = await awayAtFirst(() => use(null));
+    await start(CHEAP, ['1', '2']);
+    await away();
+    await reaches('paused');
+    expect((await job()).error).toBe('provider');
+    await resume();
+    await reaches('paused');
+    expect((await job()).error).toBe('provider');
+    use('dear', DEAR);
+    await resume();
+    await reaches('done');
+  });
+});

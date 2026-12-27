@@ -1170,5 +1170,6 @@
   "menu_chapter": "章节",
   "keys_search": "搜索",
   "keys_page_down": "向下翻页",
-  "keys_page_up": "向上翻页"
+  "keys_page_up": "向上翻页",
+  "whole_work_reason_changed": "这项翻译所用的服务或模型已更改或删除。点“继续”改用当前的服务。"
 }

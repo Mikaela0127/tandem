@@ -1112,5 +1112,6 @@
   "menu_chapter": "章節",
   "keys_search": "搜尋",
   "keys_page_down": "向下翻頁",
-  "keys_page_up": "向上翻頁"
+  "keys_page_up": "向上翻頁",
+  "whole_work_reason_changed": "這項翻譯所用的服務或模型已更改或刪除。點「繼續」改用當前的服務。"
 }

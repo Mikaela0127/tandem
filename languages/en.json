@@ -1137,5 +1137,6 @@
   "menu_chapter": "Chapter",
   "keys_search": "Search",
   "keys_page_down": "Down one page",
-  "keys_page_up": "Up one page"
+  "keys_page_up": "Up one page",
+  "whole_work_reason_changed": "The provider or model of this translation was changed or removed. Resume to go on with the one in use."
 }

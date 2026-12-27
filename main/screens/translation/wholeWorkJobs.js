@@ -3,7 +3,9 @@
 
 import { createJobController } from '../../translation/wholeWork/controller';
 import { translationCache } from '../../translation/cacheDb';
-import { activeRuntime } from '../../translation/runtime';
+import { providerIdFor } from '../../translation/cache';
+import { loadTranslationSettings } from '../../translation/configStore';
+import { activeRuntime, runtimeFor } from '../../translation/runtime';
 import { loadGlossary, workContext } from './glossaryShared';
 
 let host = null; // { segments(workId, chapterId, signal), workDAO }
@@ -22,13 +24,18 @@ export const wholeWorkJobs = createJobController({
   // No balance, a refused key, an allowance used up, too many requests: the provider's queue refuses
   // everything after these until it is told to go on. Not while it only waits as the provider asked.
   async asked() {
-    const scheduler = (await activeRuntime())?.scheduler;
-    if (['stopped', 'quota'].includes(scheduler?.state().status)) scheduler.resume();
-  },
-  // The active provider when the job (re)starts; the job keeps its own target.
-  async prepare(job) {
     const rt = await activeRuntime();
     if (!rt) return null;
+    if (['stopped', 'quota'].includes(rt.scheduler.state().status)) rt.scheduler.resume();
+    return { providerId: rt.providerId, model: rt.config.model };
+  },
+  // The provider whose price the reader accepted, also when another is in use by now: this is asked
+  // again whenever the app comes back to the front. The job keeps its own target too.
+  async prepare(job) {
+    const { configs, activeId } = await loadTranslationSettings();
+    const own = configs.filter(c => providerIdFor(c) === job.providerId && c.model === job.model);
+    const rt = await runtimeFor((own.find(c => c.id === activeId) ?? own[0])?.id ?? null);
+    if (!rt) return activeId == null ? null : 'changed';
     const { tags, ...work } = await workContext(host?.workDAO, job.workId, '');
     const glossary = await loadGlossary(job.workId, tags);
     return {

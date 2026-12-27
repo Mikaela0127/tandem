@@ -59,7 +59,7 @@ async function setup(opts: { gate?: boolean; noProvider?: boolean } = {}) {
     db: async () => db,
     now: () => 50,
     sleep: async () => undefined,
-    asked: async () => undefined,
+    asked: async () => ({ providerId: 'p1', model: 'm1' }),
     prepare: async () => (opts.noProvider ? null : prepared()),
     segments: async (_w, ch) => {
       fetched.push(ch);
@@ -164,7 +164,7 @@ describe('whole-work controller', () => {
       },
       now: () => 5,
       sleep: async () => undefined,
-      asked: async () => undefined,
+      asked: async () => ({ providerId: 'p1', model: 'm1' }),
       prepare: async () => prepared(),
       segments: async (_w, ch) => {
         fetched.push(ch);
@@ -237,7 +237,7 @@ describe('whole-work controller', () => {
       db: async () => db,
       now: () => 5,
       sleep: async () => undefined,
-      asked: async () => undefined,
+      asked: async () => ({ providerId: 'p1', model: 'm1' }),
       prepare: async () => prepared(),
       segments: async (_w, ch) => {
         fetched.push(ch);
@@ -268,7 +268,7 @@ describe('whole-work controller', () => {
         sleeps.push(ms);
         return new Promise<void>(r => (wakeUp = r));
       },
-      asked: async () => undefined,
+      asked: async () => ({ providerId: 'p1', model: 'm1' }),
       prepare: async () => {
         passes += 1;
         if (breakOnPrepare) broken = true;
@@ -316,7 +316,7 @@ describe('whole-work controller', () => {
         sleeps.push(ms);
         return new Promise<void>(r => (wakeUp = r));
       },
-      asked: async () => undefined,
+      asked: async () => ({ providerId: 'p1', model: 'm1' }),
       prepare: async () => prepared(),
       segments: async (_w, ch) => segs(ch),
     });
