@@ -10,7 +10,7 @@ export function phoneDb() {
     const values = params.map(bind);
     if (st.columns().length) {
       const rows = st.all(...values);
-      return { rows: { length: rows.length, item: i => ({ ...rows[i] }) }, rowsAffected: 0 };
+      return { rows: { length: rows.length, item: i => rows[i] && { ...rows[i] } }, rowsAffected: 0 };
     }
     const r = st.run(...values);
     return {

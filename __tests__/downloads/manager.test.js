@@ -76,6 +76,31 @@ test('the other chapters are downloaded when AO3 fails only once, after a longer
   expect(await getDownloaded('7', 71)).toEqual(['<p>7 71</p>', '']);
 });
 
+test('each failure in a row makes the wait twice as long', async () => {
+  await addToDownloadQueue([71, 72, 73, 74].map(id => item('7', id)));
+  jest.spyOn(Math, 'random').mockReturnValue(0);
+  fetchChapter.mockRejectedValue(OFFLINE);
+  await processQueue();
+  expect(setTimeout.mock.calls.map(([, ms]) => ms)).toEqual([1500, 3000, 6000, 12000]);
+});
+
+test('no chapter is on neither list, whenever the app is ended', async () => {
+  const all = [71, 72, 73, 74, 75, 76, 77];
+  await addToDownloadQueue(all.map(id => item('7', id)));
+  fetchChapter.mockRejectedValue(OFFLINE);
+  const write = AsyncStorage.setItem.getMockImplementation();
+  const lost = [];
+  AsyncStorage.setItem.mockImplementation(async (...given) => {
+    await write(...given);
+    const known = [...(await getDownloadQueue()), ...(await failed())].map(({ chapterId }) => chapterId);
+    lost.push(...all.filter(id => !known.includes(id)));
+  });
+  await processQueue();
+  await processQueue();
+  AsyncStorage.setItem.mockImplementation(write);
+  expect(lost).toEqual([]);
+});
+
 test('nothing more is asked for once AO3 wants a pause', async () => {
   await addToDownloadQueue([item('7', 71), item('7', 72), item('7', 73)]);
   fetchChapter.mockRejectedValue(new RateLimitedError(Date.now() + 60_000, 'https://archiveofourown.org/works/7'));
@@ -95,6 +120,10 @@ test('a chapter that AO3 fails again at each start is told once', async () => {
   expect(fetchChapter).toHaveBeenCalledTimes(3);
   expect(told()).toBe(1);
   expect(await failed()).toHaveLength(1);
+  // That it is gone for good is news.
+  fetchChapter.mockRejectedValue(answer(404));
+  await processQueue();
+  expect(told()).toBe(2);
 });
 
 test('chapters that AO3 fails each time do not keep the others from their turn', async () => {
@@ -155,6 +184,20 @@ test('the summary counts a chapter that has failed before as well', async () => 
   });
 });
 
+test('the notifications count all that failed, and the chapters that are done', async () => {
+  jest.spyOn(i18n, 't').mockImplementation((key, values) => `${key} ${JSON.stringify(values ?? '')}`);
+  const shown = id => notifee.displayNotification.mock.calls.map(([told]) => told).filter(told => told.id === id);
+  await addToDownloadQueue([71, 72, 73].map(id => item('7', id)));
+  await processQueue();
+  expect(shown('download_progress').map(({ body, android: { progress } }) => [body, progress.current, progress.max])).toEqual(
+    [1, 2, 3].map(n => [`notification_downloading_item {"n":${n},"total":3}`, n - 1, 3]),
+  );
+  await addToDownloadQueue([81, 82, 83, 84, 85, 86, 87].map(id => item('8', id)));
+  fetchChapter.mockRejectedValue(OFFLINE);
+  await processQueue();
+  expect(shown('download_summary').at(-1).body).toBe('notification_downloads_result {"done":0,"failed":7}');
+});
+
 test('the queue of a backup that is restored during an outage stays as it is', async () => {
   const restored = [item('2', 21), item('2', 22)];
   await addToDownloadQueue([71, 72, 73, 74, 75, 76].map(id => item('7', id)));
@@ -181,6 +224,58 @@ test('a chapter that is gone fails alone', async () => {
   // Nothing would change at the next try, until the reader asks for it.
   await processQueue();
   expect(fetchChapter).toHaveBeenCalledTimes(2);
+});
+
+test('chapters that are gone do not stop the others: AO3 has answered', async () => {
+  const seven = [71, 72, 73, 74, 75, 76, 77].map(id => item('7', id));
+  await addToDownloadQueue(seven);
+  fetchChapter.mockImplementation(async (workId, chapterId) => {
+    if (chapterId < 76) throw answer(404);
+    return ['<p>text</p>', ''];
+  });
+  await processQueue();
+  expect(await isDownloaded('7', 76)).toBe(true);
+  expect(await failed()).toHaveLength(5);
+  // Those that failed for good stay on their list while the others are tried again.
+  await AsyncStorage.setItem('failedDownloads', JSON.stringify([...(await failed()).slice(1), { ...item('9', 91), waits: true }]));
+  await processQueue();
+  expect((await failed()).map(({ chapterId }) => chapterId).sort()).toEqual([71, 72, 73, 74]);
+  expect(await isDownloaded('9', 91)).toBe(true);
+
+  await addToDownloadQueue(seven.map(({ chapterId }) => item('8', chapterId)));
+  fetchChapter.mockImplementation(async (workId, chapterId) => {
+    if (chapterId < 77) throw answer(chapterId === 75 ? 404 : 502);
+    return ['<p>text</p>', ''];
+  });
+  await processQueue();
+  expect(await isDownloaded('8', 77)).toBe(true);
+});
+
+test('a chapter that is there already does not make an outage look like less', async () => {
+  await downloadChapter('7', 73);
+  fetchChapter.mockClear();
+  fetchChapter.mockRejectedValue(OFFLINE);
+  await addToDownloadQueue([71, 72, 73, 74, 75, 76, 77].map(id => item('7', id)));
+  await processQueue();
+  expect(fetchChapter).toHaveBeenCalledTimes(5);
+});
+
+test('a full phone does not ask AO3 for every chapter', async () => {
+  await addToDownloadQueue([71, 72, 73, 74, 75, 76, 77].map(id => item('7', id)));
+  RNFS.fails = call => {
+    if (call === 'writeFile') throw Object.assign(new Error('ENOSPC'), { code: 'EUNSPECIFIED' });
+  };
+  await processQueue();
+  expect(fetchChapter).toHaveBeenCalledTimes(5);
+  expect(await failed()).toHaveLength(7);
+});
+
+// Both files count as a download: with the styles first, a text cut off by the end of the app would be one.
+test('the text of a chapter is written before its styles', async () => {
+  const written = [];
+  RNFS.fails = (call, path) => { if (call === 'writeFile') written.push(path.split('/').pop()); };
+  await downloadChapter('7', 71);
+  expect(written).toEqual(['71.html', '71.css']);
 });
 
 test('a chapter that cannot be saved has not been downloaded', async () => {

@@ -4,6 +4,7 @@ jest.mock('@react-native-async-storage/async-storage', () =>
 );
 
 import AsyncStorage from '@react-native-async-storage/async-storage';
+import { DeviceEventEmitter } from 'react-native';
 import {
   addFailedDownloads,
   addToDownloadQueue,
@@ -28,15 +29,24 @@ test('a finished download takes only itself off a queue that was replaced meanwh
 });
 
 test('a chapter waits once, however its ids were written', async () => {
-  await AsyncStorage.setItem('downloadQueue', JSON.stringify([item('7?view_adult=true', 71), item(7, '72')]));
-  await addToDownloadQueue([item('7', 71), item('7', 72), item('7', 73)]);
-  expect((await getDownloadQueue()).map(({ workId, chapterId }) => `${workId} ${chapterId}`)).toEqual(['7 71', '7 72', '7 73']);
+  await AsyncStorage.setItem('downloadQueue', JSON.stringify([item(7, 70), item('7?view_adult=true', 71), item(7, '72')]));
+  await addToDownloadQueue([item('7', 71), item('7', 72), item('7', 73), item('7', 73)]);
+  expect((await getDownloadQueue()).map(({ workId, chapterId }) => `${workId} ${chapterId}`)).toEqual(['7 70', '7 71', '7 72', '7 73']);
   expect(await isQueued(item('7', 72))).toBe(true);
-  await removeDownloads([item('7', 71), item('7', 72)]);
+  await removeDownloads([item('7', 70), item('7', 71), item('7', 72)]);
   expect(await getDownloadQueue()).toEqual([item('7', 73)]);
+  await AsyncStorage.setItem('failedDownloads', JSON.stringify([item('7', '72')]));
+  await forgetFailedDownloads(72);
+  expect(await AsyncStorage.getItem('failedDownloads')).toBe('[]');
 });
 
 test('changes that are made at the same time are all kept', async () => {
+  // A phone takes its time to store.
+  const write = AsyncStorage.setItem.getMockImplementation();
+  AsyncStorage.setItem.mockImplementation(async (...given) => {
+    await new Promise(setImmediate);
+    return write(...given);
+  });
   await AsyncStorage.setItem('downloadQueue', JSON.stringify([item('1', 1), item('1', 2)]));
   await Promise.all([
     addToDownloadQueue(item('2', 21)),
@@ -55,6 +65,34 @@ test('changes that are made at the same time are all kept', async () => {
   ]);
   const failed = JSON.parse(await AsyncStorage.getItem('failedDownloads'));
   expect(failed.map(({ chapterId }) => chapterId).sort()).toEqual([2, 3]);
+  AsyncStorage.setItem.mockImplementation(write);
+});
+
+test('the open pages are told of each list by its name, once it is stored', async () => {
+  for (const how of ['warn', 'error']) jest.spyOn(console, how).mockImplementation(() => {});
+  await AsyncStorage.clear();
+  DeviceEventEmitter.emit.mockClear();
+  AsyncStorage.setItem.mockRejectedValueOnce(new Error('database or disk is full'));
+  await addToDownloadQueue(item('7', 70));
+  expect(DeviceEventEmitter.emit).not.toHaveBeenCalled();
+  // That one failed does not stop the changes after it.
+  await addToDownloadQueue(item('7', 71));
+  await addFailedDownloads([item('7', 72)], 'gone', false);
+  await forgetFailedDownloads(72);
+  await removeDownloads([item('7', 71)]);
+  expect(DeviceEventEmitter.emit.mock.calls).toEqual([
+    ['queue_updated', [item('7', 71)]],
+    ['failures_updated', [expect.objectContaining(item('7', 72))]],
+    ['failures_updated', []],
+    ['queue_updated', []],
+  ]);
+});
+
+test('a list that is none is replaced', async () => {
+  jest.spyOn(console, 'error').mockImplementation(() => {});
+  await AsyncStorage.setItem('downloadQueue', '{"a broken');
+  await addToDownloadQueue(item('7', 71));
+  expect(await getDownloadQueue()).toEqual([item('7', 71)]);
 });
 
 test('a list that cannot be read once is not taken for an empty one', async () => {

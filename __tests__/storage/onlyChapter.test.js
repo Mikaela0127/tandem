@@ -68,6 +68,8 @@ const read = (ids, downloadOnUpdate = false) => {
   getUrl.mockImplementation(async url => (url.includes('/navigate') ? index(ids) : page(ids)));
   return fetchWorkFromWorkID('7', daos.work, daos.chapter, true, downloadOnUpdate);
 };
+const full = () =>
+  mockLibrary.raw.exec("CREATE TRIGGER full BEFORE INSERT ON chapters BEGIN SELECT RAISE(ABORT, 'disk full'); END");
 const stored = async () => (await daos.chapter.getChaptersForWork('7')).map(({ id }) => id);
 const places = async () => (await daos.progress.getProgressList('7')).map(({ chapterID, progress }) => [chapterID, progress]);
 const translated = async id =>
@@ -83,6 +85,7 @@ let TRANSLATION;
 beforeEach(async () => {
   for (const how of ['log', 'warn', 'error']) jest.spyOn(console, how).mockImplementation(() => {});
   await database.close();
+  forgetNames();
   mockLibrary = phoneDb();
   mockFiles.clear();
   mockSettings = {};
@@ -132,7 +135,7 @@ test('what an older version left behind comes back, but not over what was read a
   translate(-7, 'h2', 'only there');
   translate(71, 'h1', 'new');
   await read([71, 72]);
-  expect(await daos.progress.get('7', 71)).toBe(0.2);
+  expect(await places()).toEqual([[71, 0.2]]);
   expect((await translated(71)).sort()).toEqual(['new', 'only there']);
 });
 
@@ -192,16 +195,39 @@ describe('a reader that stays open while the second chapter comes', () => {
     await writeTranslations(translations, key, [segment(1, 'after-1')], meta);
     expect(await translated(71)).toEqual(['before-1', 'after-1']);
     expect([...(await lookupChapter(translations, key)).keys()]).toEqual(['before-1', 'after-1']);
+    // Translated again, and paid for.
+    await writeTranslations(translations, key, [{ ...segment(0, 'before-1'), translation: 'again' }], { ...meta, now: 5, replaceOlderThan: 4 });
+    expect((await lookupChapter(translations, key)).get('before-1').translation).toBe('again');
   });
 
   test('goes on as before when the chapters cannot be stored', async () => {
     await read([71]);
     await daos.progress.set('7', -7, 0.2);
-    mockLibrary.raw.exec("CREATE TRIGGER full BEFORE INSERT ON chapters BEGIN SELECT RAISE(ABORT, 'disk full'); END");
+    full();
     expect(await read([71, 72])).toBeNull();
     expect(await daos.progress.getPosition('7', -7)).toMatchObject({ progress: 0.2 });
     await daos.progress.set('7', -7, 0.3);
     expect(await places()).toEqual([[-7, 0.3]]);
+  });
+
+  test('keeps the new id when a later refresh cannot be stored', async () => {
+    await read([71]);
+    await read([71, 72]);
+    full();
+    expect(await read([71, 72, 73])).toBeNull();
+    await daos.progress.set('7', -7, 0.9);
+    expect(await places()).toEqual([[71, 0.9]]);
+  });
+
+  // Its cache was cleared meanwhile, so the work is stored as if it were new.
+  test('is one of the only chapter when the work has one again', async () => {
+    await read([71]);
+    await read([71, 72]);
+    mockLibrary.raw.exec('DELETE FROM chapters; DELETE FROM works');
+    await read([71]);
+    await daos.progress.set('7', -7, 0.4);
+    expect(await stored()).toEqual([-7]);
+    expect(await places()).toEqual([[-7, 0.4]]);
   });
 
   test('is not taken for one of a library that is restored afterwards', async () => {
@@ -232,6 +258,22 @@ describe('what waits for its download', () => {
     await read([71, 72]);
     expect(await list('downloadQueue')).toEqual([item(71), other]);
     expect(await list('failedDownloads')).toEqual([other, item(71, { waits: true })]);
+  });
+
+  // A download that starts in between would ask AO3 for a text that is there.
+  test('has the new id only when the text has it', async () => {
+    await read([71]);
+    FILES.forEach(type => mockFiles.set(`/doc/CO3/downloads/7/-7.${type}`, type));
+    await AsyncStorage.setItem('downloadQueue', JSON.stringify([item(-7)]));
+    const write = AsyncStorage.setItem.getMockImplementation();
+    const seen = [];
+    AsyncStorage.setItem.mockImplementation((key, value) => {
+      if (value.includes('71')) seen.push(files(71));
+      return write(key, value);
+    });
+    await read([71, 72]);
+    AsyncStorage.setItem.mockImplementation(write);
+    expect(seen).toEqual([FILES]);
   });
 
   test('is not downloaded twice when new chapters are downloaded as well', async () => {
@@ -284,15 +326,15 @@ test('a text that the chapter has under its new id too is gone when the reader d
   await read([71, 72]);
   expect(files(71)).toEqual(FILES);
   await deleteDownloaded('7', 71);
-  await fetchWorkFromWorkID('7', daos.work, daos.chapter);
+  await read([71, 72]);
   expect(files(71)).toEqual([undefined, undefined]);
 });
 
 test('the page of updates names the chapter by its new id', async () => {
   await read([71]);
-  mockLibrary.raw.exec("INSERT INTO updates (workId, chapterNumber, chapterID, date) VALUES ('7', 1, -7, 1)");
+  mockLibrary.raw.exec("INSERT INTO updates (workId, chapterNumber, chapterID, date) VALUES ('7', 1, -7, 1), ('7', 2, 72, 1)");
   await read([71, 72]);
-  expect(mockLibrary.raw.prepare('SELECT chapterID FROM updates').all().map(row => row.chapterID)).toEqual([71]);
+  expect(mockLibrary.raw.prepare('SELECT chapterID FROM updates ORDER BY id').all().map(row => row.chapterID)).toEqual([71, 72]);
 });
 
 test('a chapter put before the only one does not get what belongs to that', async () => {
@@ -351,11 +393,22 @@ test('a work whose chapters AO3 does not name now keeps those it has', async () 
   expect(await stored()).toEqual([71, 72]);
 });
 
-test('a work of one chapter costs one request', async () => {
+test('a work costs one request, whether it has one chapter or several', async () => {
   await read([71]);
   await read([71]);
   expect(await stored()).toEqual([-7]);
   expect(getUrl).toHaveBeenCalledTimes(2);
+  await read([71, 72]);
+  expect(getUrl).toHaveBeenCalledTimes(3);
+});
+
+// A preference of the reader's account.
+test('the chapters are asked for when AO3 shows the work as a whole, without a window in the background', async () => {
+  const whole = page([71, 72]).replace(/<select.*<\/select>/, '');
+  getUrl.mockImplementation(async url => (url.includes('/navigate') ? index([71, 72]) : whole));
+  await fetchWorkFromWorkID('7', daos.work, daos.chapter, true, false, true);
+  expect(await stored()).toEqual([71, 72]);
+  expect(getUrl.mock.calls.map(([, noWebview]) => noWebview)).toEqual([true, true]);
 });
 
 test('files whose move was cut off are moved the next time', async () => {
@@ -407,7 +460,9 @@ test('a paused translation of the whole work goes on with the chapter it had', a
 
 test('a work that can keep nothing is saved all the same', async () => {
   await read([71]);
+  await AsyncStorage.setItem('downloadQueue', JSON.stringify([{ workId: '7', chapterId: -7 }]));
   jest.spyOn(translations, 'sqlBatch').mockRejectedValue(new Error('disk'));
+  AsyncStorage.setItem.mockRejectedValueOnce(new Error('disk'));
   expect((await read([71, 72])).chapters).toHaveLength(2);
 });
 
@@ -431,7 +486,7 @@ test.each([['only', false], ['also', true]])('such a work is one again at the ne
     INSERT INTO history (workId, date, chapter) VALUES ('${LINK}', 1, 0);
     INSERT INTO kudo_history (workId, date) VALUES ('${LINK}', 1);
     INSERT INTO updates (workId, chapterNumber, chapterID, date) VALUES ('${LINK}', 2, 72, 1);
-    INSERT INTO glossary (name, scope, scope_key, updated_at) VALUES ('Names', 'work', '${LINK}', 1), ('All', 'global', NULL, 1);`);
+    INSERT INTO glossary (name, scope, scope_key, updated_at) VALUES ('Names', 'work', '${LINK}', 1), ('All', 'global', NULL, 1), ('Others', 'work', '8', 1);`);
   await database.close();
   await database.open();
   const of = (table, column = 'workId') => db.prepare(`SELECT ${column} AS id FROM ${table} ORDER BY 1`).all().map(({ id }) => id);
@@ -439,7 +494,7 @@ test.each([['only', false], ['also', true]])('such a work is one again at the ne
   expect(of('library')).toEqual(['7', '8']);
   expect(of('chapters')).toEqual(['7', '7', '8']);
   for (const table of ['progress_entries', 'last_read', 'history', 'kudo_history', 'updates']) expect([table, of(table)]).toEqual([table, ['7']]);
-  expect(of('glossary', 'scope_key')).toEqual([null, '7']);
+  expect(of('glossary', 'scope_key')).toEqual([null, '7', '8']);
 });
 
 // CO3 counts its versions too: its library can have this version's number without the tables of the word lists.

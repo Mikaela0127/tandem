@@ -84,7 +84,7 @@ export async function removeDownloads(items) {
   }
 }
 
-// `waits`: AO3 or the network failed, not the chapters. They are tried again with the next downloads.
+// `waits`: AO3, the network or the phone failed, not the chapters. They are tried again with the next downloads.
 export async function addFailedDownloads(items, reason, waits) {
   const failures = items.map(item => ({ ...item, failedAt: Date.now(), reason, waits }));
   try {

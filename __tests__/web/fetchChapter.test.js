@@ -120,13 +120,13 @@ describe("a work's own CSS", () => {
   const ways = [['read from AO3', fetched], ['downloaded', downloaded]];
 
   test.each(ways)('what it gives a look of its own is marked, for the text settings to leave alone (%s)', async (_, open) => {
-    const css = '#workskin .sms, #workskin p.Letter:first-child { padding: .5em; } #workskin .userstuff p { margin: 1.5em; }';
+    const css = '#workskin .sms, #workskin p.Letter:first-child, .-big { padding: .5em; } #workskin .userstuff p { margin: 1.5em; }';
     const text =
       '<div class="userstuff"><p align="left" class="you sms">.sms class="sms"</p><p class="MsoNormal">a</p>' +
-      '<div class="Letter" align="left"><p>b</p></div><p class="letter smsx">c</p><p>d</p></div>';
+      '<div class="Letter" align="left"><p>b</p></div><p class="letter smsx" title="sms">c</p><p class="-big">d</p></div>';
     expect(await open(text, css)).toContain(
       '<div class="userstuff" data-tdm-own=""><p align="left" class="you sms" data-tdm-own="">.sms class="sms"</p><p class="MsoNormal">a</p>' +
-        '<div class="Letter" data-tdm-own="" align="left"><p>b</p></div><p class="letter smsx">c</p><p>d</p></div>',
+        '<div class="Letter" data-tdm-own="" align="left"><p>b</p></div><p class="letter smsx" title="sms">c</p><p class="-big" data-tdm-own="">d</p></div>',
     );
     // The <font> goes, what is in it stays.
     expect(await open('<font color="red"><p class="sms">a</p></font>', css)).toContain('<p class="sms" data-tdm-own="">a</p>');
@@ -192,7 +192,7 @@ describe('the page a chapter is fetched from', () => {
   });
 
   test("by that id it is the oldest chapter's, also when the author has put another before it since", async () => {
-    const menu = ids => `<select id="selected_id">${ids.map((id, i) => `<option value="${id}">${i + 1}. Part</option>`).join('')}</select>`;
+    const menu = ids => `<select id="selected_id"><option value="">All</option>${ids.map((id, i) => `<option value="${id}">${i + 1}. Part</option>`).join('')}</select>`;
     const answer = ids => async url => {
       const shown = /chapters\/(\d+)/.exec(url)?.[1] ?? ids[0];
       return `<html><body>${menu(ids)}<div id="workskin"><p>Text of ${shown}</p></div></body></html>`;

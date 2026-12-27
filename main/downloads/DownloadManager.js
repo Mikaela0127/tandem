@@ -10,7 +10,7 @@ import { failureKind, isAboutWork } from '../web/updateScope';
 
 const CHANNEL_ID = 'download_channel';
 const NOTIFICATION_ID = 'download_progress';
-// AO3 or the network failing so many chapters in a row is down: the rest would fail too.
+// AO3, the network or a phone that fails so many chapters in a row is down or full: the rest would fail too.
 const MAX_FAILURES_IN_A_ROW = 5;
 
 let isProcessing = false;
@@ -18,7 +18,7 @@ let isProcessing = false;
 // Helper function for the delay
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
-// `failures`: how often AO3 or the network has just failed. Each time there is twice as long to wait.
+// `failures`: how often AO3, the network or the phone has just failed. Each time there is twice as long to wait.
 async function downloadTask(item, failures) {
   try {
     const minDelay = 1500;

@@ -437,7 +437,7 @@ describe('a page whose process the system has ended', () => {
 });
 
 // With the dates of the chapters shown, the only chapter of a work has an id of its own.
-test.each([[1, { singleChapter: true, workOrChapterId: '7' }], [3, { singleChapter: false, workOrChapterId: 71 }]])(
+test.each([[1, { singleChapter: true, workOrChapterId: '7' }], [2, { singleChapter: false, workOrChapterId: 71 }]])(
   'the comments of a work with %i chapters are its own',
   async (totalChapters, asked) => {
     await open(NOTHING, { chapterID: 71, totalChapters, panels: { ...PANELS, right: { ...PANEL, what: 'comments', where: 'over' } } });
