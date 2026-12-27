@@ -82,7 +82,11 @@ jest.doMock('../../main/screens/GlobalSearchScreen', () => 'Search');
 jest.doMock('../../main/screens/Library', () => 'Library');
 jest.doMock('../../main/screens/Update', () => 'Update');
 jest.doMock('../../main/storage/Backups', () => ({ finishInterruptedRestore: async () => {}, deleteOldTemporaryBackups: () => {} }));
-jest.doMock('../../main/storage/DatabaseManager', () => ({ database: { open: async () => ({}), takeRestoreFinished: () => false } }));
+// What the database waits for before it opens.
+let opening;
+jest.doMock('../../main/storage/DatabaseManager', () => ({
+  database: { open: async () => (await opening, {}), takeRestoreFinished: () => false },
+}));
 jest.doMock('../../main/storage/dao/SettingsDAO', () => ({ SettingsDAO: class { getSettings = async () => ({}); } }));
 jest.doMock('../../main/storage/dao/WorkDAO', () => ({ WorkDAO: class { getAll = async () => []; } }));
 jest.doMock('../../main/storage/jsonSearches', () => ({ setTempPreset: () => {} }));
@@ -213,34 +217,51 @@ describe('a tap on a notification', () => {
     act(async () => told[how]({ type: event, detail: { notification } }));
   const pages = () => over.map(({ name, workId, loadChapter }) => [name, workId, loadChapter]);
 
-  test.each(['inFront', 'behind'])('opens the work at its first new chapter (%s)', async how => {
+  test.each(['inFront', 'behind'])('opens the work at its first new chapter, over what was on show (%s)', async how => {
+    await type('tea');
+    over = [{ name: 'Reader', workId: '4' }];
     await tap(newChapters, { how });
-    expect(pages()).toEqual([['Work', '5', 15]]);
-    // Back leads to where the reader was.
-    expect(shown()).toEqual(['Library', '']);
+    expect(pages()).toEqual([['Reader', '4', undefined], ['Work', '5', 15]]);
+    expect(shown()).toEqual(['Search', 'tea']);
   });
 
   test('waits for the library when it starts the app, and is followed once', async () => {
     act(() => tree.unmount());
     await tap(newChapters, { how: 'behind' });
-    expect(pages()).toEqual([]);
+    let open;
+    opening = new Promise(resolve => (open = resolve));
     await start();
+    expect(pages()).toEqual([]);
+    await act(async () => open());
     expect(pages()).toEqual([['Work', '5', 15]]);
+    expect(over[0].workDAO).toBeTruthy();
     act(() => tree.unmount());
     await start();
     expect(pages()).toHaveLength(1);
   });
 
+  test('opens nothing hours later, when the reader left before the library was open', async () => {
+    act(() => tree.unmount());
+    await tap(newChapters, { how: 'behind' });
+    const later = jest.spyOn(Date, 'now').mockReturnValue(Date.now() + 3600 * 1000);
+    await start();
+    later.mockRestore();
+    expect(pages()).toEqual([]);
+  });
+
   test.each(['updateComplete', 'group_summary'])('about all works leads to the updates (%s)', async id => {
     await tap(newChapters);
+    act(() => tree.root.findByProps({ accessibilityLabel: 'component_side_menu_title' }).props.onPress());
+    const menu = () => tree.root.find(({ props }) => 'isOpen' in props).props.isOpen;
+    expect(menu()).toBe(true);
     await tap({ id });
     expect(pages()).toEqual([]);
     expect(place().type).toBe('Update');
-    // Who is there already sees the new ones, too: the page reads its list as it opens.
-    const before = place();
+    expect(menu()).toBe(false);
+    // Who is there already sees the new ones, too: this has the page read its list again.
+    const { newsTaps } = place().props;
     await tap({ id });
-    expect(place().type).toBe('Update');
-    expect(place()).not.toBe(before);
+    expect(place().props.newsTaps).not.toBe(newsTaps);
   });
 
   test('about anything else only opens the app', async () => {

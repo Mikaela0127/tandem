@@ -35,6 +35,7 @@ const UpdateScreen = ({
   openTagSearch,
   databaseObj,
   chapterDAO,
+  newsTaps,
 }) => {
   const [updates, setUpdates] = useState([]);
   const [loading, setLoading] = useState(true);
@@ -50,9 +51,10 @@ const UpdateScreen = ({
 
   const { t } = useTranslation();
 
+  // Also when a tap on a notification leads here with the page on show.
   useEffect(() => {
     loadUpdates();
-  }, [updateDAO]);
+  }, [updateDAO, newsTaps]);
 
   const loadUpdates = async () => {
     try {
@@ -248,6 +250,8 @@ const UpdateScreen = ({
       </View>
 
       <ScrollView
+        // Then from the top, where the new ones are.
+        key={newsTaps}
         style={styles.scrollView}
         {...kept.props}
         ref={kept.list}

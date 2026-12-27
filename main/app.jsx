@@ -757,8 +757,8 @@ const App = () => {
     initializeApp();
   }, []);
 
-  // Changes with every tap that leads to the updates: that page reads its list as it opens.
-  const [updatesOpened, setUpdatesOpened] = useState(0);
+  // Grows with every tap that leads to the updates, which then read their list again.
+  const [newsTaps, setNewsTaps] = useState(0);
   const followTap = useRef(null);
   followTap.current = ({ id, data }) => {
     if (data?.action === 'OPEN_WORK') {
@@ -766,7 +766,8 @@ const App = () => {
       navigation.push('Work', { ...screenProps, workId: data.workId, loadChapter: data.chapterNumber - 1 });
     } else if (id === 'updateComplete' || id === 'group_summary') {
       Keyboard.dismiss();
-      setUpdatesOpened(count => count + 1);
+      setIsSideMenuOpen(false);
+      setNewsTaps(count => count + 1);
       goTo('update');
     }
   };
@@ -1006,7 +1007,7 @@ const App = () => {
       case 'library':
         return <LibraryScreen {...screenProps} />;
       case 'update':
-        return <UpdateScreen key={updatesOpened} {...screenProps} />;
+        return <UpdateScreen {...screenProps} newsTaps={newsTaps} />;
       case 'browse':
         return <BrowseScreen {...screenProps} onSearchPanel={setNavigationCovered} />;
       case 'history':

@@ -141,7 +141,9 @@ it('announces only the chapters posted since the work was saved', async () => {
   ao3Has(5);
   await run();
   expect(all('SELECT chapterNumber FROM updates').map(u => u.chapterNumber)).toEqual([4, 5]);
-  expect(shown()).toContain('work_7');
+  // What a tap on it needs (app.jsx).
+  const { data } = notifee.displayNotification.mock.calls.map(([n]) => n).find(({ id }) => id === 'work_7');
+  expect(data).toEqual({ action: 'OPEN_WORK', workId: '7', chapterNumber: 4 });
   // The setting "download on update" is for new chapters, not for the three old ones.
   expect(addToDownloadQueue.mock.calls).toEqual([
     [[{ workId: '7', chapterId: 73 }, { workId: '7', chapterId: 74 }]],
