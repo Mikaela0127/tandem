@@ -332,6 +332,12 @@ describe('the button to read', () => {
   });
 });
 
+// A chapter opened from the history, an update or a link lies on this page before the page is
+// drawn: a StatusBar here would come after the reader's, and win.
+test('the status bar is left to the app, and to the reader on top', () => {
+  expect(tree.root.findAllByType('StatusBar').length).toBe(0);
+});
+
 test('nothing of it hides behind a button any more', () => {
   expect(button('Add to Library')).toBeDefined();
   expect(button('More Info')).toBeUndefined();

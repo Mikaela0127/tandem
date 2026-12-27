@@ -15,7 +15,6 @@ import {
   Pressable,
   ScrollView,
   RefreshControl,
-  StatusBar,
   StyleSheet,
   Text,
   TouchableOpacity,
@@ -1916,7 +1915,6 @@ const ChapterInfoScreen = ({ route }) => {
         { backgroundColor: currentTheme.backgroundColor },
       ]}
     >
-      <StatusBar backgroundColor={currentTheme.headerBackground} />
       <View
         style={[
           styles.header,
