@@ -1,5 +1,6 @@
 import { extractPaginationInfo, listOnPage } from './fetchWorks';
 import getUrl from '../requestManager';
+import { tagAddress } from '../other/tagAddress';
 
 
 function buildTagSearchParams(filters = {}, page = 1) {
@@ -185,9 +186,8 @@ export async function fetchTagWorks(tagName, filters = {}, page = 1) {
   }
 
   try {
-    const encodedTag = encodeURIComponent(tagName.replace(/\//g, '*s*').replace(/\./g, '*d*'));
     const params = buildTagSearchParams(filters, page);
-    const url = `https://archiveofourown.org/tags/${encodedTag}/works?${params.toString()}`;
+    const url = `${tagAddress(tagName)}/works?${params.toString()}`;
 
     console.log(`Fetching tag works from: ${url}`);
     const response = await getUrl(url);

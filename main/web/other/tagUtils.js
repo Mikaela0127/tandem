@@ -1,4 +1,5 @@
 import getUrl from '../requestManager';
+import { tagAddress } from './tagAddress';
 
 let DomParser = require('react-native-html-parser').DOMParser;
 
@@ -7,8 +8,7 @@ export async function checkTagCanonical(tagName) {
     throw new Error('checkTagCanonical: tagName is required');
   }
 
-  const encodedTag = encodeURIComponent(tagName.replace(/\//g, '*s*').replace(/\./g, '*d*'));
-  const url = `https://archiveofourown.org/tags/${encodedTag}`;
+  const url = tagAddress(tagName);
 
   console.log(`Checking tag: ${url}`);
 
