@@ -107,6 +107,8 @@ export class ChapterDAO {
         takeBack();
         throw error;
       }
+      // Another refresh of the work can have taken it back meanwhile.
+      if (chapter) nameOnly(workId, chapter.id);
     }
   }
 
