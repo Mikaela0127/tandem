@@ -196,6 +196,13 @@ function lineTexts() {
   return renderer.root.findAll(n => n.type === 'Text' && n.props.numberOfLines === 2).map(n => n.props.children);
 }
 
+// What the line offers; the menu, whose sheet the stand-ins show at all times, has the settings too.
+function lineActions() {
+  return renderer.root
+    .findAll(n => n.type === 'TouchableOpacity' && n.props.hitSlop)
+    .flatMap(n => n.findAll(c => c.type === 'Text').map(c => c.props.children));
+}
+
 beforeAll(() => {
   global.IS_REACT_ACT_ENVIRONMENT = true;
   // Silences react-test-renderer's deprecation notice.
@@ -304,6 +311,32 @@ describe('coming back to the reader', () => {
     await pageReady();
     await focus();
     expect(activeRuntime).not.toHaveBeenCalled();
+  });
+});
+
+describe('the line of a halted chapter', () => {
+  const halted = async kind => {
+    await mount();
+    await pageReady();
+    await act(async () => {
+      sessions[0].halt(Object.assign(new Error('halted'), { kind }));
+      createReaderSession.mock.calls[0][1].onProgress(sessions[0].progress());
+    });
+    expect(lineTexts()).toEqual(['advice halted']);
+  };
+
+  it('offers to go on after too many requests, which no setting changes', async () => {
+    await halted('rate_limit');
+    expect(lineActions()).toEqual(['translation_reader_resume']);
+    await act(async () => pressable('translation_reader_resume').props.onPress());
+    expect(sessions[0].resume).toHaveBeenCalledTimes(1);
+  });
+
+  it('leads to the settings after the others', async () => {
+    await halted('auth');
+    expect(lineActions()).toEqual(['translation_reader_settings']);
+    await act(async () => pressable('translation_reader_settings').props.onPress());
+    expect(mockNavigation.navigate).toHaveBeenCalledWith('TranslationSettings');
   });
 });
 

@@ -199,8 +199,9 @@ const APPLY_CHUNK = 50;
 // Retry rounds for segments a batch did not return (6.2 step 4): batches of half the
 // size, then a quarter, then one segment each; after that the segment is failed.
 const MAX_ATTEMPTS = 4;
-// Halting errors: nothing more is sent until the reader acts (design 4.4, 6.4).
-const HALTING = new Set(['auth', 'payment', 'bad_request', 'not_found', 'quota']);
+// Halting errors: nothing more is sent until the reader acts (design 4.4, 6.4). 'rate_limit' comes
+// only when the scheduler has given up after several pauses, and refuses everything until resume().
+const HALTING = new Set(['auth', 'payment', 'bad_request', 'not_found', 'quota', 'rate_limit']);
 const DECLINING = new Set(['refusal', 'content_filter']);
 
 interface Part {

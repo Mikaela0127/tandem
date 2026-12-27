@@ -229,6 +229,37 @@ describe('reader session', () => {
     expect(t.last()).toMatchObject({ done: 5, error: null });
   });
 
+  test('too many requests for minutes halt the chapter too, and the next one, until resume', async () => {
+    let fail = true;
+    const reply: Reply = req => {
+      if (fail) throw new TranslationError('rate_limit', { status: 429 });
+      return translateAll(req);
+    };
+    // The real queue, which refuses everything after five pauses. They are left out here.
+    const scheduler = createScheduler({ limits: { concurrency: 2, rpm: Infinity }, setTimer: fn => setTimeout(fn, 0) });
+    const t = await setup(reply, undefined, { scheduler });
+    await t.session.onSegments(segsOf(5));
+    for (let i = 0; i < 1000 && t.last().running; i++) await new Promise(r => setTimeout(r, 1));
+    expect(scheduler.state().status).toBe('stopped');
+    expect(t.last()).toMatchObject({ done: 0, failed: 0, running: false });
+    expect(t.last().error?.kind).toBe('rate_limit');
+    expect(t.states('failed')).toEqual([]);
+    const sent = t.requests.length;
+
+    fail = false;
+    const next = await setup(reply, undefined, { db: t.db, scheduler }, { key: { ...KEY, chapterId: 8 } });
+    await next.session.onSegments(segsOf(5, 10));
+    await settle();
+    expect(next.last().error?.kind).toBe('rate_limit');
+    next.session.resume();
+    await settle();
+    expect(next.last()).toMatchObject({ done: 5, error: null });
+    expect(t.requests).toHaveLength(sent);
+    t.session.resume();
+    await settle();
+    expect(t.last()).toMatchObject({ done: 5, error: null });
+  });
+
   test('stop cancels the chapter; resume finishes it', async () => {
     let release: () => void = () => undefined;
     const gate = new Promise<void>(r => (release = r));

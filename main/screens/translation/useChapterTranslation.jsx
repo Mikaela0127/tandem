@@ -473,7 +473,11 @@ export function useChapterTranslation({ webViewRef, workId, chapterID, chapterKe
   } else if (enabled && progress && progress.total > 0) {
     if (progress.error) {
       const advice = adviceFor(progress.error);
-      line = { text: advice.detail ? `${t(advice.key)} ${advice.detail}` : t(advice.key), action: 'settings' };
+      line = {
+        text: advice.detail ? `${t(advice.key)} ${advice.detail}` : t(advice.key),
+        // Too many requests: only waiting helps, and then going on.
+        action: progress.error.kind === 'rate_limit' ? 'resume' : 'settings',
+      };
     } else if (progress.approval) {
       line = { ...estimateLines(estimate, t), action: 'approve' };
     } else if (progress.running) {
