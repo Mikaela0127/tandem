@@ -17,7 +17,9 @@ import { themes } from '../main/utils/themes';
 
 test('recolours an open page in place', () => {
   const vars = {};
-  const links = [{ style: {} }, { style: {} }];
+  const link = box => ({ style: {}, closest: selector => (selector === '.userstuff [data-tdm-own]' ? box : null) });
+  // The last one is in a box that the author gave a look, and so perhaps a colour, of its own.
+  const links = [link(null), link(null), link({})];
   const document = {
     documentElement: { style: { setProperty: (name, value) => (vars[name] = value) } },
     body: { style: { padding: '20px' } },
@@ -32,7 +34,7 @@ test('recolours an open page in place', () => {
       color: theme.textColor,
     });
     expect(vars['--primary-color']).toBe(theme.primaryColor);
-    expect(links.map(link => link.style.color)).toEqual(['var(--primary-color)', 'var(--primary-color)']);
+    expect(links.map(one => one.style.color)).toEqual(['var(--primary-color)', 'var(--primary-color)', undefined]);
   }
 });
 
