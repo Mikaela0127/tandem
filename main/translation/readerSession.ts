@@ -968,6 +968,7 @@ export function createReaderSession(input: SessionInput, deps: SessionDeps): Rea
     if (!s || s.state === 'skipped') return;
     if (s.state === 'pending') return; // queued or in flight already
     if (forced) force.add(seg);
+    asked.add(seg);
     enqueue(s);
     s.byHand = true;
     pump();

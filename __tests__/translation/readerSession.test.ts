@@ -1580,7 +1580,7 @@ describe('approval gate (design 10)', () => {
   });
 });
 
-describe('a stopped chapter whose stale paragraphs the reader has updated', () => {
+describe('a stopped chapter', () => {
   const ONE = { concurrency: 1, batchSegments: 1, batchChars: 2500 };
   // Six paragraphs, of which 1, 3 and 5 are in the cache, made with an older prompt.
   async function stoppedChapter(reply: Reply = translateAll, extra: Partial<SessionDeps> = {}) {
@@ -1599,7 +1599,7 @@ describe('a stopped chapter whose stale paragraphs the reader has updated', () =
     return { ...t, went };
   }
 
-  test('sends these alone, and stays stopped for the rest', async () => {
+  test('sends its stale paragraphs alone when the reader has them updated, and stays stopped for the rest', async () => {
     const t = await stoppedChapter();
     t.session.retranslateStale();
     expect(t.last()).toMatchObject({ running: true, stopped: true });
@@ -1612,7 +1612,7 @@ describe('a stopped chapter whose stale paragraphs the reader has updated', () =
     expect(t.last()).toMatchObject({ done: 6, running: false, stopped: false });
   });
 
-  test('can be stopped again', async () => {
+  test('is stopped again also while they are out', async () => {
     const t = await stoppedChapter(() => new Promise(() => {}));
     t.session.retranslateStale();
     await settle();
@@ -1637,6 +1637,23 @@ describe('a stopped chapter whose stale paragraphs the reader has updated', () =
     expect(asks.map(({ segments }) => segments)).toEqual([3, 3]);
     expect(t.last()).toMatchObject({ approval: { chars: 36, segments: 3 }, stopped: false });
     expect(t.went()).toBe('135');
+  });
+
+  test('translates one paragraph again, and tries a failed one again, when the reader asks for it', async () => {
+    let broken = true;
+    const t = await stoppedChapter(async req => {
+      if (broken) throw new TranslationError('network');
+      return translateAll(req);
+    });
+    t.session.retranslate(3);
+    await settle();
+    expect(t.last()).toMatchObject({ done: 2, failed: 1, stopped: true });
+    broken = false;
+    t.session.retry(3);
+    await settle();
+    expect(t.went()).toBe('33');
+    expect(t.applied().get(3)).toBe('譯Paragraph 3.');
+    expect(t.last()).toMatchObject({ done: 3, failed: 0, running: false, stopped: true });
   });
 
   test('goes on with these alone after an error', async () => {
