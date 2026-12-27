@@ -73,11 +73,11 @@ const NO_RETRY = { limit: 0 };
 
 const goToAccount = () => navigationRef.navigate('Account', {});
 
-// AO3 served a background request signed out, and no signed-in page has been seen
-// for two weeks: the session has ended, so it ends on this phone too (session
-// token, cookies, last-login time). A saved password and the username are kept: a
-// reader with a saved password can sign in again from the notice, anyone else
-// from Account.
+// AO3 served a page signed out that was asked for with the session, and no signed-in
+// page has been seen for two weeks: the session has ended, so it ends on this phone
+// too (session token, cookies, last-login time). A saved password and the username
+// are kept: a reader with a saved password can sign in again from the notice, anyone
+// else from Account.
 let reloginInFlight = false;
 
 async function onLoginStale() {
@@ -135,23 +135,24 @@ export default async function getUrl(url, noWebview = false, { bulk = noWebview,
   const { hostname } = new URL(url);
   const stampBefore = loginStamp();
 
-  const html = await ao3Pacer.run(() => fetchPage(url, hostname, noWebview, bulk), {
+  const { html, from } = await ao3Pacer.run(() => fetchPage(url, hostname, noWebview, bulk), {
     bulk,
     url,
     onBlocked: showPauseNotice,
     signal,
   });
   // What the page shows about the session: a signed-in page renews the stored
-  // time; a signed-out one, from a background request, may end the session here.
+  // time; a signed-out one may end the session here.
   if (hostname === AO3_HOST) {
     noteSessionSeen(html);
     // Not for a request sent before or during a login: it carried the old cookie.
     const sameLogin = stampBefore !== null && stampBefore === loginStamp();
-    if ((noWebview || bulk) && sameLogin) checkStaleLogin(html).catch(error => console.error(error));
+    if (from === 'session' && sameLogin) checkStaleLogin(html).catch(error => console.error(error));
   }
   return html;
 }
 
+// The page and where it is from: the 'session', or the 'webview' with cookies of its own.
 async function fetchPage(url, hostname, noWebview, bulk = false) {
   // A bulk request runs in the background queue: it never waits on a WebView.
   if (bulk || !(Platform.OS === 'ios' || Platform.OS === 'android')) {
@@ -160,7 +161,7 @@ async function fetchPage(url, hostname, noWebview, bulk = false) {
 
   if (!noWebview && await isCFMode(hostname)) {
     console.log(`using webview to fetch ${url}`);
-    return fetchViaWebView(url);
+    return { html: await fetchViaWebView(url), from: 'webview' };
   }
 
   // A timeout is not a sign of Cloudflare (AO3 or the network was slow) and fails like
@@ -185,7 +186,7 @@ async function fetchPage(url, hostname, noWebview, bulk = false) {
     if (kind === 'unclear') {
       // CF mode only once the WebView got the page that ky could not: when AO3 is
       // down it fails too, and the next requests need not go through it.
-      const page = await fetchViaWebView(url, { cfWarning: true });
+      const page = { html: await fetchViaWebView(url, { cfWarning: true }), from: 'webview' };
       await enableCFMode(hostname, CF_MODE_UNCLEAR);
       return page;
     }
@@ -194,12 +195,12 @@ async function fetchPage(url, hostname, noWebview, bulk = false) {
 
   if (html !== null && !isCFChallenge(html)) {
     console.log(`fetched ${url} via ky.`);
-    return html;
+    return { html, from: 'session' };
   }
 
   await enableCFMode(hostname);
   // The WebView load runs in this same pacer slot. A background request never
   // opens it: a hidden WebView would hold the queue, and a challenge needs the reader.
   if (noWebview) throw new CloudflareBlockedError(url);
-  return fetchViaWebView(url, { cfWarning: true });
+  return { html: await fetchViaWebView(url, { cfWarning: true }), from: 'webview' };
 }

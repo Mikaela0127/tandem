@@ -7,8 +7,8 @@
 // builds may have stored milliseconds since 1970.
 
 export const LOGIN_LIFETIME_MS = 14 * 24 * 60 * 60 * 1000;
-// Background requests come in runs (a library update sends one per work): the
-// check reads the keychain at most this often, so the reader is told once.
+// Requests come in runs (a list and the works opened from it, or an update of the
+// library): the check reads the keychain at most this often, so the reader is told once.
 export const CHECK_INTERVAL_MS = 60 * 60 * 1000;
 
 // Milliseconds since 1970 from a stored last-login value, or null when there is
@@ -27,7 +27,8 @@ export function isLoginStale(stored, now) {
   return at !== null && now - at > LOGIN_LIFETIME_MS;
 }
 
-// Returns check(html), run on each page a background request got from AO3. Only a
+// Returns check(html), run on each page that AO3 was asked for with the session: the
+// reader's own and, of the background requests, those that go out with it. Only a
 // page AO3 served signed out can show that the session has ended: on any other
 // page (signed in, a Cloudflare check) nothing is read. On a signed-out page it
 // reads the stored time (getLastLogin) at most once per intervalMs and calls
