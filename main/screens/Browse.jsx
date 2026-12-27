@@ -169,6 +169,14 @@ const BrowseScreen = ({
 
   // The search on show: the list and everything that says what is in it come from its form.
   const { form, number, waiting, ready } = useSearch();
+  // A search begun on a page over this one, by a tag of a work: its works are to be seen, not the
+  // form that was open here.
+  const wasOver = useRef({ number, focused });
+  useEffect(() => {
+    const before = wasOver.current;
+    wasOver.current = { number, focused };
+    if (number !== before.number && !before.focused && searchOpen) closeSearch();
+  });
 
   const [jsonSettings, setJsonSettings] = useState();
 

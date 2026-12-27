@@ -453,6 +453,29 @@ describe('the filter form', () => {
     expect(hidden()).toBe(true);
   });
 
+  test('makes way for the works of a tag tapped on a page over it, and stays for a search of its own', async () => {
+    const hidden = () => tree.root.findByType('AnimatedView').props.accessibilityElementsHidden;
+    const page = () => <BrowseScreen currentTheme={{}} onSearchPanel={() => {}} />;
+    await open();
+    await press('Work Search');
+    await search({ title: 'A' });
+    expect(hidden()).toBe(false);
+    mockOnTop = false;
+    await act(async () => tree.update(page()));
+    expect(hidden()).toBe(false);
+    // The search begins and the page is closed, in one go.
+    await act(async () => {
+      runSearch({ canonicalTagName: 'Fluff' });
+      mockOnTop = true;
+      tree.update(page());
+    });
+    await settle();
+    expect(hidden()).toBe(true);
+    await press('Work Search');
+    await search({ title: 'B' });
+    expect(hidden()).toBe(false);
+  });
+
   test('each of its fields is a condition of its own', async () => {
     await open();
     await search({ canonicalTagName: 'A | B' });
