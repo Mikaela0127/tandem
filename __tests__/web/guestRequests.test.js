@@ -92,8 +92,8 @@ async function openWork() {
   return ao3.sinceThen();
 }
 /** The work is in the library as a list showed it: with the number of its chapters, but none of them. */
-const addFromList = currentChapter =>
-  app.works.add({ id: '7', title: 'A Title', author: 'someone', currentChapter, chapterCount: '?' });
+const addFromList = (currentChapter, author = 'someone') =>
+  app.works.add({ id: '7', title: 'A Title', author, currentChapter, chapterCount: '?' });
 /** The library update looks at the work. */
 const update = () => app.fetchWork('7', app.works, app.chapters, true, false, true, { rethrow: true });
 const download = async id => (await app.fetchChapter('7', id, true))?.[0];
@@ -256,6 +256,12 @@ describe.each(['android', 'ios'])('on %s', platform => {
     await expect(update()).resolves.toBeNull();
     expect(ao3.sinceThen().asked).toEqual([FIRST, AS_READER]);
     expect(await library()).toEqual(before);
+
+    // So does one from a list of which nothing is known that a guest's page could lack.
+    await start({ work: ao3.work });
+    await addFromList('?', 'Anonymous');
+    await expect(update()).resolves.toBeNull();
+    expect(ao3.sinceThen().asked).toEqual([INDEX, FIRST, AS_READER]);
   });
 
   test.each([
