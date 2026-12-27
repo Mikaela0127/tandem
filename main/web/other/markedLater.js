@@ -19,7 +19,7 @@ export async function markForLater(work) {
     const workId = work.id;
     const url = `https://archiveofourown.org/works/${workId}`;
 
-    const pageResponse = await pacedFetch(url, {
+    const pageResponse = await pacedFetch(`${url}?view_adult=true`, {
       credentials: 'include',
       headers: {
         'User-Agent': AO3_USER_AGENT,
