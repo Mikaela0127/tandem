@@ -199,6 +199,34 @@ test.each([
   expect(mockAsked).toBe(0);
 });
 
+// Android starts the app for the check of the library, and may open its screen much later in the same run.
+describe('the screen of the app that opens later in the same run', () => {
+  test.each([['a phone', false], ['a Mac', true]])('tries again what the start could not do, but macOS does not ask twice: %s', async (_name, mac) => {
+    mockMac = mac;
+    signedIn();
+    const { logout } = await start();
+    logout({ sendLogout: never });
+    await turn();
+    mockLock = 'refuses';
+    const { openScreen } = await start();
+    mockLock = 'open';
+    openScreen();
+    await turn();
+    expect(left()).toEqual(mac ? LOGIN : []);
+  });
+
+  test('does the rest of a logout that was refused before', async () => {
+    signedIn();
+    const { logout, openScreen } = await start();
+    mockLock = 'refuses';
+    await logout({ sendLogout: answers }).catch(() => {});
+    mockLock = 'open';
+    openScreen();
+    await turn();
+    expect(left()).toEqual([]);
+  });
+});
+
 describe('a login after the logout', () => {
   test.each([
     ['one that is done', 'open'],
@@ -228,6 +256,30 @@ describe('a login after the logout', () => {
     mockLock = 'open';
     await start();
     expect(left()).toEqual([]);
+  });
+
+  test('that AO3 refuses keeps nothing of what a late answer brings back', async () => {
+    signedIn();
+    const { logout, signIn } = await start();
+    await logout({ sendLogout: answers });
+    await expect(signIn('wrong')).rejects.toThrow('Wrong username or password');
+    mockDevice.cookies.add('old session');
+    await pass(45);
+    expect(left()).toEqual([]);
+  });
+
+  // From the notice that the old one has ended, while the form is filled in, too.
+  test('is kept when another one fails meanwhile', async () => {
+    signedIn();
+    const { logout, signIn, signInAgain } = await start();
+    mockLock = 'refuses';
+    await logout({ sendLogout: answers }).catch(() => {});
+    mockLock = 'open';
+    const kept = signInAgain();
+    await expect(signIn('wrong')).rejects.toBeTruthy();
+    await kept;
+    await pass(60);
+    expect([...mockDevice.cookies]).toEqual(['new session']);
   });
 
   test.each([['a phone', false], ['a Mac', true]])('waits for the start that is still taking the old one out: %s', async (_name, mac) => {
@@ -278,10 +330,13 @@ describe('a login after the logout', () => {
   });
 
   // Android can take the app's screen away and open it again while the scripts go on.
-  test('is not taken out when the screen of the app opens a second time meanwhile', async () => {
+  test.each([['done', 'open'], ['refused', 'refuses']])('is not taken out when the screen of the app opens a second time meanwhile: %s', async (_name, lock) => {
     signedIn();
     const { logout, signIn, openScreen } = await start();
-    await logout({ sendLogout: answers });
+    mockLock = lock;
+    await logout({ sendLogout: answers }).catch(() => {});
+    mockLock = 'open';
+    for (const service of LOGIN) mockDevice.keychain.delete(service);
     const login = signIn('right');
     for (let i = 0; i < 20; i += 1) {
       openScreen();
@@ -291,6 +346,25 @@ describe('a login after the logout', () => {
     await pass(60);
     expect(left()).toEqual(['creds_token', 'new session']);
   });
+});
+
+// The notice that the old one has ended can be answered while the page Account still offers to log out.
+test('a login that is under way when the reader logs out is not kept', async () => {
+  signedIn();
+  const { logout, signInAgain } = await start();
+  mockDevice.cookies.clear();
+  const { pacedFetch } = require('../../main/web/pacedFetch');
+  const answer = pacedFetch.getMockImplementation();
+  pacedFetch.mockImplementationOnce(async (...request) => {
+    await new Promise(done => setTimeout(done, 5000));
+    return answer(...request);
+  });
+  const login = signInAgain().catch(() => 'failed');
+  await pass(1);
+  await logout({ sendLogout: answers });
+  await pass(5);
+  expect(await login).toBe('failed');
+  expect(left()).toEqual([]);
 });
 
 // AO3 shows its form to nobody who is signed in: with its cookie left here every further try would fail.

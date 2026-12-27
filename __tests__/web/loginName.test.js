@@ -13,7 +13,12 @@ jest.mock('../../main/web/pauseNotice', () => ({}));
 jest.mock('../../main/web/requestManager', () => ({ __esModule: true, default: jest.fn() }));
 jest.mock('../../main/web/userAgent', () => ({}));
 jest.mock('../../main/web/account/fetchAuthenticityToken', () => ({ fetchLoginAuthenticityToken: async () => 'form token' }));
-jest.mock('../../main/web/account/logout', () => ({ cancelCookieSweep: async () => {}, forgetLogout: async () => {} }));
+jest.mock('../../main/web/account/logout', () => ({
+  cancelCookieSweep: async () => {},
+  forgetLogout: async () => {},
+  logoutStamp: () => 0,
+  resumeCookieSweep: () => {},
+}));
 jest.mock('../../main/storage/Credentials', () => ({
   deleteCredsPasswd: async () => {},
   getUsername: jest.fn(),

@@ -14,7 +14,7 @@ import { AO3_USER_AGENT } from '../userAgent';
 import { pacedFetch } from '../pacedFetch';
 import { RateLimitedError } from '../ao3Pace';
 import { noticeUnlessShown } from '../pauseNotice';
-import { cancelCookieSweep, forgetLogout } from './logout';
+import { cancelCookieSweep, forgetLogout, logoutStamp, resumeCookieSweep } from './logout';
 import { looksSignedIn, looksSignedOut } from './staleLogin';
 
 export const handleLogin = async (username, password) => {
@@ -80,6 +80,8 @@ const nameOf = (typed, url) => (typed.includes('@') && url.match(/\/users\/([^/?
 export default async function login(username, password) {
   loginsStarted += 1;
   loginsInProgress += 1;
+  const stamp = logoutStamp();
+  let session = null;
   // Whether AO3 may have the reader signed in, though this login does not come through here.
   let stranded = false;
   try {
@@ -113,6 +115,7 @@ export default async function login(username, password) {
       stranded = false;
       throw new Error('Wrong username or password');
     }
+    if (stamp !== logoutStamp()) throw new Error('Logged out meanwhile');
 
     // Extract the session cookie from the response headers
     const setCookieHeader = response.headers.get('set-cookie');
@@ -129,7 +132,8 @@ export default async function login(username, password) {
           const sessionMatch = trimmedCookie.match(/session=([^;]+)/);
           if (sessionMatch) {
             stranded = false;
-            return { token: sessionMatch[1], name: nameOf(username, response.url) };
+            session = { token: sessionMatch[1], name: nameOf(username, response.url) };
+            return session;
           }
         }
       }
@@ -155,6 +159,7 @@ export default async function login(username, password) {
   } finally {
     // AO3 shows its form to nobody who is signed in: with its cookies left, every further try would fail.
     if (stranded) await deleteCredsToken().catch(() => {});
+    if (!session) resumeCookieSweep();
     loginsInProgress -= 1;
   }
 }
