@@ -813,5 +813,6 @@
   "menu_chapter": "Chapitre",
   "keys_search": "Rechercher",
   "keys_page_down": "Page suivante",
-  "keys_page_up": "Page précédente"
+  "keys_page_up": "Page précédente",
+  "whole_work_reason_changed": "Le service ou le modèle de cette traduction a été modifié ou supprimé. Reprenez-la pour continuer avec celui qui est utilisé actuellement."
 }
