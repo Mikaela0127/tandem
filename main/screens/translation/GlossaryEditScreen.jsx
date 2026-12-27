@@ -9,6 +9,7 @@ import { useTranslation } from 'react-i18next';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { AppContext } from '../../app';
 import { IS_TABLET } from '../../utils/tablet';
+import { useStillHere } from '../../utils/useStillHere';
 import { useTextScale } from '../../utils/windowSize';
 import { switchColors } from '../../utils/tokens';
 import { formatGlossaryText } from '../../translation/glossary/textFormat';
@@ -24,6 +25,7 @@ export default function GlossaryEditScreen() {
   const { currentTheme: theme } = useContext(AppContext);
   const { t } = useTranslation();
   const navigation = useNavigation();
+  const stillHere = useStillHere();
   const params = useRoute().params ?? {};
   const work = params.workId ? { id: String(params.workId), title: params.workTitle, tags: params.tags ?? [] } : null;
   const textScale = useTextScale();
@@ -48,7 +50,7 @@ export default function GlossaryEditScreen() {
       const [g, list] = await Promise.all([store.getGlossary(id), store.listEntries(id)]);
       if (n !== loadId.current) return;
       if (!g) {
-        navigation.goBack();
+        if (await stillHere()) navigation.goBack();
         return;
       }
       setGlossary(g);
@@ -57,7 +59,7 @@ export default function GlossaryEditScreen() {
     } catch {
       if (n === loadId.current) setError(t('glossary_load_failed'));
     }
-  }, [id, navigation, t, work?.tags]);
+  }, [id, navigation, stillHere, t, work?.tags]);
 
   useFocusEffect(
     useCallback(() => {
@@ -150,7 +152,7 @@ export default function GlossaryEditScreen() {
         onPress: () =>
           run(async store => {
             await store.deleteGlossary(id);
-            navigation.goBack();
+            if (await stillHere()) navigation.goBack();
           }),
       },
     ]);
