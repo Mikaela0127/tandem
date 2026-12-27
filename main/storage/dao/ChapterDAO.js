@@ -1,6 +1,7 @@
 import { Chapter } from '../models/chapter';
 import { addToDownloadQueue } from '../../downloads/DownloadQueue';
 import { getJsonSettings } from '../jsonSettings';
+import { firstOfSeveral, onlyChapterId } from '../chapterIds';
 
 export class ChapterDAO {
   constructor(db) {
@@ -62,7 +63,9 @@ export class ChapterDAO {
         ]);
       } else {
         transactionOps.push([
-          'INSERT INTO chapters (id, workId, number, name, date) VALUES (?, ?, ?, ?, ?)',
+          // OR REPLACE: a link used to store a work a second time, under an id with "?view_adult=true",
+          // and its chapters with it.
+          'INSERT OR REPLACE INTO chapters (id, workId, number, name, date) VALUES (?, ?, ?, ?, ?)',
           [newChap.id, workId, newChap.number, newChap.name, validDate],
         ]);
 
@@ -74,6 +77,16 @@ export class ChapterDAO {
           });
         }
       }
+    }
+
+    // What was read while the work had one chapter is its first now. A place saved there since stays.
+    const first = firstOfSeveral(workId, newChapters);
+    if (first) {
+      const moved = [first.id, workId, onlyChapterId(workId)];
+      transactionOps.push(
+        ['UPDATE OR IGNORE progress_entries SET chapterID = ? WHERE workId = ? AND chapterID = ?', moved],
+        ['UPDATE last_read SET chapterID = ? WHERE workId = ? AND chapterID = ?', moved],
+      );
     }
 
     for (const oldChap of currentChapters) {

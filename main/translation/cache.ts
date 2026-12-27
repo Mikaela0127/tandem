@@ -379,6 +379,14 @@ export async function translatedChapters(db: SqlDb, workId: unknown, target: Tar
   return new Set(rowsOf(res, r => String(r.chapter_id)));
 }
 
+// For a chapter that has another id now. What is stored for that one already stays.
+export async function moveChapter(db: SqlDb, workId: unknown, from: unknown, to: unknown): Promise<void> {
+  await db.executeSql(
+    'UPDATE OR IGNORE translation_segment SET chapter_id = ? WHERE work_id = ? AND chapter_id = ?',
+    [toIntId(to, 'chapter id'), toIntId(workId, 'work id'), toIntId(from, 'chapter id')],
+  );
+}
+
 export async function deleteChapter(db: SqlDb, key: ChapterKey): Promise<void> {
   await db.executeSql(
     'DELETE FROM translation_segment WHERE work_id = ? AND chapter_id = ? AND target_lang = ?',

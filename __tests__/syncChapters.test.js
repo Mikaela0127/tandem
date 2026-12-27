@@ -17,7 +17,7 @@ test('chapters from the index page are matched with the stored ones', async () =
   const run = [];
   const db = {
     executeSql: async () => [{ rows: { length: stored.length, item: i => stored[i] } }],
-    transaction: async work => work({ executeSql: (sql, params) => run.push([sql.split(' ')[0], params]) }),
+    transaction: async work => work({ executeSql: (sql, params) => / chapters /.test(sql) && run.push([sql.split(' ')[0], params]) }),
   };
   const chapters = (await fetchChapters('7')).map((ch, i) => ({ ...ch, number: i + 1, date: 2 }));
   await new ChapterDAO(db).syncChaptersForWork('7', chapters, false);

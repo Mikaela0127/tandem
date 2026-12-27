@@ -1,0 +1,126 @@
+// A work of one chapter gets a second: its first chapter has an id of its own then, and what was read,
+// translated and downloaded before goes with it. Runs on real SQLite.
+import { phoneDb } from '../helpers/phoneDb';
+
+const mockFiles = new Map();
+let mockLibrary;
+let mockTranslations;
+jest.mock('react-native-sqlite-storage', () => ({
+  __esModule: true,
+  default: {
+    enablePromise: () => {},
+    openDatabase: async ({ name }) => (name === 'translations.db' ? mockTranslations : mockLibrary),
+  },
+}));
+jest.mock('react-native', () => ({ Platform: { OS: 'ios' }, DeviceEventEmitter: { emit: () => {} } }));
+jest.mock('react-native-fs', () => ({
+  DocumentDirectoryPath: '/doc',
+  exists: async file => mockFiles.has(file) || file.endsWith('library.db'),
+  moveFile: async (from, to) => {
+    mockFiles.set(to, mockFiles.get(from));
+    mockFiles.delete(from);
+  },
+}));
+jest.mock('../../main/downloads/DownloadManager', () => ({ processQueue: jest.fn() }));
+jest.mock('../../main/downloads/DownloadQueue', () => ({ addToDownloadQueue: jest.fn() }));
+jest.mock('../../main/storage/dbPath', () => ({ databasePath: name => `/db/${name}` }));
+jest.mock('../../main/storage/jsonSettings', () => ({ getJsonSettings: async () => ({}) }));
+jest.mock('../../main/web/download/exportWork', () => ({ rememberDownloadLinks: jest.fn() }));
+jest.mock('../../main/web/requestManager', () => ({ __esModule: true, default: jest.fn() }));
+jest.mock('../../main/web/worksScreen/fetchChapter', () => ({ fetchChapter: jest.fn() }));
+
+const { database } = require('../../main/storage/DatabaseManager');
+const { ChapterDAO } = require('../../main/storage/dao/ChapterDAO');
+const { ProgressDAO } = require('../../main/storage/dao/ProgressDAO');
+const { WorkDAO } = require('../../main/storage/dao/WorkDAO');
+const { translationCache } = require('../../main/translation/cacheDb');
+const { default: getUrl } = require('../../main/web/requestManager');
+const { fetchWorkFromWorkID } = require('../../main/web/worksScreen/fetchWork');
+
+const page = ids => `<html><body>
+${ids.length > 1 ? `<select id="selected_id">${ids.map((id, i) => `<option value="${id}">${i + 1}. Part ${i + 1}</option>`).join('')}</select>` : ''}
+<dl class="work meta group"><dt class="stats">Stats:</dt><dd class="stats"><dl class="stats">
+<dt class="chapters">Chapters:</dt><dd class="chapters">${ids.length}/?</dd></dl></dd></dl>
+<div id="workskin"><h2 class="title heading">A Title</h2></div></body></html>`;
+
+let daos;
+// Opened once, like the app does.
+const translations = phoneDb();
+translations.sqlBatch = async list => { for (const [sql, params] of list) await translations.executeSql(sql, params); };
+mockTranslations = translations;
+const read = ids => {
+  getUrl.mockResolvedValue(page(ids));
+  return fetchWorkFromWorkID('7', daos.work, daos.chapter, true);
+};
+const translated = async id =>
+  translations.raw.prepare('SELECT translation FROM translation_segment WHERE chapter_id = ?').all(id).map(row => row.translation);
+const translate = (id, hash, translation) =>
+  translations.raw
+    .prepare(
+      `INSERT INTO translation_segment (${TRANSLATION.join(', ')}) VALUES (${TRANSLATION.map(() => '?').join(', ')})`,
+    )
+    .run(...TRANSLATION.map(name => ({ work_id: 7, chapter_id: id, source_hash: hash, target_lang: 'zh-Hans', translation })[name] ?? 0));
+let TRANSLATION;
+
+beforeEach(async () => {
+  for (const how of ['log', 'warn', 'error']) jest.spyOn(console, how).mockImplementation(() => {});
+  await database.close();
+  mockLibrary = phoneDb();
+  mockFiles.clear();
+  const db = await database.open();
+  daos = { work: new WorkDAO(db), chapter: new ChapterDAO(db), progress: new ProgressDAO(db) };
+  await translationCache();
+  translations.raw.exec('DELETE FROM translation_segment');
+  TRANSLATION = translations.raw.prepare('PRAGMA table_info(translation_segment)').all().map(({ name }) => name);
+});
+afterEach(() => jest.restoreAllMocks());
+
+const FILES = ['html', 'css'];
+const files = id => FILES.map(type => mockFiles.get(`/doc/CO3/downloads/7/${id}.${type}`));
+
+test('its place, its translation and its downloaded text stay', async () => {
+  const { chapters: [only] } = await read([71]);
+  expect(only.id).toBe(-7);
+  await daos.progress.set('7', only.id, 0.6, { seg: 4, offset: 0.5 });
+  await daos.progress.setLastRead('7', only.id);
+  translate(only.id, 'h1', 'Tea');
+  FILES.forEach(type => mockFiles.set(`/doc/CO3/downloads/7/-7.${type}`, type));
+
+  await read([71, 72]);
+  expect((await daos.chapter.getChaptersForWork('7')).map(({ id }) => id)).toEqual([71, 72]);
+  expect(await daos.progress.getPosition('7', 71)).toEqual({ progress: 0.6, anchor: { seg: 4, offset: 0.5 } });
+  expect(await daos.progress.getReadOrder('7')).toEqual([71]);
+  expect((await daos.progress.readingIn(['7'])).get('7')).toMatchObject({ index: 0, progress: 0.6, started: true });
+  expect(await translated(71)).toEqual(['Tea']);
+  expect(await translated(-7)).toEqual([]);
+  expect(files(71)).toEqual(FILES);
+  expect(files(-7)).toEqual([undefined, undefined]);
+  // Read again nothing moves any more.
+  await read([71, 72, 73]);
+  expect(await daos.progress.getReadOrder('7')).toEqual([71]);
+});
+
+test('what an older version left behind comes back, but not over what was read and translated since', async () => {
+  await read([71, 72]);
+  await daos.progress.set('7', -7, 0.6);
+  await daos.progress.set('7', 71, 0.2);
+  translate(-7, 'h1', 'old');
+  translate(-7, 'h2', 'only there');
+  translate(71, 'h1', 'new');
+  await read([71, 72]);
+  expect(await daos.progress.get('7', 71)).toBe(0.2);
+  expect((await translated(71)).sort()).toEqual(['new', 'only there']);
+});
+
+test('a work that can keep nothing is saved all the same', async () => {
+  await read([71]);
+  jest.spyOn(translations, 'executeSql').mockRejectedValue(new Error('disk'));
+  expect((await read([71, 72])).chapters).toHaveLength(2);
+});
+
+// Up to 0.1.7 a link with "?view_adult=true" stored the work under that id, and the chapters with it.
+test('a work whose chapters a link has stored under another id can be read', async () => {
+  await daos.chapter.syncChaptersForWork('7?view_adult=true', [{ id: 71, number: 1, name: '1', date: 1 }, { id: 72, number: 2, name: '2', date: 1 }]);
+  await read([71, 72]);
+  expect((await daos.chapter.getChaptersForWork('7')).map(({ id }) => id)).toEqual([71, 72]);
+});

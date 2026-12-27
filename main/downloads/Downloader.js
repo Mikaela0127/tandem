@@ -42,6 +42,13 @@ export const getDownloaded = async (workId, chapterId) => {
   ];
 }
 
+/** The files of a chapter that has another id now, unless that one has its own. */
+export async function moveDownloaded(workId, from, to) {
+  if (!(await isDownloaded(workId, from)) || (await isDownloaded(workId, to))) return;
+  await RNFS.moveFile(`${buildPath(workId, from)}.html`, `${buildPath(workId, to)}.html`);
+  await RNFS.moveFile(`${buildPath(workId, from)}.css`, `${buildPath(workId, to)}.css`);
+}
+
 export const deleteDownloaded = async (workId, chapterId) => {
   try {
     const path = buildPath(workId, chapterId);

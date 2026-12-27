@@ -6,6 +6,8 @@ import { processQueue } from '../../downloads/DownloadManager';
 import getUrl from '../requestManager';
 import { rememberDownloadLinks } from '../download/exportWork';
 import { warningStatusOf } from '../../utils/warningStatus';
+import { onlyChapterId } from '../../storage/chapterIds';
+import { keepOnlyChapter } from '../../storage/onlyChapter';
 
 let DomParser = require('react-native-html-parser').DOMParser;
 
@@ -309,7 +311,7 @@ export async function fetchWorkFromWorkID(workId, workDAO, chapterDAO, force = f
       console.log('No chapters found in dropdown. Assuming One-Shot.');
       rawChapters = [
         {
-          id: -parseInt(workId, 10),
+          id: onlyChapterId(workId),
           workId: workId,
           number: 1,
           name: content.title || 'One-shot',
@@ -358,6 +360,7 @@ export async function fetchWorkFromWorkID(workId, workDAO, chapterDAO, force = f
     // work, so an interrupted save leaves them to be found again.
     console.log(`[DB] Syncing ${cleanChapters.length} chapters...`);
     await chapterDAO.syncChaptersForWork(workId, cleanChapters, downloadOnUpdate);
+    await keepOnlyChapter(workId, cleanChapters);
 
     console.log(`[DB] Updating Work Metadata...`);
     await workDAO.add(work);

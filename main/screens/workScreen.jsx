@@ -761,29 +761,31 @@ const ChapterInfoScreen = ({ route }) => {
     loadWorkData();
   }, [workId]);
 
+  // Once the work is read: that can give its first chapter another id (keepOnlyChapter).
+  const loadPlaces = async () => {
+    const [places, readBefore] = await Promise.all([
+      progressDAO.getProgressList(workId),
+      progressDAO.getReadOrder(workId),
+    ]);
+    const saved = Object.fromEntries(places.map(({ chapterID, progress }) => [chapterID, progress]));
+    // Positions saved and chapters opened while this loaded are newer than the lists.
+    setChapterProgress(p => ({ ...saved, ...p }));
+    setReadOrder(order => [...order, ...readBefore]);
+  };
+
   const loadWorkData = async () => {
     try {
       setLoading(true);
       setError(null);
 
-      const [workData, progressData, readBefore] = await Promise.all([
-        fetchWorkFromWorkID(workId, workDAO, chapterDAO),
-        progressDAO.getProgressList(workId),
-        progressDAO.getReadOrder(workId),
-      ]);
+      const workData = await fetchWorkFromWorkID(workId, workDAO, chapterDAO);
 
       if (!workData) throw new Error(t('screen_work_toast_error_loading_work'));
+      await loadPlaces();
 
       setWork(workData);
       setChapters(workData.chapters);
 
-      const progressMap = progressData.reduce((acc, item) => {
-        acc[item.chapterID] = item.progress;
-        return acc;
-      }, {});
-      // Positions saved and chapters opened while this loaded are newer than the lists.
-      setChapterProgress(p => ({ ...progressMap, ...p }));
-      setReadOrder(order => [...order, ...readBefore]);
 
       const hasLoadChapterIndex = typeof loadChapter === 'number';
       const chapterUrlMatch = url ? url.match(/\/chapters\/(\d+)/) : null;
@@ -1894,6 +1896,7 @@ const ChapterInfoScreen = ({ route }) => {
         setLoading(false);
         return;
       }
+      await loadPlaces();
       setWork(newWork);
       setChapters(newWork.chapters);
       setLoading(false);
