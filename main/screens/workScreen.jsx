@@ -677,6 +677,14 @@ const ChapterInfoScreen = ({ route }) => {
   // Set before the re-render that disables the buttons, so a double tap exports once.
   const exportingRef = useRef(false);
   const formatsClosedRef = useRef(null);
+  const goneRef = useRef(false);
+  useEffect(() => {
+    goneRef.current = false;
+    return () => {
+      goneRef.current = true;
+      formatsClosedRef.current?.();
+    };
+  }, []);
   const [showDate, setShowDate] = useState(false);
   const [chapterOrder, setChapterOrder] = useState('newest');
   const orderedChapters = useMemo(() => orderChapters(chapters, chapterOrder), [chapters, chapterOrder]);
@@ -1846,6 +1854,8 @@ const ChapterInfoScreen = ({ route }) => {
         await new Promise(resolve => {
           formatsClosedRef.current = resolve;
           setNativeDownloadModalVisible(false);
+          // The page is gone, and the list with it.
+          if (goneRef.current) resolve();
         });
         // No second line: it names the Downloads folder, and the reader chose the place.
         if (await saveAs(path)) {

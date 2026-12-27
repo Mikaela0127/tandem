@@ -146,6 +146,29 @@ test('closing the dialog without saving says nothing, and the next try works', a
   expect(saveAs).toHaveBeenCalledTimes(2);
 });
 
+// A tap on a notification closes the page, also from under the list.
+describe('a page that goes meanwhile', () => {
+  const leave = () => act(async () => tree.update(null));
+
+  test('while the list closes: the reader is asked all the same', async () => {
+    saveAs.mockResolvedValue(true);
+    await choose('EPUB');
+    await leave();
+    expect(saveAs.mock.calls).toEqual([[FILE.path]]);
+  });
+
+  test('while the file is fetched: likewise, once it is there', async () => {
+    let fetched;
+    exportWork.mockReturnValue(new Promise(resolve => { fetched = resolve; }));
+    saveAs.mockResolvedValue(true);
+    await choose('EPUB');
+    await leave();
+    expect(saveAs).not.toHaveBeenCalled();
+    await act(async () => fetched(FILE));
+    expect(saveAs.mock.calls).toEqual([[FILE.path]]);
+  });
+});
+
 test('a file that cannot be saved is a failure', async () => {
   saveAs.mockRejectedValue(new Error('No space'));
   await choose('EPUB');
