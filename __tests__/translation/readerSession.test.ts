@@ -1869,6 +1869,26 @@ describe('a stopped chapter', () => {
     expect(t.went()).toBe('135');
   });
 
+  test('does not send what the answer was no to when it goes on, though the chapter had a yes before', async () => {
+    const t = await stoppedChapter(
+      req => new Promise((_, no) => req.signal!.addEventListener('abort', () => no(new TranslationError('aborted')))),
+      { approve: () => false },
+    );
+    t.session.resume();
+    t.session.approve();
+    await settle();
+    expect(t.went()).toBe('02');
+    t.session.stop();
+    await settle();
+    t.session.retranslateStale();
+    expect(t.last()).toMatchObject({ approval: { segments: 3 } });
+    t.session.stop();
+    t.session.resume();
+    await settle();
+    expect(t.last()).toMatchObject({ approval: { segments: 6 }, stopped: false });
+    expect(t.went()).toBe('02');
+  });
+
   test('translates one paragraph again, and tries a failed one again, when the reader asks for it', async () => {
     let broken = true;
     const t = await stoppedChapter(async req => {

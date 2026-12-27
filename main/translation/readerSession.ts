@@ -1069,6 +1069,7 @@ export function createReaderSession(input: SessionInput, deps: SessionDeps): Rea
       const stay = awaiting ? [...asked].filter(seg => alone(seg) && segs.get(seg)!.state === 'pending') : [];
       asked.clear();
       for (const seg of stay) asked.add(seg);
+      if (awaiting) approved = false; // what it was about is in the queue with the rest
       awaiting = null;
       cancel(stay.length ? [cancelTag] : [cancelTag, handTag]);
       report();
@@ -1077,6 +1078,7 @@ export function createReaderSession(input: SessionInput, deps: SessionDeps): Rea
       // After an error goes on what was going on: in a stopped chapter only what was asked for since, if
       // anything of that is left.
       if (!halt) stopped = false;
+      if (awaiting) approved = false;
       halt = null;
       for (const p of partsById.values()) p.tries = 0;
       deps.scheduler.resume();
