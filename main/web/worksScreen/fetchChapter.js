@@ -148,9 +148,10 @@ function getElementText(element) {
 
 // The page runs none of its own scripts: what the reader needs is injected by React
 // Native (injectedJavaScript, injectJavaScript), which a page policy does not cover.
-// Pictures that the author put in with http:// are asked for with https: the phone loads
-// nothing without it. First in <head>, ahead of anything from the chapter. Images, styles,
-// fonts and <base> stay unrestricted.
+// Pictures that the author put in with http:// are asked for with https: iOS, and Android
+// from 9 on, load nothing without it. Older ones lose those of a host that has no https.
+// First in <head>, ahead of anything from the chapter. Images, styles, fonts and <base>
+// stay unrestricted.
 export const READER_PAGE_POLICY =
   '<meta http-equiv="Content-Security-Policy" content="script-src \'none\'; object-src \'none\'; upgrade-insecure-requests">';
 
