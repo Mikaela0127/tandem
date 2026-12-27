@@ -71,7 +71,8 @@ jest.mock('../../main/reader/wordRules', () => ({ applyWordReplaceRules: async h
 jest.mock('../../main/storage/dbPath', () => ({ databasePath: name => `/db/${name}` }));
 jest.mock('../../main/storage/jsonSettings', () => ({ getJsonSettings: async () => ({}) }));
 jest.mock('../../main/utils/accessibility', () => ({ hiddenFromScreenReader: () => ({}), useScreenReader: () => false }));
-jest.mock('../../main/utils/beforeQuit', () => ({ useBeforeQuit: () => {} }));
+let mockQuit;
+jest.mock('../../main/utils/beforeQuit', () => ({ useBeforeQuit: save => { mockQuit = save; } }));
 jest.mock('../../main/utils/inAppBrowser', () => ({}));
 jest.mock('../../main/utils/keyCommands', () => ({ useKeyCommands: () => {} }));
 jest.mock('../../main/utils/readerPanels', () => ({
@@ -178,6 +179,17 @@ test('incognito mode counts from the moment it is switched on, in the middle of 
   expect(place()).toMatchObject([{ chapterID: 71, progress: 0.5 }]);
 });
 
+test('a chapter only opened in incognito mode goes to its place when that is switched off', async () => {
+  incognito(true);
+  mockDb.raw.exec("INSERT INTO progress_entries (workId, chapterID, progress) VALUES ('7', 71, 0.8)");
+  const reader = await open();
+  const told = jest.spyOn(tree.root.findByType(ChapterReader).props.progressDAO, 'getPosition');
+  await switchOver(reader, false);
+  expect(told).toHaveBeenCalledTimes(1);
+  await act(async () => tree.unmount());
+  expect(place()).toMatchObject([{ chapterID: 71, progress: 0.8 }]);
+});
+
 test('and so does switching it off, which does not move the page', async () => {
   incognito(true);
   const reader = await open();
@@ -187,6 +199,9 @@ test('and so does switching it off, which does not move the page', async () => {
   const told = jest.spyOn(tree.root.findByType(ChapterReader).props.progressDAO, 'getPosition');
   await switchOver(reader, false);
   expect(told).not.toHaveBeenCalled();
+  // Where the page got to in that mode is not saved when the app is closed now.
+  await act(async () => mockQuit());
+  expect(place()).toMatchObject([{ chapterID: 71, progress: 0.1 }]);
   await say('scroll', 71, { progress: 0.9, anchor: { seg: 9, offset: 0 } });
   await act(async () => { jest.advanceTimersByTime(5000); });
   await act(async () => tree.unmount());

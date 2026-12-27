@@ -220,11 +220,12 @@ const ChapterReader = ({
   }, [settingsDAO, focused]);
 
   // Load initial progress when chapterID changes and not in incognito. Once for a chapter: the page
-  // stays where it is when incognito mode is switched.
+  // stays where it is when incognito mode is switched, unless nothing was read in that mode yet.
   const placedRef = useRef(null);
   useEffect(() => {
     let cancelled = false;
     const loadInitialProgress = async () => {
+      placedRef.current = null;
       anchorRef.current = null;
       pendingPositionRef.current = null;
       positionRestoredRef.current = false;
@@ -237,7 +238,6 @@ const ChapterReader = ({
         setScrollProgress(0); // Ensure progress is 0 in incognito
         positionRestoredRef.current = true;
         positionLoadedRef.current = true;
-        placedRef.current = chapterKey;
         return;
       }
 
@@ -575,8 +575,12 @@ const ChapterReader = ({
             const read = data.moved === 'text' ? currentProgressRef.current : progress;
             anchorRef.current = anchor;
             currentProgressRef.current = read;
+            if (isIncognitoMode) {
+              // The page stays here when the mode is switched off, and a place counts from then on.
+              placedRef.current = chapterKey;
+              break;
+            }
             movedInRef.current = chapterKey;
-            if (isIncognitoMode) break;
             waitingSaveRef.current = () => progressDAO.set(workId, chapterID, read, anchor);
             clearTimeout(saveTimerRef.current);
             saveTimerRef.current = setTimeout(saveNow, PROGRESS_SAVE_DEBOUNCE);
