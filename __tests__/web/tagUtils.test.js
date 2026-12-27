@@ -65,6 +65,8 @@ test.each(NAMES)('asks for the page of a tag under the address that AO3 gives it
 test.each(NAMES)('finds the main tag of a synonym, by its whole name: %s', async main => {
   getUrl.mockResolvedValue(synonym('Another "name" & more', main));
   expect(await checkTagCanonical('Another "name" & more')).toMatchObject({ isCanonical: false, canonicalFor: main });
+  // Without a look at the page of the main tag.
+  expect(getUrl).toHaveBeenCalledTimes(1);
 });
 
 // Its page shows works, with what their authors wrote.
