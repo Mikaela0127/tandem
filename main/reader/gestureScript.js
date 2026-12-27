@@ -66,6 +66,7 @@ export const gestureScript = `
 
     // The first finger of the last touch: where and when it came down, and what was there.
     let tdmTouch = null;
+    let tdmTappedAt = 0;
 
     // The touch, or the button of a mouse, that a click comes from.
     function tdmPressed() {
@@ -110,13 +111,15 @@ export const gestureScript = `
       const side = Math.min(window.innerWidth * ${SIDE}, ${SIDE_MAX});
       // A click that no finger made has no place, and a long one is no quick tap at a side.
       const middle = (e.clientX === 0 && e.clientY === 0) || pressed.lasted > 500;
+      const now = Date.now();
       tdmTell({
         type: 'tap',
         zone: middle ? 'middle' : e.clientX < side ? 'left' : e.clientX > window.innerWidth - side ? 'right' : 'middle',
         atStart: window.scrollY < 5,
         atEnd: window.scrollY > tdmMaxScroll() - 5,
-        rested: Date.now() - tdmScrolledAt >= 400,
+        rested: now - Math.max(tdmScrolledAt, tdmTappedAt) >= 400,
       });
+      tdmTappedAt = now;
     });
 
     // --- Swipe, pull and pinch ---
@@ -276,9 +279,10 @@ export const gestureOptionsJs = options => `window.tdmGestures = ${JSON.stringif
  */
 export function tapAction({ zone, atStart, atEnd, rested }, { sides, hasNext }) {
   if (!sides || (zone !== 'left' && zone !== 'right')) return 'bars';
-  if (zone === 'left') return atStart ? 'bars' : 'back';
-  if (!atEnd) return 'on';
-  if (!hasNext) return 'bars';
-  // One quick tap too many must not take the reader out of the chapter.
-  return rested ? 'next' : null;
+  if (zone === 'left' && !atStart) return 'back';
+  if (zone === 'right' && !atEnd) return 'on';
+  // Quick taps, one or more too many, must not take the reader out of the chapter; nor bring the
+  // bars, whose buttons the next one would fall on.
+  if (!rested) return null;
+  return zone === 'right' && hasNext ? 'next' : 'bars';
 }

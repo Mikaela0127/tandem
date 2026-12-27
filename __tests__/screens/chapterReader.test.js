@@ -348,7 +348,9 @@ describe('fingers on the page', () => {
 
   const RESTED = { atStart: false, atEnd: false, rested: true };
   const tap = (zone, at) => say('tap', { ...RESTED, zone, ...at });
-  const barsShown = () => tree.root.findAllByType('Animated.View')[0].props.pointerEvents === 'auto';
+  // What takes a touch on the bars: 'none', they are hidden; 'box-only', nothing that is in them.
+  const bars = () => tree.root.findAll(({ type, props }) => type === 'Animated.View' && props.onLayout).map(({ props }) => props.pointerEvents);
+  const barsShown = () => bars()[0] !== 'none';
   // What the page was told to do since the last look: `scrollBy` with its parts of the window.
   const moves = () => {
     const found = inject.mock.calls.flatMap(([js]) => [...js.matchAll(/"action":"scrollBy","payload":(\{.*?\})/g)]);
@@ -376,6 +378,17 @@ describe('fingers on the page', () => {
     expect(moves()).toEqual([]);
     await tap('right');
     expect(moves()).toEqual([0.88]);
+  });
+
+  test('the second of two quick taps is not for the bars that the first has brought', async () => {
+    await start();
+    expect(bars()).toEqual(['none', 'none']);
+    await tap('middle');
+    expect(bars()).toEqual(['box-only', 'box-only']);
+    await act(async () => { jest.advanceTimersByTime(400); });
+    expect(bars()).toEqual(['auto', 'auto']);
+    await tap('middle');
+    expect(bars()).toEqual(['none', 'none']);
   });
 
   test('a tap at the end opens the next chapter, once the page has rested there', async () => {
