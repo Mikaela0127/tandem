@@ -77,7 +77,10 @@ test.each([
   expect(texts).not.toContain('translation_ask_language');
 });
 
-test('a translation that is paused for that says so', async () => {
-  const job = { workId: 7, target: 'zh-Hans', state: 'paused', error: 'language', chapters: IDS, nextIndex: 0 };
-  expect(await textsOf(<WholeWorkStrip workId="7" state={{ job }} theme={{}} t={t} />)).toContain('translation_ask_language');
+test.each([
+  ['language', 'translation_ask_language'],
+  ['region', 'translation_advice_region'],
+])('a translation that is paused for that says so: %s', async (error, text) => {
+  const job = { workId: 7, target: 'zh-Hans', state: 'paused', error, chapters: IDS, nextIndex: 0 };
+  expect(await textsOf(<WholeWorkStrip workId="7" state={{ job }} theme={{}} t={t} />)).toContain(text);
 });

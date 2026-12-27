@@ -141,6 +141,11 @@ export function isTranslationError(e: unknown): e is TranslationError {
   return e instanceof TranslationError;
 }
 
+// OpenAI's code, and what Gemini says: neither the key nor the account is at fault.
+export function isRegionError(e: TranslationError): boolean {
+  return e.code === 'unsupported_country_region_territory' || /location is not supported/i.test(e.providerMessage ?? '');
+}
+
 // ---------------------------------------------------------------------------
 // Presets (design section 4.1). Data only; see presets/providers.json.
 

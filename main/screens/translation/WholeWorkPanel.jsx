@@ -45,6 +45,7 @@ const OWN_REASONS = {
   language: 'translation_ask_language',
   failed: 'whole_work_reason_failed',
   segments: 'whole_work_reason_segments',
+  region: 'translation_advice_region',
 };
 
 function reasonText(error, t) {

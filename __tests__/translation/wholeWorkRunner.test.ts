@@ -151,6 +151,16 @@ describe('whole-work runner', () => {
     expect(left).toMatchObject({ state: 'paused', error: 'quota', nextIndex: 0 });
   });
 
+  it.each([
+    ['auth', { code: 'unsupported_country_region_territory' }],
+    ['payment', { providerMessage: 'User location is not supported for the API use.' }],
+  ] as const)('keeps apart a region without the service, which providers report as %s', async (kind, said) => {
+    const t = await setup(() => {
+      throw new TranslationError(kind, said);
+    });
+    expect(await runJob(t.job, t.prepared, t.deps, t.control)).toMatchObject({ state: 'paused', error: 'region', nextIndex: 0 });
+  });
+
   it('pauses on a chapter whose paragraphs failed, and on a list the session would ignore', async () => {
     const t = await setup(() => ({ translations: new Map(), finish: 'complete', model: 'm1', usage: { inputTokens: 1, outputTokens: 1 } }) as any);
     expect(await runJob(t.job, t.prepared, t.deps, t.control)).toMatchObject({ state: 'paused', error: 'failed', nextIndex: 0, charsDone: 0 });
