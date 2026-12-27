@@ -4,14 +4,17 @@ import { act, create } from 'react-test-renderer';
 import Toast from 'react-native-toast-message';
 import { KudoHistoryDAO } from '../../main/storage/dao/KudosHistoryDAO';
 import { useKudos } from '../../main/utils/useKudos';
+import { RateLimitedError } from '../../main/web/ao3Pace';
 import { Ao3Refusal } from '../../main/web/other/ao3Answer';
 import sendKudo from '../../main/web/other/kudoRequest';
+import { showPauseNotice } from '../../main/web/pauseNotice';
 import { phoneDb } from '../helpers/phoneDb';
 
 global.IS_REACT_ACT_ENVIRONMENT = true;
 
 jest.mock('react-native-toast-message', () => ({ show: jest.fn() }));
 jest.mock('react-i18next', () => ({ useTranslation: () => ({ t: require('../helpers/english').t }) }));
+jest.mock('i18next', () => ({ t: require('../helpers/english').t }));
 jest.mock('../../main/web/other/kudoRequest', () => jest.fn());
 
 let db;
@@ -99,6 +102,32 @@ test.each([
   expect(said()).toEqual([['error', 'Error', words]]);
   expect(kept()).toEqual([]);
   // The next tap tries again.
+  sendKudo.mockResolvedValueOnce('sent');
+  await page.tap();
+  expect(page.look()).toEqual(GIVEN);
+});
+
+let clock = 0;
+// The pause can be met while the page of the work is asked for, which leaves the notice to its caller, or with the
+// kudos themselves (pacedFetch.js). A pause that begins here has been told by the pacer.
+test.each([
+  ['goes on and nobody has told it', () => {}, false],
+  ['goes on and has just been told', showPauseNotice, false],
+  ['begins with this request', showPauseNotice, true],
+])('while a pause that AO3 has asked for %s, its notice is the only one', async (_name, tell, startedPause) => {
+  // Each a while after the notice of the one before.
+  const now = (clock += 60 * 1000);
+  Date.now.mockReturnValue(now);
+  sendKudo.mockImplementationOnce(async () => {
+    const retryAt = now + 3 * 60 * 1000;
+    tell(retryAt);
+    throw Object.assign(new RateLimitedError(retryAt, 'https://example.org/'), { startedPause });
+  });
+  const page = open('7', { toast: { position: 'bottom' } });
+  await page.tap();
+  expect(said()).toEqual([['info', 'AO3 asked for a pause', 'Too many requests from this network. Try again in about 3 min.']]);
+  expect(page.look()).toEqual(EMPTY);
+  expect(kept()).toEqual([]);
   sendKudo.mockResolvedValueOnce('sent');
   await page.tap();
   expect(page.look()).toEqual(GIVEN);

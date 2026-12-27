@@ -2,8 +2,10 @@
 import { useCallback, useEffect, useState } from 'react';
 import Toast from 'react-native-toast-message';
 import { useTranslation } from 'react-i18next';
+import { RateLimitedError } from '../web/ao3Pace';
 import { Ao3Refusal } from '../web/other/ao3Answer';
 import sendKudo from '../web/other/kudoRequest';
+import { noticeUnlessShown } from '../web/pauseNotice';
 
 // A work can have more than one heart: the reader lies on the page of the work, and the next chapter can open before
 // AO3 has answered. They fill together, and only one of them sends.
@@ -85,6 +87,12 @@ export function useKudos(workId, kudoHistoryDAO, { remembered = false, toast } =
       if (answer === 'before') tellBefore();
       else Toast.show({ type: 'success', text1: t('general_success'), text2: t('screen_work_toast_kudo_sent'), ...toast });
     } catch (error) {
+      // The notice of the pause says when to try again. The page of the work is asked for first, and where that is
+      // refused during a pause, nobody has told it yet.
+      if (error instanceof RateLimitedError) {
+        noticeUnlessShown(error);
+        return;
+      }
       tellFailed(error instanceof Ao3Refusal ? error.message : t('screen_work_toast_failed_to_send_kudo'));
     } finally {
       underWay.delete(id);
