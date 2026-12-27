@@ -4,10 +4,14 @@ import { DeviceEventEmitter } from 'react-native'; // Import this
 const QUEUE_KEY = 'downloadQueue';
 const FAILED_LIST_KEY = 'failedDownloads';
 
+// Up to 0.1.7 a link stored its work under an id like "7?view_adult=true" (mergeLinkedWorks.js). Its
+// chapters can still wait under that one, also in a backup.
+const ofWork = item => ({ ...item, workId: String(item.workId).replace(/^(\d+).*/, '$1') });
+
 async function read(key) {
   try {
     const list = await AsyncStorage.getItem(key);
-    return list ? JSON.parse(list) : [];
+    return list ? JSON.parse(list).map(ofWork) : [];
   } catch (error) {
     console.error(`Error getting ${key}:`, error);
     return [];
@@ -36,8 +40,8 @@ function changeList(key, event, change) {
 const changeQueue = change => changeList(QUEUE_KEY, 'queue_updated', change);
 const changeFailures = change => changeList(FAILED_LIST_KEY, 'failures_updated', change);
 
-const indexIn = (queue, item) =>
-  queue.findIndex(q => q.workId === item.workId && q.chapterId === item.chapterId);
+const nameOf = ({ workId, chapterId }) => `${workId}/${chapterId}`;
+const indexIn = (queue, item) => queue.findIndex(q => nameOf(q) === nameOf(item));
 
 export async function addToDownloadQueue(items) {
   try {

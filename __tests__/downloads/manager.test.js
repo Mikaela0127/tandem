@@ -151,6 +151,17 @@ test('a chapter that cannot be saved has not been downloaded', async () => {
   expect(await isDownloaded('7', 71)).toBe(true);
 });
 
+// Up to 0.1.7 a link stored its work under such an id. Its chapters wait in a restored backup too.
+test('a chapter that waits for a work of a link is downloaded for the work itself', async () => {
+  const LINK = '7?view_adult=true';
+  await AsyncStorage.setItem('downloadQueue', JSON.stringify([item(LINK, 71), item(LINK, 72)]));
+  await AsyncStorage.setItem('failedDownloads', JSON.stringify([{ ...item('7#comments', 73), waits: true }]));
+  await processQueue();
+  for (const id of [71, 72, 73]) expect(await getDownloaded('7', id)).toEqual([`<p>7 ${id}</p>`, '']);
+  expect([...RNFS.disk.keys()].filter(path => /[?#]/.test(path) || path === '/doc/CO3/downloads/7.html')).toEqual([]);
+  expect(await failed()).toEqual([]);
+});
+
 // 0.1.7 wrote a download of the work "7?view_adult=true" to this file, for Android ends the path there.
 test('a file that lies where the folder of a work belongs is no obstacle', async () => {
   RNFS.disk.set('/doc/CO3', null).set('/doc/CO3/downloads', null).set('/doc/CO3/downloads/7', 'css');

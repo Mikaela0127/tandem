@@ -142,6 +142,8 @@ export async function moveDownloads() {
 }
 
 async function moveInto(from, to) {
+  // 0.1.7 could leave a file in the place of a work's folder (saveFile in Downloader.js).
+  if ((await RNFS.exists(to)) && (await RNFS.stat(to)).isFile()) await RNFS.unlink(to);
   await RNFS.mkdir(to);
   for (const item of await RNFS.readDir(from)) {
     if (item.isDirectory()) await moveInto(item.path, `${to}/${item.name}`);

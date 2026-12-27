@@ -66,8 +66,9 @@ jest.mock('react-native-fs', () => {
       mockFs.events.push(`scan ${p}`);
     },
     stat: async p => {
-      if (!has(p)) throw missing(p);
-      return { size: mockFs.files.get(p).length };
+      const isFolder = [...mockFs.files.keys()].some(k => k.startsWith(`${p}/`));
+      if (!has(p) && !isFolder) throw missing(p);
+      return { size: mockFs.files.get(p)?.length ?? 0, isFile: () => has(p) };
     },
     read: async (p, length, position) => {
       if (require('react-native').Platform.OS === 'ios') {
@@ -105,6 +106,9 @@ jest.mock('react-native-fs', () => {
       if (from === mockFs.failMoveFrom || from === mockFs.failMoveFrom2) throw new Error('move failed');
       if (!has(from)) throw missing(from);
       if (has(to)) throw new Error(`exists: ${to}`);
+      for (let at = to.lastIndexOf('/'); at > 0; at = to.lastIndexOf('/', at - 1)) {
+        if (has(to.slice(0, at))) throw missing(to); // a file cannot hold another
+      }
       mockFs.events.push(`move ${from} -> ${to}${mockDb.open ? ' (db open)' : ''}`);
       mockFs.files.set(to, mockFs.files.get(from));
       mockFs.files.delete(from);
@@ -486,6 +490,29 @@ describe('importBackup', () => {
     await importBackup(PICKED);
     const there = [...mockFs.files.keys()].filter(p => p.startsWith(DOWNLOADS)).sort();
     expect(there).toEqual([`${DOWNLOADS}/8/2.html`, `${DOWNLOADS}/9/1.html`]);
+  });
+
+  // Up to 0.1.7 a link stored its work under such an id, and an iPhone keeps the folder's name as it is.
+  test('a backup with chapters of a work that a link stored is restored without them', async () => {
+    await putZip(z => {
+      goodBackup(z);
+      z.file('downloads/7?view_adult=true/71.html', 'the first chapter');
+      z.file('downloads/7#comments/-7.html', 'the first chapter');
+    });
+    await importBackup(PICKED);
+    expect((await storageState()).Settings).toBe('new');
+    const there = [...mockFs.files.keys()].filter(p => p.startsWith(DOWNLOADS)).sort();
+    expect(there).toEqual([`${DOWNLOADS}/123/1.html`, `${DOWNLOADS}/9/1.html`]);
+  });
+
+  // Android ends a path at the "?": 0.1.7 wrote the chapters of such a work to a file.
+  test('a file in the place of a work\'s folder does not stop a restore', async () => {
+    mockFs.files.set(`${DOWNLOADS}/123`, Buffer.from('css'));
+    await putZip(goodBackup);
+    await importBackup(PICKED);
+    expect((await storageState()).Settings).toBe('new');
+    expect(mockFs.files.get(`${DOWNLOADS}/123/1.html`).toString()).toBe('chapter');
+    expect(mockFs.files.has(`${DOWNLOADS}/123`)).toBe(false);
   });
 
   test('a restore left undone is cleared away before another one is prepared', async () => {

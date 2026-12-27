@@ -46,7 +46,7 @@ jest.mock('react-native-fs', () => {
     DownloadDirectoryPath: '/Download',
     exists: async p => has(p) || [...files().keys()].some(k => k.startsWith(`${p}/`)),
     mkdir: async () => {},
-    stat: async p => ({ size: must(p).length }),
+    stat: async p => (has(p) ? { size: must(p).length, isFile: () => true } : { isFile: () => false }),
     read: async (p, length, at) => must(p).subarray(at, at + length).toString('base64'),
     readFile: async (p, encoding) => must(p).toString(encoding),
     writeFile: async (p, content, encoding) => mockChange(me, () => {

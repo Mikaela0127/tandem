@@ -71,6 +71,11 @@ async function copyDb(to) {
 
 const SAFE_NAME_PART = /^[A-Za-z0-9._-]+$/;
 
+// Up to 0.1.7 a link stored its work under an id like "7?view_adult=true", and an iPhone its chapters in
+// a folder of that name. Each of them is the first page of the work, for that is where the address of any
+// chapter led with such an id. They are left out.
+const OF_LINK = /^downloads\/\d+[?#]/;
+
 async function addDirToZip(zip, dirPath, entryPrefix) {
   const exists = await RNFS.exists(dirPath);
   if (!exists) return;
@@ -268,7 +273,7 @@ async function readBackup(zipPath) {
   }
 
   const names = Object.keys(zip.files).filter(
-    name => name.startsWith(DOWNLOADS_ENTRY_PREFIX) && !zip.files[name].dir,
+    name => name.startsWith(DOWNLOADS_ENTRY_PREFIX) && !zip.files[name].dir && !OF_LINK.test(name),
   );
   for (const name of names) {
     // Only the characters download names use: on Android, react-native-fs opens a path as a

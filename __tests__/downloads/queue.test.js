@@ -27,6 +27,15 @@ test('a finished download takes only itself off a queue that was replaced meanwh
   expect(await getDownloadQueue()).toEqual([item('2', 'c')]);
 });
 
+test('a chapter waits once, however its ids were written', async () => {
+  await AsyncStorage.setItem('downloadQueue', JSON.stringify([item('7?view_adult=true', 71), item(7, '72')]));
+  await addToDownloadQueue([item('7', 71), item('7', 72), item('7', 73)]);
+  expect((await getDownloadQueue()).map(({ workId, chapterId }) => `${workId} ${chapterId}`)).toEqual(['7 71', '7 72', '7 73']);
+  expect(await isQueued(item('7', 72))).toBe(true);
+  await removeDownloads([item('7', 71), item('7', 72)]);
+  expect(await getDownloadQueue()).toEqual([item('7', 73)]);
+});
+
 test('changes that are made at the same time are all kept', async () => {
   await AsyncStorage.setItem('downloadQueue', JSON.stringify([item('1', 1), item('1', 2)]));
   await Promise.all([
