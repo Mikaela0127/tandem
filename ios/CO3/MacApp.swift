@@ -127,7 +127,12 @@ extension TabletInput {
     panel.showsTagField = false
     panel.begin(over: window) { answer in
       guard answer == 1, let place = panel.url else { return resolve(false) } // NSModalResponseOK
+      // As with `hold`: an app that the reader closes now ends when the file is whole.
+      let app = UIApplication.shared
+      var copying = UIBackgroundTaskIdentifier.invalid
+      copying = app.beginBackgroundTask(withName: "Save a file") { app.endBackgroundTask(copying) }
       DispatchQueue.global(qos: .userInitiated).async {
+        defer { app.endBackgroundTask(copying) }
         do {
           // Atomic: a file of the same name stays as it was until the new one is whole.
           try Data(contentsOf: file, options: .alwaysMapped).write(to: place, options: .atomic)
