@@ -70,12 +70,12 @@ const stored = async () => (await daos.chapter.getChaptersForWork('7')).map(({ i
 const places = async () => (await daos.progress.getProgressList('7')).map(({ chapterID, progress }) => [chapterID, progress]);
 const translated = async id =>
   translations.raw.prepare('SELECT translation FROM translation_segment WHERE chapter_id = ?').all(id).map(row => row.translation);
-const translate = (id, hash, translation) =>
+const translate = (id, hash, translation, created_at) =>
   translations.raw
     .prepare(
       `INSERT INTO translation_segment (${TRANSLATION.join(', ')}) VALUES (${TRANSLATION.map(() => '?').join(', ')})`,
     )
-    .run(...TRANSLATION.map(name => ({ work_id: 7, chapter_id: id, source_hash: hash, target_lang: 'zh-Hans', translation })[name] ?? 0));
+    .run(...TRANSLATION.map(name => ({ work_id: 7, chapter_id: id, source_hash: hash, target_lang: 'zh-Hans', translation, created_at })[name] ?? 0));
 let TRANSLATION;
 
 beforeEach(async () => {
@@ -132,6 +132,21 @@ test('what an older version left behind comes back, but not over what was read a
   await read([71, 72]);
   expect(await daos.progress.get('7', 71)).toBe(0.2);
   expect((await translated(71)).sort()).toEqual(['new', 'only there']);
+});
+
+// What stayed under the old one would go to the next chapter once the author takes this one away, and
+// until then stand over a translation that the reader has chosen in another chapter.
+test('of two translations of a paragraph the later one stays, and none under the old id', async () => {
+  await read([71, 72]);
+  translate(-7, 'h1', 'older', 1);
+  translate(71, 'h1', 'later 1', 2);
+  translate(-7, 'h2', 'later 2', 2);
+  translate(71, 'h2', 'older', 1);
+  translate(72, 'h2', 'in the next chapter', 1);
+  await read([71, 72]);
+  expect((await translated(71)).sort()).toEqual(['later 1', 'later 2']);
+  expect(await translated(-7)).toEqual([]);
+  expect((await lookupChapter(translations, chapterKey('7', 72, 'zh-Hans'))).get('h2').translation).toBe('in the next chapter');
 });
 
 describe('a reader that stays open while the second chapter comes', () => {

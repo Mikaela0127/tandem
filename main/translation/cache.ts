@@ -385,13 +385,24 @@ export async function translatedChapters(db: SqlDb, workId: unknown, target: Tar
   return new Set(rowsOf(res, r => String(r.chapter_id)));
 }
 
-// For the only chapter of a work when it gets another id. What is stored under that one already stays.
-// A translation of the whole work that waits to be continued had this chapter alone.
+// For the only chapter of a work when it gets another id. Of two translations of a paragraph the later
+// one stays, as in lookupChapter. A translation of the whole work that waits to be continued had this
+// chapter alone.
 export async function moveChapter(db: SqlDb, workId: unknown, from: unknown, to: unknown): Promise<void> {
   const [work, old, now] = [toIntId(workId, 'work id'), toIntId(from, 'chapter id'), toIntId(to, 'chapter id')];
   const alone = (id: number) => JSON.stringify([String(id)]);
   await db.sqlBatch([
-    ['UPDATE OR IGNORE translation_segment SET chapter_id = ? WHERE work_id = ? AND chapter_id = ?', [now, work, old]],
+    [
+      `UPDATE OR REPLACE translation_segment SET chapter_id = ?
+        WHERE work_id = ? AND chapter_id = ? AND NOT EXISTS (
+          SELECT 1 FROM translation_segment AS own
+           WHERE own.work_id = translation_segment.work_id AND own.chapter_id = ?
+             AND own.source_hash = translation_segment.source_hash
+             AND own.target_lang = translation_segment.target_lang
+             AND own.created_at >= translation_segment.created_at)`,
+      [now, work, old, now],
+    ],
+    ['DELETE FROM translation_segment WHERE work_id = ? AND chapter_id = ?', [work, old]],
     ['UPDATE translation_job SET chapters = ? WHERE work_id = ? AND chapters = ?', [alone(now), work, alone(old)]],
   ]);
 }
