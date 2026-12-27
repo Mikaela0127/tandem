@@ -18,12 +18,26 @@ const ownIdsOf = ({ chapters }) => chapters.map(({ id }) => id).filter(id => id 
  */
 export const areAll = (ids, posted, stored) => ids.length >= posted && ownIdsOf(stored).every(id => ids.includes(id));
 
+const postedIn = ({ work }) => Number(work?.currentChapter) || 0;
+
+/**
+ * Whether the page of a check shows a chapter that is new although the work was saved while the check was under way:
+ * more of them than there were `before` it and than there are `now`, and all of these. `page` as `read` gives it.
+ */
+export function bringsMore(page, now, before) {
+  if (!page || page.problem || page.posted <= Math.max(postedIn(before), postedIn(now))) return false;
+  const ids = page.menu.map(({ id }) => id);
+  return !ids.length || areAll(ids, page.posted, now);
+}
+
 /**
  * The page of a work: { html, isGuests, guestIndex }. `isGuests`: it is one for a guest. `guestIndex`: the chapters,
  * where a guest had to ask for them first. `stored`: { work, chapters } as the library has them. `read` gives what a
- * page of a work says, { problem, posted, menu, content }, or null.
+ * page of a work says, { problem, posted, menu, content }, or null. `isOvertaken` tells whether the work has been saved
+ * since `stored` was read. A guest's page that does not show all is then no reason to ask as the reader, and the answer
+ * is null.
  */
-export async function fetchWorkQuietly(workId, stored, read) {
+export async function fetchWorkQuietly(workId, stored, read, isOvertaken) {
   const url = `${WORKS}/${workId}?view_adult=true`;
   let guestsPage;
   const ask = (address, isEnough) => {
@@ -38,16 +52,17 @@ export async function fetchWorkQuietly(workId, stored, read) {
   // If a work has or will have a second chapter, its own address leads on to the first one, and on iOS the cookies of
   // the reader come along then (requestManager.js). The address of a chapter leads nowhere, nor does that of the whole
   // work. That one is only for a work of one chapter: it can be long.
-  const known = Number(stored.work?.currentChapter) || 0;
+  const known = postedIn(stored);
   let [first] = ownIdsOf(stored);
   let guestIndex;
   if (!first && known !== 1) {
     // Added from a list, which names no chapters.
     const html = await ask(`${WORKS}/${workId}/navigate?view_adult=true`, page => {
       guestIndex = readIndex(page, workId);
-      return guestIndex.length > 0;
+      return guestIndex.length > 0 || isOvertaken();
     });
     if (html !== guestsPage) return { html };
+    if (isOvertaken()) return null;
     first = guestIndex[0].id;
   }
 
@@ -66,8 +81,9 @@ export async function fetchWorkQuietly(workId, stored, read) {
     return !!first && looksSignedIn(html) && !!page && !page.problem && !page.menu.some(({ id }) => id === first);
   };
   const address = first ? `${WORKS}/${workId}/chapters/${first}?view_adult=true` : `${url}&view_full_work=true`;
-  const html = await ask(address, page => showsAll(read(page)) || isReadersFirst(page));
-  return html === guestsPage && !isReadersFirst(html) ? { html, isGuests: true, guestIndex } : { html };
+  const html = await ask(address, page => showsAll(read(page)) || isReadersFirst(page) || isOvertaken());
+  if (html !== guestsPage || isReadersFirst(html)) return { html };
+  return showsAll(read(html)) ? { html, isGuests: true, guestIndex } : null;
 }
 
 // What AO3 writes in place of the tags that an account hides.

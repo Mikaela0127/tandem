@@ -1,7 +1,7 @@
 import { Work } from '../../storage/models/work';
 import { getJsonSettings } from '../../storage/jsonSettings';
 import { fetchChapters } from './fetchChapters';
-import { areAll, asReaderSees, fetchWorkQuietly } from './quietWork';
+import { areAll, asReaderSees, bringsMore, fetchWorkQuietly } from './quietWork';
 import { readOnce } from './readOnce';
 import { workPageProblem } from './workPageCheck';
 import { processQueue } from '../../downloads/DownloadManager';
@@ -265,6 +265,21 @@ function readWorkPage(html) {
   };
 }
 
+// How often each work has been saved since the app was started. The request of a check can wait for minutes: if the
+// reader opens the work meanwhile, what is stored by then can be newer than the answer.
+const saves = new Map();
+const savesOf = workId => saves.get(String(workId)) ?? 0;
+
+// A work is saved in several steps: a check that read or saved it between them would count too few chapters.
+let lastTurn = Promise.resolve();
+function inTurn(task) {
+  const done = lastTurn.then(task);
+  lastTurn = done.catch(() => {});
+  return done;
+}
+
+const asStored = ({ work, chapters }) => work && Object.assign(work, { chapters });
+
 // `rethrow`: a failed request rejects instead of resolving to null, so the library
 // update can tell AO3 failing (stop) from one work that is gone (skip).
 export async function fetchWorkFromWorkID(workId, workDAO, chapterDAO, force = false, downloadOnUpdate = false, noWebview = false, { rethrow = false } = {}) {
@@ -296,11 +311,22 @@ export async function fetchWorkFromWorkID(workId, workDAO, chapterDAO, force = f
 
     const read = readOnce(readWorkPage);
     let stored;
+    let savesSeen;
+    const readStored = () => inTurn(async () => {
+      savesSeen = savesOf(workId);
+      const work = await workDAO.get(workId);
+      return { work, chapters: await chapterDAO.getChaptersForWork(workId) };
+    });
+    const isOvertaken = () => noWebview && savesOf(workId) !== savesSeen;
     let answer;
     if (noWebview) {
-      const work = await workDAO.get(workId);
-      stored = { work, chapters: await chapterDAO.getChaptersForWork(workId) };
-      answer = await fetchWorkQuietly(workId, stored, read);
+      stored = await readStored();
+      answer = await fetchWorkQuietly(workId, stored, read, isOvertaken);
+      if (isOvertaken()) {
+        const before = stored;
+        stored = await readStored();
+        if (!answer || !bringsMore(read(answer.html), stored, before)) return asStored(stored);
+      }
     } else {
       answer = { html: await getUrl(url) };
     }
@@ -324,7 +350,7 @@ export async function fetchWorkFromWorkID(workId, workDAO, chapterDAO, force = f
     const useIndex = (await getJsonSettings()).showChapterDate;
     // A guest who has been at the index already would get the same one again.
     const asGuest = isGuests && !guestIndex;
-    const fetchIndex = () => fetchChapters(workId, noWebview, asGuest ? ids => areAll(ids, page.posted, stored) : null);
+    const fetchIndex = () => fetchChapters(workId, noWebview, asGuest ? ids => areAll(ids, page.posted, stored) || isOvertaken() : null);
     let rawChapters = page.menu;
     if (useIndex) rawChapters = guestIndex?.length >= page.posted ? guestIndex : await fetchIndex();
 
@@ -396,17 +422,24 @@ export async function fetchWorkFromWorkID(workId, workDAO, chapterDAO, force = f
       isCompleted: isCompleted ? 1 : 0,
     });
 
-    // The chapters first: the library update finds new ones by the count saved with the
-    // work, so an interrupted save leaves them to be found again.
-    console.log(`[DB] Syncing ${cleanChapters.length} chapters...`);
-    const known = (await chapterDAO.getChaptersForWork(workId)).filter(({ id }) => id !== onlyChapterId(workId));
-    const isLate = (await chapterDAO.syncChaptersForWork(workId, cleanChapters, downloadOnUpdate)) === false;
-    // The one that was the only chapter can be gone by now: the next one is not it.
-    await keepOnlyChapter(workId, [...known, ...cleanChapters]);
+    const isSaved = await inTurn(async () => {
+      // While the index was on its way.
+      if (isOvertaken()) return false;
+      // The chapters first: the library update finds new ones by the count saved with the
+      // work, so an interrupted save leaves them to be found again.
+      console.log(`[DB] Syncing ${cleanChapters.length} chapters...`);
+      const known = (await chapterDAO.getChaptersForWork(workId)).filter(({ id }) => id !== onlyChapterId(workId));
+      const isLate = (await chapterDAO.syncChaptersForWork(workId, cleanChapters, downloadOnUpdate)) === false;
+      if (!isLate) saves.set(String(workId), savesOf(workId) + 1);
+      // The one that was the only chapter can be gone by now: the next one is not it.
+      await keepOnlyChapter(workId, [...known, ...cleanChapters]);
 
-    console.log(`[DB] Updating Work Metadata...`);
-    // Else the work would be a complete one of one chapter.
-    if (!isLate) await workDAO.add(work);
+      console.log(`[DB] Updating Work Metadata...`);
+      // Else the work would be a complete one of one chapter.
+      if (!isLate) await workDAO.add(work);
+      return true;
+    });
+    if (!isSaved) return asStored(await readStored());
     const jsonSetting = await getJsonSettings();
     if (jsonSetting.downloadOnUpdate && downloadOnUpdate) {
       processQueue()

@@ -91,6 +91,18 @@ async function openWork() {
   await app.fetchWork('7', app.works, app.chapters);
   return ao3.sinceThen();
 }
+/** The reader opens it while the answer to this request of a check is on its way, and AO3 shows it as it is `now`. */
+const openWhile = (asked, now) => {
+  let seen;
+  ao3.meanwhile = async request => {
+    if (request !== asked) return;
+    ao3.meanwhile = async () => {};
+    ao3.work = now;
+    await app.fetchWork('7', app.works, app.chapters, true);
+    seen = await library();
+  };
+  return () => seen;
+};
 /** The work is in the library as a list showed it: with the number of its chapters, but none of them. */
 const addFromList = (currentChapter, author = 'someone') =>
   app.works.add({ id: '7', title: 'A Title', author, currentChapter, chapterCount: '?' });
@@ -349,6 +361,111 @@ describe.each(['android', 'ios'])('on %s', platform => {
     expect((await library()).chapters.map(({ id }) => id)).toEqual(now.map(({ id }) => id));
     await update();
     expect(ao3.sinceThen()).toEqual({ asked: [`guest /works/7/chapters/${now[0].id}?view_adult=true`, ...askedAgain], visits: 0 });
+  });
+
+  describe('when the reader opens the work in the middle of a check', () => {
+    const NOW = { ...WORK, chapters: chapters(71, 72, 73), updated: '2026-05-07', tags: ['Tea'], words: '2,345' };
+    const ids = work => work.chapters.map(({ id }) => id);
+
+    // What the update needs to announce the new chapter: the work as it is stored by now.
+    test.each([
+      ['page of before', WORK],
+      ['page that is older still', { ...WORK, chapters: chapters(71) }],
+      ['page that shows nothing', { ...WORK, unrevealed: true }],
+    ])('its new chapter stays, whatever a %s says, and no visit is left', async (_, older) => {
+      for (const showChapterDate of [false, true]) {
+        await start({ work: WORK, settings: { showChapterDate } });
+        await openWork();
+        ao3.olderForGuests = () => older;
+        const seen = openWhile(FIRST, NOW);
+        const found = await update();
+        expect(found).toMatchObject({ currentChapter: 3, tags: ['Some Fandom', 'Tea'], words: 2345 });
+        expect(ids(found)).toEqual([71, 72, 73]);
+        expect(await library()).toEqual(seen());
+        // The visit is the reader's own.
+        expect(ao3.sinceThen()).toEqual({ asked: showChapterDate ? [FIRST, AS_READER, INDEX_AS_READER] : [FIRST, AS_READER], visits: 1 });
+      }
+    });
+
+    test('its new chapter stays, too, while the check waits for the index', async () => {
+      await start({ work: WORK, settings: { showChapterDate: true } });
+      await openWork();
+      ao3.olderForGuests = address => (address.includes('/navigate') ? { ...WORK, chapters: chapters(71) } : WORK);
+      const seen = openWhile(INDEX, NOW);
+      expect(ids(await update())).toEqual([71, 72, 73]);
+      expect(await library()).toEqual(seen());
+      expect(ao3.sinceThen()).toEqual({ asked: [FIRST, INDEX, AS_READER, INDEX_AS_READER], visits: 1 });
+    });
+
+    test('a work from a list has the chapters that the reader was shown', async () => {
+      await start({ work: WORK });
+      await addFromList(2);
+      ao3.olderForGuests = () => WORK;
+      const seen = openWhile(INDEX, NOW);
+      expect(ids(await update())).toEqual([71, 72, 73]);
+      expect(await library()).toEqual(seen());
+      expect(ao3.sinceThen()).toEqual({ asked: [INDEX, AS_READER], visits: 1 });
+    });
+
+    test('a page with the session is overtaken in the same way', async () => {
+      await start({ work: { ...WORK, membersOnly: true } });
+      await openWork();
+      await update();
+      ao3.sinceThen();
+      const seen = openWhile(AS_READER, { ...NOW, membersOnly: true });
+      expect(ids(await update())).toEqual([71, 72, 73]);
+      expect(await library()).toEqual(seen());
+      expect(ao3.sinceThen().asked).toEqual([AS_READER, AS_READER]);
+    });
+
+    test.each([
+      ['tags and words', WORK, { ...NOW, chapters: WORK.chapters }],
+      ['a chapter that the author has taken away', { ...WORK, chapters: chapters(71, 72, 73) }, WORK],
+      ['the second chapter, which gives the first its id', { ...ONE, planned: '?' }, WORK],
+    ])('what the reader saw of %s stays', async (_, before, now) => {
+      await start({ work: before });
+      await openWork();
+      ao3.olderForGuests = () => before;
+      const seen = openWhile(before.chapters.length === 1 ? WHOLE : FIRST, now);
+      expect(await update()).toMatchObject(seen());
+      expect(await library()).toEqual(seen());
+    });
+
+    test('a chapter that the check alone was shown is found', async () => {
+      await start({ work: NOW });
+      ao3.work = WORK;
+      await openWork();
+      ao3.work = NOW;
+      openWhile(FIRST, WORK);
+      expect(await update()).toMatchObject({ currentChapter: 3 });
+      expect(ids(await library())).toEqual([71, 72, 73]);
+      expect(ao3.sinceThen()).toEqual({ asked: [FIRST, AS_READER], visits: 1 });
+    });
+
+    // The chapters are stored first, and how many there are after them.
+    test('the check waits until the work is stored', async () => {
+      await start({ work: WORK });
+      await openWork();
+      ao3.olderForGuests = () => WORK;
+      const add = app.works.add.bind(app.works);
+      let opening;
+      ao3.meanwhile = async request => {
+        if (request !== FIRST) return;
+        ao3.work = NOW;
+        await new Promise(isStoring => {
+          app.works.add = async work => {
+            isStoring();
+            await new Promise(resolve => setTimeout(resolve, 20));
+            return add(work);
+          };
+          opening = app.fetchWork('7', app.works, app.chapters, true);
+        });
+      };
+      expect(await update()).toMatchObject({ currentChapter: 3 });
+      await opening;
+      expect(await library()).toMatchObject({ currentChapter: 3, tags: ['Some Fandom', 'Tea'] });
+      expect(ids(await library())).toEqual([71, 72, 73]);
+    });
   });
 
   describe('the text of a chapter to download', () => {

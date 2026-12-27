@@ -26,6 +26,8 @@ export function fakeAo3({ work, account = null, platform = 'android' }) {
     olderForGuests: () => null,
     // (who, address) => what is answered in place of the page: an error, or HTML.
     instead: () => undefined,
+    // request => what goes on while the answer, which AO3 has given by then, is on its way.
+    meanwhile: async () => {},
     // The requests that went out, "guest" without cookies and "session" with them, and the visits they left.
     asked: [],
     visits: 0,
@@ -35,7 +37,13 @@ export function fakeAo3({ work, account = null, platform = 'android' }) {
       ao3.asked.push(`${who} ${address}`);
       const other = ao3.instead(who, address);
       const own = { viewAdult: headers?.Cookie === 'view_adult=true' };
-      return { text: async () => (other === undefined ? follow(address, who, own) : textOf(other)) };
+      return {
+        text: async () => {
+          const answer = other === undefined ? follow(address, who, own) : textOf(other);
+          await ao3.meanwhile(`${who} ${address}`);
+          return answer;
+        },
+      };
     },
     /** What was asked, and the visits, since the last time. */
     sinceThen: () => {
