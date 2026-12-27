@@ -210,6 +210,10 @@ describe('the page a chapter is fetched from', () => {
     getUrl.mockImplementation(answer([73, 72, 71]));
     expect((await fetchChapter('7', 72))[0]).toContain('Text of 72');
     expect(getUrl).toHaveBeenCalledTimes(1);
+    // For one that the author has taken away AO3 leads to the work's first chapter: that is not its text.
+    getUrl.mockImplementation(async () => answer([71, 73])(''));
+    expect(await fetchChapter('7', 72)).toBeNull();
+    expect((await fetchChapter('7', '71'))[0]).toContain('Text of 71');
   });
 
   test('a real chapter id has its own page', async () => {

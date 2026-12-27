@@ -22,9 +22,11 @@ export async function fetchChapter(workId, chapterId, noWebview = false, signal)
 
   // The work can have more chapters by now, and its own page shows the first one. If the author has put
   // that one before the only one of then, the chapter is the oldest.
-  const ids = isOnly ? idsInMenu(doc) : [];
+  const ids = idsInMenu(doc);
   const oldest = Math.min(...ids);
-  if (ids.length && ids[0] !== oldest) doc = await load(`/chapters/${oldest}`);
+  if (isOnly && ids.length && ids[0] !== oldest) doc = await load(`/chapters/${oldest}`);
+  // For a chapter that the author has taken away AO3 leads to the first one, too.
+  if (!isOnly && ids.length && !ids.includes(Number(chapterId))) return null;
 
   const chapterDiv = pickChapterBody(doc);
 
