@@ -893,6 +893,7 @@ export function createReaderSession(input: SessionInput, deps: SessionDeps): Rea
       if (!ok) {
         awaiting = pending;
         report();
+        pump(); // of it another session can have finished some, or all
         return;
       }
       if (!stopped) approved = true;

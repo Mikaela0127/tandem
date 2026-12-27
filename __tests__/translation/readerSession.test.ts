@@ -823,6 +823,19 @@ describe('a paragraph that another session has sent', () => {
     expect(reader.requests).toHaveLength(0);
   });
 
+  test('is not asked about when the chapter goes on after it has come', async () => {
+    const g = gated();
+    const job = await leftAt(0, 6, g.reply, scheduler(1));
+    const reader = await again(job, undefined, { providerId: 'p2', scheduler: scheduler(), approve: () => false });
+    await reader.session.onSegments(segsOf(6));
+    reader.session.stop();
+    g.release();
+    await settle();
+    reader.session.resume();
+    await settle();
+    expect(reader.last()).toMatchObject({ done: 6, approval: null, running: false });
+  });
+
   // Who chooses another one while the first is slow wants to see what that makes of the page.
   test.each([[{ providerId: 'p2' }], [{ adapter: 'm2' }]])('is sent at once when the reader has chosen another provider or model', async other => {
     const g = gated();
