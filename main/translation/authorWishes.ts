@@ -282,14 +282,14 @@ const WORK =
   '(?:works?|fics?|fanfics?|fan ?fictions?|stor(?:y|ies)|writings?|texts?|content|series|chapters?|fanworks?|creations?|stuff)';
 const MY_WORK = `\\b(?:my|this|these|our|their|any of the) (?:\\w+ ){0,2}${WORK}\\b`;
 const THE_WORK = `(?:(?:my|our|the|any)(?: of my)? (?:\\w+ ){0,2}${WORK}|mine|this|these|it|them|any of (?:my|this|these|it)|(?:fan)?fics?|works|stories|anything i)`;
-const WITHOUT = `(?:unless|(?:without|w/o) (?:my|me|(?:\\w+ ){1,3}me|(?:\\w+ ){0,3}${ASKED}))`;
+const WITHOUT = `(?:unless|(?:without|w/o) (?:my|me|(?:\\w+ ){1,3}me|(?:[\\w']+ ){0,4}${ASKED}))`;
 // After "translate": the work, or nothing of its own. "You may not translate his curses" is part of a story.
 const ALL = `(?=$|[^\\w ]| [^\\w]| (?:${THE_WORK}|${WITHOUT}|or|and|nor|into|anywhere|elsewhere|here|either|please|thanks?|at all|with or without|even (?:if|with) (?:[\\w']+ ){0,5}(?:credit|link|tag|mention|ask|permission)\\w*|(?:for|on|to|in|via|using|with|through) (?:any|other|another|your|ai|google|machine|deepl|chat ?gpt))\\b)`;
 // "You cannot translate this feeling" is no refusal, nor is "None of the runes can be translated". So with "cannot" the work
 // has to be named, or what else is not to be done with it, and nothing may follow that says how or into what.
 const YOU_CANNOT = "(?<!\\b(?:if|when) )\\byou (?:can ?not|can't)";
 const AND = '(?:,? (?:and/or|or|and|nor) | ?[,/&+] ?)';
-const LEAVE = `(?:without|w/o) (?:\\w+ ){0,4}${ASKED}`;
+const LEAVE = `(?:without|w/o) (?:[\\w']+ ){0,4}${ASKED}`;
 const MINE = `(?:my|our) (?:\\w+ ){0,2}${WORK}`;
 const THIS_ONE = '(?:this|these) (?:works?|fics?|fanfics?|fan ?fictions?|stor(?:y|ies)|series)';
 // "The title of my fic can't be translated"

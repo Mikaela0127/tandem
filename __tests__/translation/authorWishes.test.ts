@@ -113,6 +113,10 @@ const ASKS: Record<string, string[]> = {
     'No translations, thanks for understanding!',
     'No translations, thank you so much.',
     'No translations, thanks <3',
+    "Do not translate without the author's permission.",
+    'No translations without the author’s consent.',
+    "No part of this work may be translated without the author's written permission.",
+    "You cannot translate this work without the author's permission.",
   ],
   'English, AI': [
     'Do not feed this to AI.',
