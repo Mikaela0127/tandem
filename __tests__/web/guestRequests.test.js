@@ -532,6 +532,19 @@ describe.each(['android', 'ios'])('on %s', platform => {
       expect(await names()).toEqual([...ALL_NAMES, '3. Chapter 3', '4. Chapter 4']);
     });
 
+    // Its own page, which would tell, never comes.
+    test('that is open to everybody again is asked for as a guest again', async () => {
+      await start({ work: { ...NOW, membersOnly: true }, account: { wholeWork: true } });
+      await openWork();
+      ao3.instead = isTooLong;
+      await update();
+      ao3.work = NOW;
+      await update();
+      ao3.sinceThen();
+      await update();
+      expect(ao3.sinceThen()).toEqual({ asked: [FIRST], visits: 0 });
+    });
+
     test('has them, too, where the author has put one before the first', async () => {
       await start({ work: NOW, account: { wholeWork: true } });
       await openWork();

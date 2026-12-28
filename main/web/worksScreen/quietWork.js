@@ -1,4 +1,5 @@
 import { looksSignedIn } from '../account/staleLogin';
+import { noteReadersOf } from '../memberWorks';
 import getUrl from '../requestManager';
 import { readIndex } from './fetchChapters';
 
@@ -58,7 +59,10 @@ export async function fetchWorkQuietly(workId, stored, read, isOvertaken) {
     if (error?.name !== 'TimeoutError' || error.request?.url !== url) throw error;
     const [begins] = await readersIndex();
     if (!begins) throw error;
-    return getUrl(`${WORKS}/${workId}/chapters/${begins.id}?view_adult=true`, true);
+    const page = await getUrl(`${WORKS}/${workId}/chapters/${begins.id}?view_adult=true`, true);
+    // The page that did not come would have told who may read the work (requestManager.js).
+    await noteReadersOf(workId, page);
+    return page;
   };
 
   const known = postedIn(stored);
