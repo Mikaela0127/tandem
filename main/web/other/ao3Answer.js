@@ -2,6 +2,7 @@
 // any other, and with status 200: only the words on it tell that nothing was done.
 import i18n from 'i18next';
 import { looksSignedOut } from '../account/staleLogin';
+import { RateLimitedError } from '../ao3Pace';
 
 let DomParser = require('react-native-html-parser').DOMParser;
 
@@ -12,6 +13,18 @@ export class Ao3Refusal extends Error {
     this.name = 'Ao3Refusal';
   }
 }
+
+/**
+ * For the `catch` of a request that does something: AO3 leads on to a page once it is done, and its limit on requests
+ * can fall on that page. `isDone` tells by the address there. It is then an answer like any other, without a word on it.
+ */
+export const evenAtLimit = isDone => error => {
+  if (error instanceof RateLimitedError && isDone(error.landedOn)) return { ok: true, url: error.landedOn, text: async () => '' };
+  throw error;
+};
+
+/** Whether an address is that of the work, or of a chapter in it: AO3 leads back there from what is done to a work. */
+export const isPageOf = (workId, url) => new RegExp(`/works/${workId}(?:/chapters/\\d+)?(?:[?#]|$)`).test(url ?? '');
 
 /** What an element says, on one line. */
 export const wordsOf = element => (element?.textContent ?? '').replace(/\s+/g, ' ').trim();

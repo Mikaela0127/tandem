@@ -2,7 +2,7 @@ import { fetchKudoAuthenticityToken } from '../account/fetchAuthenticityToken';
 import { getCredsToken, getLastLogin } from '../../storage/Credentials';
 import { AO3_USER_AGENT } from '../userAgent';
 import { pacedFetch } from '../pacedFetch';
-import { Ao3Refusal, errorOn, noticeIn } from './ao3Answer';
+import { Ao3Refusal, errorOn, evenAtLimit, isPageOf, noticeIn } from './ao3Answer';
 import { forLog } from '../hideFromLog';
 
 // AO3 says what has become of kudos under the text, at the anchor it leads to (kudos_controller.rb). Only the part
@@ -50,7 +50,7 @@ export default async function sendKudo(workId, { asMember = false } = {}) {
         // iOS adds this to the stored cookies: without a token it would spoil the session among them.
         ...(token && { Cookie: `user_credentials=1; _otwarchive_session=${token}` }),
       },
-    });
+    }).catch(evenAtLimit(url => isPageOf(workId, url)));
 
     if (!response.ok) {
       throw new Error(
@@ -65,7 +65,7 @@ export default async function sendKudo(workId, { asMember = false } = {}) {
     if (/already left kudos/i.test(against)) return 'before';
     if (against) throw new Ao3Refusal(against);
     // Some pages of the work have no room for the notice, such as the one that asks before a work for adults.
-    if (thanked || response.url.includes(`/works/${workId}`)) {
+    if (thanked || isPageOf(workId, response.url)) {
       console.log('Kudos sent successfully!');
       return 'sent';
     }

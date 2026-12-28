@@ -6,7 +6,7 @@ import getUrl from '../requestManager';
 import { AO3_USER_AGENT } from '../userAgent';
 import { isCFChallenge, refusalKind } from '../cloudflare';
 import { pacedFetch } from '../pacedFetch';
-import { Ao3Refusal, noticeOn, refusalOn } from './ao3Answer';
+import { Ao3Refusal, evenAtLimit, isPageOf, noticeOn, refusalOn } from './ao3Answer';
 import { forLog } from '../hideFromLog';
 
 let DomParser = require('react-native-html-parser').DOMParser;
@@ -96,7 +96,7 @@ export async function markForLater(work) {
         'Referer': url,
         'User-Agent': AO3_USER_AGENT,
       }
-    });
+    }).catch(evenAtLimit(address => isPageOf(workId, address)));
 
     if (!response.ok) {
       throw new Error(
@@ -109,8 +109,7 @@ export async function markForLater(work) {
     if (refusal) throw refusal;
     // AO3 leads back to the work, or says on another page what it has done. A page that came in place of AO3's can have
     // the address of the request itself.
-    const isBack = response.url?.includes(`/works/${workId}`) && !response.url.includes('/mark_for_later');
-    if (!isBack && !noticeOn(answer)) {
+    if (!isPageOf(workId, response.url) && !noticeOn(answer)) {
       throw new Error(isFromAo3(answer) ? 'No page of the work after a mark for later' : i18n.t('ao3_page_unknown'));
     }
 

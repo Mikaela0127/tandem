@@ -2,10 +2,9 @@ import i18n from 'i18next';
 import { ownName } from '../account/ownName';
 import { listOnPage } from '../browse/fetchWorks';
 import getUrl from '../requestManager';
-import { RateLimitedError } from '../ao3Pace';
 import { AO3_USER_AGENT } from '../userAgent';
 import { pacedFetch } from '../pacedFetch';
-import { Ao3Refusal, refusalOn, wordsOf } from './ao3Answer';
+import { Ao3Refusal, evenAtLimit, refusalOn, wordsOf } from './ao3Answer';
 import { forLog } from '../hideFromLog';
 
 let DomParser = require('react-native-html-parser').DOMParser;
@@ -100,10 +99,7 @@ export async function bookmark(work, { isPrivate = true } = {}) {
         'Referer': url,
         'User-Agent': userAgent,
       }
-    }).catch(error => {
-      if (error instanceof RateLimitedError && MADE.test(error.landedOn ?? '')) return { url: error.landedOn };
-      throw error;
-    });
+    }).catch(evenAtLimit(address => MADE.test(address)));
 
     if (MADE.test(postResponse.url)) {
       console.log('Bookmarked successfully!');

@@ -5,6 +5,7 @@ jest.mock('../../main/web/requestManager', () => ({ __esModule: true, default: j
 jest.mock('../../main/web/pacedFetch', () => ({ pacedFetch: jest.fn() }));
 jest.mock('i18next', () => ({ t: key => key }));
 
+import { RateLimitedError } from '../../main/web/ao3Pace';
 import { Ao3Refusal } from '../../main/web/other/ao3Answer';
 import { markForLater } from '../../main/web/other/markedLater';
 import { pacedFetch } from '../../main/web/pacedFetch';
@@ -85,6 +86,39 @@ test('goes with the token of its own form, wherever that stands in it', async ()
   expect(await tokenFrom(PAGE)).toBe('a+b&c==');
   const turned = '<form action="/works/7/mark_for_later" method="post"><input value="TOKEN" type="hidden" name="authenticity_token"></form>';
   expect(await tokenFrom(button('/users/logout', 'ANOTHER') + turned)).toBe('TOKEN');
+});
+
+describe("where AO3's limit on requests falls", () => {
+  const MARK = 'https://archiveofourown.org/works/7/mark_for_later';
+  const limit = landedOn => Object.assign(new RateLimitedError(5000, MARK), { landedOn });
+  const limited = landedOn => {
+    pacedFetch.mockReset();
+    pacedFetch
+      .mockResolvedValueOnce({ ok: true, status: 200, text: async () => PAGE })
+      .mockRejectedValueOnce(limit(landedOn));
+    return markForLater({ id: 7 });
+  };
+
+  test('on the page after it, the work is marked: AO3 has led back to it', async () => {
+    for (const url of [BACK, 'https://archiveofourown.org/works/7']) expect(await limited(url)).toBe(true);
+    expect(console.error).not.toHaveBeenCalled();
+  });
+
+  test.each([
+    ['on the mark itself', MARK],
+    ['before it went out', undefined],
+    ['on the page for logging in', 'https://archiveofourown.org/users/login'],
+    ['on another work', 'https://archiveofourown.org/works/71'],
+  ])('%s, it is not', async (_name, landedOn) => {
+    await expect(limited(landedOn)).rejects.toBeInstanceOf(RateLimitedError);
+  });
+
+  test('on the page of the work that is asked for first, nothing is sent', async () => {
+    pacedFetch.mockReset();
+    pacedFetch.mockRejectedValueOnce(limit(BACK));
+    await expect(markForLater({ id: 7 })).rejects.toBeInstanceOf(RateLimitedError);
+    expect(pacedFetch).toHaveBeenCalledTimes(1);
+  });
 });
 
 describe('a page of the work without the form', () => {

@@ -1,4 +1,5 @@
 // What a kudo is sent with, and what AO3 answers. No request goes to AO3.
+import { RateLimitedError } from '../../main/web/ao3Pace';
 import { Ao3Refusal } from '../../main/web/other/ao3Answer';
 import sendKudo, { isLoggedIn } from '../../main/web/other/kudoRequest';
 import { getCredsToken, getLastLogin } from '../../main/storage/Credentials';
@@ -65,6 +66,29 @@ test('whoever has logged in on this phone leaves them with the name, or none whe
   getLastLogin.mockResolvedValue(null);
   expect(await answered(workPage(THANKS))).toBe('sent');
   expect(fetchKudoAuthenticityToken.mock.calls).toEqual([true, true, false].map(asMember => ['7', { asMember }]));
+});
+
+describe("where AO3's limit on requests falls", () => {
+  const limited = landedOn => {
+    pacedFetch.mockRejectedValue(Object.assign(new RateLimitedError(5000, 'https://archiveofourown.org/kudos'), { landedOn }));
+    return sendKudo('7');
+  };
+
+  test('on the page of the work, AO3 has taken them and has led back there', async () => {
+    for (const url of [HERE, 'https://archiveofourown.org/works/7', 'https://archiveofourown.org/works/7#kudos_message']) {
+      expect(await limited(url)).toBe('sent');
+    }
+    expect(console.error).not.toHaveBeenCalled();
+  });
+
+  test.each([
+    ['on the kudos themselves', 'https://archiveofourown.org/kudos'],
+    ['before they went out', undefined],
+    ['on the page of a suspended reader', 'https://archiveofourown.org/users/someone'],
+    ['on another work', 'https://archiveofourown.org/works/71'],
+  ])('%s, they are not given', async (_name, landedOn) => {
+    await expect(limited(landedOn)).rejects.toBeInstanceOf(RateLimitedError);
+  });
 });
 
 test('kudos that were given before are told from new ones', async () => {
