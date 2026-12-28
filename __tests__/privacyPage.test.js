@@ -9,3 +9,7 @@ const about = start => page.split(/\n\n|\n(?=- )/).find(part => part.trimStart()
 test('links to AO3 open in the app', () => {
   expect(about('**Links.**')).toMatch(/AO3 open in the app/);
 });
+
+test('what a logout leaves behind', () => {
+  expect(about('- **AO3 login:**')).toMatch(/creators' styles, warnings or additional tags/);
+});

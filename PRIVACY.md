@@ -139,6 +139,7 @@ button), as with the original text.
 - **AO3 login:** logging out (More > Account) deletes the session, the cookies, the
   saved user name and password, and the time of your last login. The list of works that
   AO3 shows to logged-in readers only stays; it holds nothing but their numbers.
+  So does the note whether that account hides creators' styles, warnings or additional tags.
 - **Reading history:** **Clear** on the History page empties that list only. Your reading
   positions and the statistics stay. For works that are in neither your library nor your
   kudos history, **Clear unused cache** (More > Data and storage) then removes those too.
