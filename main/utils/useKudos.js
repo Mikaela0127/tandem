@@ -29,7 +29,7 @@ const inTime = sent => {
 async function keep(workId, answer, kudoHistoryDAO) {
   try {
     // Kudos from before keep the day that the history has for them.
-    if (answer === 'before' && (await kudoHistoryDAO?.get(workId))) return;
+    if (answer !== 'sent' && (await kudoHistoryDAO?.get(workId))) return;
     await kudoHistoryDAO?.add({ workId, date: Date.now() });
   } catch (error) {
     console.error('Error keeping kudos in the history:', forLog(error));
@@ -96,7 +96,7 @@ export function useKudos(workId, kudoHistoryDAO, { remembered = false, toast } =
       await keep(workId, answer, kudoHistoryDAO);
       // Only now: one that was drawn meanwhile has not found them in the history, and hears of them here.
       tellHearts(id, 'given');
-      if (answer === 'before') tellBefore();
+      if (answer === 'before' || (answer === 'given' && inHistory)) tellBefore();
       else Toast.show({ type: 'success', text1: t('general_success'), text2: t('screen_work_toast_kudo_sent'), ...toast });
     } catch (error) {
       // The notice of the pause says when to try again. The page of the work is asked for first, and where that is

@@ -74,9 +74,10 @@ describe("where AO3's limit on requests falls", () => {
     return sendKudo('7');
   };
 
-  test('on the page of the work, AO3 has taken them and has led back there', async () => {
+  // It leads back there from kudos that it has already, too.
+  test('on the page of the work, they are on the work, and whether they are new is not known', async () => {
     for (const url of [HERE, 'https://archiveofourown.org/works/7', 'https://archiveofourown.org/works/7#kudos_message']) {
-      expect(await limited(url)).toBe('sent');
+      expect(await limited(url)).toBe('given');
     }
     expect(console.error).not.toHaveBeenCalled();
   });
@@ -98,10 +99,10 @@ test('kudos that were given before are told from new ones', async () => {
   expect(await answered(workPage(THANKS, `You have already left kudos here. ${ALREADY}`))).toBe('sent');
 });
 
-test('a page of the work without a word about them, as the notice before one for adults, counts as sent', async () => {
+test('so it is after a page of the work without a word about them, as the notice before one for adults', async () => {
   const adult = '<body><div id="main" class="works-show region" role="main"><div class="flash"></div><p class="caution notice">This work could have adult content.</p></div></body>';
-  expect(await answered(adult, 'https://archiveofourown.org/works/7#kudos_message')).toBe('sent');
-  expect(await answered(workPage(''))).toBe('sent');
+  expect(await answered(adult, 'https://archiveofourown.org/works/7#kudos_message')).toBe('given');
+  expect(await answered(workPage(''))).toBe('given');
 });
 
 test.each([

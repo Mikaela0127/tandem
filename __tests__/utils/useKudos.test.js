@@ -92,6 +92,18 @@ test('kudos given before are said to be so, fill the heart, and keep their day i
   expect(kept()).toEqual([['7', 1000], ['8', 5000]]);
 });
 
+test('where AO3 has not said whether they are new, it fills and says "sent", and earlier ones keep their day', async () => {
+  sendKudo.mockResolvedValue('given');
+  await kudos.add({ workId: '7', date: 1000 });
+  for (const id of ['7', '8']) {
+    const page = open(id);
+    await page.tap();
+    expect(page.look()).toEqual(GIVEN);
+  }
+  expect(said()).toEqual([['success', 'Success', 'Kudo sent successfully!'], ['success', 'Success', 'Kudo sent successfully!']]);
+  expect(kept()).toEqual([['7', 1000], ['8', 5000]]);
+});
+
 test.each([
   ["AO3's reason, where it refuses", async () => { throw new Ao3Refusal('Sorry, you have been blocked.'); }, 'Sorry, you have been blocked.'],
   ['what to do, where there is no answer', async () => { throw new Error('offline'); }, 'Failed to send kudo. Please try again.'],
@@ -166,6 +178,7 @@ describe('a heart that the history has filled', () => {
   test.each([
     ['has left none', 'sent', ['success', 'Success', 'Kudo sent successfully!'], 5000],
     ['has left some', 'before', BEFORE, 1000],
+    ['has most likely left some, as AO3 has taken the tap without a word', 'given', BEFORE, 1000],
   ])('asks AO3 once for the account that is logged in when it is tapped, which %s', async (_name, answer, notice, day) => {
     const page = await full();
     isLoggedIn.mockResolvedValue(true);

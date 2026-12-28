@@ -19,8 +19,9 @@ export const isLoggedIn = async () => Boolean(await getLastLogin());
  * @param {object} [options]
  * @param {boolean} [options.asMember] - Send nothing unless AO3 shows the work to a reader who is logged in. In another
  *   network it would count the kudos of a guest a second time, and nobody can take them back.
- * @returns {Promise<'sent'|'before'|false>} `'before'` if this reader has left kudos on the work already, false if
- *   the answer is no page of the work. AO3's other refusals are thrown (Ao3Refusal).
+ * @returns {Promise<'sent'|'before'|'given'|false>} `'before'` if this reader has left kudos on the work already,
+ *   `'given'` if AO3 does not say whether these are the first, false if the answer is no page of the work. AO3's other
+ *   refusals are thrown (Ao3Refusal).
  */
 export default async function sendKudo(workId, { asMember = false } = {}) {
   try {
@@ -64,10 +65,11 @@ export default async function sendKudo(workId, { asMember = false } = {}) {
     const against = thanked ? '' : noticeIn(answer, 'kudos_error') || errorOn(html);
     if (/already left kudos/i.test(against)) return 'before';
     if (against) throw new Ao3Refusal(against);
-    // Some pages of the work have no room for the notice, such as the one that asks before a work for adults.
+    // Some pages of the work have no room for the notice, such as the one that asks before a work for adults, and its
+    // limit on requests can keep the page back.
     if (thanked || isPageOf(workId, response.url)) {
       console.log('Kudos sent successfully!');
-      return 'sent';
+      return thanked ? 'sent' : 'given';
     }
 
     console.warn('Kudos request completed but success unclear', response.status);
