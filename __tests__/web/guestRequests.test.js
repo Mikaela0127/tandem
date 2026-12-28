@@ -207,7 +207,7 @@ describe.each(['android', 'ios'])('on %s', platform => {
       expect(ao3.sinceThen().asked).toEqual([WHOLE, INDEX]);
       mockPhone.lastLogin = null;
       await expect(update()).rejects.toMatchObject({ name: 'TimeoutError' });
-      expect(ao3.sinceThen().asked).toEqual([AS_READER]);
+      expect(ao3.sinceThen().asked).toEqual([AS_READER, INDEX_AS_READER]);
     });
   });
 
@@ -543,6 +543,22 @@ describe.each(['android', 'ios'])('on %s', platform => {
       ao3.sinceThen();
       await update();
       expect(ao3.sinceThen()).toEqual({ asked: [FIRST], visits: 0 });
+    });
+
+    test('for members that had one chapter when it was opened has its new ones, too', async () => {
+      const one = { ...ONE, planned: '?', membersOnly: true };
+      await start({ work: one, account: { wholeWork: true } });
+      await openWork();
+      await update();
+      const before = await library();
+      ao3.sinceThen();
+      ao3.instead = isTooLong;
+      await update();
+      expect(await library()).toEqual(before);
+      ao3.sinceThen();
+      ao3.work = { ...one, chapters: chapters(71, 72) };
+      expect((await update()).chapters.map(({ id }) => id)).toEqual([71, 72]);
+      expect(ao3.sinceThen().asked).toEqual([AS_READER, INDEX_AS_READER, asReader(FIRST)]);
     });
 
     test('has them, too, where the author has put one before the first', async () => {

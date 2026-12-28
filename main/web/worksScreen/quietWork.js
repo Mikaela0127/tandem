@@ -92,9 +92,8 @@ export async function fetchWorkQuietly(workId, stored, read, isOvertaken) {
   let guestIndex;
   if (!first && known === 1) {
     html = await ask(`${url}&view_full_work=true`, isEnough).catch(error => {
-      // By now it can be too long to come in time, at each check: the index tells where it begins. Not if that was the
-      // page for the reader (requestManager.js), who would only be given the same one again.
-      if (error?.name !== 'TimeoutError' || error.request?.url === url) throw error;
+      // By now it can be too long to come in time, at each check: the index tells where it begins.
+      if (error?.name !== 'TimeoutError' || error.request?.url === url) return orFirstChapter(error);
     });
   }
   if (!first && html === undefined) {
