@@ -124,6 +124,7 @@ const FIRST = 'guest /works/7/chapters/71?view_adult=true';
 const WHOLE = 'guest /works/7?view_adult=true&view_full_work=true';
 const INDEX = 'guest /works/7/navigate?view_adult=true';
 const INDEX_AS_READER = 'session /works/7/navigate?view_adult=true';
+const asReader = asked => asked.replace('guest', 'session');
 const LONG = 'A name so long that the menu of the chapters on the page of a work has no room for it';
 // As AO3 keeps a title. The menu is cut in the middle of the second "&amp;".
 const SIGNS = `Tom &amp; Jerry &lt;3 ${'\u{1F319}'.repeat(23)}&amp; the others, who are too many to name`;
@@ -403,8 +404,8 @@ describe.each(['android', 'ios'])('on %s', platform => {
 
   // With "2/2" stored no check would ask for the work again, and that page can be from before its author went on.
   test.each([
-    ['of several chapters', WORK, 2, [FIRST, AS_READER]],
-    ['of one chapter', { ...ONE, planned: '?' }, 1, [WHOLE, AS_READER]],
+    ['of several chapters', WORK, 2, [FIRST, asReader(FIRST)]],
+    ['of one chapter', { ...ONE, planned: '?' }, 1, [WHOLE, asReader(WHOLE)]],
   ])('that a work %s is complete, without a new chapter, the page of the reader tells, once', async (_, open, planned, asked) => {
     await start({ work: open });
     await openWork();
@@ -426,7 +427,20 @@ describe.each(['android', 'ios'])('on %s', platform => {
     await addFromList(2);
     ao3.olderForGuests = () => ({ ...WORK, planned: 2 });
     expect(await update()).toMatchObject({ currentChapter: 2, chapterCount: '?' });
-    expect(ao3.sinceThen()).toEqual({ asked: [INDEX, FIRST, AS_READER], visits: 1 });
+    expect(ao3.sinceThen()).toEqual({ asked: [INDEX, FIRST, asReader(FIRST)], visits: 1 });
+  });
+
+  // At the address of a work AO3 gives such an account all of it.
+  test('it does so for an account that sees whole works, too, also where all of a long one does not come in time', async () => {
+    const open = { ...WORK, chapters: chapters(71, 72).map(ch => ({ ...ch, title: LONG })) };
+    await start({ work: open, account: { wholeWork: true } });
+    await openWork();
+    const before = await library();
+    ao3.work = { ...open, planned: 2 };
+    ao3.instead = (who, address) => (address.startsWith('/works/7?') ? tooSlow(address) : undefined);
+    await update();
+    expect(ao3.sinceThen()).toEqual({ asked: [FIRST, asReader(FIRST)], visits: 1 });
+    expect(await library()).toMatchObject({ chapterCount: 2, chapters: before.chapters });
   });
 
   // No older page has a chapter that the library lacks, and on iOS a work for members came as the reader's already.
@@ -513,6 +527,7 @@ describe.each(['android', 'ios'])('on %s', platform => {
       ['page of before', WORK],
       ['page that is older still', { ...WORK, chapters: chapters(71) }],
       ['page that shows nothing', { ...WORK, unrevealed: true }],
+      ['page that calls it complete', { ...WORK, planned: 2 }],
     ])('its new chapter stays, whatever a %s says, and no visit is left', async (_, older) => {
       for (const showChapterDate of [false, true]) {
         await start({ work: WORK, settings: { showChapterDate } });

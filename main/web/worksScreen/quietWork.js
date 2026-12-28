@@ -41,10 +41,12 @@ export function bringsMore(page, now, before) {
 export async function fetchWorkQuietly(workId, stored, read, isOvertaken) {
   const url = `${WORKS}/${workId}?view_adult=true`;
   let guestsPage;
+  let guestsAddress;
   const ask = (address, isEnough) => {
     const keepIfEnough = html => {
       if (!isEnough(html)) return false;
       guestsPage = html;
+      guestsAddress = address;
       return true;
     };
     return getUrl(url, true, { guest: { url: address, isEnough: keepIfEnough } });
@@ -56,13 +58,9 @@ export async function fetchWorkQuietly(workId, stored, read, isOvertaken) {
   // Besides an older page, a guest can be shown less of a work of the reader's own: not the chapters that are not
   // posted yet, nor who wrote it if it is anonymous. The summary is with the first chapter.
   const isNamed = stored.work && stored.work.author !== ANONYMOUS;
-  // An older page can still call a work complete that goes on by now, and no check would ask for it again
-  // (updateScope.js). Without a new chapter that is for the reader's own page to say, which on iOS this can be.
-  const isOpen = stored.work?.chapterCount !== known;
   const showsAll = html => {
     const page = read(html);
     if (!page || page.problem || page.posted < known || (isNamed && !page.content.author)) return false;
-    if (isOpen && page.posted === known && page.planned === known && !looksSignedIn(html)) return false;
     const ids = page.menu.map(({ id }) => id);
     return !ids.length || (ids[0] === first && areAll(ids, page.posted, stored));
   };
@@ -98,7 +96,18 @@ export async function fetchWorkQuietly(workId, stored, read, isOvertaken) {
   }
   html ??= await ask(`${WORKS}/${workId}/chapters/${first}?view_adult=true`, isEnough);
   if (html !== guestsPage || isReadersFirst(html)) return { html };
-  return showsAll(html) ? { html, isGuests: true, guestIndex } : null;
+  if (!showsAll(html)) return null;
+
+  // An older page can still call a work complete that goes on by now, and no check would ask for it again
+  // (updateScope.js). Without a new chapter that is for the reader's own page to say, which on iOS this can be. It is
+  // asked for at the guest's address: at that of the work an account that sees whole works gets all of it, and a long
+  // one not in time, at each check.
+  const isComplete = page => page?.posted === known && page.planned === known;
+  if (stored.work?.chapterCount !== known && isComplete(read(html)) && !looksSignedIn(html) && !isOvertaken()) {
+    const own = await getUrl(guestsAddress, true);
+    if (!isComplete(read(own))) return { html: own };
+  }
+  return { html, isGuests: true, guestIndex };
 }
 
 const DAY = 24 * 60 * 60 * 1000;
