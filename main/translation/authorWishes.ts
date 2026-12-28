@@ -266,6 +266,9 @@ const PERMITTED = '(?:allowed|permitted|authori[sz]ed)';
 const NOT_TO_BE = `not (?:(?:${PERMITTED} )?to )?be`;
 // "No copies or translations yet", "… needed"
 const NONE_THERE = '(?![^.!?]{0,40}\\b(?:needed|necessary|required|available|provided|given|included|exists?|yet|so far|i know)\\b)';
+// "No translations, thank you", but not "No translation, thanks for reading!" or "… thanks to Google"
+const THANKS =
+  ',? (?:thanks|thank you)(?=$|[^\\w ]| [^\\w]| (?:and|in advance|a lot|(?:so|very) much|kindly|for (?:your )?(?:understanding|respecting|cooperation|not))\\b)';
 const STRICTLY = '(?:(?:is|are) )?(?:(?:also|strictly|expressly|absolutely|explicitly|completely|hereby) )*';
 const MY = "\\b(?:my|mine|this|these|their)\\b";
 // "This may not be perfectly translated, sorry!"
@@ -346,7 +349,7 @@ const ENGLISH: Subject[] = [
       rule(`${HEAD}${DONT} (?:google |machine )?translate\\b${NOT_ALL}${ALL}`),
       rule(`${INNER}${DONT} (?:google |machine )?translate${NOT_ALL} (?:${THE_WORK}|${WITHOUT})\\b`),
       rule(`${INNER}${DONT} ${REUSE}\\b${en(14)}[ ,/&+-]+(?<!google )translate\\b${NOT_ALL}`),
-      rule(`(?:^|[^\\w '] ?)no (?:(?:machine|ai|google|further|other) )?translat(?:ions?|ing)${NONE_THERE}(?=(?:,? please|,? (?:thanks|thank you)(?! (?:to|god|goodness|heavens?)\\b)| of any kind(?=$|[^\\w ,]|,? (?:please|thanks?|or|nor|without|(?:(?:is|are) )?${PERMITTED})\\b)| (?:(?:is|are) )?(?:allowed|permitted|authori[sz]ed)| ${LEAVE}| of my| of (?:this|these) (?:works?|fics?|stor)| whatsoever| at all|(?: or| and| nor|,|/| &) ?(?:no )?${REUSING})\\b)`),
+      rule(`(?:^|[^\\w '] ?)no (?:(?:machine|ai|google|further|other) )?translat(?:ions?|ing)${NONE_THERE}(?=(?:,? please|${THANKS}| of any kind(?=$|[^\\w ,]|,? (?:please|thanks?|or|nor|without|(?:(?:is|are) )?${PERMITTED})\\b)| (?:(?:is|are) )?(?:allowed|permitted|authori[sz]ed)| ${LEAVE}| of my| of (?:this|these) (?:works?|fics?|stor)| whatsoever| at all|(?: or| and| nor|,|/| &) ?(?:no )?${REUSING})\\b)`),
       rule(`${HEAD_OF_NO}no ${COPYING}\\b${en(8)}[ ,/&+.-]+(?:or|nor|no) translat(?:ions?|ing|e)\\b${NOT_ALL}${NONE_THERE}(?!:| (?:software|was|were|has|have|(?:is|are)(?! ${PERMITTED})|of (?!my|this|these|any|it))\\b)`),
       rule(`${HEAD_OF_NO}no ${COPYING}\\b${en(8)}[ ,/&+-]+translat(?:ions?|ing|e)\\b${NOT_ALL}${NONE_THERE}(?=$|[^\\w :-]| [^\\w:-]| (?:and|or|nor|without|of (?:my|this|these)|please|thanks?|allowed|permitted|at all|whatsoever|anywhere|elsewhere|to|into|on)\\b)`),
       rule("(?:^|[^\\w '] ?)no unauthori[sz]ed translat(?:ions?|ing)\\b"),

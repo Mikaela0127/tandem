@@ -110,6 +110,9 @@ const ASKS: Record<string, string[]> = {
     'Do not translate, even with credit.',
     'No unauthorized translations',
     'You may not translate this work.',
+    'No translations, thanks for understanding!',
+    'No translations, thank you so much.',
+    'No translations, thanks <3',
   ],
   'English, AI': [
     'Do not feed this to AI.',
@@ -583,6 +586,9 @@ const ASKS_NOTHING: Record<string, string[]> = {
     "This fic can't be translated, I used too many puns.",
     'None of my stories can be translated by Google.',
     'Do not translate even the names.',
+    'No translation, thanks for reading!',
+    'No translation, thank you Google.',
+    'There is Irish in this one. No translations, thanks for bearing with me.',
   ],
   'English, AI': [
     'No AI was used to write this.',
