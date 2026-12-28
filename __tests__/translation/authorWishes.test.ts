@@ -198,6 +198,9 @@ const ASKS: Record<string, string[]> = {
     'You cannot feed my works to AI.',
     "You can't use AI on my fics.",
     'Do not upload this fic to Ai.',
+    'This work may not be used for Ai.',
+    'No part of this work may be used by Ai.',
+    "Please don't use this work with Ai.",
   ],
   Chinese: [
     '请勿翻译。',
@@ -685,6 +688,10 @@ const ASKS_NOTHING: Record<string, string[]> = {
     "You can't compare my writing to AI.",
     'I would never allow AI to be used to write my stories.',
     'Please do not use my fic to bash Ai.',
+    'Please do not use my fic to hate on Ai.',
+    "Please don't use my stories to spread hate about Ai.",
+    "Please don't use my works to insult Ai.",
+    'Do not use my work for Ai hate.',
     "Please don't use my stories to attack or defend AI.",
   ],
   Chinese: [

@@ -309,7 +309,7 @@ const RULES_OF_OTHERS =
 
 // "AI art", "AI comments", "AI supporters": not about what is done with the work.
 const AI_MADE =
-  '(?!(?:[- ](?:generated|written|made|assisted))?[- ](?:comments?|art|artworks?|images?|pictures?|covers?|reviews?|slop|fics?|stories|writing|works|characters?|au|trolls?|detect(?:ors?|ion)|checkers?|bros?|users?|fans?|lovers?|haters?|supporters?|enthusiasts?|apologists?|artists?|authors?|writers?)\\b)';
+  '(?!(?:[- ](?:generated|written|made|assisted))?[- ](?:comments?|art|artworks?|images?|pictures?|covers?|reviews?|slop|fics?|stories|writing|works|characters?|au|trolls?|detect(?:ors?|ion)|checkers?|bros?|users?|fans?|lovers?|hate(?:rs?)?|bashing|supporters?|enthusiasts?|apologists?|artists?|authors?|writers?)\\b)';
 const AI = `(?<![\\w'])(?:(?:any|an?|your|generative|gen) )*(?:ais?|a\\.i\\.?|artificial intelligences?|chat ?gpt|gpt|llms?|(?:large )?language models?|machine learning|chat ?bots?|c(?:haracter)?\\.ai|notebooklm|deepseek)(?![\\w']|-(?:chan|kun|san|sama))${AI_MADE}`;
 // "Do not use AI to comment on my works" is about what somebody makes with it.
 const NOT_TO_MAKE =
@@ -319,13 +319,13 @@ const AI_USE = '(?:training|scraping|scrapers?|learning|data ?mining|mining|data
 // one, where the sentence speaks of leave or of the author's works, and in the scripts that write such a name otherwise.
 const NAME = /(?<![\w'])Ai(?![\w'])/g;
 const SURELY_AI = new RegExp(
-  `\\b(?:us(?:e|ing|age)(?: of| for)?|any|an|your|other|(?<!run )into|through) ai\\b|\\bai[- ]${AI_USE}\\b|train|scrap|generat|\\bfe?ed|upload|translat|consent|permission` +
+  `\\b(?:us(?:ed?|ing|age)(?: (?:this|these|it)(?: ${WORK})?)?(?: (?:of|for|by|in|with|on))?|any|an|your|other|(?<!run )into|through) ai\\b|\\bai[- ]${AI_USE}\\b|train|scrap|generat|\\bfe?ed|upload|translat|consent|permission` +
     `|(?<!\\bin )\\b(?:my|our) (?:\\w+ ){0,2}${WORK}\\b|[\\u0400-\\u04ff\\u3040-\\u30ff\\u3400-\\u9fff\\uac00-\\ud7af]`,
 );
 const withoutNames = (own: string, sentence: string) =>
   own.search(NAME) < 0 || SURELY_AI.test(sentence) ? sentence : fold(own.replace(NAME, 'xx'));
 // "Works written with AI" is about how they were made, "to bash AI" about what is thought of it.
-const TO_AI = `(?<!\\b(?:written|made|created|generated|produced|drawn|done) )(?:to|into|in|through|for|with|by|on|onto|via|using|as|train|training|teach|teaching) (?:(?!the |bash|mock|attack|defend|critici)\\w+ ){0,3}?${AI}`;
+const TO_AI = `(?<!\\b(?:written|made|created|generated|produced|drawn|done|hat(?:e|ing)) )(?:to|into|in|through|for|with|by|on|onto|via|using|as|train|training|teach|teaching) (?:(?!the |bash|mock|attack|defend|critici|hate|hating|insult|sham|slander|harass)\\w+ ){0,3}?${AI}`;
 const USED =
   '(?:us(?:ed?|ing|age)|fe?ed(?:ing)?|put(?:ting)?|(?:re-?)?upload(?:ed|ing)?|enter(?:ed|ing)?|input(?:t?ed|t?ing)?|insert(?:ed|ing)?|run(?:ning)?|scrap(?:ed?|ing)|submit(?:ted|ting)?|cop(?:y|ied|ying)|past(?:ed?|ing)|shar(?:ed?|ing)|giv(?:en?|ing)|train(?:ed|ing)?|learn(?:ing)?|process(?:ed|ing)?|steal(?:ing)?|stolen|tak(?:en?|ing)|translat(?:ed?|ing)|includ(?:ed?|ing)|re-?post(?:ed|ing)?)';
 const CONSENT =
