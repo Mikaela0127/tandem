@@ -18,6 +18,7 @@ jest.mock('../../main/utils/tokens', () => ({ radius: {}, dialogShadow: {} }));
 jest.mock('../../main/utils/tablet', () => ({ WEB_CONTENT_MODE: 'mobile' }));
 jest.mock('../../main/utils/accessibility', () => ({ hiddenFromScreenReader: () => ({}) }));
 jest.mock('../../main/utils/keyCommands', () => ({ useKeyCommands: () => {} }));
+jest.mock('../../main/web/pauseNotice', () => ({}));
 
 const mockWebView = { props: null, page: null };
 jest.mock('react-native-webview', () => {
@@ -187,6 +188,56 @@ test('a late message of a request that has ended shows nothing', async () => {
   expect(outcome.error).toMatchObject({ name: 'WebViewFetchError' });
   await act(async () => onMessage({ nativeEvent: { data: JSON.stringify({ type: 'challenge' }) } }));
   expect(checkShown()).toBe(false);
+});
+
+// The page covers the app then, and answers no tap: on an iPhone there would be no way back.
+describe.each(['onRenderProcessGone', 'onContentProcessDidTerminate'])('a page whose process the system has ended (%s)', event => {
+  const ends = () => act(async () => mockWebView.props[event]({ nativeEvent: {} }));
+
+  test('ends its request, and the next one is loaded', async () => {
+    const outcome = await ask();
+    await loads(CHALLENGE);
+    const next = await ask();
+    await ends();
+    expect(outcome.error).toMatchObject({ name: 'WebViewFetchError', url: URL_ });
+    expect(checkShown()).toBe(false);
+    await act(async () => jest.advanceTimersByTime(200));
+    await loads(WORK);
+    expect(next.html).toBe(WORK.html);
+  });
+
+  test('behind the notice: closing it shows nothing', async () => {
+    const outcome = await ask({ cfWarning: true });
+    await loads(CHALLENGE);
+    await ends();
+    expect(outcome.error).toMatchObject({ name: 'WebViewFetchError' });
+    await closeNotice();
+    expect(checkShown()).toBe(false);
+  });
+});
+
+// Android's web view waits for ever, and all other requests behind it.
+test('a page that does not come is given up after a minute, each with a time of its own', async () => {
+  const first = await ask();
+  const second = await ask();
+  await act(async () => jest.advanceTimersByTime(59 * 1000));
+  expect(first.error).toBeUndefined();
+  await act(async () => jest.advanceTimersByTime(1000));
+  expect(first.error).toMatchObject({ name: 'RequestTimeoutError' });
+  await act(async () => jest.advanceTimersByTime(59 * 1000));
+  expect(second).toEqual({ html: undefined, error: undefined });
+  await loads(WORK);
+  expect(second.html).toBe(WORK.html);
+});
+
+test('a check has all the time that the reader needs', async () => {
+  const outcome = await ask();
+  await loads(CHALLENGE);
+  await act(async () => jest.advanceTimersByTime(60 * 60 * 1000));
+  expect(outcome.error).toBeUndefined();
+  expect(checkShown()).toBe(true);
+  await loads(WORK);
+  expect(outcome.html).toBe(WORK.html);
 });
 
 test.each(['cdn-cgi/challenge-platform', 'challenges.cloudflare.com'])('a check is known by its script %s', async src => {

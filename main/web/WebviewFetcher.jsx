@@ -8,6 +8,8 @@ import { useTranslation } from 'react-i18next';
 import { IS_MAC, WEB_CONTENT_MODE } from '../utils/tablet';
 import { hiddenFromScreenReader } from '../utils/accessibility';
 import { useKeyCommands } from '../utils/keyCommands';
+import { RequestTimeoutError } from './ao3Pace';
+import { PATIENCE_MS } from './pacedFetch';
 
 // --- Queue ---
 
@@ -85,6 +87,8 @@ export default function WebviewFetcher({ theme, onChallenge }) {
   const interimErrorRef = useRef(null);
   // Whether the notice is open: a check waits behind it.
   const noticeOpenRef = useRef(false);
+  // Android's web view waits for an answer for ever, and every request behind it would, too.
+  const giveUpRef = useRef(null);
 
   const loadCurrent = () => {
     setVisible(false);
@@ -95,6 +99,7 @@ export default function WebviewFetcher({ theme, onChallenge }) {
     if (currentRef.current || queue.length === 0) return;
     currentRef.current = queue.shift();
     httpErrorRef.current = null;
+    giveUpRef.current = setTimeout(() => settle(null, new RequestTimeoutError()), PATIENCE_MS);
     loadCurrent();
   };
 
@@ -118,6 +123,7 @@ export default function WebviewFetcher({ theme, onChallenge }) {
   const settle = (value, error) => {
     const item = currentRef.current;
     currentRef.current = null;
+    clearTimeout(giveUpRef.current);
     setSource(null);
     setVisible(false);
     error ? item?.reject(error) : item?.resolve(value);
@@ -156,6 +162,10 @@ export default function WebviewFetcher({ theme, onChallenge }) {
     ));
   };
 
+  // The system can end the process of a page to have its memory back, mostly while the app is away. What is left of
+  // the page would cover the app and answer no tap.
+  const onPageEnded = () => settle(null, new WebViewFetchError(0, 'The page has ended', currentRef.current?.url));
+
   const onMessage = ({ nativeEvent }) => {
     // Late, from the page of a request that has ended.
     if (!currentRef.current) return;
@@ -165,6 +175,8 @@ export default function WebviewFetcher({ theme, onChallenge }) {
         // Can come more than once for one check: iOS reports each change of the address.
         const item = currentRef.current;
         item.challenged = true;
+        // The reader has to do something now, and has all the time for it.
+        clearTimeout(giveUpRef.current);
         if (item.cfWarning && !item.announced) {
           item.announced = true;
           noticeOpenRef.current = true;
@@ -230,6 +242,8 @@ export default function WebviewFetcher({ theme, onChallenge }) {
             onLoadEnd={onLoadEnd}
             onHttpError={onHttpError}
             onError={onError}
+            onRenderProcessGone={onPageEnded}
+            onContentProcessDidTerminate={onPageEnded}
             onMessage={onMessage}
             javaScriptEnabled
             domStorageEnabled
