@@ -117,6 +117,21 @@ test('the words of the last 300 works are kept, the newest last', async () => {
   expect(list[299]).toEqual([2, 'Something else']);
 });
 
+test('beyond 5000 works the oldest one is forgotten, but never the one that was switched on now', async () => {
+  const works = Object.fromEntries(Array.from({ length: 5001 }, (_, i) => [i + 10, true]));
+  mockStore.set(READER_PREFS_KEY, JSON.stringify({ works, translateAnyway: works }));
+  const { works: read, translateAnyway } = stored();
+  expect(Object.keys(read)).toHaveLength(5000);
+  expect([read[10], read[11], read[5010], translateAnyway[10], translateAnyway[5010]]).toEqual([undefined, true, true, undefined, true]);
+  await prefs.updateReaderPrefs(p => { p.works[6000] = true; });
+  await prefs.updateReaderPrefs(p => { p.works[5] = true; });
+  await answers.sayYes(5, true);
+  const after = stored();
+  expect([after.works[5], after.works[11], after.works[12], after.works[13], after.works[6000]]).toEqual([true, undefined, undefined, true, true]);
+  expect([after.translateAnyway[5], after.translateAnyway[11], after.translateAnyway[12]]).toEqual([true, undefined, true]);
+  expect(Object.keys(after.works)).toHaveLength(5000);
+});
+
 test('only what can be an answer or a sentence is read', () => {
   const read = (more: object) => parseReaderPrefs(JSON.stringify(more));
   expect(read({ translateAnyway: { 7: true, 8: 'yes', x: true, '1e5': true } }).translateAnyway).toEqual({ 7: true });

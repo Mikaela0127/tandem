@@ -49,10 +49,17 @@ const MAX_WISH_LENGTH = 300;
 function worksIn(raw: any): Record<string, true> {
   const works: Record<string, true> = {};
   if (!raw || typeof raw !== 'object') return works;
-  for (const id of Object.keys(raw).slice(0, MAX_WORKS)) {
-    if (/^-?\d{1,15}$/.test(id) && raw[id] === true) works[id] = true;
-  }
+  const ids = Object.keys(raw).filter(id => /^-?\d{1,15}$/.test(id) && raw[id] === true);
+  for (const id of ids.slice(-MAX_WORKS)) works[id] = true;
   return works;
+}
+
+// Beyond the limit the oldest works go, but not the one that comes now, however old. An object lists its
+// numbers from the lowest up, and AO3 counts its works up: when each was added is not known.
+function dropOldest(works: Record<string, true>, before: Record<string, true>): void {
+  const over = Object.keys(works).length - MAX_WORKS;
+  if (over <= 0) return;
+  for (const id of Object.keys(works).filter(one => before[one]).slice(0, over)) delete works[id];
 }
 
 const isWish = (one: any): one is [number, string] =>
@@ -124,7 +131,10 @@ export function loadReaderPrefs(): Promise<ReaderPrefs> {
 export function updateReaderPrefs(change: (prefs: ReaderPrefs) => void): Promise<ReaderPrefs> {
   return serial(async () => {
     const prefs = parseReaderPrefs(await AsyncStorage.getItem(READER_PREFS_KEY));
+    const before = { works: { ...prefs.works }, translateAnyway: { ...prefs.translateAnyway } };
     change(prefs);
+    dropOldest(prefs.works, before.works);
+    dropOldest(prefs.translateAnyway, before.translateAnyway);
     await AsyncStorage.setItem(READER_PREFS_KEY, JSON.stringify(prefs));
     return prefs;
   });
