@@ -1117,6 +1117,17 @@ it('an engine that cannot read the work says so, and asks nothing', async () => 
   expect(sent).toEqual([]);
 });
 
+it('such an engine says so also where the reader goes on with a stopped chapter', async () => {
+  work = { ...work, tags: [], language: 'Français' };
+  await app.open(11);
+  await app.tap('translation_reader_stop');
+  app.setUp({ model: 'm2', kind: 'on-device' });
+  await app.back();
+  await app.tap('translation_reader_resume');
+  expect(app.line()).toBe('translation_ask_language');
+  expect(mockToast).not.toHaveBeenCalled();
+});
+
 describe('whoever does not see the question hears it when it comes', () => {
   const COST = 'estimate';
 
