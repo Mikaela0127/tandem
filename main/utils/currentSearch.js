@@ -121,7 +121,19 @@ export function removeCondition({ remove }) {
   const without = remove(search.form);
   const form = { ...without, typed: typedAfter(search.form, without) };
   change({ ...search, form, waiting: true }, { ...draft, form: remove(draft.form) });
-  removal = setTimeout(() => show(form, number, draft), REMOVAL_WAIT_MS);
+  // Not `form`: its tag may have moved meanwhile.
+  removal = setTimeout(() => show(search.form, number, draft), REMOVAL_WAIT_MS);
+}
+
+/**
+ * AO3 has made the tag `from` a synonym of `to`: the search and the form go on with that one. This is no new
+ * search, the works are on their way already.
+ */
+export function moveTag(from, to) {
+  const moved = form => (form.canonicalTagName === from ? { ...form, canonicalTagName: to } : form);
+  const form = moved(search.form);
+  if (form !== search.form) setTempPreset({ timestamp: Date.now(), preset: form });
+  change({ ...search, form }, { ...draft, form: moved(draft.form) });
 }
 
 /** Empties the search and the filter form. */

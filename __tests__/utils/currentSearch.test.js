@@ -175,6 +175,40 @@ describe('who changes what', () => {
   });
 });
 
+describe('a tag that AO3 has made a synonym', () => {
+  test('gives way to its main tag everywhere, without another search', () => {
+    const search = load();
+    search.runSearch({ title: 'A', canonicalTagName: 'B', typed: 'b' });
+    search.editDraft({ creator: 'C' });
+    search.typeTag('fandoms', 'half');
+    const before = search.number();
+    search.moveTag('B', 'B | D');
+    const moved = { title: 'A', canonicalTagName: 'B | D', typed: 'b' };
+    expect(search.useSearch()).toMatchObject({ form: form(moved), number: before, waiting: false });
+    expect(search.draft()).toEqual({ form: form({ ...moved, creator: 'C' }), typing: { fandoms: 'half' } });
+    expect(mockStored.preset).toEqual(form(moved));
+  });
+
+  test('stays away once a condition is taken away while AO3 answers', () => {
+    const search = load();
+    search.runSearch({ title: 'A', canonicalTagName: 'B' });
+    search.remove('title');
+    search.moveTag('B', 'B | D');
+    jest.runAllTimers();
+    expect(search.applied()).toEqual(form({ canonicalTagName: 'B | D' }));
+    expect(mockStored.preset).toEqual(search.applied());
+  });
+
+  test('says nothing about a search that has come since', () => {
+    const search = load();
+    search.runSearch({ canonicalTagName: 'C' });
+    const before = [search.useSearch().form, search.draft().form];
+    search.moveTag('B', 'B | D');
+    expect([search.useSearch().form, search.draft().form]).toEqual(before);
+    expect(search.stored).toHaveBeenCalledTimes(1);
+  });
+});
+
 describe('a start of the app', () => {
   const last = { timestamp: 1, preset: { title: 'A', additionalTags: ['plain'] } };
 
