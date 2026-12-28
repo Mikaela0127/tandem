@@ -13,3 +13,9 @@ test('links to AO3 open in the app', () => {
 test('what a logout leaves behind', () => {
   expect(about('- **AO3 login:**')).toMatch(/creators' styles, warnings or additional tags/);
 });
+
+// linesOfLog.test.js watches over the lines themselves.
+test('what the log of the device holds', () => {
+  expect(about('Logs:')).toMatch(/leave out addresses, searches, titles and names/);
+  expect(about('Logs:')).not.toMatch(/what you searched for|your AO3 user name/);
+});

@@ -46,12 +46,10 @@ Backups:
   AO3 login, any translation or the font file. Importing a backup keeps this device's
   translation settings. What happens to the file after that is up to you.
 
-Logs: the translation code never writes chapter text, translations or keys to the
-device's system log, and no page of AO3 is written there. Code inherited from CO3 does
-write diagnostic messages, such as the addresses of the pages it asks for. The log can
-therefore show what you searched for and read, and your AO3 user name. It stays on the
-device unless you share it, for example in a bug report or by connecting the device to a
-computer for debugging.
+Logs: the app never writes chapter text, translations, keys or pages of AO3 to the
+device's system log, and its diagnostic messages leave out addresses, searches, titles
+and names. The log stays on the device unless you share it, for example in a bug report
+or by connecting the device to a computer for debugging.
 
 ## What leaves your device, and where it goes
 
