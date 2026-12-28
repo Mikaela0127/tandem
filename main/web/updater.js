@@ -292,8 +292,70 @@ const runUpdate = async (useCompactNotification, settings) => {
         setTimeout(resolve, Math.random() * (max - min) + min),
       );
 
+    // Work id -> id of a chapter -> its number. Read now: during the check the reader's own opening of a work can store
+    // more of them.
+    const numbersBefore = new Map();
+    for (const { id } of toUpdate) {
+      numbersBefore.set(id, new Map((await chapterDAO.getChaptersForWork(id)).map(ch => [ch.id, ch.number])));
+    }
+
     const updatedWorks = [];
     const errorWork = stoppedEarly ? [...toUpdate] : [];
+
+    // Downloads and announces what is new of a work since it was `uwork`.
+    const tellOfNew = async (uwork, updatedWork) => {
+      // Counted from the chapters posted when the work was saved, not from those stored:
+      // chapters that were already posted then are not announced as new.
+      const news = newChapters(updatedWork, uwork.currentChapter, numbersBefore.get(uwork.id));
+      if (!news.length) return;
+
+      if (settings.downloadOnUpdate) {
+        // The fetch queues only what it is the first to store: not a chapter that came as the reader opened the work
+        // since the check began. The queue takes none twice.
+        const posted = news.filter(({ id }) => id);
+        if (posted.length > 0) {
+          await addToDownloadQueue(posted.map(({ id }) => ({ workId: updatedWork.id, chapterId: id })));
+          processQueue();
+        }
+      }
+
+      for (const { number, id } of news) {
+        const update = new Update({
+          workId: updatedWork.id,
+          chapterNumber: number,
+          chapterID: id ? String(id) : `${updatedWork.id}_${number}`,
+          date: Date.now(),
+        });
+        await updateDAO.add(update);
+      }
+
+      updatedWorks.push(updatedWork);
+
+      if (!useCompactNotification) {
+        const iconName = getMergedIconName(updatedWork);
+        const chaptersStr = news.map(({ number }) => number).join(', ');
+
+        await notify({
+          id: `work_${updatedWork.id}`,
+          title: updatedWork.title,
+          body: i18n.t('notification_new_chapters', { chapters: chaptersStr }),
+          data: {
+            action: 'OPEN_WORK',
+            workId: updatedWork.id,
+            chapterNumber: news[0].number,
+          },
+          android: {
+            channelId,
+            groupId: 'library_updates',
+            largeIcon: iconName,
+            pressAction: {
+              id: 'default',
+              launchActivity: 'default',
+            },
+          },
+        });
+      }
+    };
 
     for (let i = 0; i < toUpdate.length && !stoppedEarly; i++) {
       const uwork = toUpdate[i];
@@ -320,7 +382,6 @@ const runUpdate = async (useCompactNotification, settings) => {
 
       try {
         await randomDelay(500, 1500);
-        const numbers = new Map((await chapterDAO.getChaptersForWork(uwork.id)).map(ch => [ch.id, ch.number]));
         const updatedWork = await updateWork(
           uwork.id,
           workDAO,
@@ -337,57 +398,7 @@ const runUpdate = async (useCompactNotification, settings) => {
         }
         failuresInARow = 0;
         if (filling) await noteTry(uwork.id, updatedWork.currentChapter, updatedWork.chapters.length);
-        // Counted from the chapters posted when the work was saved, not from those stored:
-        // chapters that were already posted then are not announced as new.
-        const news = newChapters(updatedWork, uwork.currentChapter, numbers);
-        if (settings.downloadOnUpdate) {
-          // The fetch queues only what it is the first to store: not a chapter that came as the reader opened the work
-          // since the check began. The queue takes none twice.
-          const posted = news.filter(({ id }) => id);
-          if (posted.length > 0) {
-            await addToDownloadQueue(posted.map(({ id }) => ({ workId: updatedWork.id, chapterId: id })));
-            processQueue();
-          }
-        }
-
-        if (news.length > 0) {
-          for (const { number, id } of news) {
-            const update = new Update({
-              workId: updatedWork.id,
-              chapterNumber: number,
-              chapterID: id ? String(id) : `${updatedWork.id}_${number}`,
-              date: Date.now(),
-            });
-            await updateDAO.add(update);
-          }
-
-          updatedWorks.push(updatedWork);
-
-          if (!useCompactNotification) {
-            const iconName = getMergedIconName(updatedWork);
-            const chaptersStr = news.map(({ number }) => number).join(', ');
-
-            await notify({
-              id: `work_${updatedWork.id}`,
-              title: updatedWork.title,
-              body: i18n.t('notification_new_chapters', { chapters: chaptersStr }),
-              data: {
-                action: 'OPEN_WORK',
-                workId: updatedWork.id,
-                chapterNumber: news[0].number,
-              },
-              android: {
-                channelId,
-                groupId: 'library_updates',
-                largeIcon: iconName,
-                pressAction: {
-                  id: 'default',
-                  launchActivity: 'default',
-                },
-              },
-            });
-          }
-        }
+        await tellOfNew(uwork, updatedWork);
       } catch (error) {
         // A backup was restored: the works checked here were those of the library before.
         if (error instanceof LibraryReplacedError) throw error;
@@ -410,6 +421,20 @@ const runUpdate = async (useCompactNotification, settings) => {
     await notifee.cancelNotification('scanning_progress');
     // Not where AO3 or the network failed at the end: works are left unchecked.
     if (!stoppedEarly && failuresInARow === 0) await updateJsonSettings({ lastCheck: Date.now() });
+
+    // The reader's own opening can have stored new chapters of a work that this check failed for, or did not get to. For
+    // the next one they are old.
+    const storedNow = errorWork.length > 0 ? await chapterDAO.countByLibraryWork() : new Map();
+    for (const uwork of errorWork) {
+      if (!(storedNow.get(String(uwork.id)) > numbersBefore.get(uwork.id).size)) continue;
+      try {
+        const chapters = await chapterDAO.getChaptersForWork(uwork.id);
+        await tellOfNew(uwork, { ...(await workDAO.get(uwork.id)), chapters });
+      } catch (error) {
+        if (error instanceof LibraryReplacedError) throw error;
+        console.log(forLog(error));
+      }
+    }
 
     if (updatedWorks.length > 0) {
       if (useCompactNotification) {

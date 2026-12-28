@@ -56,6 +56,7 @@ const { database } = require('../../main/storage/DatabaseManager');
 const { WorkDAO } = require('../../main/storage/dao/WorkDAO');
 const { LibraryDAO } = require('../../main/storage/dao/LibraryDAO');
 const { ChapterDAO } = require('../../main/storage/dao/ChapterDAO');
+const { UpdateDAO } = require('../../main/storage/dao/UpdateDAO');
 const { addToDownloadQueue } = require('../../main/downloads/DownloadQueue');
 const { fetchWorkFromWorkID } = require('../../main/web/worksScreen/fetchWork');
 const { keepOnlyChapters } = require('../../main/storage/onlyChapter');
@@ -178,26 +179,52 @@ it('announces only the chapters posted since the work was saved', async () => {
   ]);
 });
 
+// The check comes to this work before it comes to 7, if that is stored after it.
+const addAnother = async () => {
+  await new WorkDAO(db).add({ ...work(3, 9), id: '6' });
+  await new LibraryDAO(db).add('6', 'Mine');
+};
+
 describe('a new chapter that the reader\'s own opening of the work has stored first', () => {
   const open = async posted => {
     await new ChapterDAO(db).syncChaptersForWork('7', chapters(posted));
     await new WorkDAO(db).add(work(posted, 9));
   };
-  beforeEach(() => open(3));
+  beforeEach(async () => {
+    await addAnother();
+    await open(3);
+  });
+  const longer = id => (id === '7' ? { ...work(5, 9), chapters: chapters(5) } : null);
+  const fails = error => () => { throw error; };
 
-  it.each([['while the check waited for AO3', '7'], ['while it was at another work', '6']])('is fetched like any other, %s', async (_, asked) => {
-    await new WorkDAO(db).add({ ...work(3, 9), id: '6' });
-    await new LibraryDAO(db).add('6', 'Mine');
+  it.each([
+    ['while the check waited for AO3', '7', longer],
+    ['while it was at another work', '6', longer],
+    ['before the check of the work failed', '7', fails(new TypeError('Network request failed'))],
+    ['before it brought another page', '7', () => null],
+    ['before AO3 asked for a pause, which ended the check', '6', fails(new RateLimitedError(0))],
+  ])('is announced and fetched like any other, %s', async (_, asked, answer) => {
     fetchWorkFromWorkID.mockImplementation(async id => {
       if (id === asked) await open(5);
-      return id === '7' ? { ...work(5, 9), chapters: chapters(5) } : null;
+      return answer(id);
     });
     await run();
     expect(all('SELECT chapterNumber FROM updates').map(u => u.chapterNumber)).toEqual([4, 5]);
     expect(queued()).toEqual(['7/73', '7/74']);
+    expect(shown().filter(id => id === 'work_7')).toHaveLength(1);
     addToDownloadQueue.mockClear();
     await run();
     expect(queued()).toEqual([]);
+  });
+
+  it('does not keep the check from its end when it cannot be noted, because the phone is full', async () => {
+    jest.spyOn(UpdateDAO.prototype, 'add').mockRejectedValue(new Error('database or disk is full'));
+    fetchWorkFromWorkID.mockImplementation(async id => {
+      await open(5);
+      return longer(id);
+    });
+    await run();
+    expect(shown().at(-1)).toBe('updateError');
   });
 
   it('is not when the setting is off', async () => {
@@ -212,22 +239,25 @@ describe('a new chapter that the reader\'s own opening of the work has stored fi
 });
 
 describe('a new chapter that the author has put before others', () => {
-  // Stored as the reader's own opening does, which leaves the download to the check.
-  const ao3Lists = (...ids) =>
+  // They are stored when the check asks for the work `asked`, as the reader's own opening does: it downloads none.
+  const ao3Lists = (ids, asked = '7') =>
     fetchWorkFromWorkID.mockImplementation(async (id, workDAO, chapterDAO) => {
       const fetched = { ...work(ids.length, 9), chapters: ids.map((ch, i) => ({ ...chapters(1)[0], id: ch, number: i + 1 })) };
-      await chapterDAO.syncChaptersForWork(id, fetched.chapters);
-      await workDAO.add(fetched);
-      return fetched;
+      if (id === asked) {
+        await chapterDAO.syncChaptersForWork('7', fetched.chapters);
+        await workDAO.add(fetched);
+      }
+      return id === '7' ? fetched : null;
     });
   const listed = () => all('SELECT chapterNumber, chapterID FROM updates').map(u => `${u.chapterNumber}: ${u.chapterID}`);
   beforeEach(async () => {
+    await addAnother();
     await new WorkDAO(db).add(work(3, 9));
     await new ChapterDAO(db).syncChaptersForWork('7', chapters(3));
   });
 
-  it('is the one that is announced, downloaded and opened', async () => {
-    ao3Lists(70, 99, 71, 72);
+  it.each([['', '7'], [', also if the reader has opened the work since the check began', '6']])('is the one that is announced, downloaded and opened%s', async (_, asked) => {
+    ao3Lists([70, 99, 71, 72], asked);
     await run();
     expect(listed()).toEqual(['2: 99']);
     expect(queued()).toEqual(['7/99']);
@@ -236,9 +266,9 @@ describe('a new chapter that the author has put before others', () => {
   });
 
   it('is on the list of updates also if the one before had the same number', async () => {
-    ao3Lists(98, 70, 71, 72);
+    ao3Lists([98, 70, 71, 72]);
     await run();
-    ao3Lists(99, 98, 70, 71, 72);
+    ao3Lists([99, 98, 70, 71, 72]);
     await run();
     expect(listed()).toEqual(['1: 98', '1: 99']);
   });
