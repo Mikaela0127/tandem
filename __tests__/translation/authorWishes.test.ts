@@ -164,6 +164,13 @@ const ASKS: Record<string, string[]> = {
     'Author does not give permission for this to be fed into AI.',
     "Please don't put this in c.ai.",
     'Do not post, translate or remix my works with AI.',
+    'Do not use Ai on my works.',
+    'Do not put my works into Ai.',
+    'Author Does Not Consent To Ai',
+    'Keep your Ai away from my works.',
+    'Do not give my works to Ai.',
+    'I do not give permission for my work to be used by Ai.',
+    'Please do not put this fic into Ai.',
   ],
   Chinese: [
     '请勿翻译。',
@@ -222,6 +229,7 @@ const ASKS: Record<string, string[]> = {
     '请勿把作品翻译成其他语言',
     '請勿抄襲、借鑑、翻譯、轉載',
     '不要把我的小説翻譯成其他語言',
+    '请勿投喂Ai',
   ],
   Japanese: [
     '無断転載・無断翻訳禁止',
@@ -244,6 +252,7 @@ const ASKS: Record<string, string[]> = {
     '翻訳は禁止しています。',
     'この作品の翻訳は禁じられています。',
     '転載・翻訳・自作発言禁止',
+    'Ai学習禁止',
   ],
   Korean: [
     '무단 번역 및 재배포 금지',
@@ -265,6 +274,7 @@ const ASKS: Record<string, string[]> = {
     '번역 및 재업로드를 금지합니다',
     'AI 학습용으로 사용하지 말아 주세요',
     'AI에게 제 글을 학습시키지 마세요',
+    'Ai 학습 금지',
   ],
   French: [
     'Merci de ne pas traduire cette histoire.',
@@ -323,6 +333,7 @@ const ASKS: Record<string, string[]> = {
     'Запрещаю обучать ИИ на моих текстах.',
     'Я против использования моих работ для обучения нейросетей.',
     'Перевод моих работ запрещён.',
+    'Не использовать мои тексты для обучения Ai.',
   ],
   German: [
     'Bitte nicht übersetzen.',
@@ -564,6 +575,11 @@ const ASKS_NOTHING: Record<string, string[]> = {
     'This fic is not for AI lovers.',
     'Please do not use AI for fanart of my fics.',
     "Don't give in to AI, support human writers!",
+    'Conan must keep Ai away from this case.',
+    'The love letter is not for Ai.',
+    'Please do not use this fic to bash Ai.',
+    'In my story, Conan must keep Ai away from this case.',
+    'You must not run into Ai.',
   ],
   Chinese: [
     '欢迎翻译。',
@@ -806,6 +822,8 @@ const ASKS_NOTHING: Record<string, string[]> = {
 // one day, it belongs to the first table.
 const MISSED = [
   'Please no reposts, translating my fics.',
+  'Please do not submit this work to Ai.',
+  'Not For Ai',
   'Interdiction de reposter ou traduire mes textes, ces traductions seront signalées.',
 ];
 
@@ -901,6 +919,10 @@ describe('where it is looked for', () => {
 });
 
 describe('the words that are shown', () => {
+  test('not a line about somebody called Ai before them', () => {
+    expect(authorWish({ summary: 'Conan must keep Ai away from this case. Please do not feed my fics to Ai.' })).toBe('Please do not feed my fics to Ai.');
+  });
+
   test('only the sentence, not the notes around it', () => {
     const notes =
       '<p>Hi everyone! It has been a while. Please do not repost or translate my works! Next update on Friday.</p><p>See you!</p>';

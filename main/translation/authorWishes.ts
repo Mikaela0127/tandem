@@ -135,10 +135,11 @@ function wishIn(raw: string): string | null {
   const written = raw.normalize('NFC').replace(INVISIBLE, '');
   const line = written.replace(JOINERS, '').replace(/\s+/g, ' ');
   if (!SUBJECT.test(fold(line))) return null;
-  const text = fold(line.replace(QUOTED, quoted => GONE.repeat(quoted.length)));
+  const own = line.replace(QUOTED, quoted => GONE.repeat(quoted.length));
+  const text = fold(own);
   for (const [from, to] of sentencesOf(text)) {
     const sentence = text.slice(from, to);
-    const at = IN_SENTENCE.test(sentence) && askIn(sentence);
+    const at = IN_SENTENCE.test(sentence) && askIn(withoutNames(own.slice(from, to), sentence));
     if (at) {
       const words = written.replace(/\s+/g, ' ');
       const [start, end, wish, wishEnd] = placesIn(words, [from, to, from + at[0], from + at[0] + at[1]]);
@@ -293,6 +294,15 @@ const AI = `(?<![\\w'])(?:(?:any|an?|your|generative|gen) )*(?:ais?|a\\.i\\.?|ar
 const NOT_TO_MAKE =
   '(?! (?:to|for) (?:writ|mak|creat|generat|draw|comment|leav|repl|(?:fan ?)?art\\b|covers?\\b|illustrat|images?\\b|pictures?\\b))';
 const AI_USE = '(?:training|scraping|scrapers?|learning|data ?mining|mining|datasets?)';
+// "Conan must keep Ai away from this case": with a small i it can be a name. It counts as an AI beside what is done with
+// one, where the sentence speaks of leave or of the author's works, and in the scripts that write such a name otherwise.
+const NAME = /(?<![\w'])Ai(?![\w'])/g;
+const SURELY_AI = new RegExp(
+  `\\b(?:us(?:e|ing|age)(?: of| for)?|any|an|your|other|(?<!run )into|through) ai\\b|\\bai[- ]${AI_USE}\\b|train|scrap|generat|\\bfe?ed|upload|translat|consent|permission` +
+    `|(?<!\\bin )\\b(?:my|our) (?:\\w+ ){0,2}${WORK}\\b|[\\u0400-\\u04ff\\u3040-\\u30ff\\u3400-\\u9fff\\uac00-\\ud7af]`,
+);
+const withoutNames = (own: string, sentence: string) =>
+  own.search(NAME) < 0 || SURELY_AI.test(sentence) ? sentence : fold(own.replace(NAME, 'xx'));
 // "Works written with AI" is about how they were made.
 const TO_AI = `(?<!\\b(?:written|made|created|generated|produced|drawn|done) )(?:to|into|in|through|for|with|by|on|onto|via|using|as|train|training|teach|teaching) (?:(?!the )\\w+ ){0,3}?${AI}`;
 const USED =
