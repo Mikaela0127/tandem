@@ -1,7 +1,7 @@
 import ky from 'ky';
 import getUrl from '../requestManager';
 import { ao3Pacer, RateLimitedError } from '../ao3Pace';
-import { hideFromLog } from '../hideFromLog';
+import { forLog, hideFromLog } from '../hideFromLog';
 import { noticeUnlessShown, showPauseNotice } from '../pauseNotice';
 import { AO3_USER_AGENT } from '../userAgent';
 
@@ -24,7 +24,7 @@ export async function fetchLoginAuthenticityToken() {
       .childNodes[0].getAttribute('value') //Get the hidden element and it's value
   } catch (e) {
     hideFromLog(e);
-    console.error("An error occurred while running fetchLoginAuthenticityToken", e);
+    console.error("An error occurred while running fetchLoginAuthenticityToken", forLog(e));
     if (e instanceof RateLimitedError) noticeUnlessShown(e);
     throw e;
   }
@@ -52,7 +52,7 @@ export async function fetchKudoAuthenticityToken(workId) {
     return tokenInput.getAttribute('value');
 
   } catch (e) {
-    console.error("An error occurred while running fetchKudoAuthenticityToken", e);
+    console.error("An error occurred while running fetchKudoAuthenticityToken", forLog(e));
     throw e; // Re-throw to allow caller to handle
   }
 }

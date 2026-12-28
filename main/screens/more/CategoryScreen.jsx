@@ -19,6 +19,7 @@ import { column, IS_TABLET } from '../../utils/tablet';
 import { hairline, radius } from '../../utils/tokens';
 import { useTextScale } from '../../utils/windowSize';
 import BackButton from '../../components/common/BackButton';
+import { forLog } from '../../web/hideFromLog';
 
 export default function CategoryScreen({ route }) {
   const { currentTheme, setScreens, libraryDAO } = route.params;
@@ -41,7 +42,7 @@ export default function CategoryScreen({ route }) {
         JSON.stringify(categoriesToSave),
       );
     } catch (error) {
-      console.error('Error saving categories:', error);
+      console.error('Error saving categories:', forLog(error));
     }
   }
 

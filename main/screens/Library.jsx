@@ -24,6 +24,7 @@ import { useShell } from '../utils/shell';
 import { useTextScale } from '../utils/windowSize';
 import { IS_TABLET } from '../utils/tablet';
 import Popover from '../components/common/Popover';
+import { forLog } from '../web/hideFromLog';
 
 const SortIcon = ({ color, size }) => (
   <View
@@ -162,7 +163,7 @@ const LibraryScreen = ({
       setSelectedCollection(chosen =>
         chosen && !collections.some(c => c.name === chosen) ? null : chosen);
     } catch (err) {
-      console.error('Error loading collections:', err);
+      console.error('Error loading collections:', forLog(err));
     }
   };
 
@@ -247,7 +248,7 @@ const LibraryScreen = ({
             });
           }
         } catch (err) {
-          console.error(`Error fetching work ${entry.work.id}:`, err);
+          console.error('Error fetching a work:', forLog(err));
         }
       }
 
@@ -266,7 +267,7 @@ const LibraryScreen = ({
 
       setJsonSettings(await getJsonSettings())
     } catch (err) {
-      console.error('Error loading works:', err);
+      console.error('Error loading works:', forLog(err));
       if (!isLatest()) return;
       setError({
         message: err.message || t('screen_library_loading_failed'),

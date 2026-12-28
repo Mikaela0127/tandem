@@ -5,6 +5,7 @@ import getUrl from '../requestManager';
 import { AO3_USER_AGENT } from '../userAgent';
 import { pacedFetch } from '../pacedFetch';
 import { Ao3Refusal, refusalOn, wordsOf } from './ao3Answer';
+import { forLog } from '../hideFromLog';
 
 let DomParser = require('react-native-html-parser').DOMParser;
 
@@ -106,7 +107,7 @@ export async function bookmark(work, { isPrivate = true } = {}) {
     throw whyNot(await postResponse.text());
 
   } catch (error) {
-    if (!(error instanceof Ao3Refusal)) console.error('Error bookmarking:', error);
+    if (!(error instanceof Ao3Refusal)) console.error('Error bookmarking:', forLog(error));
     throw error;
   }
 }

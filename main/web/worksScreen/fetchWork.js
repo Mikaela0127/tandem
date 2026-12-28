@@ -10,6 +10,7 @@ import { rememberDownloadLinks } from '../download/exportWork';
 import { warningStatusOf } from '../../utils/warningStatus';
 import { onlyChapterId } from '../../storage/chapterIds';
 import { keepOnlyChapter } from '../../storage/onlyChapter';
+import { forLog } from '../hideFromLog';
 
 let DomParser = require('react-native-html-parser').DOMParser;
 
@@ -292,7 +293,7 @@ export async function fetchWorkFromWorkID(workId, workDAO, chapterDAO, force = f
 
         if (cachedChapters && cachedChapters.length > 0) {
           console.log(
-            `[Cache] Returning complete work ${workId} with ${cachedChapters.length} chapters.`,
+            `[Cache] Returning complete work with ${cachedChapters.length} chapters.`,
           );
           // Again: the app can have been ended after it had stored the chapters.
           await keepOnlyChapter(workId, cachedChapters);
@@ -300,14 +301,14 @@ export async function fetchWorkFromWorkID(workId, workDAO, chapterDAO, force = f
           return cachedWork;
         } else {
           console.log(
-            `[Cache] Work ${workId} exists, but has NO chapters. Fetching from web...`,
+            '[Cache] Work exists, but has NO chapters. Fetching from web...',
           );
         }
       }
     }
 
     const url = `https://archiveofourown.org/works/${workId}?view_adult=true`;
-    console.log(`[Web] Fetching work from: ${url}`);
+    console.log('[Web] Fetching work');
 
     const read = readOnce(readWorkPage);
     let stored;
@@ -335,13 +336,13 @@ export async function fetchWorkFromWorkID(workId, workDAO, chapterDAO, force = f
     const page = read(html);
 
     if (!page) {
-      console.error(`Failed to parse HTML for work ${workId}`);
+      console.error('Failed to parse HTML for work');
       return null;
     }
 
     // Tandem: a page that is not this work (workPageCheck.js) is a failed fetch.
     if (page.problem) {
-      console.error(`[Web] Work ${workId} not saved: ${page.problem}`);
+      console.error(`[Web] Work not saved: ${page.problem}`);
       return null;
     }
     const { content } = page;
@@ -365,7 +366,7 @@ export async function fetchWorkFromWorkID(workId, workDAO, chapterDAO, force = f
 
     const problem = workPageProblem({ ...page.stats, chaptersFound: rawChapters.length });
     if (problem) {
-      console.error(`[Web] Work ${workId} not saved: ${problem}`);
+      console.error(`[Web] Work not saved: ${problem}`);
       return null;
     }
 
@@ -445,10 +446,10 @@ export async function fetchWorkFromWorkID(workId, workDAO, chapterDAO, force = f
       processQueue()
     }
 
-    console.log(`Successfully fetched and cached: ${work.title}`);
+    console.log('Successfully fetched and cached the work');
     return work;
   } catch (error) {
-    console.error(`Error fetching work ${workId}:`, error);
+    console.error('Error fetching work:', forLog(error));
     if (rethrow) throw error;
     return null;
   }

@@ -7,6 +7,7 @@ import { useTranslation } from 'react-i18next';
 import { shareFrom } from '../utils/shareFrom';
 import { useKudos } from '../utils/useKudos';
 import { hasProfile } from '../utils/workFacts';
+import { forLog } from '../web/hideFromLog';
 import { endScript, endStateJs } from './endScript';
 
 // The buttons have a fixed height, as the room for them has: larger text would not fit in.
@@ -70,7 +71,7 @@ export function useChapterEnd({
     if (!shared) return;
     const { title, message } = shared;
     Share.share({ title, message }, { subject: title, ...shareFrom(anchorRef) }).catch(error =>
-      console.error('Error opening the share sheet:', error),
+      console.error('Error opening the share sheet:', forLog(error)),
     );
   }, [shared]);
   const place = shared?.place;

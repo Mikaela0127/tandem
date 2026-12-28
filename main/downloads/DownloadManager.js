@@ -7,6 +7,7 @@ import { idNow } from '../storage/chapterIds';
 import { notify } from '../utils/notify';
 import { RateLimitedError } from '../web/ao3Pace';
 import { failureKind, isAboutWork } from '../web/updateScope';
+import { forLog } from '../web/hideFromLog';
 
 const CHANNEL_ID = 'download_channel';
 const NOTIFICATION_ID = 'download_progress';
@@ -26,17 +27,17 @@ async function downloadTask(item, failures) {
     const randomDelay = Math.floor(Math.random() * (maxDelay - minDelay + 1) + minDelay) * 2 ** failures;
 
     if (await isDownloaded(item.workId, item.chapterId)) {
-      console.log(`Chapter ${item.chapterId} from work ${item.workId} is already downloaded. Skipping...`);
+      console.log('The chapter is already downloaded. Skipping...');
       return;
     }
 
-    console.log(`Waiting ${randomDelay}ms before downloading: ${item.chapterId}`);
+    console.log(`Waiting ${randomDelay}ms before the next download`);
 
     await sleep(randomDelay);
     // Deleted by the reader meanwhile, or on the queue under another id now: then its turn comes with that.
     if (!(await isQueued(item))) return;
 
-    console.log(`Starting download for: ${item.chapterId}`);
+    console.log('Starting the download');
 
     // No AbortSignal: a queued download is not cancelled once its turn comes.
     await downloadChapter(item.workId, item.chapterId);
@@ -47,7 +48,7 @@ async function downloadTask(item, failures) {
     });
     return true;
   } catch (e) {
-    console.error(`Error downloading ${item.chapterId}:`, e);
+    console.error('Error downloading a chapter:', forLog(e));
 
     DeviceEventEmitter.emit('download_completed', {
       chapterId: String(idNow(item.chapterId)),
@@ -118,7 +119,7 @@ export async function processQueue() {
           hasNews = true;
         }
       } catch (error) {
-        console.error(`Download failed:`, error);
+        console.error(`Download failed:`, forLog(error));
         const kind = failureKind(error, e => e instanceof RateLimitedError);
         // Only errors of the phone have a code: the chapter came, and could not be saved.
         const waits = !!error.code || !isAboutWork(error, kind);
@@ -147,7 +148,7 @@ export async function processQueue() {
     }
 
   } catch (error) {
-    console.error("Manager Critical Error:", error);
+    console.error("Manager Critical Error:", forLog(error));
   } finally {
     isProcessing = false;
 

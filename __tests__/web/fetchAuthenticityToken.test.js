@@ -9,14 +9,14 @@ import { fetchKudoAuthenticityToken, fetchLoginAuthenticityToken } from '../../m
 import getUrl from '../../main/web/requestManager';
 import { deviceLog, refusedPage, SESSION } from '../helpers/deviceLog';
 
-test("a refused login page leaves its status and address in the device's log, not the session sent with it", async () => {
+test("a refused login page leaves its status in the device's log, not the session sent with it", async () => {
   const { console: device, lines } = deviceLog();
   const spy = jest.spyOn(console, 'error').mockImplementation(device.error);
   const error = refusedPage(503, 'https://archiveofourown.org/users/login');
   ky.get.mockReturnValueOnce({ text: async () => { throw error; } });
   await expect(fetchLoginAuthenticityToken()).rejects.toBe(error);
   spy.mockRestore();
-  expect(lines).toEqual([expect.stringContaining('status code 503: GET https://archiveofourown.org/users/login')]);
+  expect(lines).toEqual([expect.stringContaining('status code 503')]);
   expect(lines[0]).not.toContain(SESSION);
   expect(error.response.status).toBe(503);
 });

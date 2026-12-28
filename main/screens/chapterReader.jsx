@@ -63,6 +63,7 @@ import { normalizeAnchor } from '../storage/dao/ProgressDAO';
 // Tandem: bilingual translation (translation design 8).
 import { applyWordReplaceRules } from '../reader/wordRules';
 import { useChapterTranslation } from './translation/useChapterTranslation';
+import { forLog } from '../web/hideFromLog';
 
 const PROGRESS_SAVE_DEBOUNCE = 1000;
 const TOP = { seg: 0, offset: 0 };
@@ -232,7 +233,7 @@ const ChapterReader = ({
         setIsIncognitoMode(settings.isIncognitoMode);
         setJsonSettings(await getJsonSettings());
       } catch (error) {
-        console.error('Error loading settings:', error);
+        console.error('Error loading settings:', forLog(error));
         setIsIncognitoMode(known => known ?? false);
       }
     };
@@ -293,7 +294,7 @@ const ChapterReader = ({
           }
         } catch (error) {
           if (cancelled) return;
-          console.error('Error loading saved progress:', error);
+          console.error('Error loading saved progress:', forLog(error));
           setScrollProgress(0);
           positionRestoredRef.current = true;
           positionLoadedRef.current = true;
@@ -334,7 +335,7 @@ const ChapterReader = ({
           now - latestEntry.date < oneHour
         ) {
           await historyDAO.updateChapterEnd(latestEntry.id, currentChapterIndex, now);
-          console.log(`History updated for work ${workId}. End chapter is now ${currentChapterIndex}`);
+          console.log('History updated');
         } else {
           const newEntry = {
             workId,
@@ -343,10 +344,10 @@ const ChapterReader = ({
             chapterEnd: currentChapterIndex,
           };
           await historyDAO.add(newEntry);
-          console.log(`New history entry created for work ${workId}, chapter ${currentChapterIndex}`);
+          console.log('New history entry created');
         }
       } catch (error) {
-        console.error('Error managing history:', error);
+        console.error('Error managing history:', forLog(error));
       }
     };
 
@@ -356,7 +357,7 @@ const ChapterReader = ({
   useEffect(() => {
     if (!progressDAO || isIncognitoMode !== false) return;
     Promise.all([progressDAO.setLastRead(workId, chapterID), libraryDAO.updateReadIndex(workId)]).catch(error =>
-      console.error('Error saving what was read last:', error),
+      console.error('Error saving what was read last:', forLog(error)),
     );
   }, [workId, chapterID, progressDAO, libraryDAO, isIncognitoMode]);
 
@@ -742,7 +743,7 @@ const ChapterReader = ({
             console.log('RN: Unknown message type from WebView:', data.type);
         }
       } catch (error) {
-        console.error('RN: Error handling message from WebView:', error);
+        console.error('RN: Error handling message from WebView:', forLog(error));
       }
     },
     [

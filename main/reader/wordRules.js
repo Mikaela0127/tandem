@@ -10,6 +10,7 @@
 
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { escapeText } from '../web/worksScreen/serializeHtml';
+import { forLog } from '../web/hideFromLog';
 
 // Elements whose content is not text to replace (kept whole), comments, and tags.
 // The page comes from createCompleteHtml, whose body is serialised with < and > in
@@ -39,8 +40,8 @@ function compileRules(rules) {
               replacement: () => text,
             },
       );
-    } catch (e) {
-      console.warn(`Invalid word replacer rule "${rule.title || match}":`, e);
+    } catch {
+      console.warn(`Word replacer rule ${rules.indexOf(rule) + 1} is not valid`);
     }
   }
   return compiled;
@@ -90,7 +91,7 @@ export async function applyWordReplaceRules(html) {
   try {
     rules = JSON.parse(rulesString);
   } catch (e) {
-    console.warn('Failed to parse WordReplaceRules:', e);
+    console.warn('Failed to parse WordReplaceRules:', forLog(e));
     return html;
   }
   return applyRules(html, rules);

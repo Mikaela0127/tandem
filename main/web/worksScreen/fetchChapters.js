@@ -71,7 +71,7 @@ export function readIndex(html, workId) {
 export async function fetchChapters(workId, noWebview = false, areAll = null) {
   const url = `https://archiveofourown.org/works/${workId}/navigate?view_adult=true`;
 
-  console.log(`Fetching chapters from: ${url}`);
+  console.log('Fetching the index of chapters');
   const read = readOnce(html => readIndex(html, workId));
   const isEnough = html => {
     const ids = read(html).map(({ id }) => id);
@@ -85,6 +85,6 @@ export async function fetchChapters(workId, noWebview = false, areAll = null) {
   const chapters = read(await getUrl(url, noWebview, { guest }));
   if (!chapters.length) throw new Error(`No chapter index on the page for work ${workId}`);
 
-  console.log(`Found ${chapters.length} chapters for work ${workId}`);
+  console.log(`Found ${chapters.length} chapters`);
   return chapters;
 }

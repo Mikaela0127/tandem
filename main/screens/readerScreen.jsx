@@ -33,6 +33,7 @@ import { IS_TABLET } from '../utils/tablet';
 import { radius } from '../utils/tokens';
 import { RateLimitedError } from '../web/ao3Pace';
 import { noticeUnlessShown } from '../web/pauseNotice';
+import { forLog } from '../web/hideFromLog';
 
 const paintNavigationBar = theme =>
   SystemNavigationBar.setNavigationColor(
@@ -124,7 +125,7 @@ export const ReaderWrapper = ({ route, navigation }) => {
         settingsDAO,
       });
     } catch (error) {
-      console.log(error);
+      console.log(forLog(error));
       setError(error);
       return;
     }
@@ -149,7 +150,7 @@ export const ReaderWrapper = ({ route, navigation }) => {
         processQueue();
       }
     } catch (error) {
-      console.log(error);
+      console.log(forLog(error));
     }
   }, [
     loading,
@@ -182,7 +183,7 @@ export const ReaderWrapper = ({ route, navigation }) => {
         settingsDAO,
       });
     } catch (error) {
-      console.log(error);
+      console.log(forLog(error));
       setError(error);
     }
   }, [
@@ -213,7 +214,7 @@ export const ReaderWrapper = ({ route, navigation }) => {
         settingsDAO,
       });
     } catch (error) {
-      console.log(error);
+      console.log(forLog(error));
       setError(error);
     } finally {
       opening.current = false;

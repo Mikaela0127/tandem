@@ -1,4 +1,5 @@
 import { fetchChapterWithTheme } from '../web/worksScreen/fetchChapter';
+import { forLog } from '../web/hideFromLog';
 
 /**
  * Open the chapter at `index`
@@ -77,8 +78,8 @@ const recordChapterRead = async (historyDAO, workId, chapterId, chapterTitle) =>
     };
 
     await historyDAO.addHistoryEntry(historyEntry);
-    console.log(`Chapter ${chapterId} recorded in history`);
+    console.log('Chapter recorded in history');
   } catch (error) {
-    console.error('Error recording chapter in history:', error);
+    console.error('Error recording chapter in history:', forLog(error));
   }
 };

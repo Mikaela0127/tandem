@@ -10,6 +10,7 @@ import RNFS from 'react-native-fs';
 import { betweenChanges } from '../downloads/DownloadQueue';
 import { DEVICE_ONLY_STORAGE_KEYS } from '../translation/deviceOnlyKeys';
 import { databasePath } from './dbPath';
+import { forLog } from '../web/hideFromLog';
 import { readBytes } from './fileChunks';
 
 // Files SQLite keeps next to a database that was not closed cleanly: they belong to that
@@ -97,7 +98,7 @@ export async function swapDatabase() {
   const { db, old, stagedDb } = restorePaths();
   if (!(await RNFS.exists(stagedDb))) {
     // Done before an interruption, or not in the backup.
-    if (await RNFS.exists(db)) await removeDatabase(old).catch(e => console.error('Could not remove the old database:', e));
+    if (await RNFS.exists(db)) await removeDatabase(old).catch(e => console.error('Could not remove the old database:', forLog(e)));
     else await putOldDatabaseBack();
     return;
   }
@@ -116,10 +117,10 @@ export async function swapDatabase() {
   } catch (error) {
     // Where Android cannot rename, react-native-fs copies: half a file may stand there.
     await remove(db)
-      .then(putOldDatabaseBack).catch(e => console.error('Failed to put the old database back:', e));
+      .then(putOldDatabaseBack).catch(e => console.error('Failed to put the old database back:', forLog(e)));
     throw error;
   }
-  await removeDatabase(old).catch(e => console.error('Could not remove the old database:', e));
+  await removeDatabase(old).catch(e => console.error('Could not remove the old database:', forLog(e)));
 }
 
 // Whether library.db is whole after a swap that failed.
@@ -180,7 +181,7 @@ export async function recoverInterruptedRestore() {
       await swapDatabase();
     } catch (error) {
       if (!(await isOldDatabaseBack())) throw error;
-      console.error('Gave up an interrupted restore:', error);
+      console.error('Gave up an interrupted restore:', forLog(error));
       swapped = false;
     }
     if (swapped) {
@@ -190,17 +191,17 @@ export async function recoverInterruptedRestore() {
       } catch (error) {
         if (await takeRetry()) throw error;
         // Going on without the rest beats an app that never starts.
-        console.error('Gave up the rest of a restore:', error);
+        console.error('Gave up the rest of a restore:', forLog(error));
       }
     }
     // With `ready` still there the next start would do it all again: that must not pass quietly.
     await remove(ready);
-    await discardRestore().catch(e => console.error('Could not clear up after the restore:', e));
+    await discardRestore().catch(e => console.error('Could not clear up after the restore:', forLog(e)));
     return swapped;
   }
   // Up to 0.1.6 there was no `ready`; library.db was missing between the two moves.
   if (!(await RNFS.exists(db))) await putOldDatabaseBack();
-  else await removeDatabase(old).catch(e => console.error('Could not remove a leftover old database:', e));
-  await discardRestore().catch(e => console.error('Could not remove a leftover restore:', e));
+  else await removeDatabase(old).catch(e => console.error('Could not remove a leftover old database:', forLog(e)));
+  await discardRestore().catch(e => console.error('Could not remove a leftover restore:', forLog(e)));
   return false;
 }

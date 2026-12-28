@@ -46,7 +46,7 @@ const saveFile = async (html, css, workId, chapterId) => {
     for (const type of ['html', 'css']) await RNFS.unlink(`${path}.${type}`).catch(() => {});
     throw error;
   }
-  console.log(`Download successful ${chapterId} from work ${workId} to ${path}.html and .css`);
+  console.log('Download successful');
 };
 
 export async function isDownloaded(workId, chapterId) {

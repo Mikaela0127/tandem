@@ -23,6 +23,7 @@ import { IS_TABLET } from '../utils/tablet';
 import { usePageSides, useWideLayout } from '../utils/wideLayout';
 import { useTextScale } from '../utils/windowSize';
 import SidebarButton from '../components/app/SidebarButton';
+import { forLog } from '../web/hideFromLog';
 
 const UpdateScreen = ({
   currentTheme,
@@ -70,7 +71,7 @@ const UpdateScreen = ({
         setUpdates(allUpdates.sort((a, b) => b.date - a.date));
       }
     } catch (error) {
-      console.error('Error loading updates:', error);
+      console.error('Error loading updates:', forLog(error));
     } finally {
       setLoading(false);
     }
@@ -92,7 +93,7 @@ const UpdateScreen = ({
       await run(databaseObj);
       await loadUpdates();
     } catch (error) {
-      console.error('Error running manual update:', error);
+      console.error('Error running manual update:', forLog(error));
     } finally {
       setRefreshing(false);
     }
@@ -158,7 +159,7 @@ const UpdateScreen = ({
           }
         }
       } catch (e) {
-        console.log('Error finding chapter index', e);
+        console.log('Error finding chapter index', forLog(e));
         loadChapterIndex = update.chapterNumber - 1;
       }
     }

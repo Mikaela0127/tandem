@@ -156,7 +156,7 @@ describe('sharing', () => {
     await tap('share', { left: null, width: 0.2, bottom: 100, height: 44 });
     expect(shared()).toHaveLength(1);
     expect(shared()[0]).not.toHaveProperty('anchor');
-    expect(logged).toHaveBeenCalledWith(expect.any(String), new Error('no sheet'));
+    expect(logged).toHaveBeenCalledWith(expect.any(String), 'Error: no sheet');
     logged.mockRestore();
   });
 });

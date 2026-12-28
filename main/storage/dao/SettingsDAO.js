@@ -31,7 +31,6 @@ export class SettingsDAO {
         data.isIncognitoMode = Boolean(data.isIncognitoMode);
         data.useCustomSize = Boolean(data.useCustomSize);
         data.useCustomFont = Boolean(data.useCustomFont);
-        console.log(data);
         return new Settings(data);
       }
       return new Settings({});

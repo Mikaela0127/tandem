@@ -24,6 +24,7 @@ import { failureKind, isAboutWork, noteFillTry, worksToCheck, worksToFill } from
 import { RateLimitedError } from './ao3Pace';
 import { finishInterruptedLogout } from './account/logout';
 import { notify } from '../utils/notify';
+import { forLog } from './hideFromLog';
 
 const { LibraryScheduler } = NativeModules;
 
@@ -37,7 +38,7 @@ async function loadFillTries() {
   try {
     return JSON.parse(await AsyncStorage.getItem(FILL_TRIES_KEY)) || {};
   } catch (error) {
-    console.error('Error loading the chapter checks:', error);
+    console.error('Error loading the chapter checks:', forLog(error));
     return {};
   }
 }
@@ -46,7 +47,7 @@ async function saveFillTries(tries) {
   try {
     await AsyncStorage.setItem(FILL_TRIES_KEY, JSON.stringify(tries));
   } catch (error) {
-    console.error('Error saving the chapter checks:', error);
+    console.error('Error saving the chapter checks:', forLog(error));
   }
 }
 
@@ -191,7 +192,7 @@ const runOnce = async () => {
     try {
       await notifee.stopForegroundService();
     } catch (stopError) {
-      console.log('[LibraryScheduler] Failed to stop foreground service:', stopError);
+      console.log('[LibraryScheduler] Failed to stop foreground service:', forLog(stopError));
     }
   }
 };
@@ -248,7 +249,7 @@ const runUpdate = async (useCompactNotification, settings) => {
       if ((await getUsername()) && settings.addBookmarksToCategory) await addNewBookmarks(workDAO, libraryDAO);
     } catch (error) {
       if (error instanceof LibraryReplacedError) throw error;
-      console.log('[LibraryScheduler] Bookmarks not added:', error);
+      console.log('[LibraryScheduler] Bookmarks not added:', forLog(error));
       const kind = failureKind(error, isPause);
       stoppedEarly = kind === 'pause';
       if (!isAboutWork(error, kind)) failuresInARow = 1;
@@ -401,7 +402,7 @@ const runUpdate = async (useCompactNotification, settings) => {
       } catch (error) {
         // A backup was restored: the works checked here were those of the library before.
         if (error instanceof LibraryReplacedError) throw error;
-        console.log(error);
+        console.log(forLog(error));
         errorWork.push(uwork);
         // A pause AO3 asked for ends the run at once; a work that is gone (404, 410)
         // is that work alone; anything else is AO3 or the network failing.
@@ -471,7 +472,7 @@ const runUpdate = async (useCompactNotification, settings) => {
     }
   } catch (error) {
     if (error instanceof LibraryReplacedError) await notifee.cancelNotification('scanning_progress');
-    console.log('[LibraryScheduler] Task error:', error);
+    console.log('[LibraryScheduler] Task error:', forLog(error));
   }
 };
 

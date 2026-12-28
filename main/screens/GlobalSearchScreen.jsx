@@ -31,6 +31,7 @@ import { CARD_GAP, PAGE_PADDING, usePageSides, useWideLayout } from '../utils/wi
 import { listedBook } from '../utils/workFacts';
 import { toSearch } from '../utils/searchForm';
 import { askedNow, newPage, pageLeft, stillStands } from '../utils/searchPage';
+import { forLog } from '../web/hideFromLog';
 
 // How long the reader must have stopped typing before anything is searched.
 const TYPED_AFTER_MS = 700;
@@ -452,7 +453,7 @@ function SearchPage({
       .then(library => {
         if (mine === latestLibrarySearch.current && latestWords.current === words) show({ library });
       })
-      .catch(err => console.error('Error searching the library:', err));
+      .catch(err => console.error('Error searching the library:', forLog(err)));
   });
 
   const { columns, width } = useWideLayout();

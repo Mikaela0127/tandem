@@ -47,8 +47,6 @@ export default function StorageScreen({ route }) {
   const { setScreens, currentTheme, databaseObj } = route.params;
   const { workDAO, chapterDAO } = useContext(AppContext)
 
-  console.log(databaseObj);
-
   const navigation = useNavigation();
 
   function onBack() {

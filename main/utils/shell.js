@@ -3,6 +3,7 @@ import { createContext, useContext, useSyncExternalStore } from 'react';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { IS_TABLET } from './tablet';
 import { useTextScale, useWindowWidth } from './windowSize';
+import { forLog } from '../web/hideFromLog';
 
 export const RAIL_WIDTH = 72;
 const FULL_WIDTH = 260;
@@ -50,7 +51,7 @@ const change = next => {
 export const setSidebar = next => {
   chosen = true;
   change(next);
-  AsyncStorage.setItem(SIDEBAR_KEY, next === 'hidden' ? `hidden ${shown}` : next).catch(err => console.warn('Sidebar not remembered:', err));
+  AsyncStorage.setItem(SIDEBAR_KEY, next === 'hidden' ? `hidden ${shown}` : next).catch(err => console.warn('Sidebar not remembered:', forLog(err)));
 };
 
 /** Hides the sidebar, or brings it back in the form it had. */

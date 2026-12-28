@@ -22,6 +22,7 @@ import { useNavigation } from '@react-navigation/native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import InAppBrowser from '../../utils/inAppBrowser';
 import BackButton from '../../components/common/BackButton';
+import { forLog } from '../../web/hideFromLog';
 
 export default function BookmarksScreen({ route }) {
   const {
@@ -83,7 +84,7 @@ export default function BookmarksScreen({ route }) {
       setBookmarks(res?.works ?? []);
       setHasMore(!!res?.hasMore);
     } catch (error) {
-      console.error('Error loading bookmarks:', error);
+      console.error('Error loading bookmarks:', forLog(error));
       if (mine !== reading.current) return;
       setBookmarks([]);
       setError(error);
@@ -112,7 +113,7 @@ export default function BookmarksScreen({ route }) {
       setCurrentPage(nextPage);
       setHasMore(!!res?.hasMore);
     } catch (error) {
-      console.error('Error loading more bookmarks:', error);
+      console.error('Error loading more bookmarks:', forLog(error));
       if (mine === reading.current) setMoreError(error);
     } finally {
       if (mine === reading.current) setLoadingMore(false);

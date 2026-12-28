@@ -2,6 +2,7 @@ import i18n from 'i18next';
 import { Work } from '../../storage/models/work';
 import getUrl from '../requestManager';
 import { parseListDate } from '../../utils/dates';
+import { forLog } from '../hideFromLog';
 
 let DomParser = require('react-native-html-parser').DOMParser;
 
@@ -146,7 +147,7 @@ export function parseWorkElements(workElements) {
       const work = parseWorkElement(workElement);
       if (work) works.push(work);
     } catch (error) {
-      console.error('An entry of the list could not be read:', error);
+      console.error('An entry of the list could not be read:', forLog(error));
       failure ??= error;
     }
   }
@@ -303,7 +304,7 @@ export async function fetchFilteredWorks(filters = {}, page = 1) {
 
         let error = false;
 
-        console.log(`Fetching works from: ${url}`);
+        console.log('Fetching works');
         const response = await getUrl(url)
 
         if (error) {
@@ -323,7 +324,7 @@ export async function fetchFilteredWorks(filters = {}, page = 1) {
             total: totalFound(doc)
         };
     } catch (error) {
-        console.error("Error fetching worksScreen:", error);
+        console.error("Error fetching worksScreen:", forLog(error));
         throw error;
     }
 }

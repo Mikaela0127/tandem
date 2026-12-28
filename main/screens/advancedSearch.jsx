@@ -47,6 +47,7 @@ import {
 } from '../utils/currentSearch';
 import { RateLimitedError } from '../web/ao3Pace';
 import { noticeUnlessShown } from '../web/pauseNotice';
+import { forLog } from '../web/hideFromLog';
 
 // Kept above a field for its label.
 const LABEL_ROOM = 48;
@@ -491,9 +492,8 @@ const AdvancedSearchScreen = ({ currentTheme, onClose, onSearch, open }) => {
     try {
       const loadedPresets = await getAllPresets();
       setPresets(loadedPresets);
-      console.log(loadedPresets);
     } catch (error) {
-      console.error('Error loading presets:', error);
+      console.error('Error loading presets:', forLog(error));
     }
   };
 

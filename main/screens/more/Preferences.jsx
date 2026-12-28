@@ -46,6 +46,7 @@ import { useNavigation } from '@react-navigation/native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { DEFAULT_CATEGORY, loadCategories } from '../../storage/categories';
 import BackButton from '../../components/common/BackButton';
+import { forLog } from '../../web/hideFromLog';
 
 const PreferencesScreen = ({ route }) => {
   const {
@@ -132,7 +133,7 @@ const PreferencesScreen = ({ route }) => {
         setSyncBookmarksToLibraryCategory(jsonSettings.bookmarksCategory);
       }
     } catch (error) {
-      console.error('Error loading settings:', error);
+      console.error('Error loading settings:', forLog(error));
     }
   };
 
@@ -140,7 +141,7 @@ const PreferencesScreen = ({ route }) => {
     try {
       await settingsDAO.updateSettings(newSettings);
     } catch (error) {
-      console.error('Error saving DB settings:', error);
+      console.error('Error saving DB settings:', forLog(error));
     }
   };
 

@@ -37,6 +37,7 @@ import {
 import { column, IS_MAC, IS_TABLET } from '../../utils/tablet';
 import { useTextScale } from '../../utils/windowSize';
 import BackButton from '../../components/common/BackButton';
+import { forLog } from '../../web/hideFromLog';
 
 const LoginScreen = ({ route }) => {
   const { currentTheme } = useContext(AppContext);
@@ -84,7 +85,7 @@ const LoginScreen = ({ route }) => {
       if (loggedIn) loggedIn = (await validateCookie(storedToken)) !== false;
     } catch (error) {
       // No answer (offline, a pause AO3 asked for): the login stored here still stands.
-      console.error('Token validation error:', error);
+      console.error('Token validation error:', forLog(error));
     }
     setIsLoggedIn(loggedIn);
     setValidating(false);
@@ -108,7 +109,7 @@ const LoginScreen = ({ route }) => {
         hasSavedPassword: await hasSavedPassword(),
       });
     } catch (error) {
-      console.error('Error retrieving session info:', error);
+      console.error('Error retrieving session info:', forLog(error));
       showAlert(t('general_error'), t('screen_account_session_failed'));
     }
   };
@@ -149,7 +150,7 @@ const LoginScreen = ({ route }) => {
         );
       }
     } catch (error) {
-      console.error('Login error:', error);
+      console.error('Login error:', forLog(error));
       showAlert(
         t('screen_account_login_failed'),
         t('screen_account_login_failed_generic'),
@@ -173,7 +174,7 @@ const LoginScreen = ({ route }) => {
         showAlert(t('general_error'), t('screen_account_logout_remote_failed'));
       }
     } catch (error) {
-      console.error('Logout error:', error);
+      console.error('Logout error:', forLog(error));
       showAlert(t('general_error'), t('screen_account_logout_failed'));
     } finally {
       setIsLoading(false);

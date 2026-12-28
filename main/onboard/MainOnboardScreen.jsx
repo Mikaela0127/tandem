@@ -8,6 +8,7 @@ import Step4 from './Screens/Step4Screen';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { useTranslation } from 'react-i18next';
 import { radius } from '../utils/tokens';
+import { forLog } from '../web/hideFromLog';
 
 export default function MainOnboardScreen({
   setCurrentTheme,
@@ -39,7 +40,7 @@ export default function MainOnboardScreen({
   };
 
   const finish = () => {
-    saveDefaultRule().catch(error => console.error('Could not save the default rule:', error));
+    saveDefaultRule().catch(error => console.error('Could not save the default rule:', forLog(error)));
     onFinish();
   };
 

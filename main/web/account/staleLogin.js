@@ -6,6 +6,8 @@
 // most likely run out. Credentials.js stores the time as an ISO string; older
 // builds may have stored milliseconds since 1970.
 
+import { forLog } from '../hideFromLog';
+
 export const LOGIN_LIFETIME_MS = 14 * 24 * 60 * 60 * 1000;
 // Requests come in runs (a list and the works opened from it, or an update of the
 // library): the check reads the keychain at most this often, so the reader is told once.
@@ -88,7 +90,7 @@ export function createSessionSeen({
       const generation = sessionGeneration;
       const stored = await getLastLogin();
       if (stored && generation === sessionGeneration) await setLastLogin();
-    })().catch(error => console.error(error));
+    })().catch(error => console.error(forLog(error)));
     return true;
   };
 }

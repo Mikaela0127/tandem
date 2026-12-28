@@ -16,6 +16,7 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { projectLink } from '../constant';
 import { hairline, radius } from '../utils/tokens';
 import { column } from '../utils/tablet';
+import { forLog } from '../web/hideFromLog';
 
 function ErrButton({ currentTheme, onClick, title, accessibilityRole = 'button' }) {
   return (
@@ -53,13 +54,11 @@ class JSErrorScreenInner extends React.Component {
   }
 
   componentDidCatch(error, errorInfo) {
-    console.error('Error caught by boundary:', error, errorInfo);
+    console.error('Error caught by boundary:', forLog(error), errorInfo);
   }
 
   render() {
     const { currentTheme, t } = this.props;
-
-    console.log(this.state);
 
     if (this.state.hasError) {
       return (

@@ -21,6 +21,7 @@ import { listedBook } from '../../utils/workFacts';
 import { useNavigation } from '@react-navigation/native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import InAppBrowser from '../../utils/inAppBrowser';
+import { forLog } from '../../web/hideFromLog';
 
 export default function UserWorkScreen({ route }) {
   const [bookmarks, setBookmarks] = useState([]);
@@ -73,7 +74,7 @@ export default function UserWorkScreen({ route }) {
       setBookmarks(res?.works ?? []);
       setHasMore(!!res?.hasMore);
     } catch (error) {
-      console.error('Error loading works:', error);
+      console.error('Error loading works:', forLog(error));
       if (mine !== reading.current) return;
       setBookmarks([]);
       setError(error);
@@ -102,7 +103,7 @@ export default function UserWorkScreen({ route }) {
       setCurrentPage(nextPage);
       setHasMore(!!res?.hasMore);
     } catch (error) {
-      console.error('Error loading more works:', error);
+      console.error('Error loading more works:', forLog(error));
       if (mine === reading.current) setMoreError(error);
     } finally {
       if (mine === reading.current) setLoadingMore(false);

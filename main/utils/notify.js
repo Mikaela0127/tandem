@@ -1,10 +1,11 @@
 import { Platform } from 'react-native';
 import notifee from 'react-native-notify-kit';
+import { forLog } from '../web/hideFromLog';
 
 // iOS: settles once the reader has answered whether the app may show notifications.
 let asked;
 
-const notShown = error => console.log('[Notifications] Not shown:', error);
+const notShown = error => console.log('[Notifications] Not shown:', forLog(error));
 
 /**
  * Shows a notification where the reader allows it. Never fails: what it tells of goes on without it.

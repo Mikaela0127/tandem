@@ -3,6 +3,7 @@ import { getCredsToken } from '../../storage/Credentials';
 import { AO3_USER_AGENT } from '../userAgent';
 import { pacedFetch } from '../pacedFetch';
 import { Ao3Refusal, errorOn, noticeIn } from './ao3Answer';
+import { forLog } from '../hideFromLog';
 
 // AO3 says what has become of kudos under the text, at the anchor it leads to (kudos_controller.rb). Only the part
 // from there on is AO3's: the text above it can be long, and hold such words and boxes as well.
@@ -66,7 +67,7 @@ export default async function sendKudo(workId) {
     console.warn('Kudos request completed but success unclear', response.status);
     return false;
   } catch (error) {
-    if (!(error instanceof Ao3Refusal)) console.error('Error sending kudos:', error);
+    if (!(error instanceof Ao3Refusal)) console.error('Error sending kudos:', forLog(error));
     throw error;
   }
 }

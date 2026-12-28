@@ -1,6 +1,7 @@
 import { extractPaginationInfo, listOnPage } from './fetchWorks';
 import getUrl from '../requestManager';
 import { tagAddress } from '../other/tagAddress';
+import { forLog } from '../hideFromLog';
 
 
 function buildTagSearchParams(filters = {}, page = 1) {
@@ -189,7 +190,7 @@ export async function fetchTagWorks(tagName, filters = {}, page = 1) {
     const params = buildTagSearchParams(filters, page);
     const url = `${tagAddress(tagName)}/works?${params.toString()}`;
 
-    console.log(`Fetching tag works from: ${url}`);
+    console.log('Fetching tag works');
     const response = await getUrl(url);
 
     const { works, hasMore, doc } = listOnPage(response);
@@ -206,7 +207,7 @@ export async function fetchTagWorks(tagName, filters = {}, page = 1) {
       hasMore,
     };
   } catch (error) {
-    console.error('Error fetching tag works:', error);
+    console.error('Error fetching tag works:', forLog(error));
     throw error;
   }
 }

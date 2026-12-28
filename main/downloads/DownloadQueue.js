@@ -1,5 +1,6 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { DeviceEventEmitter } from 'react-native'; // Import this
+import { forLog } from '../web/hideFromLog';
 
 const QUEUE_KEY = 'downloadQueue';
 const FAILED_LIST_KEY = 'failedDownloads';
@@ -17,14 +18,14 @@ async function read(key) {
   try {
     return list ? JSON.parse(list).map(ofWork).filter(isChapter) : [];
   } catch (error) {
-    console.error(`Error getting ${key}:`, error);
+    console.error(`Error getting ${key}:`, forLog(error));
     return [];
   }
 }
 
 export const getDownloadQueue = () =>
   read(QUEUE_KEY).catch(error => {
-    console.error('Error getting downloadQueue:', error);
+    console.error('Error getting downloadQueue:', forLog(error));
     return [];
   });
 
@@ -66,7 +67,7 @@ export async function addToDownloadQueue(items) {
       return newQueue;
     });
   } catch (error) {
-    console.error('Error adding to downloadQueue:', error);
+    console.error('Error adding to downloadQueue:', forLog(error));
   }
 }
 
@@ -84,7 +85,7 @@ export async function removeDownloads(items) {
     });
     return true;
   } catch (error) {
-    console.error('Error popping from queue:', error);
+    console.error('Error popping from queue:', forLog(error));
   }
 }
 
@@ -95,7 +96,7 @@ export async function addFailedDownloads(items, reason, waits) {
     // Before the earlier ones: else those that fail each time would always have the first tries.
     return await changeFailures(list => [...failures, ...list]);
   } catch (error) {
-    console.warn('Storage Error', error);
+    console.warn('Storage Error', forLog(error));
   }
 }
 
@@ -109,7 +110,7 @@ export async function queueWaiting() {
     );
     if (queued) await changeFailures(list => list.filter(item => !item.waits || indexIn(waiting, item) < 0));
   } catch (error) {
-    console.error('Error queueing failed downloads:', error);
+    console.error('Error queueing failed downloads:', forLog(error));
   }
 }
 
@@ -135,7 +136,7 @@ export async function forgetFailedDownloads(chapterId) {
   try {
     await changeFailures(without(chapterId));
   } catch (error) {
-    console.error('Error forgetting failed downloads:', error);
+    console.error('Error forgetting failed downloads:', forLog(error));
   }
 }
 
@@ -148,7 +149,7 @@ export async function forgetDownloads(chapterId) {
   try {
     await changeQueue(without(chapterId));
   } catch (error) {
-    console.error('Error forgetting waiting downloads:', error);
+    console.error('Error forgetting waiting downloads:', forLog(error));
   }
 }
 

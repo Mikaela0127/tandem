@@ -1,5 +1,6 @@
 import getUrl from '../requestManager';
 import { tagAddress } from './tagAddress';
+import { forLog } from '../hideFromLog';
 
 let DomParser = require('react-native-html-parser').DOMParser;
 
@@ -14,13 +15,13 @@ export async function checkTagCanonical(tagName) {
 
   const url = tagAddress(tagName);
 
-  console.log(`Checking tag: ${url}`);
+  console.log('Checking a tag');
 
   let response;
   try {
     response = await getUrl(url);
   } catch (error) {
-    console.error('checkTagCanonical: network error', error);
+    console.error('checkTagCanonical: network error', forLog(error));
     throw error;
   }
 
@@ -63,7 +64,7 @@ export async function checkTagCanonical(tagName) {
   const bodyText = getNodeText(doc.getElementsByTagName('body')[0] || doc);
   const exists = !bodyText.toLowerCase().includes("couldn't find the tag");
 
-  console.log(`Tag "${tagName}": exists=${exists}, isCanonical=${isCanonical}, category=${category}, canonicalFor=${canonicalFor}`);
+  console.log(`Tag checked: exists=${exists}, isCanonical=${isCanonical}`);
 
   return { isCanonical, exists, category, canonicalFor };
 }

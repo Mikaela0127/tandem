@@ -3,7 +3,7 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import { fetchViaWebView } from './WebviewFetcher';
 import { ao3Pacer, followUp } from './ao3Pace';
 import { isCFChallenge, refusalKind } from './cloudflare';
-import { hideFromLog } from './hideFromLog';
+import { forLog, hideFromLog } from './hideFromLog';
 import { isForMembers, noteReadersOf } from './memberWorks';
 import { showPauseNotice } from './pauseNotice';
 import { AO3_USER_AGENT } from './userAgent';
@@ -149,7 +149,7 @@ export default async function getUrl(url, noWebview = false, { bulk = noWebview,
     noteSessionSeen(html);
     // Not for a request sent before or during a login: it carried the old cookie.
     const sameLogin = stampBefore !== null && stampBefore === loginStamp();
-    if (from === 'session' && sameLogin) checkStaleLogin(html).catch(error => console.error(error));
+    if (from === 'session' && sameLogin) checkStaleLogin(html).catch(error => console.error(forLog(error)));
   }
   return html;
 }
@@ -221,7 +221,7 @@ async function fetchPage(url, hostname, noWebview, bulk = false) {
   }
 
   if (!noWebview && await isCFMode(hostname)) {
-    console.log(`using webview to fetch ${url}`);
+    console.log('using webview to fetch the page');
     return { html: await fetchViaWebView(url), from: 'webview' };
   }
 
@@ -255,7 +255,7 @@ async function fetchPage(url, hostname, noWebview, bulk = false) {
   }
 
   if (html !== null && !isCFChallenge(html)) {
-    console.log(`fetched ${url} via ky.`);
+    console.log('fetched the page via ky.');
     return { html, from: 'session' };
   }
 

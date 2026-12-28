@@ -5,6 +5,7 @@
 // value is checked when it is read or set: it reaches the page's CSS, and a backup can bring any.
 import { useSyncExternalStore } from 'react';
 import { getJsonSettings, updateJsonSettings } from '../storage/jsonSettings';
+import { forLog } from '../web/hideFromLog';
 
 const PLAIN_FACES = ['system', 'serif', 'kai'];
 export const FACES = [...PLAIN_FACES, 'file'];
@@ -134,7 +135,7 @@ async function write({ row, json }) {
     if (Object.keys(json).length > 0) await updateJsonSettings(json);
     return true;
   } catch (error) {
-    console.error('Error saving the reader settings:', error);
+    console.error('Error saving the reader settings:', forLog(error));
     return false;
   }
 }
