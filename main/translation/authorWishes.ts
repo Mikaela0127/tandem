@@ -85,7 +85,7 @@ function linesOf(html: string | null | undefined, isPage: boolean): string[] {
 const MAX_SHOWN = 200;
 // Left out of the search, where they would hide a word, and of the words on show: an open sign for the direction
 // of text would turn the app's own sentence around.
-const INVISIBLE = /[\u00ad\u200b\u200e\u200f\u202a-\u202e\u2060\ufeff]/g;
+const INVISIBLE = /[\u00ad\u061c\u200b\u200e\u200f\u202a-\u202e\u2060\u2066-\u2069\ufeff]/g;
 // Left out of the search only: they hold an emoji together, and the letters of some scripts apart.
 const JOINERS = /[\u200c\u200d\ufe0e\ufe0f]/g;
 // An emoji of more than one character: a flag, or signs with a colour, a style, or others joined to them.
@@ -137,7 +137,8 @@ function wishIn(raw: string): string | null {
   if (!SUBJECT.test(fold(line))) return null;
   const text = fold(line.replace(QUOTED, quoted => GONE.repeat(quoted.length)));
   for (const [from, to] of sentencesOf(text)) {
-    const at = askIn(text.slice(from, to));
+    const sentence = text.slice(from, to);
+    const at = IN_SENTENCE.test(sentence) && askIn(sentence);
     if (at) {
       const words = written.replace(/\s+/g, ' ');
       const [start, end, wish, wishEnd] = placesIn(words, [from, to, from + at[0], from + at[0] + at[1]]);
@@ -216,7 +217,10 @@ function askIn(sentence: string): [number, number] | null {
 
 // Nothing is sent to the rules without one of these: what they call a translation or an AI has to be here too.
 const SUBJECT =
-  /translat|deepl|tradu|перев|ubersetz|翻|译|譯|汉化|漢化|번역|\bais?\b|a\.i|\bi\.?as?\b|\bkis?\b|gpt|llm|deepseek|notebooklm|chat ?bot|intell?igen|language model|machine learning|sprachmodell|人工|模型|知能|机器学习|機器學習|機械学習|인공|챗봇|기계 ?학습|нейро|чатгпт|(?:^|[^а-я])ии(?![а-я])|интеллект|машинн/;
+  /translat|deepl|tradu|перев|ubersetz|翻|译|譯|汉化|漢化|번역|\bais?\b|a\.i|\bi\.?as?\b|\bkis?\b|gpt|llm|deepseek|notebooklm|chat ?bot|intell?igen|language model|machine learning|sprachmodell|人工|模型|知能|[机機]器[学學][习習]|機械学習|인공|챗봇|기계 ?학습|нейро|чатгпт|(?:^|[^а-я])ии(?![а-я])|интеллект|машинн/;
+// The same for a sentence: the rules are far slower than this search, and most sentences of a long note have no such
+// word. Some rules take an "ai" at the end of a name, too ("OpenAI").
+const IN_SENTENCE = new RegExp(`${SUBJECT.source}|ai(?![a-z])`);
 
 const rule = (ask: string, more: Omit<Rule, 'ask'> = {}): Rule => ({ ask: new RegExp(ask, 'g'), ...more });
 

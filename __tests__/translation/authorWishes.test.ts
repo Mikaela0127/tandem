@@ -877,12 +877,32 @@ describe('the words that are shown', () => {
 
   test('without what cannot be seen or would turn the sentence of the app around', () => {
     expect(authorWish({ tags: ['\u202eDo\u200e not\u200f \u2060trans\u00adla\u200bte\ufeff \u202athis\u202c \u2764\ufe0f'] })).toBe('Do not translate this \u2764\ufe0f');
+    for (const sign of ['\u061c', '\u2066', '\u2067', '\u2068', '\u2069'])
+      expect(authorWish({ tags: [`${sign}Do not trans${sign}late${sign} this \u2764\ufe0f${sign}`] })).toBe('Do not translate this \u2764\ufe0f');
   });
 
   test('in the author’s own spelling', () => {
     expect(authorWish({ tags: ['ＤＯ　ＮＯＴ　ＴＲＡＮＳＬＡＴＥ'] })).toBe('ＤＯ ＮＯＴ ＴＲＡＮＳＬＡＴＥ');
     expect(authorWish({ tags: ['Traduccio\u0301n prohibida'] })).toBe('Traducción prohibida');
   });
+});
+
+// Notes of 5,000 characters, the most that AO3 takes, with one such sentence cost 28 ms in Hermes on a Mac when every
+// sentence went through the rules, and 2 ms since.
+test('only a sentence that speaks of a translation or an AI goes through the rules', () => {
+  const other = 'Thank you all for the kudos and comments.';
+  const exec = jest.spyOn(RegExp.prototype, 'exec');
+  try {
+    expect(authorWish({ summary: `I did not use AI. ${other}` })).toBeNull();
+    expect(exec.mock.calls.filter(([text]) => text === other.toLowerCase()).length).toBeLessThan(5);
+  } finally {
+    exec.mockRestore();
+  }
+});
+
+test('no sentence is passed over that a rule would take', () => {
+  expect(authorWish({ summary: '翻訳は自分でしました。OpenAI学習禁止。' })).toBe('OpenAI学習禁止。');
+  expect(authorWish({ summary: '翻译是我自己做的。禁止机器學习。' })).toBe('禁止机器學习。');
 });
 
 test('no text holds the reader up', () => {
