@@ -13,6 +13,10 @@ export const refused = (status, html = '', headers = {}) =>
     response: new Response(html, { status, headers }),
   });
 
+/** What ky throws for a page that has not come in time. */
+export const tooSlow = address =>
+  Object.assign(new Error('Request timed out'), { name: 'TimeoutError', request: { url: `https://archiveofourown.org${address}` } });
+
 /**
  * `work`: { id, title, chapters: [{ id, title, text, draft }], planned, adult, membersOnly, unrevealed, anonymous,
  * warnings, fandoms, tags, updated, style }, `style` being the CSS of its author. `account`: null while nobody is

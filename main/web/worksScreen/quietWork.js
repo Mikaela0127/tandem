@@ -50,22 +50,8 @@ export async function fetchWorkQuietly(workId, stored, read, isOvertaken) {
     return getUrl(url, true, { guest: { url: address, isEnough: keepIfEnough } });
   };
 
-  // If a work has or will have a second chapter, its own address leads on to the first one, and on iOS the cookies of
-  // the reader come along then (requestManager.js). The address of a chapter leads nowhere, nor does that of the whole
-  // work. That one is only for a work of one chapter: it can be long.
   const known = postedIn(stored);
   let [first] = ownIdsOf(stored);
-  let guestIndex;
-  if (!first && known !== 1) {
-    // Added from a list, which names no chapters.
-    const html = await ask(`${WORKS}/${workId}/navigate?view_adult=true`, page => {
-      guestIndex = readIndex(page, workId);
-      return guestIndex.length > 0 || isOvertaken();
-    });
-    if (html !== guestsPage) return { html };
-    if (isOvertaken()) return null;
-    first = guestIndex[0].id;
-  }
 
   // Besides an older page, a guest can be shown less of a work of the reader's own: not the chapters that are not
   // posted yet, nor who wrote it if it is anonymous. The summary is with the first chapter.
@@ -86,8 +72,31 @@ export async function fetchWorkQuietly(workId, stored, read, isOvertaken) {
     const page = read(html);
     return !!first && looksSignedIn(html) && !!page && !page.problem && !page.menu.some(({ id }) => id === first);
   };
-  const address = first ? `${WORKS}/${workId}/chapters/${first}?view_adult=true` : `${url}&view_full_work=true`;
-  const html = await ask(address, page => showsAll(page) || isReadersFirst(page) || isOvertaken());
+  const isEnough = html => showsAll(html) || isReadersFirst(html) || isOvertaken();
+
+  // If a work has or will have a second chapter, its own address leads on to the first one, and on iOS the cookies of
+  // the reader come along then (requestManager.js). The address of a chapter leads nowhere, nor does that of the whole
+  // work. That one is only for a work of one chapter: it can be long.
+  let html;
+  let guestIndex;
+  if (!first && known === 1) {
+    html = await ask(`${url}&view_full_work=true`, isEnough).catch(error => {
+      // By now it can be too long to come in time, at each check: the index tells where it begins. Not if that was the
+      // page for the reader (requestManager.js), who would only be given the same one again.
+      if (error?.name !== 'TimeoutError' || error.request?.url === url) throw error;
+    });
+  }
+  if (!first && html === undefined) {
+    // Also for a work that was added from a list, which names no chapters.
+    const index = await ask(`${WORKS}/${workId}/navigate?view_adult=true`, page => {
+      guestIndex = readIndex(page, workId);
+      return guestIndex.length > 0 || isOvertaken();
+    });
+    if (index !== guestsPage) return { html: index };
+    if (isOvertaken()) return null;
+    first = guestIndex[0].id;
+  }
+  html ??= await ask(`${WORKS}/${workId}/chapters/${first}?view_adult=true`, isEnough);
   if (html !== guestsPage || isReadersFirst(html)) return { html };
   return showsAll(html) ? { html, isGuests: true, guestIndex } : null;
 }

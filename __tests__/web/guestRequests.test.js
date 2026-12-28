@@ -1,7 +1,7 @@
 // What the app asks of AO3 for a work by itself, in the library update and for downloads, and what that leaves there:
 // AO3 counts every page of a work that it gives to a logged-in reader as a visit, with its time. Here the requests
 // meet AO3's rules (helpers/fakeAo3.js) and the library is a real SQLite file.
-import { fakeAo3, refused } from '../helpers/fakeAo3';
+import { fakeAo3, refused, tooSlow } from '../helpers/fakeAo3';
 import { phoneDb } from '../helpers/phoneDb';
 import { BULK_GAP_MS } from '../../main/web/ao3Pace';
 
@@ -184,6 +184,30 @@ describe.each(['android', 'ios'])('on %s', platform => {
     expect(ao3.sinceThen()).toEqual({ asked: [WHOLE, INDEX], visits: 0 });
     await update();
     expect(ao3.sinceThen()).toEqual({ asked: [FIRST], visits: 0 });
+  });
+
+  describe('where the page of the whole work does not come in time', () => {
+    beforeEach(() => start({ work: { ...ONE, planned: '?' } }).then(openWork));
+
+    test('the later chapters of a work that had one are found by its index', async () => {
+      const before = await library();
+      ao3.instead = (who, address) => (address.includes('view_full_work') ? tooSlow(address) : undefined);
+      await update();
+      expect(await library()).toEqual(before);
+      ao3.sinceThen();
+      ao3.work = { ...WORK, planned: '?' };
+      expect((await update()).chapters.map(({ id }) => id)).toEqual([71, 72]);
+      expect(ao3.sinceThen()).toEqual({ asked: [WHOLE, INDEX, FIRST], visits: 0 });
+    });
+
+    test('because AO3 is slow, the check ends, without asking for the same page again', async () => {
+      ao3.instead = (who, address) => tooSlow(address);
+      await expect(update()).rejects.toMatchObject({ name: 'TimeoutError' });
+      expect(ao3.sinceThen().asked).toEqual([WHOLE, INDEX]);
+      mockPhone.lastLogin = null;
+      await expect(update()).rejects.toMatchObject({ name: 'TimeoutError' });
+      expect(ao3.sinceThen().asked).toEqual([AS_READER]);
+    });
   });
 
   describe('of an account that hides warnings and additional tags', () => {
