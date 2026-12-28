@@ -100,6 +100,14 @@ test('typed words go out with the straight signs AO3 goes by, and stay in the fo
   expect(normalizeForm({ ...typed, ...tags })).toMatchObject(typed);
 });
 
+// Apple's keyboards put in the curly one. AO3 has no tag of that name: the exclusion would do nothing, and nobody say so.
+test('a typed tag gets the straight apostrophe, and a chosen one keeps its own', () => {
+  const { filters } = toSearch(withTypedTags(EMPTY_FORM, { excludedFandoms: 'Assassin’s Creed，‘Tis' }));
+  expect(filters['work_search[excluded_tag_names]']).toBe("Assassin's Creed,'Tis");
+  const { additionalTags } = withTypedTags(tagForm({ included: ['Don’t'] }), { additionalTags: 'Howl’s' });
+  expect(additionalTags.map(({ name }) => name)).toEqual(['Don’t', "Howl's"]);
+});
+
 // AO3 refuses a search with a single one. The search page asks while the words are being typed.
 test('a quotation mark waits for the other one', () => {
   const asked = anyField => toSearch({ anyField }).filters['work_search[query]'];

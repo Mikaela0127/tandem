@@ -83,7 +83,9 @@ export const tagForm = ({ page, included, excluded }) =>
 export const withTypedTags = (form, typing) =>
   normalizeForm({
     ...form,
-    ...Object.fromEntries(Object.entries(typing).map(([field, name]) => [field, [...form[field], name]])),
+    ...Object.fromEntries(
+      Object.entries(typing).map(([field, words]) => [field, [...form[field], ...typedTags(words)]]),
+    ),
   });
 
 const filled = value => (Array.isArray(value) ? value.length > 0 : !!value);
@@ -108,6 +110,9 @@ export function typedAfter(before, after) {
 
 // Keyboards put in curly signs by themselves, and most titles and names have a straight apostrophe.
 const straight = words => words.replace(/[‘’]/g, "'");
+
+/** The tags of a text as it was typed. A tag that was chosen has AO3's own name, which can have either sign. */
+export const typedTags = words => tagList([straight(words ?? '')]);
 
 /** Whether a text names a day that exists, as in 2023-01-31. */
 const isDay = text => {

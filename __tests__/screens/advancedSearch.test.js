@@ -248,6 +248,17 @@ test('names typed with commas between them are a chip each, which go one by one'
   await press('Work Tags, 克莱恩 · 罗塞尔 · 伦纳德 · 奥黛丽');
 });
 
+// AO3's tags have the straight one, and hardly any the other, which looks the same.
+test('a name typed with the curly apostrophe of an Apple keyboard becomes a tag with the straight one', async () => {
+  await type('Howl’s，克莱恩');
+  await act(async () => field().props.onSubmitEditing());
+  await typeAndWait('Don’t，har');
+  await answer('har', 'Harley’s');
+  await press('Harley’s');
+  // The one that was picked is AO3's own.
+  expect(chips()).toEqual(["Delete Howl's", 'Delete 克莱恩', "Delete Don't", 'Delete Harley’s']);
+});
+
 test.each([
   ['Klein, har', 'har', ['Klein']],
   ['克莱恩，阿蒙、 har', 'har', ['克莱恩', '阿蒙']],

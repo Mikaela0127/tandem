@@ -32,7 +32,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { column, IS_TABLET } from '../utils/tablet';
 import { useTextScale } from '../utils/windowSize';
 import { backdropColor, dialogShadow, hairline, radius } from '../utils/tokens';
-import { tagList, toSearch, typedName, withTypedTags } from '../utils/searchForm';
+import { tagList, toSearch, typedName, typedTags, withTypedTags } from '../utils/searchForm';
 import { conditionsOf, summaryOf } from '../utils/searchConditions';
 import { searchOptions } from '../utils/searchOptions';
 import {
@@ -115,14 +115,13 @@ const AutocompleteInput = ({
     };
   }, [isFocused, typedLast, fetchSuggestions]);
 
-  // Tags, or texts as they were typed, which can hold several.
   const addItems = (...items) => {
     onItemsChange(tagList([...selectedItems, ...items]));
     setInputValue('');
   };
 
   const handleSelectSuggestion = item => {
-    addItems(typedBefore, item);
+    addItems(...typedTags(typedBefore), item);
   };
 
   const handleRemoveItem = itemToRemove => {
@@ -130,7 +129,7 @@ const AutocompleteInput = ({
   };
 
   const handleSubmit = () => {
-    if (inputValue.trim()) addItems(inputValue);
+    if (inputValue.trim()) addItems(...typedTags(inputValue));
   };
 
   return (
