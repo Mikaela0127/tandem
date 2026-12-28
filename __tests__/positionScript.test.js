@@ -433,6 +433,22 @@ describe('a change of the page width', () => {
     api.tdmScrolling();
     expect(api.tdmReportedPosition()).toMatchObject({ moved: true });
   });
+
+  test('nor where a key or the wheel had nothing left to scroll there before, in a window that is dragged higher', () => {
+    jest.useFakeTimers();
+    const { win, api } = load(paragraphs(20), { scrollY: 1700 });
+    api.tdmReportedPosition();
+    win.listeners.wheel();
+    for (let height = 310; height <= 600; height += 10) {
+      win.innerHeight = height;
+      win.scrollY = 2000 - height; // what the browser does
+      win.listeners.resize();
+      api.tdmScrolling();
+      jest.advanceTimersByTime(16);
+    }
+    expect(api.tdmReportedPosition()).toMatchObject({ progress: 1, moved: false });
+    jest.useRealTimers();
+  });
 });
 
 describe('a change of the text on an open page', () => {
