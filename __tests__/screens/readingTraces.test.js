@@ -324,6 +324,29 @@ test('nor is anything once they cannot be read again after a page that lay over 
   expect(asked).not.toHaveBeenCalled();
 });
 
+test.each([['on'], ['not known']])('a place that was reached while incognito mode was %s is not stored after that either', async mode => {
+  incognito(false);
+  const reader = await open();
+  await moveIn(71);
+  const save = jest.spyOn(ProgressDAO.prototype, 'set');
+  const unlock = mode === 'not known' ? lockSettings() : () => {};
+  await switchOver(reader, true);
+  // Nor is the one from before stored again: the chapter would count as the one that was read last.
+  await act(async () => mockQuit());
+  await say('scroll', 71, { progress: 0.9, anchor: { seg: 9, offset: 0 } });
+  unlock();
+  await switchOver(reader, false);
+  // Neither as the text gets larger, nor as the app is closed.
+  await say('scroll', 71, { progress: 0.88, anchor: { seg: 9, offset: 0.1 }, moved: 'text' });
+  await act(async () => { jest.advanceTimersByTime(5000); });
+  await act(async () => mockQuit());
+  expect(save).not.toHaveBeenCalled();
+  expect(place()).toMatchObject([{ chapterID: 71, progress: 0.5 }]);
+  await say('scroll', 71, { progress: 1, anchor: { seg: 10, offset: 0 } });
+  await act(async () => tree.unmount());
+  expect(place()).toMatchObject([{ chapterID: 71, progress: 1 }]);
+});
+
 // There is nowhere to scroll in it: going on tells that it was read.
 test.each([['off', 1], ['on', 0], ['not known', 0]])('a chapter that fits in the window is noted as read by whoever goes on while incognito mode is %s', async (mode, times) => {
   incognito(false);

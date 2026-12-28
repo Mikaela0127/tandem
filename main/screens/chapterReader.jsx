@@ -70,7 +70,8 @@ const PROGRESS_SAVE_DEBOUNCE = 1000;
 // Until the settings are asked for again if they could not be read.
 const SETTINGS_PAUSE = 5000;
 const TOP = { seg: 0, offset: 0 };
-// In movedInRef in place of a chapter: another reader of it has saved a newer place since.
+// In movedInRef in place of a chapter: another reader of it has saved a newer place since, or the page got
+// to where it is in incognito mode.
 const OVERTAKEN = 'overtaken';
 // Between two new web views for a page whose process ends again and again.
 const PAGE_PAUSE = 10000;
@@ -693,9 +694,10 @@ const ChapterReader = ({
             if (isIncognitoMode !== false) {
               // The page stays here when the mode is switched off, and a place counts from then on.
               placedRef.current = chapterKey;
+              movedInRef.current = OVERTAKEN;
               break;
             }
-            // Only the text has changed here, and another reader of the chapter has gone on since.
+            // Only the text has changed here, at a place that does not count.
             if (data.moved === 'text' && movedInRef.current === OVERTAKEN) break;
             movedInRef.current = chapterKey;
             fitsRef.current = null;
