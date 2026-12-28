@@ -29,12 +29,19 @@ jest.mock('react-native-webview', () => {
       mockWebView.props = props;
       useImperativeHandle(ref, () => ({
         injectJavaScript: script => {
+          if (!mockWebView.page) return;
           const { html, challenge, script: src } = mockWebView.page;
+          const { url = 'https://archiveofourown.org/works/1', readyState = 'complete' } = mockWebView.page;
           const window = {
             ReactNativeWebView: { postMessage: data => mockWebView.props.onMessage({ nativeEvent: { data } }) },
             ...(challenge ? { _cf_chl_opt: {} } : {}),
           };
-          const document = { querySelector: q => (src && q.includes(src) ? {} : null), documentElement: { outerHTML: html } };
+          const document = {
+            URL: url,
+            readyState,
+            querySelector: q => (src && q.includes(src) ? {} : null),
+            documentElement: { outerHTML: html },
+          };
           // eslint-disable-next-line no-new-func
           new Function('window', 'document', 'localStorage', script)(window, document, { getItem: () => null });
         },
@@ -58,6 +65,7 @@ beforeEach(async () => {
   jest.useFakeTimers();
   onChallenge.mockClear();
   mockWebView.props = null;
+  mockWebView.page = null;
   await act(async () => {
     tree = create(<WebviewFetcher theme={{}} onChallenge={onChallenge} />);
   });
@@ -70,15 +78,19 @@ afterEach(async () => {
   jest.useRealTimers();
 });
 
-// The page the WebView has just loaded.
-const loads = page =>
+// The page that is there, while its load goes on.
+const comes = page =>
   act(async () => {
     mockWebView.page = page;
     if (page.status >= 400) {
       mockWebView.props.onHttpError({ nativeEvent: { statusCode: page.status, description: 'x', url: URL_ } });
     }
-    mockWebView.props.onLoadEnd();
   });
+// The page the WebView has just loaded.
+const loads = async page => {
+  await comes(page);
+  await act(async () => mockWebView.props.onLoadEnd());
+};
 
 const ask = async options => {
   const outcome = { html: undefined, error: undefined };
@@ -222,12 +234,81 @@ test('a page that does not come is given up after a minute, each with a time of 
   const second = await ask();
   await act(async () => jest.advanceTimersByTime(59 * 1000));
   expect(first.error).toBeUndefined();
-  await act(async () => jest.advanceTimersByTime(1000));
+  await act(async () => jest.advanceTimersByTime(3 * 1000));
   expect(first.error).toMatchObject({ name: 'RequestTimeoutError' });
   await act(async () => jest.advanceTimersByTime(59 * 1000));
   expect(second).toEqual({ html: undefined, error: undefined });
   await loads(WORK);
   expect(second.html).toBe(WORK.html);
+});
+
+test.each([
+  ['a page that is still coming in', { ...WORK, readyState: 'loading' }],
+  ['the empty page from before the answer', { html: '<html></html>', url: 'about:blank' }],
+])('%s is given up as well', async (_, page) => {
+  const outcome = await ask();
+  await comes(page);
+  await act(async () => jest.advanceTimersByTime(62 * 1000));
+  expect(outcome.html).toBeUndefined();
+  expect(outcome.error).toMatchObject({ name: 'RequestTimeoutError' });
+});
+
+// The load of a page ends only after that of its pictures, and the host of one may not answer.
+describe('a page that is there, but for a picture', () => {
+  test('is returned after a minute', async () => {
+    const outcome = await ask();
+    await comes({ ...WORK, readyState: 'interactive' });
+    await act(async () => jest.advanceTimersByTime(62 * 1000));
+    expect(outcome.html).toBe(WORK.html);
+  });
+
+  test.each([404, 503])('is an error if it came with %i', async status => {
+    const outcome = await ask();
+    await comes({ status, html: '<html>no work</html>', readyState: 'interactive' });
+    await act(async () => jest.advanceTimersByTime(62 * 1000));
+    expect(outcome.html).toBeUndefined();
+    expect(outcome.error).toMatchObject({ name: 'WebViewFetchError', status });
+  });
+
+  test('is shown if it is a check, for as long as the reader needs, and the page behind it is returned', async () => {
+    const outcome = await ask();
+    await comes({ ...CHALLENGE, readyState: 'interactive' });
+    await act(async () => jest.advanceTimersByTime(60 * 60 * 1000));
+    expect(outcome.error).toBeUndefined();
+    expect(checkShown()).toBe(true);
+    await loads(WORK);
+    expect(outcome.html).toBe(WORK.html);
+  });
+});
+
+test("AO3's own error page is no work either if its load ends just before it is given up", async () => {
+  const outcome = await ask();
+  const page = { status: 503, html: '<html>AO3 is overloaded</html>' };
+  await comes({ ...page, readyState: 'loading' });
+  await act(async () => jest.advanceTimersByTime(61 * 1000));
+  mockWebView.page = page;
+  await act(async () => mockWebView.props.onLoadEnd());
+  expect(outcome.html).toBeUndefined();
+  expect(outcome.error).toMatchObject({ status: 503 });
+});
+
+test('the status of a check that has passed before its load ended is not that of the page behind it', async () => {
+  const outcome = await ask();
+  await comes(CHALLENGE);
+  mockWebView.page = { ...WORK, readyState: 'loading' };
+  await act(async () => mockWebView.props.onLoadEnd());
+  await loads(WORK);
+  expect(outcome.html).toBe(WORK.html);
+});
+
+test('the last word of a check does not hide the error of the page behind it', async () => {
+  const outcome = await ask();
+  await loads(CHALLENGE);
+  await comes({ status: 503, html: '<html>AO3 is overloaded</html>' });
+  await act(async () => mockWebView.props.onMessage({ nativeEvent: { data: JSON.stringify({ type: 'challenge' }) } }));
+  await act(async () => mockWebView.props.onLoadEnd());
+  expect(outcome.html).toBeUndefined();
+  expect(outcome.error).toMatchObject({ status: 503 });
 });
 
 test('a check has all the time that the reader needs', async () => {

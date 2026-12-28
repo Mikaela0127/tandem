@@ -42,8 +42,11 @@ export class WebViewFetchError extends Error {
 
 // `failed`: the page came with a status Cloudflare uses for its checks. Without a check
 // on it, it is AO3's own error page (overloaded, refused), not the page asked for.
+// A page that is not all there yet gives no answer, nor does the empty one before it.
 export const challengeDetection = failed => `
   (function() {
+    if (!/^http/.test(document.URL) || document.readyState === 'loading') return;
+
     const isChallenge =
       typeof window._cf_chl_opt !== 'undefined' ||
       !!document.querySelector('script[src*="cdn-cgi/challenge-platform"]') ||
@@ -99,7 +102,11 @@ export default function WebviewFetcher({ theme, onChallenge }) {
     if (currentRef.current || queue.length === 0) return;
     currentRef.current = queue.shift();
     httpErrorRef.current = null;
-    giveUpRef.current = setTimeout(() => settle(null, new RequestTimeoutError()), PATIENCE_MS);
+    giveUpRef.current = setTimeout(() => {
+      // One last look, with two seconds for the answer: the page can be there, but for a picture that does not come.
+      giveUpRef.current = setTimeout(() => settle(null, new RequestTimeoutError()), 2000);
+      look();
+    }, PATIENCE_MS);
     loadCurrent();
   };
 
@@ -130,9 +137,9 @@ export default function WebviewFetcher({ theme, onChallenge }) {
     setTimeout(processNext, 150);
   };
 
-  const onLoadEnd = () => {
+  // Leaves the status where it is: the load of the page can still end.
+  const look = () => {
     const err = httpErrorRef.current;
-    httpErrorRef.current = null;
 
     if (err && !CF_INTERIM_STATUSES.has(err.status)) {
       settle(null, new WebViewFetchError(err.status, err.statusText, err.url));
@@ -141,6 +148,11 @@ export default function WebviewFetcher({ theme, onChallenge }) {
 
     if (err) interimErrorRef.current = err;
     webViewRef.current?.injectJavaScript(challengeDetection(err));
+  };
+
+  const onLoadEnd = () => {
+    look();
+    httpErrorRef.current = null;
   };
 
   const onHttpError = ({ nativeEvent }) => {
@@ -175,6 +187,8 @@ export default function WebviewFetcher({ theme, onChallenge }) {
         // Can come more than once for one check: iOS reports each change of the address.
         const item = currentRef.current;
         item.challenged = true;
+        // The status that was looked at is that of the check. A newer one is that of the page behind it.
+        if (httpErrorRef.current === interimErrorRef.current) httpErrorRef.current = null;
         // The reader has to do something now, and has all the time for it.
         clearTimeout(giveUpRef.current);
         if (item.cfWarning && !item.announced) {
