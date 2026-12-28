@@ -2036,6 +2036,42 @@ describe('a stopped chapter', () => {
     expect(t.went()).toBe('02');
   });
 
+  test('asks about what could not be asked about while an error stood, though the chapter had a yes before', async () => {
+    let wrongKey = false;
+    const t = await setup(
+      async req => {
+        if (wrongKey) throw new TranslationError('auth');
+        return translateAll(req);
+      },
+      ONE,
+      { approve: () => false },
+    );
+    await t.session.onSegments(segsOf(4));
+    t.session.approve();
+    await settle();
+    const term = { id: 1, glossaryId: 1, source: 'Paragraph', target: '段', kind: 'name', caseSensitive: true, note: null };
+    t.session.setGlossary({ entries: [term as GlossaryEntry], rev: 1 });
+    expect(t.last()).toMatchObject({ done: 4, stale: 4 });
+    t.session.stop();
+    wrongKey = true;
+    t.session.retranslate(1);
+    await settle();
+    expect(t.last()).toMatchObject({ error: { kind: 'auth' }, stopped: true });
+    t.session.retranslateStale();
+    // From another reader of the chapter.
+    t.session.stop();
+    wrongKey = false;
+    t.requests.length = 0;
+    t.scheduler.resume();
+    t.session.resume();
+    await settle();
+    expect(t.requests.length).toBe(0);
+    expect(t.last()).toMatchObject({ approval: { segments: 4 }, stopped: false });
+    t.session.approve();
+    await settle();
+    expect(t.requests).toHaveLength(4);
+  });
+
   test('translates one paragraph again, and tries a failed one again, when the reader asks for it', async () => {
     let broken = true;
     const t = await stoppedChapter(async req => {

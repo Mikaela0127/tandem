@@ -1134,7 +1134,8 @@ export function createReaderSession(input: SessionInput, deps: SessionDeps): Rea
         any = true;
       }
       if (!any) return;
-      if (!stopped) approved = false;
+      // Nothing is asked while an error stands, so the question is still due whatever comes next.
+      if (!stopped || halt) approved = false;
       proceed();
     },
     texts(seg) {
