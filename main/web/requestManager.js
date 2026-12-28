@@ -157,6 +157,9 @@ export default async function getUrl(url, noWebview = false, { bulk = noWebview,
 // Cloudflare can stop a guest and let the reader through, who has the cookie of a check
 // that was passed. For a while no page is then asked for as a guest.
 let guestsStoppedUntil = 0;
+// Since a guest last got a page: how often the reader got one where Cloudflare's answer to
+// the guest was unclear. Once can be a short outage.
+let timesUnclear = 0;
 
 // Whether there is a session to leave out: the time of the last login is stored for as
 // long as a login lasts. While one is under way, or when the keychain cannot be read, the
@@ -178,24 +181,27 @@ async function guestFirst(url, guest, askAsReader) {
   const isStopped = Date.now() < guestsStoppedUntil || (await isCFMode(AO3_HOST).catch(() => true));
   if (isStopped || (await isForMembers(workId))) return withSession();
 
-  const html = await fetchAsGuest(guest.url);
-  if (html !== null) {
+  const { html, refusal } = await fetchAsGuest(guest.url);
+  if (!refusal) {
+    timesUnclear = 0;
     await noteReadersOf(workId, html);
     return guest.isEnough(html) ? { html, from: 'guest' } : followUp(withSession);
   }
   return followUp(async () => {
     const page = await withSession();
-    guestsStoppedUntil = Date.now() + CF_MODE_UNCLEAR;
+    if (refusal === 'unclear') timesUnclear += 1;
+    if (refusal !== 'unclear' || timesUnclear > 1) guestsStoppedUntil = Date.now() + CF_MODE_UNCLEAR;
     return page;
   });
 }
 
-// The page that AO3 gives a guest, or null when Cloudflare stopped the request. Without
-// credentials no stored cookie is sent and none is stored, on both systems: a guest's
-// would take the place of the reader's session. On iOS that holds up to a redirect: from
-// there on React Native sends the stored cookies all the same (RCTHTTPRequestHandler.mm).
-// On Android the header goes along: where AO3 leads on, from a chapter that is gone, the
-// address loses its "view_adult", and the notice for adults would come in place of the work.
+// The page that AO3 gives a guest, { html }, or { refusal } when Cloudflare stopped the
+// request: what refusalKind calls it. Without credentials no stored cookie is sent and none
+// is stored, on both systems: a guest's would take the place of the reader's session. On iOS
+// that holds up to a redirect: from there on React Native sends the stored cookies all the
+// same (RCTHTTPRequestHandler.mm). On Android the header goes along: where AO3 leads on, from
+// a chapter that is gone, the address loses its "view_adult", and the notice for adults would
+// come in place of the work.
 async function fetchAsGuest(url) {
   try {
     const html = await ky
@@ -205,10 +211,11 @@ async function fetchAsGuest(url) {
         headers: { 'User-Agent': AO3_USER_AGENT, Cookie: 'view_adult=true' },
       })
       .text();
-    return isCFChallenge(html) ? null : html;
+    return isCFChallenge(html) ? { refusal: 'cloudflare' } : { html };
   } catch (err) {
     hideFromLog(err);
-    if (await refusalKind(err?.response)) return null;
+    const refusal = await refusalKind(err?.response);
+    if (refusal) return { refusal };
     throw err;
   }
 }
