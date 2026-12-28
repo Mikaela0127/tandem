@@ -229,9 +229,12 @@ const IN_SENTENCE = new RegExp(`${SUBJECT.source}|ai(?![a-z])`);
 const rule = (ask: string, more: Omit<Rule, 'ask'> = {}): Rule => ({ ask: new RegExp(ask, 'g'), ...more });
 
 // Up to `n` words, none of which turns the sentence round. Words and what stands between them share no
-// character, so a long text costs no more than its length.
-const upTo = (n: number, turns: string, letters = "\\w'", between = ' ,/&+.;:()|-') =>
-  `(?:[${between}]+(?!(?:${turns})(?![${letters}]))[${letters}]+){0,${n}}`;
+// character, so a long text costs no more than its length. A hyphen is part of a word ("this one-shot") where it is
+// no sign between two.
+const upTo = (n: number, turns: string, letters = "\\w'", between = ' ,/&+.;:()|-') => {
+  const word = between.includes('-') ? `[${letters}]+` : `[${letters}]+(?:-[${letters}]+)*`;
+  return `(?:[${between}]+(?!(?:${turns})(?![${letters}]))${word}){0,${n}}`;
+};
 // "Translation from English, copying prohibited" is about a translation that exists. So between what is refused
 // and its refusal stand plain words, or a list with an "and": "translation, copying and sharing prohibited".
 const PLAIN = ' ';
@@ -652,7 +655,7 @@ const GERMAN: Subject[] = [
 // Russian. \b and \w know no Cyrillic.
 
 const ru = (n: number, more = '', between?: string) =>
-  upTo(n, `но|а|если|можно|разрешен[аоы]?|копировани[еяю]|публикаци[яию]|размещени[еяю]${more}`, 'а-яa-z0-9', between);
+  upTo(n, `но|а|если|[а-я]+-то|можно|разрешен[аоы]?|копировани[еяю]|публикаци[яию]|размещени[еяю]${more}`, 'а-яa-z0-9', between);
 const RU_HEAD = '(?:^|[^а-яa-z0-9 ,] ?|, |(?<![а-я])(?:пожалуйста|просьба|прошу|и|но) )';
 const RU_OBJECT =
   '(?=$|[^а-я ]| [^а-я]| (?:и|или|без|в|на (?:друг|иностр|англ|русск|сво|чуж)[а-я]*|мо[а-я]+|эт[а-я]+|данн[а-я]+|работ[а-я]*|фик[а-я]*|фанфик[а-я]*|текст[а-я]*|истори[а-я]*|произведени[а-я]*|нигде|никуда|пожалуйста|спасибо)(?![а-я]))';

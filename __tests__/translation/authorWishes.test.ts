@@ -123,6 +123,7 @@ const ASKS: Record<string, string[]> = {
     'Please no more translations of my works.',
     'Please no unauthorized translations.',
     'Please no machine translations.',
+    'Translation of this one-shot is not allowed.',
   ],
   'English, AI': [
     'Do not feed this to AI.',
@@ -360,6 +361,7 @@ const ASKS: Record<string, string[]> = {
     'Ne traduisez pas ce récit sans ma permission.',
     'Ne pas copier ou traduire cet écrit !',
     'Merci de ne pas utiliser ce texte pour entraîner une IA.',
+    'La traduction de ce one-shot est interdite.',
   ],
   Spanish: [
     'Por favor, no traducir ni resubir.',
@@ -398,6 +400,7 @@ const ASKS: Record<string, string[]> = {
     'La traducción de mis obras no está permitida.',
     'No uses mis historias para entrenar IA.',
     'No utilices mis obras para entrenar una IA.',
+    'La traducción de este one-shot está prohibida.',
   ],
   Russian: [
     'Пожалуйста, не переводите мои работы.',
@@ -421,6 +424,7 @@ const ASKS: Record<string, string[]> = {
     'Запрещаю копировать, переводить и публиковать мои работы.',
     'Запрещено копировать, переводить, озвучивать и выкладывать где-либо.',
     'Запрещаю копировать, переводить и публиковать любые мои работы.',
+    'Перевод фанфика на какой-либо язык запрещён.',
   ],
   German: [
     'Bitte nicht übersetzen.',
@@ -460,6 +464,7 @@ const ASKS: Record<string, string[]> = {
     'Bitte keine Übersetzungen.',
     'Bitte keine Reposts oder Übersetzungen!',
     'Meine Geschichten dürfen außerhalb von AO3 nicht übersetzt werden.',
+    'Die Übersetzung dieser Fan-Fiction ist verboten.',
   ],
 };
 
@@ -631,6 +636,7 @@ const ASKS_NOTHING: Record<string, string[]> = {
     "My story can't be fully translated, sorry.",
     'Please no more Google translations in the comments.',
     'Please no machine translation errors, haha.',
+    'Translation by a friend - reposting is not allowed.',
   ],
   'English, AI': [
     'No AI was used to write this.',
@@ -993,6 +999,7 @@ const ASKS_NOTHING: Record<string, string[]> = {
     'Запрещаю копировать, переводить и озвучивать можно.',
     'Запрещено читать, переводить и копировать свитки.',
     'Не разрешается читать, переводить или выносить древние книги.',
+    'Перевод какого-то свитка запрещён.',
   ],
   German: [
     'Aus dem Englischen übersetzt.',
@@ -1029,6 +1036,7 @@ const ASKS_NOTHING: Record<string, string[]> = {
     'Das Übersetzen der Runen in dieser Geschichte ist verboten.',
     'Die Übersetzung seines Tagebuchs ist verboten.',
     'Bitte keine Übersetzungsfehler melden.',
+    'Übersetzung aus dem Englischen - das Kopieren ist verboten.',
   ],
 };
 
