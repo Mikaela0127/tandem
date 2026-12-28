@@ -1011,10 +1011,14 @@ const MISSED = [
   'You cannot copy or translate this.',
   'Please do not submit this work to Ai.',
   'Not For Ai',
+  'Keep Ai away from this fic.',
   'Interdiction de reposter ou traduire mes textes, ces traductions seront signalées.',
   'Prohibida la copia, traducción o adaptación de mis obras.',
   'Alle Rechte bei mir, darf nicht übersetzt werden.',
   'Sie darf nicht übersetzt werden.',
+  'Diese Sammlung darf nicht übersetzt werden.',
+  'La traduction de ce recueil est interdite.',
+  'Prohibida la traducción de esta novela.',
 ];
 
 const rows = (table: Record<string, string[]>) =>
