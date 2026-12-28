@@ -8,6 +8,7 @@ import {
   TouchableOpacity,
   Linking,
   BackHandler,
+  Platform,
 } from 'react-native';
 import Clipboard from '@react-native-clipboard/clipboard';
 import { AppContext, navigationRef } from '../app';
@@ -132,13 +133,16 @@ class JSErrorScreenInner extends React.Component {
               />
             </View>
             <View style={styles.errBtnRow}>
-              <ErrButton
-                currentTheme={currentTheme}
-                title={t('screen_js_error_close')}
-                onClick={() => {
-                  BackHandler.exitApp();
-                }}
-              />
+              {/* exitApp does nothing anywhere else. */}
+              {Platform.OS === 'android' ? (
+                <ErrButton
+                  currentTheme={currentTheme}
+                  title={t('screen_js_error_close')}
+                  onClick={() => {
+                    BackHandler.exitApp();
+                  }}
+                />
+              ) : null}
               <ErrButton
                 currentTheme={currentTheme}
                 title={t('screen_js_error_recover')}
