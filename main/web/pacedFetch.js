@@ -1,5 +1,5 @@
-// fetch for a request the reader asked for (log in, kudos, bookmark, marked for
-// later), through ao3Pace as an interactive request: during a pause AO3 asked for it
+// fetch for a request the reader asked for (log in, kudos, bookmark, marked for later,
+// tag suggestions), through ao3Pace as an interactive request: during a pause AO3 asked for it
 // fails at once with RateLimitedError without reaching AO3, and a 429 answer starts
 // that pause for every other request. Either way the reader is told, once per pause.
 // A request without an answer is given up after PATIENCE_MS; the caller tells the reader.
