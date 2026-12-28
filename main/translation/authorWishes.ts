@@ -321,8 +321,8 @@ const SURELY_AI = new RegExp(
 );
 const withoutNames = (own: string, sentence: string) =>
   own.search(NAME) < 0 || SURELY_AI.test(sentence) ? sentence : fold(own.replace(NAME, 'xx'));
-// "Works written with AI" is about how they were made.
-const TO_AI = `(?<!\\b(?:written|made|created|generated|produced|drawn|done) )(?:to|into|in|through|for|with|by|on|onto|via|using|as|train|training|teach|teaching) (?:(?!the )\\w+ ){0,3}?${AI}`;
+// "Works written with AI" is about how they were made, "to bash AI" about what is thought of it.
+const TO_AI = `(?<!\\b(?:written|made|created|generated|produced|drawn|done) )(?:to|into|in|through|for|with|by|on|onto|via|using|as|train|training|teach|teaching) (?:(?!the |bash|mock|attack|defend|critici)\\w+ ){0,3}?${AI}`;
 const USED =
   '(?:us(?:ed?|ing|age)|fe?ed(?:ing)?|put(?:ting)?|(?:re-?)?upload(?:ed|ing)?|enter(?:ed|ing)?|input(?:t?ed|t?ing)?|insert(?:ed|ing)?|run(?:ning)?|scrap(?:ed?|ing)|submit(?:ted|ting)?|cop(?:y|ied|ying)|past(?:ed?|ing)|shar(?:ed?|ing)|giv(?:en?|ing)|train(?:ed|ing)?|learn(?:ing)?|process(?:ed|ing)?|steal(?:ing)?|stolen|tak(?:en?|ing)|translat(?:ed?|ing)|includ(?:ed?|ing)|re-?post(?:ed|ing)?)';
 const CONSENT =

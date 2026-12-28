@@ -642,6 +642,8 @@ const ASKS_NOTHING: Record<string, string[]> = {
     "You can't feed this to an AI and get the same result.",
     "You can't compare my writing to AI.",
     'I would never allow AI to be used to write my stories.',
+    'Please do not use my fic to bash Ai.',
+    "Please don't use my stories to attack or defend AI.",
   ],
   Chinese: [
     '欢迎翻译。',
