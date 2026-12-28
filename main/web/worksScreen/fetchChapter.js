@@ -5,6 +5,7 @@ import { loadedReaderSettings } from '../../reader/readerSettings';
 import { fontWait, pageTypeCss, typeStyles } from '../../reader/typeCss';
 import { getDownloaded, isDownloaded } from '../../downloads/Downloader';
 import getUrl from '../requestManager';
+import { hidesCreatorStyles, noteCreatorStyles } from './creatorStyles';
 import { readOnce } from './readOnce';
 import { closeColumns, escapeStyleText, sanitizeStoredHtml, serializeElement } from './serializeHtml';
 
@@ -15,6 +16,8 @@ const ONE_POSTED = /<dd class="chapters">\s*1\s*\//;
 
 export async function fetchChapter(workId, chapterId, noWebview = false, signal) {
   const read = readOnce(html => new DomParser().parseFromString(closeColumns(html), 'text/html'));
+  // With the session AO3 follows the account by itself; a guest has to say it.
+  const guestStyle = noWebview && (await hidesCreatorStyles()) ? '&style=disable' : '';
 
   // Without an id: from the work's own page.
   const load = async id => {
@@ -22,10 +25,12 @@ export async function fetchChapter(workId, chapterId, noWebview = false, signal)
     console.log(`Fetching chapter from: ${url}`);
     // Without an id a guest is given the whole work (quietWork.js): with a second chapter that is too much.
     const guest = {
-      url: id ? url : `${url}&view_full_work=true`,
+      url: `${url}${id ? '' : '&view_full_work=true'}${guestStyle}`,
       isEnough: html => (!!id || ONE_POSTED.test(html)) && !!read(html)?.getElementById('workskin'),
     };
-    return read(await getUrl(url, noWebview, { bulk: noWebview, signal, guest }));
+    const html = await getUrl(url, noWebview, { bulk: noWebview, signal, guest });
+    if (!noWebview) await noteCreatorStyles(html);
+    return read(html);
   };
 
   // A one-shot has no chapter id: fetchWork gives its chapter the negated work id.

@@ -526,6 +526,63 @@ describe.each(['android', 'ios'])('on %s', platform => {
         });
       }
     });
+
+    describe("has the creator's style as the reader has it", () => {
+      const STYLE = '#workskin .letter { color: red; }';
+      const STYLED = { ...WORK, style: STYLE };
+      const read = async () => {
+        const [, css] = await app.fetchChapter('7', 71);
+        ao3.sinceThen();
+        return css;
+      };
+      const stylesOf = async id => (await app.fetchChapter('7', id, true))[1];
+
+      test('for an account that hides them, and again for one that no longer does', async () => {
+        await start({ work: STYLED, account: { hidesStyles: true } });
+        expect(await read()).toBe('');
+        expect(await stylesOf(72)).toBe('');
+        expect(ao3.sinceThen()).toEqual({ asked: [`guest ${SECOND}&style=disable`], visits: 0 });
+
+        ao3.account = {};
+        expect(await read()).toContain(STYLE);
+        expect(await stylesOf(72)).toContain(STYLE);
+        expect(ao3.sinceThen()).toEqual({ asked: [`guest ${SECOND}`], visits: 0 });
+      });
+
+      test('for the only chapter, too', async () => {
+        await start({ work: { ...ONE, style: STYLE }, account: { hidesStyles: true } });
+        await read();
+        expect(await stylesOf(-7)).toBe('');
+        expect(ao3.sinceThen().asked).toEqual([`${WHOLE}&style=disable`]);
+      });
+
+      test('where the page has to come with the session: that follows the account by itself', async () => {
+        await start({ work: { ...STYLED, membersOnly: true }, account: { hidesStyles: true } });
+        await read();
+        expect(await stylesOf(72)).toBe('');
+        ao3.sinceThen();
+        expect(await stylesOf(71)).toBe('');
+        expect(ao3.sinceThen().asked).toEqual(['session /works/7/chapters/71?view_adult=true']);
+      });
+
+      test('and a work without one, or a page for a guest, says nothing about the account', async () => {
+        await start({ work: STYLED, account: { hidesStyles: true } });
+        await read();
+        ao3.work = WORK;
+        await read();
+        ao3.work = STYLED;
+        // Logged out: the app asks as before, and the page has the style.
+        Object.assign(mockPhone, { lastLogin: null });
+        ao3.account = null;
+        expect(await read()).toContain(STYLE);
+        expect(await stylesOf(72)).toContain(STYLE);
+        expect(ao3.sinceThen().asked).toEqual([`session ${SECOND}`]);
+        // The same reader again.
+        Object.assign(mockPhone, { lastLogin: loggedInAgo(HOUR) });
+        ao3.account = { hidesStyles: true };
+        expect(await stylesOf(72)).toBe('');
+      });
+    });
   });
 });
 

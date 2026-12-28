@@ -15,8 +15,8 @@ export const refused = (status, html = '', headers = {}) =>
 
 /**
  * `work`: { id, title, chapters: [{ id, title, text, draft }], planned, adult, membersOnly, unrevealed, anonymous,
- * warnings, fandoms, tags, updated }. `account`: null while nobody is logged in, else what the reader has set there:
- * { wholeWork, hidesWarnings, hidesTags, isAuthor, updated }.
+ * warnings, fandoms, tags, updated, style }, `style` being the CSS of its author. `account`: null while nobody is
+ * logged in, else what the reader has set there: { wholeWork, hidesWarnings, hidesTags, hidesStyles, isAuthor, updated }.
  */
 export function fakeAo3({ work, account = null, platform = 'android' }) {
   const ao3 = {
@@ -90,7 +90,7 @@ export function fakeAo3({ work, account = null, platform = 'android' }) {
       if (!shown.includes(chapter)) return { to: `/users/login?return_to=${encodeURIComponent(address)}` };
       if (isStoppedForAdults(it, searchParams, jar)) return noticePage(reader);
       noteVisit(reader);
-      return workPage(it, shown, chapter, reader);
+      return workPage(it, shown, chapter, reader, isPlain(searchParams, reader));
     }
 
     if (isStoppedForAdults(it, searchParams, jar)) return noticePage(reader);
@@ -98,7 +98,7 @@ export function fakeAo3({ work, account = null, platform = 'android' }) {
     // "view_adult" is not in this address: only the cookie knows of it.
     if (it.planned !== 1 && !isWhole) return { to: `/works/${id}/chapters/${shown[0].id}` };
     noteVisit(reader);
-    return workPage(it, shown, null, reader);
+    return workPage(it, shown, null, reader, isPlain(searchParams, reader));
   }
 
   function noteVisit(reader) {
@@ -112,6 +112,10 @@ function isStoppedForAdults({ adult }, searchParams, jar) {
   if (searchParams.has('view_adult')) jar.viewAdult = true;
   return adult && !jar.viewAdult;
 }
+
+// Preference.disable_work_skin?
+const isPlain = (searchParams, reader) =>
+  (searchParams.has('style') ? searchParams.get('style') === 'disable' : Boolean(reader?.hidesStyles));
 
 const layout = (reader, main) => `<html><body>
 ${reader
@@ -145,13 +149,18 @@ function byline({ anonymous }, reader) {
   return reader?.isAuthor ? `Anonymous [${name}]` : 'Anonymous';
 }
 
-// `chapter`: the one on show, or null for the whole work.
-function workPage(it, shown, chapter, reader) {
+// `chapter`: the one on show, or null for the whole work. `plain`: without the style of its author.
+function workPage(it, shown, chapter, reader, plain) {
   if (it.unrevealed) return layout(reader, '<p class="notice">This work is part of an ongoing challenge and will be revealed soon!</p>');
   const menu = shown.length > 1 && chapter
     ? `<li class="chapter"><ul id="chapter_index"><li><form action="/works/${it.id}/chapters"><select name="selected_id" id="selected_id">${shown
       .map((ch, i) => `<option${ch === chapter ? ' selected="selected"' : ''} value="${ch.id}">${cut(nameOf(ch, i))}</option>`)
       .join('')}</select></form></li></ul></li>`
+    : '';
+  const styleLink = it.style
+    ? `<li class="style">
+        <a href="/works/${it.id}?style=${plain ? 'creator' : 'disable'}">${plain ? 'Show' : 'Hide'} Creator&#39;s Style</a>
+    </li>`
     : '';
   const posted = shown.filter(({ draft }) => !draft).length;
   // Without a plan for more, the text stands alone; else each chapter has its own part.
@@ -161,7 +170,7 @@ function workPage(it, shown, chapter, reader) {
       .map(ch => `<div class="chapter" id="chapter-${it.chapters.indexOf(ch) + 1}">${ch.summary ? `<div id="summary" class="summary module"><blockquote class="userstuff"><p>${ch.summary}</p></blockquote></div>` : ''}
 <div class="userstuff module" role="article"><p>${ch.text}</p></div></div>`)
       .join('');
-  return layout(reader, `<div class="work"><ul class="work navigation actions">${menu}</ul>
+  return layout(reader, `<div class="work"><ul class="work navigation actions">${menu}${styleLink}</ul>
 <dl class="work meta group">
 ${tagRow('rating', [it.adult ? 'Explicit' : 'General Audiences'])}
 ${reader?.hidesWarnings ? hiddenRow('warning', 'Show warnings') : tagRow('warning', it.warnings ?? ['No Archive Warnings Apply'])}
@@ -171,6 +180,7 @@ ${reader?.hidesTags ? hiddenRow('freeform', 'Show additional tags') : tagRow('fr
 <dt class="stats">Stats:</dt><dd class="stats"><dl class="stats">${stat('published', '2026-01-02')}${
   it.planned === 1 ? '' : stat('status', reader?.updated ?? it.updated ?? '2026-05-06')}${
   stat('words', it.words ?? '1,234')}${stat('chapters', `${posted}/${it.planned ?? '?'}`)}</dl></dd></dl>
+${it.style && !plain ? `<style type="text/css">${it.style}</style>` : ''}
 <div id="workskin"><div class="preface group"><h2 class="title heading">
 ${it.membersOnly ? LOCK : ''}
 ${it.title}
