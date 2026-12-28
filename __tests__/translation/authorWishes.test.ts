@@ -331,6 +331,7 @@ const ASKS: Record<string, string[]> = {
     'La traduction du contenu est interdite.',
     'La traduction de ce one shot est interdite.',
     'La traduction de ces drabbles est interdite.',
+    'La traduction d’une partie de cette histoire est interdite.',
   ],
   Spanish: [
     'Por favor, no traducir ni resubir.',
@@ -362,6 +363,7 @@ const ASKS: Record<string, string[]> = {
     'La traducción de los capítulos está prohibida.',
     'Prohibida la traducción de este one shot.',
     'La traducción de estos drabbles está prohibida.',
+    'Prohibida la traducción de una parte de esta historia.',
   ],
   Russian: [
     'Пожалуйста, не переводите мои работы.',
@@ -846,6 +848,8 @@ const ASKS_NOTHING: Record<string, string[]> = {
     'La traduction de cette langue est interdite depuis la guerre.',
     'Le roi a interdit de traduire les textes anciens.',
     'La traduction de ces runes est interdite.',
+    'La traduction de son journal est interdite.',
+    'La traduction d’un sort est interdite.',
   ],
   Spanish: [
     'Traducción autorizada.',
@@ -887,6 +891,9 @@ const ASKS_NOTHING: Record<string, string[]> = {
     'Se prohíbe la traducción de las runas.',
     'No se permite la traducción del grimorio.',
     'No está permitido traducir las runas.',
+    'La traducción de su diario está prohibida.',
+    'La traducción de un hechizo está prohibida.',
+    'El rey ha prohibido traducir los textos antiguos.',
   ],
   Russian: [
     'Разрешение на перевод получено.',
@@ -946,6 +953,7 @@ const ASKS_NOTHING: Record<string, string[]> = {
     'Das Übersetzen von Zaubersprüchen ist verboten.',
     'Das Übersetzen der Runen ist verboten.',
     'Das Übersetzen der Runen in dieser Geschichte ist verboten.',
+    'Die Übersetzung seines Tagebuchs ist verboten.',
   ],
 };
 
