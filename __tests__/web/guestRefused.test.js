@@ -1,5 +1,6 @@
-// What the app's own requests for a work do when a guest is refused it. As in guestRequests.test.js they meet AO3's rules
-// (helpers/fakeAo3.js), and the library is a real SQLite file.
+// What the app's own requests for a work do when a guest is refused it: Cloudflare stops the request, or AO3 does not show
+// the work yet. As in guestRequests.test.js they meet AO3's rules (helpers/fakeAo3.js), and the library is a real SQLite
+// file.
 import { fakeAo3, refused } from '../helpers/fakeAo3';
 import { phoneDb } from '../helpers/phoneDb';
 
@@ -14,6 +15,7 @@ jest.mock('@react-native-async-storage/async-storage', () => ({
   default: {
     getItem: async key => mockPhone.storage.get(key) ?? null,
     setItem: async (key, value) => { mockPhone.storage.set(key, value); },
+    removeItem: async key => { mockPhone.storage.delete(key); },
   },
 }));
 jest.mock('react-native-sqlite-storage', () => ({
@@ -32,9 +34,10 @@ jest.mock('../../main/web/WebviewFetcher', () => ({}));
 jest.mock('../../main/storage/Credentials', () => ({
   getLastLogin: async () => new Date().toISOString(),
   setLastLogin: async () => {},
+  setCredsToken: async () => {},
 }));
-jest.mock('../../main/web/account/login', () => ({ isLoginInProgress: () => false, loginStamp: () => 0 }));
-jest.mock('../../main/web/account/logout', () => ({}));
+jest.mock('../../main/web/account/fetchAuthenticityToken', () => ({}));
+jest.mock('../../main/web/account/logout', () => ({ forgetLogout: async () => {} }));
 // The real pace, but nobody waits for it.
 jest.mock('../../main/web/ao3Pace', () => {
   const real = jest.requireActual('../../main/web/ao3Pace');
@@ -46,11 +49,12 @@ const chapters = (...ids) => ids.map(id => ({ id, text: `Text of chapter ${id}, 
 const WORK = { id: '7', title: 'A Title', chapters: chapters(71, 72), adult: true };
 const AS_READER = 'session /works/7?view_adult=true';
 const FIRST = 'guest /works/7/chapters/71?view_adult=true';
+const INDEX = 'guest /works/7/navigate?view_adult=true';
 
 let app;
 let ao3;
 
-/** Someone is logged in, and the work is in the library as they have opened it. */
+/** Someone is logged in, and the library is empty. */
 async function start() {
   jest.resetModules();
   mockPhone.storage.clear();
@@ -64,12 +68,17 @@ async function start() {
     works: new WorkDAO(db),
     chapters: new ChapterDAO(db),
     fetchWork: require('../../main/web/worksScreen/fetchWork').fetchWorkFromWorkID,
+    keepLogin: require('../../main/web/account/login').keepLogin,
   };
+}
+/** The reader opens the work: it is in the library as they see it. */
+async function openWork() {
   await app.fetchWork('7', app.works, app.chapters);
   ao3.sinceThen();
 }
 /** The library update looks at the work. */
 const update = () => app.fetchWork('7', app.works, app.chapters, true, false, true, { rethrow: true });
+const library = async () => ({ ...(await app.works.get('7')), chapters: await app.chapters.getChaptersForWork('7') });
 
 beforeEach(() => {
   for (const how of ['log', 'warn', 'error']) jest.spyOn(console, how).mockImplementation(() => {});
@@ -80,7 +89,10 @@ afterEach(() => jest.restoreAllMocks());
 // Cloudflare sends these for a server that it cannot reach for a moment, and for a visitor whom it takes for a bot.
 describe('a status that can be an outage or a block', () => {
   const BOTH = [FIRST, AS_READER];
-  beforeEach(start);
+  beforeEach(async () => {
+    await start();
+    await openWork();
+  });
 
   test.each([
     ['once', [525, null], [BOTH, [FIRST]]],
@@ -114,5 +126,70 @@ describe('a status that can be an outage or a block', () => {
       await update();
       expect(ao3.sinceThen().asked).toEqual(asked);
     }
+  });
+});
+
+describe.each(['android', 'ios'])('a work that its author has put into a collection that is not revealed yet, on %s', platform => {
+  const HIDDEN = { ...WORK, unrevealed: true };
+  const LONGER = { ...WORK, chapters: chapters(71, 72, 73) };
+  beforeEach(async () => {
+    mockPhone.platform = platform;
+    await start();
+  });
+
+  test('is asked for with the session once, and has its new chapter as soon as it is revealed', async () => {
+    await openWork();
+    const before = await library();
+    ao3.work = HIDDEN;
+    for (const seen of [{ asked: [FIRST, AS_READER], visits: 1 }, { asked: [FIRST], visits: 0 }, { asked: [FIRST], visits: 0 }]) {
+      await expect(update()).resolves.toBeNull();
+      expect(ao3.sinceThen()).toEqual(seen);
+    }
+    expect(await library()).toEqual(before);
+    ao3.work = LONGER;
+    expect(await update()).toMatchObject({ currentChapter: 3 });
+    expect(ao3.sinceThen()).toEqual({ asked: [FIRST], visits: 0 });
+    // The next time that it is hidden is a new one.
+    ao3.work = HIDDEN;
+    await update();
+    expect(ao3.sinceThen().asked).toEqual([FIRST, AS_READER]);
+  });
+
+  // Its authors, those they have invited, and who runs the collection.
+  test('is checked as before for those who are shown it all the same, also after a login', async () => {
+    await openWork();
+    ao3.work = HIDDEN;
+    await update();
+    await app.keepLogin('token');
+    ao3.sinceThen();
+    ao3.olderForGuests = () => HIDDEN;
+    for (const now of [LONGER, { ...WORK, chapters: chapters(71, 72, 73, 74) }]) {
+      ao3.work = now;
+      expect(await update()).toMatchObject({ currentChapter: now.chapters.length });
+      expect(ao3.sinceThen().asked).toEqual([FIRST, AS_READER]);
+    }
+  });
+
+  // On iOS the guest's request comes back from the login page as the reader's own.
+  test('and that is for members leaves one visit at a check', async () => {
+    await openWork();
+    ao3.work = { ...HIDDEN, membersOnly: true };
+    for (let i = 0; i < 2; i++) {
+      await expect(update()).resolves.toBeNull();
+      expect(ao3.sinceThen().visits).toBe(1);
+    }
+    ao3.work = { ...LONGER, membersOnly: true };
+    expect(await update()).toMatchObject({ currentChapter: 3 });
+  });
+
+  // AO3 leads a guest to its front page instead of the index, and from that of a work for members, too.
+  test('before the app has seen its chapters is found when it is revealed, also if it is for members', async () => {
+    await app.works.add({ id: '7', title: 'A Title', author: 'someone', currentChapter: 2, chapterCount: '?' });
+    ao3.instead = (who, address) => (`${who} ${address}` === INDEX ? '<div class="splash"></div>' : undefined);
+    ao3.work = { ...HIDDEN, membersOnly: true };
+    await expect(update()).resolves.toBeNull();
+    ao3.work = { ...WORK, membersOnly: true };
+    expect(await update()).toMatchObject({ currentChapter: 2 });
+    expect((await library()).chapters).toHaveLength(2);
   });
 });

@@ -4,7 +4,7 @@ import { fetchViaWebView } from './WebviewFetcher';
 import { ao3Pacer, followUp } from './ao3Pace';
 import { isCFChallenge, refusalKind } from './cloudflare';
 import { forLog, hideFromLog } from './hideFromLog';
-import { isForMembers, noteReadersOf } from './memberWorks';
+import { isForMembers, noteReadersOf, staysHidden } from './memberWorks';
 import { showPauseNotice } from './pauseNotice';
 import { AO3_USER_AGENT } from './userAgent';
 import { Platform } from 'react-native';
@@ -169,7 +169,8 @@ const isLoggedIn = async () => loginStamp() !== null && Boolean(await getLastLog
 // AO3 counts every page of a work that it gives to a logged-in reader as a visit in the
 // reader's history, with its time (otwarchive, Reading.update_or_create). What the app
 // asks for by itself is no visit, so it goes out without the session. Only where a guest
-// does not get the page, or not all of it, a second request goes out with it.
+// does not get the page, or not all of it, a second request goes out with it, unless the
+// reader is known to get no more.
 async function guestFirst(url, guest, askAsReader) {
   if (!(await isLoggedIn())) return askAsReader();
   const workId = /\/works\/(\d+)/.exec(url)?.[1];
@@ -185,7 +186,8 @@ async function guestFirst(url, guest, askAsReader) {
   if (!refusal) {
     timesUnclear = 0;
     await noteReadersOf(workId, html);
-    return guest.isEnough(html) ? { html, from: 'guest' } : followUp(withSession);
+    const isAnswer = guest.isEnough(html) || (await staysHidden(workId, html));
+    return isAnswer ? { html, from: 'guest' } : followUp(withSession);
   }
   return followUp(async () => {
     const page = await withSession();

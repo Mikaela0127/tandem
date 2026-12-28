@@ -17,6 +17,7 @@ import { noticeUnlessShown } from '../pauseNotice';
 import { cancelCookieSweep, forgetLogout, logoutStamp, resumeCookieSweep } from './logout';
 import { looksSignedIn, looksSignedOut } from './staleLogin';
 import { forLog } from '../hideFromLog';
+import { forgetUnrevealed } from '../memberWorks';
 
 export const handleLogin = async (username, password) => {
   const t = i18n.t;
@@ -72,6 +73,8 @@ export async function keepLogin(sessionToken) {
     await deleteCredsToken().catch(() => {});
     throw error;
   }
+  // AO3 may show this account a work that it has hidden from the last one.
+  await forgetUnrevealed();
 }
 
 // AO3 takes an e-mail address, too, but its pages go by the name: it leads to that of the reader then.
