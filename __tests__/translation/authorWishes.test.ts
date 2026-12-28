@@ -348,6 +348,11 @@ const ASKS: Record<string, string[]> = {
     'Il est interdit de copier, traduire ou publier ce que j’écris.',
     'Il est interdit de copier, traduire, modifier ou reposter l’histoire.',
     'Je n’autorise pas la publication des traductions de mes histoires.',
+    'Merci de ne pas utiliser mes œuvres pour entraîner une IA.',
+    'La traduction de mes œuvres est interdite.',
+    'Je refuse que cette œuvre soit traduite.',
+    'N’utilisez pas mes histoires pour entraîner une IA.',
+    'N’entrez jamais mes textes dans une IA.',
   ],
   Spanish: [
     'Por favor, no traducir ni resubir.',
@@ -382,6 +387,10 @@ const ASKS: Record<string, string[]> = {
     'Prohibida la traducción de una parte de esta historia.',
     'Prohibido copiar, traducir o resubir lo que escribo.',
     'Prohibido copiar, traducir, adaptar o resubir los capítulos.',
+    'Las traducciones no están permitidas.',
+    'La traducción de mis obras no está permitida.',
+    'No uses mis historias para entrenar IA.',
+    'No utilices mis obras para entrenar una IA.',
   ],
   Russian: [
     'Пожалуйста, не переводите мои работы.',
@@ -441,6 +450,9 @@ const ASKS: Record<string, string[]> = {
     'Dieser One Shot darf nicht übersetzt werden.',
     'Das Übersetzen der hier veröffentlichten Geschichten ist verboten.',
     'Das Übersetzen von Teilen dieser Geschichte ist verboten.',
+    'Bitte keine Übersetzungen.',
+    'Bitte keine Reposts oder Übersetzungen!',
+    'Meine Geschichten dürfen außerhalb von AO3 nicht übersetzt werden.',
   ],
 };
 
@@ -893,6 +905,7 @@ const ASKS_NOTHING: Record<string, string[]> = {
     'Reproduction des traductions interdite.',
     'Je n’autorise pas la publication des traductions sur d’autres sites.',
     'Je n’autorise pas la reprise de mes anciennes traductions.',
+    'Traduction de l’œuvre originale, reproduction interdite.',
   ],
   Spanish: [
     'Traducción autorizada.',
@@ -939,6 +952,8 @@ const ASKS_NOTHING: Record<string, string[]> = {
     'El rey ha prohibido traducir los textos antiguos.',
     'Está prohibido leer, traducir o copiar el grimorio.',
     'No está permitido tocar, traducir o llevarse los pergaminos.',
+    'La traducción no está terminada.',
+    'La traducción de las runas no está permitida.',
   ],
   Russian: [
     'Разрешение на перевод получено.',
@@ -1001,6 +1016,7 @@ const ASKS_NOTHING: Record<string, string[]> = {
     'Das Übersetzen der Runen ist verboten.',
     'Das Übersetzen der Runen in dieser Geschichte ist verboten.',
     'Die Übersetzung seines Tagebuchs ist verboten.',
+    'Bitte keine Übersetzungsfehler melden.',
   ],
 };
 

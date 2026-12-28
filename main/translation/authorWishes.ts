@@ -104,7 +104,10 @@ const fold = (text: string) =>
     .replace(/[\u2018\u2019\u02bc`\u00b4]/g, "'")
     .replace(/[\u2010-\u2015\u2212]/g, '-')
     .toLowerCase()
-    .replace(/ё/g, 'е');
+    .replace(/ё/g, 'е')
+    // \w knows neither, and upTo passes over nothing else. One sign for one: the places stay right.
+    .replace(/œ/g, 'o')
+    .replace(/ß/g, 's');
 
 const SENTENCE_END = /[.!?。…]+['")\]]*(?=[\s\u0080-\uffff]|$)|。/g;
 // "A.I.", "e.g."
@@ -517,7 +520,7 @@ const fr = (n: number, between?: string) =>
   upTo(n, "mais|sauf|si|car|j'ai|autorisees?|autorise|permise?s?|bienvenues?|ok", undefined, between);
 const FR_HEAD = "(?:^|[^\\w '] ?|\\b(?:merci(?: d'avance)?(?: beaucoup)? de|priere de|veuillez|svp|s'il (?:vous|te) plait|et|ou) )";
 const FR_AI = '(?<!\\w)(?:ia|i\\.a\\.?|intelligences? artificielles?|chatgpt)(?!\\w)';
-const FR_WORK = '(?:histoires?|fics?|fanfics?|(?:fan)?fictions?|textes?|(?:oe|œ)uvres?|ecrits?|travail|travaux|recits?|chapitres?)';
+const FR_WORK = '(?:histoires?|fics?|fanfics?|(?:fan)?fictions?|textes?|oe?uvres?|ecrits?|travail|travaux|recits?|chapitres?)';
 const FR_MY = new RegExp(`\\b(?:mes|mon|ma|cette?|ces) (?:\\w+ )?${FR_WORK}\\b`);
 const FR_OBJECT = `(?=$|[^\\w ']| (?:(?:mes?|mon|ma|cette?|ces|la|les?) (?:\\w+ )?${FR_WORK}|l'histoire|ceci|cela|sans|ni|ou|et|svp|merci|s'il)\\b)`;
 const FR_NO =
@@ -586,7 +589,7 @@ const FRENCH: Subject[] = [
   {
     rules: [
       rule(`${FR_HEAD}ne (?:pas|jamais|surtout pas) (?:utiliser|donner|nourrir|alimenter|mettre|entrer|soumettre|copier|partager|entrainer|reposter)\\b${fr(14)}[ '][^ ]{0,2}${FR_AI}`, { before: FR_MY }),
-      rule(`\\bne (?:donnez|utilisez|mettez|entrez|copiez|partagez|soumettez) (?:pas|jamais)\\b${fr(14)}[ '][^ ]{0,2}${FR_AI}`, { before: FR_MY }),
+      rule(`\\b(?:ne (?:donnez|mettez|copiez|partagez|soumettez)|n'(?:utilisez|entrez)) (?:pas|jamais)\\b${fr(14)}[ '][^ ]{0,2}${FR_AI}`, { before: FR_MY }),
       rule(`${FR_HEAD}ne (?:pas|jamais|surtout pas) (?:utiliser|nourrir|alimenter|entrainer) [^ ]{0,4} ?${FR_AI} (?:sur|avec|pour (?:traduire|resumer|continuer|lire|analyser)) `, { about: FR_MY }),
       rule(`\\b${FR_NO}\\b${fr(18)}[ '][^ ]{0,2}${FR_AI}`, { before: FR_MY }),
       rule(`\\b${FR_NO}\\b${fr(8)}[ '][^ ]{0,2}${FR_AI}${fr(6)} (?:utilis|entrain|nourr|aliment|exploit|copi|analys|appren)\\w*${fr(3)} (?:mes|mon|ma|cette?|ces) (?:\\w+ )?${FR_WORK}\\b`),
@@ -604,15 +607,15 @@ const SPANISH: Subject[] = [
       rule(`\\bno (?:l[ao]s? )?tradu(?:zcan?|zcais|zcas)${ES_OBJECT}`),
       rule(`\\bno se (?:permiten?|aceptan?|autorizan?|admiten?)\\b${es(6)}(?:[ /]traduc(?:ciones|cion|ir)\\b${ES_OF_STORY}|${ES_AMID})`),
       rule(`\\bno estan? (?:permitid[ao]s?|autorizad[ao]s?|permitido)\\b${es(6)}(?:[ /]traduc(?:ciones|cion|ir)\\b${ES_OF_STORY}|${ES_AMID})`),
-      rule(`\\btraduccion(?:es)?\\b${ES_OF_STORY}${withOthers('(?:la |las )?(?:adaptacion|copia|reproduccion|publicacion|resubida|distribucion|redistribucion|repost)(?:e?s)?', 'y|o|u|ni')}${es(6, PLAIN)} (?:no (?:permitidas?|autorizadas?)|${ES_FORBIDDEN})\\b`),
+      rule(`\\btraduccion(?:es)?\\b${ES_OF_STORY}${withOthers('(?:la |las )?(?:adaptacion|copia|reproduccion|publicacion|resubida|distribucion|redistribucion|repost)(?:e?s)?', 'y|o|u|ni')}${es(6, PLAIN)} (?:no (?:estan? )?(?:permitidas?|autorizadas?)|${ES_FORBIDDEN})\\b`),
       rule(`\\b${ES_FORBIDDEN}\\b${es(8)}(?:[ /](?:traduccion(?:es)?\\b${ES_OF_STORY}|traducir${ES_OBJECT})|${ES_AMID})`),
       rule(`\\b${ES_NO}\\b${es(12)}(?:[ /]tradu(?:cciones|ccion|zcan?|cir|cidas?|cidos?)\\b|${ES_AMID}|${ES_AMID_THOSE})`),
     ],
   },
   {
     rules: [
-      rule(`${ES_HEAD}no (?:usar|utilizar|usen|utilicen|subir|suban|meter|metan|poner|pongan|alimentar|alimenten|dar|den|copiar|introducir|entrenar)\\b${es(14)} ${ES_AI}`, { before: ES_MY }),
-      rule(`${ES_HEAD}no (?:usar|utilizar|usen|utilicen|alimentar|alimenten|entrenar|entrenen) (?:a )?(?:las? |una )?${ES_AI} (?:con|en|para (?:traducir|resumir|continuar|leer)) ${ES_MY_WORK}\\b`),
+      rule(`${ES_HEAD}no (?:usar|utilizar|use[ns]|utilice[ns]|subir|suban|meter|metan|poner|pongan|alimentar|alimenten|dar|den|copiar|introducir|entrenar)\\b${es(14)} ${ES_AI}`, { before: ES_MY }),
+      rule(`${ES_HEAD}no (?:usar|utilizar|use[ns]|utilice[ns]|alimentar|alimenten|entrenar|entrenen) (?:a )?(?:las? |una )?${ES_AI} (?:con|en|para (?:traducir|resumir|continuar|leer)) ${ES_MY_WORK}\\b`),
       rule(`\\b${ES_FORBIDDEN}\\b${es(14)} ${ES_AI}`, { before: ES_MY }),
       rule(`\\b${ES_NO}\\b${es(18)} ${ES_AI}`, { before: ES_MY }),
       rule(`\\b${ES_NO}\\b${es(6)} ${ES_AI}${es(4)} (?:us|utili|entren|aliment|aprend|explot|copi|analiz|analic)\\w*${es(3)} ${ES_MY_WORK}\\b`),
@@ -626,6 +629,7 @@ const GERMAN: Subject[] = [
     rules: [
       rule(`${DE_HEAD}nicht(?: ohne (?:\\w+ ){0,3}(?:erlaubnis|genehmigung|zustimmung))?(?:(?: \\w+)? \\w+en(?:,| und| oder|/)){0,6} ubersetzen\\b`),
       rule(`\\bbitte (?:\\w+ ){0,3}?ubersetz(?:t|e|en sie)\\b${de(6)} nicht\\b`),
+      rule('\\bbitte keine (?:\\w+(?:,| und| oder|/) ?(?:keine )?){0,4}ubersetzung(?:en)?(?=$|[^\\w -])'),
       rule('(?:^|[^\\w \'] ?|\\bbitte )keine (?:\\w+(?:,| und| oder|/) ?(?:keine )?){0,4}ubersetzung(?:en)?(?= (?:ohne|erlaubt|gestattet|bitte|meiner)\\b|, bitte)'),
       rule(`\\bubersetz(?:ung|ungen|en)\\b${DE_OF_STORY}${withOthers('(?:das |die )?(?:kopieren|kopien?|\\w*verbreit\\w*|hochladen|repost\\w*|vervielfaltig\\w*|veroffentlich\\w*)', 'und|oder')}${de(8, PLAIN)} ${DE_REFUSED}\\b`),
       rule(`\\b(?:erlaube|gestatte|genehmige|mochte|will|wunsche)\\b${de(3)} keine\\b${de(4)} ubersetzung(?:en)?\\b`, { about: DE_AUTHOR }),
