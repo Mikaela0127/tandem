@@ -38,9 +38,11 @@ const QuickActionsModal = ({
   libraryDAO,
   workDAO,
 }) => {
-  const [inLibrary, setInLibrary] = useState(false);
+  // Both null until they are known.
+  const [inLibrary, setInLibrary] = useState(null);
   const [categories, setCategories] = useState(null);
-  // "Add" was tapped before they were loaded.
+  const known = inLibrary !== null && categories !== null;
+  // "Add" was tapped before that.
   const [addTapped, setAddTapped] = useState(false);
   const [categoryAction, setCategoryAction] = useState(null);
   const [showCategoryModal, setShowCategoryModal] = useState(false);
@@ -61,6 +63,8 @@ const QuickActionsModal = ({
         setInLibrary(isInLib);
       } catch (error) {
         console.error('Error checking library status:', forLog(error));
+        // "Add" can be tried all the same, and says so if it fails.
+        setInLibrary(before => before ?? false);
       }
     };
     checkLibraryStatus();
@@ -122,7 +126,7 @@ const QuickActionsModal = ({
           text2: t('component_quick_actions_toast_library_remove_failed_sub'),
         });
       }
-    } else if (!categories) {
+    } else if (!known) {
       setAddTapped(true);
     } else if (categories.length === 1) {
       onClose();
@@ -145,14 +149,14 @@ const QuickActionsModal = ({
       setCategoryAction('add');
       setShowCategoryModal(true);
     }
-  }, [inLibrary, categories, work, workDAO, libraryDAO]);
+  }, [inLibrary, categories, known, work, workDAO, libraryDAO]);
 
   // By now the dialog can be closed, or its button can say that the work is in the library.
   useEffect(() => {
-    if (!addTapped || (isOpen && !categories)) return;
+    if (!addTapped || (isOpen && !known)) return;
     setAddTapped(false);
     if (isOpen && !inLibrary) handleAddToLibrary();
-  }, [addTapped, isOpen, categories, inLibrary, handleAddToLibrary]);
+  }, [addTapped, isOpen, known, inLibrary, handleAddToLibrary]);
 
   // The messages that are meant for the reader; the others are for a developer.
   const reasonOf = error =>

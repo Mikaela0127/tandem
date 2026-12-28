@@ -241,6 +241,24 @@ describe('"Add" that is tapped before the categories are loaded', () => {
     expect(onClose).not.toHaveBeenCalled();
   });
 
+  // One that is there would get another date, and "added" would not be true.
+  test.each([
+    ['is there', async () => true, 0],
+    ['is not there', async () => false, 1],
+    ['cannot be looked for', async () => { throw new Error('database is locked (code 5)'); }, 1],
+  ])('waits for the answer of the library, too: the work %s', async (_name, look, times) => {
+    jest.spyOn(console, 'error').mockImplementation(() => {});
+    let answer;
+    await tapEarly(['Default'], () => new Promise((resolve, reject) => { answer = () => look().then(resolve, reject); }));
+    await load();
+    expect(dao.add).not.toHaveBeenCalled();
+    await act(async () => answer());
+    expect(dao.add).toHaveBeenCalledTimes(times);
+    expect(onClose).toHaveBeenCalledTimes(times);
+    expect(Alert.alert).not.toHaveBeenCalled();
+    console.error.mockRestore();
+  });
+
   test.each([[false], [true]])('counts no more once the dialog is closed (it is open again by then: %s)', async isOpenAgain => {
     await tapEarly(['Default', 'Winter'], isNotIn);
     await act(async () => dialog.update(show(false)));
