@@ -622,7 +622,8 @@ describe.each(['android', 'ios'])('on %s', platform => {
       await openWork();
       await update();
       ao3.sinceThen();
-      const error = refused(503, '<h1>Busy</h1>');
+      // ky says for which address it is, as with one that takes too long.
+      const error = Object.assign(refused(503, '<h1>Busy</h1>'), { request: { url: 'https://archiveofourown.org/works/7?view_adult=true' } });
       ao3.instead = () => error;
       await expect(update()).rejects.toBe(error);
       expect(ao3.sinceThen().asked).toEqual([AS_READER]);
