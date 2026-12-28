@@ -9,6 +9,8 @@ import { updateReaderPrefs, type ReaderPrefs } from './readerPrefs';
 // storing can fail.
 const shown = new Map<number, string>();
 const agreed = new Set<number>();
+// The switch as a reader turned it last.
+const switched = new Map<number, boolean>();
 // What this run has stored: a page that is opened again writes nothing.
 const written = new Map<number, string>();
 
@@ -23,6 +25,14 @@ const without = (prefs: ReaderPrefs, id: number) => prefs.authorWishes.filter(([
 
 /** Whether the reader has said yes since the app was started. */
 export const saidYes = (workId: number | string): boolean => agreed.has(Number(workId));
+
+/** A reader turns the switch of the work. It stores that itself. */
+export function noteSwitch(workId: number | string, on: boolean): void {
+  switched.set(Number(workId), on);
+}
+
+/** Whether it was turned off, and not on again since, in any reader of the work since the app was started. */
+export const switchedOff = (workId: number | string): boolean => switched.get(Number(workId)) === false;
 
 /**
  * The words to ask the reader about before anything of the work is sent; null when there is nothing to ask.

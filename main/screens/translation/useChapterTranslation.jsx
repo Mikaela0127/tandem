@@ -24,7 +24,7 @@ import { chapterKey as cacheChapterKey, recentOutputRatios } from '../../transla
 import { createReaderSession } from '../../translation/readerSession';
 import { isStopped, loadStopped, onStop, setStopped, stopChapter, stopName } from '../../translation/stoppedChapters';
 import { authorWish } from '../../translation/authorWishes';
-import { noteWish, saidYes, sayYes, wishToAsk } from '../../translation/wishAnswers';
+import { noteSwitch, noteWish, saidYes, sayYes, switchedOff, wishToAsk } from '../../translation/wishAnswers';
 import { DEFAULT_COST_THRESHOLD, loadReaderPrefs, updateReaderPrefs } from '../../translation/readerPrefs';
 import { pricingFor } from '../../translation/pricing';
 import { batchOverheadTokens, calibratedOutputRatio, estimateChapter, needsApproval } from '../../translation/estimate';
@@ -206,6 +206,22 @@ export function useChapterTranslation({ webViewRef, workId, chapterID, chapterKe
     setWish(null);
   }, []);
 
+  const endTranslation = useCallback(() => {
+    stopSession();
+    send({ cmd: 'clear' });
+    setStartError(null);
+  }, [stopSession, send]);
+
+  // The switch belongs to the work, and another reader of it can lie over this one: if it was turned off
+  // there, this one is off too. Never the other way round, as that would send text that nobody here asked for.
+  const followSwitchOff = useCallback(() => {
+    if (!enabledRef.current || !switchedOff(workId)) return;
+    enabledRef.current = false;
+    startGenRef.current += 1;
+    setEnabled(false);
+    endTranslation();
+  }, [workId, endTranslation]);
+
   const start = useCallback(async () => {
     const gen = ++startGenRef.current;
     const key = keyRef.current;
@@ -327,7 +343,9 @@ export function useChapterTranslation({ webViewRef, workId, chapterID, chapterKe
         prefsRef.current = { mode: prefs.mode, style: prefs.style, costThreshold: prefs.costThreshold };
         setMode(prefs.mode);
         setStyle(prefs.style);
-        const on = prefs.works[String(workId)] === true;
+        followSwitchOff();
+        // Storing that it is off can have failed.
+        const on = prefs.works[String(workId)] === true && !switchedOff(workId);
         enabledRef.current = on;
         setEnabled(on);
         if (on && readyKeyRef.current === keyRef.current) start();
@@ -336,7 +354,7 @@ export function useChapterTranslation({ webViewRef, workId, chapterID, chapterKe
     return () => {
       alive = false;
     };
-  }, [workId, start]);
+  }, [workId, start, followSwitchOff]);
 
   // A new chapter: the old session stops, and a start still waiting gives up; the new
   // page reports ready.
@@ -352,8 +370,9 @@ export function useChapterTranslation({ webViewRef, workId, chapterID, chapterKe
 
   const onPageReady = useCallback(() => {
     readyKeyRef.current = keyRef.current;
+    followSwitchOff();
     if (enabledRef.current) start();
-  }, [start]);
+  }, [start, followSwitchOff]);
 
   const onMessage = useCallback(
     data => {
@@ -394,6 +413,7 @@ export function useChapterTranslation({ webViewRef, workId, chapterID, chapterKe
   const setOn = useCallback(
     async on => {
       enabledRef.current = on;
+      noteSwitch(workId, on);
       // A start still waiting gives up, even if the switch is back on before it resumes.
       if (!on) startGenRef.current += 1;
       setEnabled(on);
@@ -411,12 +431,10 @@ export function useChapterTranslation({ webViewRef, workId, chapterID, chapterKe
         switchedOnRef.current = true;
         if (readyKeyRef.current === keyRef.current) start();
       } else {
-        stopSession();
-        send({ cmd: 'clear' });
-        setStartError(null);
+        endTranslation();
       }
     },
-    [workId, start, stopSession, send],
+    [workId, start, stopSession, endTranslation],
   );
 
   const onButtonPress = useCallback(async () => {
@@ -472,6 +490,7 @@ export function useChapterTranslation({ webViewRef, workId, chapterID, chapterKe
   // when the last start failed or found no configuration, or when the active
   // configuration or target language changed since it was made.
   const onFocus = useCallback(async () => {
+    followSwitchOff();
     if (!enabledRef.current || readyKeyRef.current !== keyRef.current) return;
     const session = sessionRef.current;
     if (!session) {
@@ -498,7 +517,7 @@ export function useChapterTranslation({ webViewRef, workId, chapterID, chapterKe
     if (session !== sessionRef.current) return;
     if (session.progress().error) session.resume();
     if (wishRef.current && saidYes(workId)) goOn();
-  }, [start, reloadGlossary, goOn, workId]);
+  }, [start, followSwitchOff, reloadGlossary, goOn, workId]);
 
   useFocusEffect(
     useCallback(() => {

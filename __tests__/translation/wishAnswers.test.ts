@@ -126,3 +126,15 @@ test('only what can be an answer or a sentence is read', () => {
   ).toEqual([[7, WORDS]]);
   expect(parseReaderPrefs(null)).toMatchObject({ translateAnyway: {}, authorWishes: [] });
 });
+
+test('the switch of a work, as it was turned last in any reader since the app was started', () => {
+  expect(answers.switchedOff(7)).toBe(false);
+  answers.noteSwitch(7, false);
+  expect(answers.switchedOff('7')).toBe(true);
+  expect(answers.switchedOff(8)).toBe(false);
+  answers.noteSwitch('7', true);
+  expect(answers.switchedOff(7)).toBe(false);
+  answers.noteSwitch(7, false);
+  startApp();
+  expect(answers.switchedOff(7)).toBe(false);
+});

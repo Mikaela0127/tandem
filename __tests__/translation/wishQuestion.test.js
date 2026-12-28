@@ -136,7 +136,7 @@ async function startApp() {
     let hook;
     let renderer = null;
     let props;
-    let shown;
+    let shown = new Map();
     let paragraphs;
     const webViewRef = {
       current: {
@@ -229,6 +229,7 @@ async function startApp() {
       question: () => renderer.root.findAll(n => n.type === 'ScrollView' && n.props.bounces === false).flatMap(texts)[0],
       line: () => renderer.root.findAll(n => n.type === 'Text' && n.props.numberOfLines === 2).map(n => n.props.children)[0],
       shown: () => [...shown.keys()].sort().join(''),
+      isOn: () => hook.button.props.accessibilityState.selected,
     });
     readers.push(one);
     return one;
@@ -569,6 +570,104 @@ describe('"Do not translate"', () => {
     await app.answer();
     expect(sent).toEqual([]);
     expect(app.shown()).toBe('012345');
+  });
+});
+
+// A link in a chapter opens a work over the reader, and a link there the first work again.
+describe('switched off in another reader of the work', () => {
+  // The two readers, the question standing in both and two paragraphs shown below.
+  async function both(page) {
+    await translated(11, 2);
+    await app.open(11, page);
+    const over = app.reader();
+    await over.open(12, page);
+    await expectAsked(over);
+    await expectAsked();
+    return over;
+  }
+  function expectOff(reader = app) {
+    expect(reader.question()).toBeUndefined();
+    expect(reader.line()).toBeUndefined();
+    expect(reader.isOn()).toBe(false);
+    expect(reader.shown()).toBe('');
+    expect(sent).toEqual([]);
+  }
+
+  it.each([
+    ['', undefined, false],
+    [' in incognito mode', { incognito: true }, false],
+    [' when that cannot be stored', undefined, true],
+  ])('it is off in the one below, once that is in front again%s', async (_, page, full) => {
+    const over = await both(page);
+    mockFull = full;
+    await over.tap(NO);
+    await over.close();
+    const write = jest.spyOn(mockStore, 'set');
+    await app.back();
+    expectOff();
+    await app.say({ type: 'tr:retry', seg: 3 });
+    await app.reload();
+    await app.open(13, page);
+    expectOff();
+    expect(write).not.toHaveBeenCalled();
+    // One that is opened now does not ask either.
+    const next = app.reader();
+    await next.open(12, page);
+    expectOff(next);
+  });
+
+  it.each([
+    ['its page is loaded again', () => app.reload()],
+    ['the app speaks another language', () => app.speak()],
+  ])('it is off there also when %s before that', async (_, happens) => {
+    const over = await both();
+    await over.tap(NO);
+    await happens();
+    expectOff();
+  });
+
+  it('what was being translated below goes no further', async () => {
+    await app.open(11);
+    await app.tap(YES);
+    const over = app.reader();
+    await over.open(12);
+    await over.toggle();
+    await app.back();
+    sent = [];
+    await app.answer();
+    expectOff();
+  });
+
+  it('the one below stays as it is when it is on again above', async () => {
+    const over = await both();
+    await over.tap(NO);
+    await over.toggle();
+    await app.back();
+    await expectAsked();
+    expect(app.isOn()).toBe(true);
+    expect(app.shown()).toBe('01');
+  });
+
+  it('switched on again below, it stays on', async () => {
+    const over = await both();
+    await over.tap(NO);
+    await app.back();
+    await app.toggle();
+    await app.back();
+    await expectAsked();
+    expect(app.isOn()).toBe(true);
+  });
+
+  it('one that is off does not start because the other was switched on', async () => {
+    const over = await both();
+    await over.tap(NO);
+    await app.back();
+    await over.toggle();
+    await over.tap(YES);
+    await app.answer();
+    sent = [];
+    await app.back();
+    expectOff();
   });
 });
 
