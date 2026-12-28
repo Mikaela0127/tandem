@@ -362,7 +362,7 @@ test.each([['off', 1], ['on', 0], ['not known', 0]])('a chapter that fits in the
 });
 
 // The next chapter does not come, and the reader goes back from the page that says so.
-const goOnInVain = async () => {
+const goOnInVain = async (from = 71) => {
   jest.spyOn(console, 'error').mockImplementation(() => {});
   mockFetch.mockRejectedValueOnce(new Error('Network Error'));
   await act(async () => tree.root.findByType(ChapterReader).props.onNextChapter());
@@ -370,7 +370,7 @@ const goOnInVain = async () => {
   told.length = 0;
   const back = tree.root.findAllByType('TouchableOpacity').find(it => it.findAllByProps({ children: 'general_back' }).length);
   await act(async () => back.props.onPress());
-  await say('webview-ready', 71);
+  await say('webview-ready', from);
   expect(told.join()).toContain('restorePosition');
 };
 
@@ -396,6 +396,31 @@ test.each([['off'], ['on again'], ['not known']])('and not where it was before i
   if (now !== 'off') await switchOver(reader, now === 'on again');
   await goOnInVain();
   expect(told.join()).toContain('"progress":0.9');
+  await act(async () => tree.unmount());
+});
+
+test.each([['on'], ['on since then'], ['not known']])('nor at its end, where the reader goes on to it again from further back (incognito: %s)', async mode => {
+  const turn = way => act(async () => tree.root.findByType(ChapterReader).props[way]());
+  incognito(mode === 'on');
+  if (mode === 'not known') lockSettings();
+  const reader = await open([71, 72, 73, 74]);
+  await turn('onNextChapter');
+  await turn('onNextChapter');
+  await say('webview-ready', 73);
+  await say('scroll', 73, { progress: 1, anchor: { seg: 9, offset: 0 } });
+  await turn('onPreviousChapter');
+  await turn('onPreviousChapter');
+  if (mode === 'on since then') await switchOver(reader, true);
+  await turn('onNextChapter');
+  await turn('onNextChapter');
+  told.length = 0;
+  await say('webview-ready', 73);
+  expect(told.join()).toContain('tdmGestures');
+  expect(told.join()).not.toContain('restorePosition');
+  // It is at its end again after somebody has moved there.
+  await say('scroll', 73, { progress: 1, anchor: { seg: 9, offset: 0 } });
+  await goOnInVain(73);
+  expect(told.join()).toContain('"progress":1');
   await act(async () => tree.unmount());
 });
 
