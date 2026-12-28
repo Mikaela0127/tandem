@@ -102,14 +102,15 @@ async function startApp() {
       sent.push(...req.segments.map(s => s.text));
       context.push(req.work);
       req.signal.addEventListener('abort', () => reject(new TranslationError('aborted')));
-      waiting.push(() =>
-        resolve({
+      waiting.push(refused => {
+        if (refused) reject(new TranslationError(refused));
+        else resolve({
           translations: new Map(req.segments.map(s => [s.index, `譯${s.text}`])),
           finish: 'complete',
           model: 'm1',
           usage: { inputTokens: 1, outputTokens: 1 },
-        }),
-      );
+        });
+      });
     });
   const setUp = ({ model = 'm1', target = 'zh-Hans', kind = 'openai-compatible' } = {}) => {
     mockRuntime = {
@@ -248,6 +249,11 @@ async function startApp() {
         waiting.shift()();
         await flush();
       }
+    },
+    // The one that is out.
+    async refuse(kind) {
+      waiting.shift()(kind);
+      await flush();
     },
     async end() {
       for (const one of readers) await one.close();
@@ -894,6 +900,83 @@ describe('what a page that is on the device has', () => {
     found();
     await app.incognito(false);
     expect(app.starts()).toBe(1);
+  });
+});
+
+// It is opened over the reader, and its question is left without an answer.
+describe('what another page has shown since the chapter was opened', () => {
+  const lookAtIt = async () => {
+    const over = app.reader();
+    await over.open(12, { notes: NOTES });
+    expect(over.question()).toBe(ASKS);
+    await over.close();
+    sent = [];
+    await app.back();
+  };
+  beforeEach(() => { work = { ...work, tags: [] }; });
+
+  it('is asked about first where the question about the cost stands', async () => {
+    mockAsksFrom = 2;
+    await app.open(11);
+    await lookAtIt();
+    expect(app.question()).toBe('estimate');
+    await app.tapTwice('translation_estimate_translate', YES);
+    await expectAsked();
+    await app.tap(YES);
+    expect(app.question()).toBe('estimate');
+    expect(sent).toEqual([]);
+    await app.tap('translation_estimate_translate');
+    await app.answer();
+    expect(sent).toEqual(all(11));
+  });
+
+  it.each([
+    ['one paragraph', PARAGRAPHS, 1, () => app.say({ type: 'tr:stale', seg: 0 }), ['11/0.']],
+    ['the whole chapter', PARAGRAPHS, 1, () => app.menu('translation_reader_retranslate_chapter'), all(11)],
+    ['what is out of date', PARAGRAPHS, 0, () => app.menu('translation_reader_update_stale'), all(11)],
+  ])('is asked about before %s of a translated chapter is sent again', async (_, segs, version, ask, expected) => {
+    await translated(11, segs, version);
+    await app.open(11);
+    await lookAtIt();
+    expect(app.question()).toBeUndefined();
+    await ask();
+    await expectAsked();
+    await app.tap(YES);
+    await app.answer();
+    expect(sent.sort()).toEqual(expected);
+  });
+
+  it.each([
+    ['the reader goes on with a stopped chapter', () => app.tap('translation_reader_stop'), () => app.tap('translation_reader_resume')],
+    ['a chapter goes on after an error', () => app.refuse('payment'), () => {}],
+  ])('is asked about before %s', async (_, end, goOn) => {
+    await app.open(11);
+    await end();
+    waiting = [];
+    await lookAtIt();
+    await goOn();
+    await expectAsked();
+    await app.tap(YES);
+    await app.answer();
+    expect(sent).toEqual(all(11));
+    expect(app.line()).toBeUndefined();
+  });
+
+  it('the yes is for no more than what was going on: the rest of a stopped chapter stays', async () => {
+    await translated(11, 2);
+    const { setStopped, stopName } = require('../../main/translation/stoppedChapters');
+    await setStopped(stopName(WORK, 11, 'zh-Hans'), true, true);
+    await app.open(11);
+    await app.say({ type: 'tr:stale', seg: 1 });
+    await app.refuse('payment');
+    await lookAtIt();
+    // Another page was over it once more.
+    await app.back();
+    await expectAsked();
+    await app.tap(YES);
+    await app.answer();
+    expect(sent).toEqual(['11/1.']);
+    expect(app.line()).toBe('translation_reader_stopped');
   });
 });
 

@@ -92,8 +92,8 @@ export function useChapterTranslation({ webViewRef, workId, chapterID, firstChap
   // The estimate of the chapter waiting for approval, with the names it is shown with. Null for one
   // that is not sent at all, as the engine cannot read it.
   const [estimate, setEstimate] = useState(null);
-  // While the reader is asked about the author's wish: { words, byHand }, the latter when a paragraph that
-  // they have asked for waits for the answer.
+  // While the reader is asked about the author's wish: { words, byHand }, the latter when something that they
+  // have asked for waits for the answer.
   const [wish, setWish] = useState(null);
   const [startError, setStartError] = useState(null);
   const [menuOpen, setMenuOpen] = useState(false);
@@ -188,10 +188,15 @@ export function useChapterTranslation({ webViewRef, workId, chapterID, firstChap
     unstoredRef.current = null;
     if (isIncognitoMode === false) storeSwitch(unstored.workId, unstored.on);
   }, [isIncognitoMode]);
-  // The words that the running session has to ask about before it sends anything, until there is a yes. It
-  // counts for the work: it can have been said on another page.
+  // The words that the running session has to ask about before it sends anything, until there is a yes. Both
+  // count for the work: another page can have shown the words, or got the yes, since the session was made.
   const wishRef = useRef(null);
-  const mustAsk = useCallback(() => wishRef.current != null && !saidYes(workId), [workId]);
+  const storedRef = useRef(null); // the preferences, as start() has read them
+  const mustAsk = useCallback(() => {
+    if (saidYes(workId)) return false;
+    wishRef.current = wishRef.current ?? wishToAsk(workId, storedRef.current, null);
+    return wishRef.current != null;
+  }, [workId]);
   // The question can come under a finger that has just tapped something else there (see settled).
   const askWish = useCallback(byHand => {
     sheetOpenedAtRef.current = Date.now();
@@ -200,24 +205,30 @@ export function useChapterTranslation({ webViewRef, workId, chapterID, firstChap
 
   // Whether the running session's engine cannot read the work. A paragraph that the reader asks for goes
   // out without the session's question, so it is asked here, and so is the one about the author's wish: till
-  // the yes these wait in `heldRef`.
+  // the yes these wait in `heldRef`, each once.
   const unreadableRef = useRef(false);
-  const heldRef = useRef([]);
+  const heldRef = useRef(new Map());
   const askFor = useCallback(
     (what, seg) => {
       if (unreadableRef.current) Toast.show({ type: 'error', text2: t('translation_ask_language') });
       else if (sessionRef.current && mustAsk()) {
-        heldRef.current.push([what, seg]);
+        heldRef.current.set(`${what} ${seg}`, [what, seg]);
         askWish(true);
       } else sessionRef.current?.[what](seg);
     },
     [t, mustAsk, askWish],
   );
+  // A session that goes on after Stop or an error can have asked before, and does not ask again. One whose engine
+  // cannot read the work does, and the line says so.
+  const resume = useCallback(() => {
+    if (unreadableRef.current) sessionRef.current?.resume();
+    else askFor('resume');
+  }, [askFor]);
   // After the yes: what was asked for by hand goes, and the chapter once the question about its cost is
   // settled too.
   const goOn = useCallback(() => {
     const held = heldRef.current;
-    heldRef.current = [];
+    heldRef.current = new Map();
     wishRef.current = null;
     setWish(null);
     held.forEach(([what, seg]) => sessionRef.current?.[what](seg));
@@ -231,7 +242,7 @@ export function useChapterTranslation({ webViewRef, workId, chapterID, firstChap
     }
     sessionRef.current?.dispose();
     sessionRef.current = null;
-    heldRef.current = [];
+    heldRef.current = new Map();
     setProgress(null);
     setEstimate(null);
     setWish(null);
@@ -295,7 +306,10 @@ export function useChapterTranslation({ webViewRef, workId, chapterID, firstChap
       if (!current()) return;
       tagsRef.current = tags;
       glossaryRef.current = glossary;
-      if (prefs) prefsRef.current = { ...prefsRef.current, costThreshold: prefs.costThreshold };
+      if (prefs) {
+        prefsRef.current = { ...prefsRef.current, costThreshold: prefs.costThreshold };
+        storedRef.current = prefs;
+      }
       stopSession();
       unreadableRef.current = cannotRead(rt.adapter.kind, language);
       wishRef.current = wishToAsk(workId, prefs, pageWishRef.current ?? workWish);
@@ -566,9 +580,9 @@ export function useChapterTranslation({ webViewRef, workId, chapterID, firstChap
     // request, so retry here. resume() also lifts the stop on the provider's shared
     // queue, which a new session from start() would be refused by.
     if (session !== sessionRef.current) return;
-    if (session.progress().error) session.resume();
+    if (session.progress().error) resume();
     if (wishRef.current && saidYes(workId)) goOn();
-  }, [start, followSwitchOff, reloadGlossary, goOn, workId]);
+  }, [start, followSwitchOff, reloadGlossary, resume, goOn, workId]);
 
   useFocusEffect(
     useCallback(() => {
@@ -687,6 +701,11 @@ export function useChapterTranslation({ webViewRef, workId, chapterID, firstChap
     sayYes(workId, incognitoRef.current === false);
     goOn();
   };
+  const translate = () => {
+    if (!settled()) return;
+    if (mustAsk()) askWish(false);
+    else sessionRef.current?.approve();
+  };
   const sheet = (visible, onClose, children) => (
     <Modal visible={visible} transparent animationType="fade" onRequestClose={onClose}>
       <KeyboardAvoidingView
@@ -782,7 +801,7 @@ export function useChapterTranslation({ webViewRef, workId, chapterID, firstChap
             <TouchableOpacity hitSlop={ACTION_HIT_SLOP} accessibilityRole="button" onPress={line.wish ? () => setOn(false) : stop}>
               <Text style={[styles.lineAction, styles.lineActionInPair, { color: theme.secondaryTextColor }]}>{t(line.wish ? 'translation_wish_no' : 'translation_estimate_not_now')}</Text>
             </TouchableOpacity>
-            <TouchableOpacity hitSlop={ACTION_HIT_SLOP} accessibilityRole="button" onPress={line.wish ? translateAnyway : () => settled() && sessionRef.current?.approve()}>
+            <TouchableOpacity hitSlop={ACTION_HIT_SLOP} accessibilityRole="button" onPress={line.wish ? translateAnyway : translate}>
               <Text style={[styles.lineAction, styles.lineActionInPair, { color: theme.primaryColor }]}>{t(line.wish ? 'translation_wish_yes' : 'translation_estimate_translate')}</Text>
             </TouchableOpacity>
           </View>
@@ -798,7 +817,7 @@ export function useChapterTranslation({ webViewRef, workId, chapterID, firstChap
             </TouchableOpacity>
           ) : null}
           {line.action === 'resume' ? (
-            <TouchableOpacity hitSlop={ACTION_HIT_SLOP} accessibilityRole="button" onPress={() => sessionRef.current?.resume()}>
+            <TouchableOpacity hitSlop={ACTION_HIT_SLOP} accessibilityRole="button" onPress={resume}>
               <Text style={[styles.lineAction, { color: theme.primaryColor }]}>{t('translation_reader_resume')}</Text>
             </TouchableOpacity>
           ) : null}
