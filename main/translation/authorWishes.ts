@@ -658,7 +658,7 @@ const GERMAN: Subject[] = [
       rule(`${DE_HEAD}nicht(?: ohne (?:\\w+ ){0,3}(?:erlaubnis|genehmigung|zustimmung))?(?:(?: \\w+)? \\w+en(?:,| und| oder|/)){0,6} ubersetzen\\b`),
       rule(`\\bbitte (?:\\w+ ){0,3}?ubersetz(?:t|e|en sie)\\b${de(6)} nicht\\b`),
       // "Bitte keine Kritik, Übersetzung: Anna" goes on with the next thing after the comma.
-      rule('\\bbitte keine (?:\\w+(?:,| und| oder|/) ?(?:keine )?){0,4}(?:ubersetzungen|(?<!, )ubersetzung)(?=$|[^\\w :-]| [^\\w:-]| oder\\b)'),
+      rule('\\bbitte keine (?:\\w+(?:,| und| oder|/) ?(?:keine )?){0,4}(?:ubersetzungen|(?<!, )ubersetzung)(?=$|[^\\w :-]| [^\\w:-]| (?:oder|und keine)\\b)'),
       rule('(?:^|[^\\w \'] ?|\\bbitte )keine (?:\\w+(?:,| und| oder|/) ?(?:keine )?){0,4}ubersetzung(?:en)?(?= (?:ohne|erlaubt|gestattet|bitte|meiner)\\b|, bitte)'),
       rule(`\\bubersetz(?:ung|ungen|en)\\b${DE_OF_STORY}${withOthers('(?:das |die )?(?:kopieren|kopien?|\\w*verbreit\\w*|hochladen|repost\\w*|vervielfaltig\\w*|veroffentlich\\w*)', 'und|oder')}${de(8, PLAIN)} ${DE_REFUSED}\\b`, { plain: true }),
       rule(`\\b(?:erlaube|gestatte|genehmige|mochte|will|wunsche)\\b${de(3)} keine\\b${de(4)} ubersetzung(?:en)?\\b`, { about: DE_AUTHOR }),

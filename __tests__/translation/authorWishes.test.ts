@@ -491,6 +491,7 @@ const ASKS: Record<string, string[]> = {
     'Meine Geschichten dürfen außer auf AO3 nicht hochgeladen oder übersetzt werden.',
     'Ich möchte nicht, dass eine KI meine Texte liest.',
     'Die Übersetzung dieser Harry-Potter-Geschichte ist nicht erlaubt.',
+    'Bitte keine Übersetzungen und keine Reposts!',
   ],
 };
 
