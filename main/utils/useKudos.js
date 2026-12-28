@@ -6,6 +6,7 @@ import { RateLimitedError } from '../web/ao3Pace';
 import { Ao3Refusal } from '../web/other/ao3Answer';
 import sendKudo from '../web/other/kudoRequest';
 import { noticeUnlessShown } from '../web/pauseNotice';
+import { forLog } from '../web/hideFromLog';
 
 // A work can have more than one heart: the reader lies on the page of the work, and the next chapter can open before
 // AO3 has answered. They fill together, and only one of them sends.
@@ -13,8 +14,9 @@ const underWay = new Set();
 const hearts = new Set();
 const tellHearts = (id, news) => hearts.forEach(hear => hear(id, news));
 
-// Android waits for an answer for ever, and until there is one no heart of the work can be tapped again. The text of
-// a long work comes twice before that, so this is as long as a request in the background has (ao3Pace.js).
+// Until there is an answer no heart of the work can be tapped again. Each request has a limit (pacedFetch.js), but not
+// the page of the work where it comes through the WebView (requestManager.js). The text of a long work comes twice
+// before the answer, so this is as long as a request in the background has (ao3Pace.js).
 const PATIENCE_MS = 3 * 60 * 1000;
 const inTime = sent => {
   let timer;
@@ -30,7 +32,7 @@ async function keep(workId, answer, kudoHistoryDAO) {
     if (answer === 'before' && (await kudoHistoryDAO?.get(workId))) return;
     await kudoHistoryDAO?.add({ workId, date: Date.now() });
   } catch (error) {
-    console.error('Error keeping kudos in the history:', error);
+    console.error('Error keeping kudos in the history:', forLog(error));
   }
 }
 
