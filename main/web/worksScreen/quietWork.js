@@ -124,7 +124,9 @@ export async function fetchWorkQuietly(workId, stored, read, isOvertaken) {
   if (known > 0 && posted > known && planned === posted && !looksSignedIn(html) && !isOvertaken()) {
     const ids = (await readersIndex()).map(({ id }) => id);
     const isSame = ids.length === posted && areAll(ids, posted, { chapters: menu });
-    if (!isSame) return { html: await getUrl(guestsAddress, true) };
+    // The summary is with the first chapter, which can be another one by now.
+    const address = guestsAddress.replace(`/chapters/${first}?`, `/chapters/${ids[0] ?? first}?`);
+    if (!isSame) return { html: await getUrl(address, true) };
   }
   return { html, isGuests: true, guestIndex };
 }

@@ -652,6 +652,14 @@ describe.each(['android', 'ios'])('on %s', platform => {
       expect((await library()).chapters.map(({ id }) => id)).toEqual(now.map(({ id }) => id));
     });
 
+    // AO3 has it with the first chapter only, and no later check asks for a complete work.
+    test('keeps its summary where the author has put a chapter before the first one since', async () => {
+      ao3.work = { ...WORK, chapters: chapters(70, 71, 72, 73), planned: 4 };
+      expect(await update()).toMatchObject({ currentChapter: 4, chapterCount: 4 });
+      expect(ao3.sinceThen()).toEqual({ asked: [FIRST, INDEX_AS_READER, 'session /works/7/chapters/70?view_adult=true'], visits: 1 });
+      expect(await library()).toMatchObject({ description: 'What it is about.' });
+    });
+
     test('is asked for again by the next check if the index does not come', async () => {
       const before = await library();
       ao3.work = { ...WORK, chapters: chapters(71, 72, 73, 74), planned: 4 };
