@@ -209,15 +209,38 @@ describe('a new chapter that the reader\'s own opening of the work has stored fi
     await run();
     expect(addToDownloadQueue).not.toHaveBeenCalled();
   });
+});
 
-  it('is not an old one that has another number, because the author has put one before it', async () => {
-    const now = [chapters(1)[0], { ...chapters(1)[0], id: 99 }, ...chapters(3).slice(1)].map((ch, i) => ({ ...ch, number: i + 1 }));
-    fetchWorkFromWorkID.mockImplementation(async (id, workDAO, chapterDAO, force, downloadOnUpdate) => {
-      await chapterDAO.syncChaptersForWork(id, now, downloadOnUpdate);
-      return { ...work(4, 9), chapters: now };
+describe('a new chapter that the author has put before others', () => {
+  // Stored as the reader's own opening does, which leaves the download to the check.
+  const ao3Lists = (...ids) =>
+    fetchWorkFromWorkID.mockImplementation(async (id, workDAO, chapterDAO) => {
+      const fetched = { ...work(ids.length, 9), chapters: ids.map((ch, i) => ({ ...chapters(1)[0], id: ch, number: i + 1 })) };
+      await chapterDAO.syncChaptersForWork(id, fetched.chapters);
+      await workDAO.add(fetched);
+      return fetched;
     });
+  const listed = () => all('SELECT chapterNumber, chapterID FROM updates').map(u => `${u.chapterNumber}: ${u.chapterID}`);
+  beforeEach(async () => {
+    await new WorkDAO(db).add(work(3, 9));
+    await new ChapterDAO(db).syncChaptersForWork('7', chapters(3));
+  });
+
+  it('is the one that is announced, downloaded and opened', async () => {
+    ao3Lists(70, 99, 71, 72);
     await run();
+    expect(listed()).toEqual(['2: 99']);
     expect(queued()).toEqual(['7/99']);
+    const { data } = notifee.displayNotification.mock.calls.map(([n]) => n).find(({ id }) => id === 'work_7');
+    expect(data.chapterNumber).toBe(2);
+  });
+
+  it('is on the list of updates also if the one before had the same number', async () => {
+    ao3Lists(98, 70, 71, 72);
+    await run();
+    ao3Lists(99, 98, 70, 71, 72);
+    await run();
+    expect(listed()).toEqual(['1: 98', '1: 99']);
   });
 });
 

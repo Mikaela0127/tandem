@@ -20,7 +20,7 @@ import { fetchBookmarks } from './other/bookmarks';
 import { LibraryDAO } from '../storage/dao/LibraryDAO';
 import { getUsername } from '../storage/Credentials';
 import { DEFAULT_CATEGORY, loadCategories } from '../storage/categories';
-import { failureKind, isAboutWork, noteFillTry, postedBefore, worksToCheck, worksToFill } from './updateScope';
+import { failureKind, isAboutWork, newChapters, noteFillTry, worksToCheck, worksToFill } from './updateScope';
 import { RateLimitedError } from './ao3Pace';
 import { finishInterruptedLogout } from './account/logout';
 import { notify } from '../utils/notify';
@@ -337,39 +337,25 @@ const runUpdate = async (useCompactNotification, settings) => {
         }
         failuresInARow = 0;
         if (filling) await noteTry(uwork.id, updatedWork.currentChapter, updatedWork.chapters.length);
-        const known = postedBefore(uwork.currentChapter, updatedWork.currentChapter);
+        // Counted from the chapters posted when the work was saved, not from those stored:
+        // chapters that were already posted then are not announced as new.
+        const news = newChapters(updatedWork, uwork.currentChapter, numbers);
         if (settings.downloadOnUpdate) {
           // The fetch queues only what it is the first to store: not a chapter that came as the reader opened the work
-          // since the check began. The queue takes none twice. An old chapter can have a later number by now, because
-          // the author has put a new one before it.
-          const posted = updatedWork.chapters.filter(ch => ch.number > known && !(numbers.get(ch.id) <= known));
+          // since the check began. The queue takes none twice.
+          const posted = news.filter(({ id }) => id);
           if (posted.length > 0) {
-            await addToDownloadQueue(posted.map(ch => ({ workId: ch.workId, chapterId: ch.id })));
+            await addToDownloadQueue(posted.map(({ id }) => ({ workId: updatedWork.id, chapterId: id })));
             processQueue();
           }
         }
 
-        // Counted from the chapters posted when the work was saved, not from those stored:
-        // chapters that were already posted then are not announced as new.
-        if (updatedWork && updatedWork.currentChapter > known) {
-          const newChapterNumbers = [];
-
-          for (
-            let chNum = known + 1;
-            chNum <= updatedWork.currentChapter;
-            chNum++
-          ) {
-            const newChapter = updatedWork.chapters.find(
-              ch => ch.number === chNum,
-            );
-            newChapterNumbers.push(chNum);
-
+        if (news.length > 0) {
+          for (const { number, id } of news) {
             const update = new Update({
               workId: updatedWork.id,
-              chapterNumber: chNum,
-              chapterID: newChapter
-                ? String(newChapter.id)
-                : `${updatedWork.id}_${chNum}`,
+              chapterNumber: number,
+              chapterID: id ? String(id) : `${updatedWork.id}_${number}`,
               date: Date.now(),
             });
             await updateDAO.add(update);
@@ -377,10 +363,9 @@ const runUpdate = async (useCompactNotification, settings) => {
 
           updatedWorks.push(updatedWork);
 
-          if (!useCompactNotification && newChapterNumbers.length > 0) {
+          if (!useCompactNotification) {
             const iconName = getMergedIconName(updatedWork);
-            const chaptersStr = newChapterNumbers.join(', ');
-            const firstChapterNumber = newChapterNumbers[0];
+            const chaptersStr = news.map(({ number }) => number).join(', ');
 
             await notify({
               id: `work_${updatedWork.id}`,
@@ -389,7 +374,7 @@ const runUpdate = async (useCompactNotification, settings) => {
               data: {
                 action: 'OPEN_WORK',
                 workId: updatedWork.id,
-                chapterNumber: firstChapterNumber,
+                chapterNumber: news[0].number,
               },
               android: {
                 channelId,

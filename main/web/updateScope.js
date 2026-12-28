@@ -1,3 +1,5 @@
+import { onceOnly, onlyChapterId } from '../storage/chapterIds';
+
 // Which works a library update checks on AO3. Only works in the library: a work that
 // was only opened (history, search, a link) is cached too, but checking every one of
 // those would send AO3 a request per work the reader ever looked at. Works whose
@@ -45,6 +47,22 @@ export function postedBefore(saved, posted) {
   const known = Number(saved) || Infinity;
   if (posted < 1000 || known >= 1000) return known;
   return known + Math.round((posted - known) / 1000) * 1000;
+}
+
+/**
+ * The new chapters of a work that was saved with `saved` posted ones, as many as there are more by now: { number, id }.
+ * `numbers`: those that the stored chapters had before the check, by their ids. An author can put a new one before
+ * others, which have later numbers then. Where the library lacked some, the last ones count as new.
+ */
+export function newChapters({ id: workId, currentChapter: posted, chapters }, saved, numbers) {
+  const known = postedBefore(saved, posted);
+  if (!(posted > known)) return [];
+  // With the second one the only chapter of before gets an id of its own.
+  const only = numbers.has(onlyChapterId(workId)) ? onceOnly(workId, chapters)?.id : undefined;
+  const others = chapters.filter(({ id, number }) => number <= posted && !(numbers.get(id) <= known) && id !== only);
+  // Those that AO3's list does not have yet are without an id here.
+  for (let number = chapters.length + 1; number <= posted; number++) others.push({ number });
+  return others.slice(known - posted);
 }
 
 // Counts a check that left `stored` of `posted` chapters, so that a work AO3 keeps

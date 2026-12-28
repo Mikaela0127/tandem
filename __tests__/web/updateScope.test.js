@@ -5,6 +5,7 @@ import {
   isAboutWork,
   MAX_FILL_TRIES,
   MAX_FILLS_PER_RUN,
+  newChapters,
   noteFillTry,
   postedBefore,
   worksToCheck,
@@ -42,6 +43,26 @@ test.each([
   ['one of which nothing is known', 0, 1236, Infinity],
 ])('how many chapters a work had when it was saved: %s', (_, saved, posted, before) => {
   expect(postedBefore(saved, posted)).toBe(before);
+});
+
+// The ids of the stored chapters and of those that AO3 lists now, each in their order.
+test.each([
+  ['at the end', [71, 72], 2, [71, 72, 73, 74], ['3: 73', '4: 74']],
+  ['before others', [71, 72, 73], 3, [71, 74, 72, 73], ['2: 74']],
+  ['before others and at the end', [71, 72], 2, [73, 71, 72, 74], ['1: 73', '4: 74']],
+  ['while another one was taken away', [71, 72, 73], 3, [71, 73, 74, 75], ['4: 75']],
+  // The first one gets an id with it.
+  ['as the second one', [-7], 1, [71, 72], ['2: 72']],
+  ['as the second one, before the first', [-7], 1, [72, 71], ['1: 72']],
+  ['since a list counted them', [], 2, [71, 72, 73], ['3: 73']],
+  ['and stored by now without having been counted', [71, 72, 73], 2, [71, 72, 73], ['3: 73']],
+  ['which the list lacks', [71, 72], 2, [71, 72], ['3: undefined'], 3],
+  ['of which the page counts only the first', [71, 72], 2, [71, 72, 73, 74], ['3: 73'], 3],
+])('the new chapters of a work, posted %s', (_, stored, saved, now, found, posted = now.length) => {
+  const chapters = now.map((id, i) => ({ id, number: i + 1 }));
+  const numbers = new Map(stored.map((id, i) => [id, i + 1]));
+  const news = newChapters({ id: '7', currentChapter: posted, chapters }, saved, numbers);
+  expect(news.map(({ number, id }) => `${number}: ${id}`)).toEqual(found);
 });
 
 describe('complete works with chapters missing', () => {

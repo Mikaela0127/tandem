@@ -12,8 +12,9 @@ export class UpdateDAO {
       throw new Error('Work ID is required');
     }
 
+    // By its id, too: an author can put one new chapter after the other in the same place.
     const existing = await this.getLatestForWork(workId);
-    if (existing && existing.chapterNumber === chapterNumber) {
+    if (existing?.chapterNumber === chapterNumber && String(existing.chapterID) === String(chapterID)) {
       return;
     }
 
