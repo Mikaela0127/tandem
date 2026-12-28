@@ -59,8 +59,8 @@ Android) are requests to `archiveofourown.org`, as in a web browser. When you
 are logged in they carry your AO3 session. Checks for new chapters, and chapters fetched
 to download or translate them, go out without it where they can: with it, AO3 would list
 the work in your history there as if you had just opened it. They carry the session only
-if AO3 does not show everyone the work, or not all of it, once to make sure when a work
-seems to be complete without a new chapter, and while AO3 checks its visitors for bots.
+if AO3 does not show everyone the work, or not all of it, to make sure when a work seems
+to be complete, and while AO3 checks its visitors for bots.
 With the last chapter of a work the app also asks for the page of its series with your
 session: only there does AO3 name the parts that are for logged-in readers. That page does
 not count in your history. AO3's own privacy policy applies. Images and other media that a

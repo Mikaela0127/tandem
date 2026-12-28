@@ -28,7 +28,8 @@ test('the lists of works in the key-value store', () => {
 // seriesLinks.js, quietWork.js
 test('what is asked for with the session although nobody opened it', () => {
   expect(about('**AO3.**')).toMatch(/the page of its series with your session/);
-  expect(about('**AO3.**')).toMatch(/once to make sure when a work seems to be complete without a new chapter/);
+  // With a new chapter it is the list of chapters, without one the work.
+  expect(about('**AO3.**')).toMatch(/to make sure when a work seems to be complete, and/);
 });
 
 // linesOfLog.test.js watches over the lines themselves.
