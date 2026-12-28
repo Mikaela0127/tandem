@@ -21,7 +21,8 @@ test('what a logout leaves behind', () => {
 test('the lists of works in the key-value store', () => {
   expect(page).toMatch(/\| Most app .*translation you have turned on/);
   expect(page).toMatch(/\| Most app .*wait to be downloaded or could not be/);
-  expect(page).toMatch(/\| Most app .*did not find all chapters/);
+  // Also the works that have left the library since.
+  expect(page).toMatch(/\| Most app .*the complete works of which a check of your library did not find all chapters/);
   expect(about('- **Translations:**')).toMatch(/turned on are kept too/);
 });
 
