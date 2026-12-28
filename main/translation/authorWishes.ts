@@ -459,7 +459,7 @@ const CHINESE: Subject[] = [
       `${zh('原作|原文|原po|太太|(?<!不|(?:禁止?|勿|绝|不得|不要|不允许|不准|不许|不接受)')}${ZH_UNASKED}${zh(')(?:授权|许可)翻译|欢迎翻译|(?<!不|许)可以?翻译|随意翻译|翻译随意|(?:他|她|它)(?:说|説)')}`,
     ),
     rules: [
-      rule(`${ZH_NO}(?:${ZH_UNASKED}${zh('(?:授权|许可|允许|同意)(?!转载翻译)')})?([^。!?;:]{0,30}?)${zh('(?<!我的|(?<!文)本|此|这篇|该|拙|原|个人|中文|自己的?|把|将|上传|发布|盗用|使用|复制|抄袭|引用)')}(?<!${ZH_PASS_ON}[ ,]?)${ZH_TRANSLATE}${ZH_OBJECT}`, { only: ZH_LIST_AFTER_NO }),
+      rule(`${ZH_NO}(?:${ZH_UNASKED}${zh('(?:授权|许可|允许|同意)(?!转载翻译)')})?([^。!?;:]{0,30}?)${zh('(?<!我的|我们的?|(?<!文)本|此|这篇|该|拙|原|个人|中文|自己的?|把|将|上传|发布|盗用|使用|复制|抄袭|引用)')}(?<!${ZH_PASS_ON}[ ,]?)${ZH_TRANSLATE}${ZH_OBJECT}`, { only: ZH_LIST_AFTER_NO }),
       rule(`${zh('(?<!不|自|监|囚|软|拘)禁(?:二|机)?(?:译|翻译|翻)')}(?=$|[^\\w\\u3400-\\u9fff]|禁)`),
       rule(`${ZH_TRANSLATE}([^。!?;:]{0,20}?)${ZH_ALL}${ZH_NO}${ZH_STOP}`, { only: ZH_LIST }),
       // Leave to translate can be refused, but "禁止转载，翻译授权图见评论" is the label of a translation.
@@ -570,7 +570,7 @@ const deAmid = (like: string) => `${amid(`${like}(?:t|en)`, 'ubersetzt', 'und|od
 
 const FRENCH: Subject[] = [
   {
-    not: /\b(?:cette|ces|ma|mes|notre|nos|sa|ses|la presente|de la) traductions?(?! de (?:mes|cette|ce|mon|ma|toute))|\bauteure? originale?\b|\bj'ai (?:choisi|decide|prefere)|\btraduite? (?:de|du)\b|\b(?:copi|(?:re)?post|(?:re)?publi|partag|utilis|vol|diffus)er (?:la|les|une) traductions?\b|\bque (?:la|les) traductions? soi|\b(?:monde|pays|ville|royaume|planete|univers|epoque) ou\b/,
+    not: /\b(?:cette|ces|ma|mes|notre|nos|sa|ses|la presente|de la)(?: (?!et|ou|ni)\w+)? traductions?(?! de (?:mes|cette|ce|mon|ma|toute))|\b(?:copie|reproduction|publication|diffusion|distribution|utilisation)s? des traductions\b(?! de (?:mes|ce|mon|ma))|\bauteure? originale?\b|\bj'ai (?:choisi|decide|prefere)|\btraduite? (?:de|du)\b|\b(?:copi|(?:re)?post|(?:re)?publi|partag|utilis|vol|diffus)er (?:la|les|une) traductions?\b|\bque (?:la|les) traductions? soi|\b(?:monde|pays|ville|royaume|planete|univers|epoque) ou\b/,
     rules: [
       rule(`${FR_HEAD}ne (?:pas|jamais|surtout pas)(?:(?: (?:\\w+er|reproduire|(?:re)?prendre|(?:re)?vendre|transcrire|convertir)\\b(?: (?:mes|cette?|ces|mon|ma|les?|la) \\w+)?)?(?: ni| et| ou|,|/)(?: de)?(?: ne pas)?){0,5} traduire${FR_OBJECT}`),
       rule(`\\bne (?:l[ae]s? )?traduisez (?:pas|jamais)${FR_OBJECT}`),

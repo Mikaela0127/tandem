@@ -344,6 +344,7 @@ const ASKS: Record<string, string[]> = {
     'La traduction d’une partie de cette histoire est interdite.',
     'Il est interdit de copier, traduire ou publier ce que j’écris.',
     'Il est interdit de copier, traduire, modifier ou reposter l’histoire.',
+    'Je n’autorise pas la publication des traductions de mes histoires.',
   ],
   Spanish: [
     'Por favor, no traducir ni resubir.',
@@ -787,6 +788,7 @@ const ASKS_NOTHING: Record<string, string[]> = {
     '不要翻译这张纸条。',
     '舍不得翻译',
     '难以鉴别翻译',
+    '请勿将我们的翻译转载',
   ],
   Japanese: [
     '翻訳作品です。無断転載禁止。',
@@ -880,6 +882,9 @@ const ASKS_NOTHING: Record<string, string[]> = {
     'La traduction d’un sort est interdite.',
     'Il est interdit de lire, traduire ou copier le grimoire.',
     'Harry a interdiction de lire, traduire ou montrer ce journal.',
+    'Reproduction des traductions interdite.',
+    'Je n’autorise pas la publication des traductions sur d’autres sites.',
+    'Je n’autorise pas la reprise de mes anciennes traductions.',
   ],
   Spanish: [
     'Traducción autorizada.',
