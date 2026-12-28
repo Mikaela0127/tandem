@@ -247,6 +247,8 @@ test('the field goes to the top of the form when suggestions come: the keyboard 
 
   await act(async () => field().props.onBlur());
   const page = tree.root.findAll(({ type: kind, props }) => kind === 'ScrollView' && props.automaticallyAdjustKeyboardInsets)[0];
+  // From 17 on the place where a movement ends may not be told, and the field's own is counted from it.
+  expect(page.props.scrollEventThrottle).toBeLessThanOrEqual(16);
   await act(async () => page.props.onScroll({ nativeEvent: { contentOffset: { y: 200 } } }));
   await act(async () => field().props.onFocus());
   await wait(300);

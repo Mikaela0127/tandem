@@ -800,7 +800,8 @@ const AdvancedSearchScreen = ({ currentTheme, onClose, onSearch, open }) => {
       <ScrollView
         ref={form}
         onScroll={onFormScroll}
-        scrollEventThrottle={100}
+        // From 17 on some events would be left out, the last of a movement among them.
+        scrollEventThrottle={16}
         style={styles.container}
         contentContainerStyle={[
           styles.contentContainer,
