@@ -125,6 +125,19 @@ describe('the next chapter', () => {
     mockJsonSettings = async () => ({});
     params.settingsDAO = undefined;
     params.libraryDAO.isInLibrary = async () => false;
+    params.chapterList = params.chapterList.slice(0, 2);
+  });
+
+  // Null: the settings cannot be read, and incognito mode can be on.
+  test.each([[false, 1], [true, 0], [null, 0]])('has the one after it downloaded only where incognito mode is off (%s)', async (isIncognitoMode, times) => {
+    const { addToDownloadQueue } = require('../../main/downloads/DownloadQueue');
+    params.chapterList = [...params.chapterList, { id: 3, title: 'Three' }];
+    params.libraryDAO.isInLibrary = async () => true;
+    params.settingsDAO = { getSettings: async () => ({ isIncognitoMode }) };
+    mockJsonSettings = ahead;
+    await open();
+    await act(async () => chapter().onNextChapter());
+    expect(addToDownloadQueue).toHaveBeenCalledTimes(times);
   });
 
   test.each([

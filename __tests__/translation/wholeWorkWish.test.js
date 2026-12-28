@@ -342,17 +342,19 @@ describe('a job', () => {
     expect(sent).toEqual(['Chapter 1']);
   });
 
-  it.each([[false], [true]])('asks with the same words after the app was started again (incognito: %s)', async on => {
+  // Null: the settings cannot be read, and incognito mode can be on.
+  it.each([[false], [true], [null]])('asks with the same words after the app was started again (incognito: %s)', async on => {
     incognito = on;
+    const isOff = on === false;
     mockPages[2] = page(2, WORDS);
     await app.startJob();
     await expectAsked(1);
-    expect(prefs().authorWishes ?? []).toEqual(on ? [] : [[7, WORDS]]);
+    expect(prefs().authorWishes ?? []).toEqual(isOff ? [[7, WORDS]] : []);
     await startApp();
     await expectAsked(1);
     await app.tap('translation_wish_yes');
     expect(sent).toEqual(EVERYTHING);
-    expect(prefs().translateAnyway ?? {}).toEqual(on ? {} : { 7: true });
+    expect(prefs().translateAnyway ?? {}).toEqual(isOff ? { 7: true } : {});
   });
 
   it('can be resumed like any other once there was a yes in the reader', async () => {

@@ -42,7 +42,7 @@ true;`;
 // What the author says on a page against translating the work is known for all of it from then on.
 async function noteWishOn(page, workId, settingsDAO) {
   const words = authorWish({ page });
-  if (words) await noteWish(workId, words, !(await settingsDAO.getSettings()).isIncognitoMode);
+  if (words) await noteWish(workId, words, (await settingsDAO.getSettings()).isIncognitoMode === false);
 }
 
 // The page obeys only commands that carry its own key.

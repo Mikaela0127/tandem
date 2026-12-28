@@ -136,7 +136,7 @@ export const ReaderWrapper = ({ route, navigation }) => {
 
       if (
         downloadWhileReading &&
-        !(await settingsDAO.getSettings()).isIncognitoMode &&
+        (await settingsDAO.getSettings()).isIncognitoMode === false &&
         (await libraryDAO.isInLibrary(chapterData.workId))
       ) {
         for (let i = 0; i < downloadWhileReading; i++) {
