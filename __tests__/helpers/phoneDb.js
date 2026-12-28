@@ -1,9 +1,9 @@
 import { DatabaseSync } from 'node:sqlite';
 
-// react-native-sqlite-storage's promise interface over node:sqlite.
-export function phoneDb() {
+// react-native-sqlite-storage's promise interface over node:sqlite, in memory unless a file is named.
+export function phoneDb(file = ':memory:') {
   // Phones start with foreign keys off, node:sqlite with them on.
-  const raw = new DatabaseSync(':memory:', { enableForeignKeyConstraints: false });
+  const raw = new DatabaseSync(file, { enableForeignKeyConstraints: false });
   const bind = v => (v === undefined ? null : typeof v === 'boolean' ? Number(v) : v);
   const exec = (sql, params = []) => {
     const st = raw.prepare(sql);
