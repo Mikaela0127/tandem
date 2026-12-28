@@ -22,7 +22,7 @@ export async function fetchChapter(workId, chapterId, noWebview = false, signal)
   // Without an id: from the work's own page.
   const load = async id => {
     const url = `https://archiveofourown.org/works/${workId}${id ? `/chapters/${id}` : ''}?view_adult=true`;
-    console.log(`Fetching chapter from: ${url}`);
+    console.log('Fetching a chapter');
     // Without an id a guest is given the whole work (quietWork.js): with a second chapter that is too much.
     const guest = {
       url: `${url}${id ? '' : '&view_full_work=true'}${guestStyle}`,
@@ -112,7 +112,7 @@ export async function fetchChapterWithTheme(workId, chapterId, currentTheme = nu
   const isDL = await isDownloaded(workId, chapterId);
 
   if (isDL) {
-    console.log(`Using downloaded resource for chapter ${chapterId} on work ${workId}`);
+    console.log('Using the downloaded chapter');
   }
 
   const dataSource = isDL
@@ -126,7 +126,7 @@ export async function fetchChapterWithTheme(workId, chapterId, currentTheme = nu
 
   const completeHtml = await createCompleteHtml(chapterHtml, cssStyles, currentTheme);
 
-  console.log(`Successfully fetched content for work ${workId}`);
+  console.log('Successfully fetched the chapter');
 
   return completeHtml;
 }
