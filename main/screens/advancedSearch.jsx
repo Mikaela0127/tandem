@@ -1,6 +1,7 @@
 import React, { createContext, useCallback, useContext, useEffect, useRef, useState } from 'react';
 import {
   ActivityIndicator,
+  Dimensions,
   KeyboardAvoidingView,
   PixelRatio,
   Platform,
@@ -51,6 +52,9 @@ import { forLog } from '../web/hideFromLog';
 
 // Kept above a field for its label.
 const LABEL_ROOM = 48;
+// A window lower than this, as on a phone held sideways, has no room for the label: the keyboard
+// would lie over the field itself.
+const LOW_WINDOW = 480;
 // A second tap on Search within this time belongs to the first.
 const DOUBLE_TAP_MS = 500;
 // Brings a field to the top of the form (AdvancedSearchScreen).
@@ -465,9 +469,10 @@ const AdvancedSearchScreen = ({ currentTheme, onClose, onSearch, open }) => {
     return () => cancelAnimationFrame(frame);
   }, [textScale]);
   const bringToTop = useCallback(field => {
+    const room = Dimensions.get('window').height < LOW_WINDOW ? 8 : LABEL_ROOM;
     form.current?.getNativeScrollRef()?.measureInWindow((_x, top) =>
       field?.measureInWindow((_fieldX, fieldTop) =>
-        form.current?.scrollTo({ y: Math.max(0, formOffset.current + fieldTop - top - LABEL_ROOM) }),
+        form.current?.scrollTo({ y: Math.max(0, formOffset.current + fieldTop - top - room) }),
       ),
     );
   }, []);

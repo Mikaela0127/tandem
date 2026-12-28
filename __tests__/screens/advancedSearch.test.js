@@ -9,9 +9,10 @@ import { ao3Pacer } from '../../main/web/ao3Pace';
 
 global.IS_REACT_ACT_ENVIRONMENT = true;
 
+let mockWindow;
 jest.mock('react-native', () => ({
   ActivityIndicator: 'ActivityIndicator',
-  Dimensions: { get: () => ({ width: 390, height: 844 }), addEventListener: () => ({ remove: () => {} }) },
+  Dimensions: { get: () => mockWindow, addEventListener: () => ({ remove: () => {} }) },
   Keyboard: { dismiss: () => {} },
   KeyboardAvoidingView: 'KeyboardAvoidingView',
   PixelRatio: { getFontScale: () => 1 },
@@ -87,6 +88,7 @@ beforeEach(async () => {
     url => new Promise((resolve, reject) => waiting.set(new URL(url).searchParams.get('term'), { resolve, reject })),
   );
   forgetSearch();
+  mockWindow = { width: 390, height: 844 };
   scrollTo.mockClear();
   await act(async () => { tree = create(form(true), { createNodeMock }); });
   await press('Work Tags');
@@ -249,6 +251,13 @@ test('the field goes to the top of the form when suggestions come: the keyboard 
   await act(async () => field().props.onFocus());
   await wait(300);
   expect(scrollTo).toHaveBeenLastCalledWith({ y: 200 + 500 - 100 - 48 });
+});
+
+test('on a phone held sideways it goes there without its label: with it, the keyboard would lie over the field', async () => {
+  mockWindow = { width: 844, height: 390 };
+  await typeAndWait('har');
+  await answer('har', 'Harley Quinn');
+  expect(scrollTo.mock.calls).toEqual([[{ y: 500 - 100 - 8 }]]);
 });
 
 const chips = () =>
