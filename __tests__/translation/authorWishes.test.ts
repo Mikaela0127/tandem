@@ -372,6 +372,8 @@ const ASKS: Record<string, string[]> = {
     'Je ne veux pas donner mes textes ou ce récit à une IA.',
     'Merci de ne pas traduire mes derniers écrits.',
     'Je ne veux pas voir ce texte dans une IA.',
+    'La traduction de cette fan-fiction est interdite.',
+    'Merci de ne pas traduire ce mini-récit.',
   ],
   Spanish: [
     'Por favor, no traducir ni resubir.',
@@ -416,6 +418,7 @@ const ASKS: Record<string, string[]> = {
     'La traducción de este fic no está autorizada.',
     'Por favor, no uses este fic para entrenar una IA.',
     'No utilices nada de mis historias para alimentar una IA.',
+    'La traducción de este mini-fic no está permitida.',
   ],
   Russian: [
     'Пожалуйста, не переводите мои работы.',
@@ -487,6 +490,7 @@ const ASKS: Record<string, string[]> = {
     'Bitte keine Kopien, Übersetzungen oder Podfics.',
     'Meine Geschichten dürfen außer auf AO3 nicht hochgeladen oder übersetzt werden.',
     'Ich möchte nicht, dass eine KI meine Texte liest.',
+    'Die Übersetzung dieser Harry-Potter-Geschichte ist nicht erlaubt.',
   ],
 };
 
@@ -963,6 +967,8 @@ const ASKS_NOTHING: Record<string, string[]> = {
     'Ne traduisez pas ce passage écrit en elfique, c’est un spoiler.',
     'Traduire ou ne pas traduire ce texte, telle est la question.',
     'Hermione doit lire et ne pas traduire ce texte.',
+    'La traduction de ce mot-clé est interdite.',
+    'Ne traduisez pas cette blague—histoire de rire !',
   ],
   Spanish: [
     'Traducción autorizada.',
@@ -1092,6 +1098,7 @@ const ASKS_NOTHING: Record<string, string[]> = {
     'Bitte keine Kritik, Übersetzung, Korrektur und Beta von mir.',
     'Meine Geschichten dürfen nicht woanders hochgeladen werden, außer sie werden übersetzt.',
     'Ich will nicht verraten, was die KI in meiner Geschichte alles vergessen ließ.',
+    'Die Übersetzung dieser Alt-Runen ist verboten.',
   ],
 };
 

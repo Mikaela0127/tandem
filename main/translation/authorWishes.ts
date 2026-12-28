@@ -536,7 +536,7 @@ const fr = (n: number, between?: string) =>
   upTo(n, "mais|sauf|si|car|j'ai|autorisees?|autorise|permise?s?|bienvenues?|ok", FR_HYPHEN, undefined, between);
 const FR_HEAD = "(?:^|[^\\w '] ?|\\b(?:merci(?: d'avance)?(?: beaucoup)? de|priere de|veuillez|svp|s'il (?:vous|te) plait|et|ou) )";
 const FR_AI = '(?<!\\w)(?:ia|i\\.a\\.?|intelligences? artificielles?|chatgpt)(?!\\w)';
-const FR_WORK = '(?:histoires?|fics?|fanfics?|(?:fan)?fictions?|textes?|o?euvres?|(?<!\\bcet? \\w+ )ecrits?|travail|travaux|recits?|chapitres?)';
+const FR_WORK = '(?:(?:fan|mini)-?)?(?:histoires?|fics?|fictions?|textes?|o?euvres?|(?<!\\bcet? \\w+ )ecrits?|travail|travaux|recits?|chapitres?)';
 const FR_MY = new RegExp(`\\b(?:mes|mon|ma|ce(?:s|t|tte)?) (?:\\w+ )?${FR_WORK}\\b`);
 const FR_OBJECT = `(?=$|[^\\w ']| (?:(?:mes?|mon|ma|ce(?:s|t|tte)?|la|les?) (?:\\w+ )?${FR_WORK}|l'histoire|ceci|cela|sans|ni|ou|et|svp|merci|s'il)\\b)`;
 const FR_NO =
@@ -563,7 +563,7 @@ const es = (n: number, between?: string) =>
   upTo(n, 'pero|salvo|excepto|si|porque|autorizadas?|permitidas?|bienvenidas?', ES_HYPHEN, undefined, between);
 const ES_HEAD = "(?:^|[^\\w '] ?|\\b(?:por favor|favor(?: de)?|porfa|pido|ruego|y) )";
 const ES_AI = '(?<!\\w)(?:ias?|inteligencias? artificial(?:es)?|chatgpt)(?!\\w)';
-const ES_WORK = '(?:historias?|obras?|fics?|fanfics?|(?:fan ?)?fictions?|textos?|trabajos?|escritos?|relatos?|capitulos?)';
+const ES_WORK = '(?:(?:fan|mini)[ -]?)?(?:historias?|obras?|fics?|fictions?|textos?|trabajos?|escritos?|relatos?|capitulos?)';
 const ES_MY_WORK = `(?:mis?|est[aeo]s?) (?:\\w+ )?${ES_WORK}`;
 const ES_MY = new RegExp(`\\b${ES_MY_WORK}\\b|\\bentrena|\\balimenta`);
 const ES_OBJECT = `(?=$|[^\\w ']| (?:${ES_MY_WORK}|(?:la|el|l[ao]s|ningun[ao]?)(?: de mis)? (?:\\w+ )?${ES_WORK}|esto|sin|ni|o|y|nada|a otr[oa]s?|por favor|gracias)\\b)`;
@@ -591,7 +591,7 @@ const DE_WORK =
   '(?:geschicht|werk|text|inhalt|arbeit|fan[ -]?fi|kapitel|stor(?:y|ies)|\\b(?:fics?|fictions?|ffs?|os|one[ -]?shots?|drabbles?|ficlets?|songfics?|crossovers?|reihe|serie)\\b)';
 // "Das Tagebuch darf nicht übersetzt werden" and "Das Übersetzen der Runen ist verboten" are part of a story, too.
 const DE_OWN = new RegExp(`(?:^|[^\\w ',] ?|\\b(?:das|dies(?:es?)?) (?:hier )?)(?:darf|durfen)\\b|\\b(?:mein|unser)|${DE_WORK}`);
-const DE_OF_STORY = `(?! (?:de[rs]|(?:diese|eine|seine|ihre)[rs]|von)\\b(?! (?:(?!in |im |aus )\\w+ ){0,3}?(?:mein|unser|\\w*${DE_WORK})))`;
+const DE_OF_STORY = `(?! (?:de[rs]|(?:diese|eine|seine|ihre)[rs]|von)\\b(?! (?:(?!in |im |aus )\\w+ ){0,3}?(?:mein|unser|[\\w-]*${DE_WORK})))`;
 const DE_REFUSED = '(?:nicht (?:erlaubt|gestattet|erwunscht|gewunscht)|(?<!\\b(?:nicht|nie|keineswegs) )(?:verboten|untersagt|unerwunscht))';
 const deAmid = (like: string) => `${amid(`${like}(?:t|en)`, 'ubersetzt', 'und|oder')}(?=.*\\b(?:werden|wird)\\b)`;
 
