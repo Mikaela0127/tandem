@@ -26,6 +26,7 @@ import { useTranslation } from 'react-i18next';
 import { useDialogInsets } from '../../utils/dialogInsets';
 import { IS_TABLET } from '../../utils/tablet';
 import { backdropColor, dialogShadow, hairline, radius } from '../../utils/tokens';
+import { forLog } from '../../web/hideFromLog';
 
 const QuickActionsModal = ({
   isOpen,
@@ -57,7 +58,7 @@ const QuickActionsModal = ({
         const isInLib = await libraryDAO.isInLibrary(work.id);
         setInLibrary(isInLib);
       } catch (error) {
-        console.error('Error checking library status:', error);
+        console.error('Error checking library status:', forLog(error));
       }
     };
     checkLibraryStatus();
@@ -90,7 +91,9 @@ const QuickActionsModal = ({
       await libraryDAO.add(work.id, collection);
       setInLibrary(true);
     } catch (error) {
-      console.error('Error adding to library:', error);
+      console.error('Error adding to library:', forLog(error));
+      // The caller tells the reader.
+      throw error;
     }
   };
 
@@ -110,7 +113,7 @@ const QuickActionsModal = ({
           text2: t('component_quick_actions_toast_library_remove_success_sub'),
         });
       } catch (error) {
-        console.error('Error removing from library:', error);
+        console.error('Error removing from library:', forLog(error));
         Toast.show({
           type: 'error',
           text1: t('component_quick_actions_toast_library_remove_failed_title'),

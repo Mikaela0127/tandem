@@ -34,7 +34,7 @@ jest.mock('../../main/components/WorkScreen/CategorySelectionModal', () => 'Cate
 jest.mock('../../main/web/other/markedLater', () => ({ markForLater: jest.fn() }));
 jest.mock('../../main/web/other/bookmarks', () => ({ bookmark: jest.fn() }));
 jest.mock('../../main/web/other/bookmarkVisibility', () => ({ askBookmarkVisibility: async () => ({ isPrivate: true }) }));
-jest.mock('../../main/storage/dao/WorkDAO', () => ({}));
+jest.mock('../../main/storage/dao/WorkDAO', () => ({ normalizeWorkData: work => work }));
 
 const libraryDAO = { isInLibrary: async () => true, remove: jest.fn(async () => true) };
 const onClose = jest.fn();
@@ -130,4 +130,51 @@ test('at a place on an iPad it is a menu that chooses the category itself', asyn
   expect(dao.add).toHaveBeenCalledWith('7', 'Winter');
   expect(onClose).toHaveBeenCalled();
   act(() => menu.unmount());
+});
+
+test.each([
+  ['the only category', ['Default']],
+  ['one of several categories', ['Default', 'Winter']],
+])('adding to %s that fails is not told as done, and a second tap does it', async (_name, names) => {
+  jest.spyOn(console, 'error').mockImplementation(() => {});
+  AsyncStorage.getItem = async () => JSON.stringify(names);
+  const category = names[names.length - 1];
+  const stored = new Map();
+  const works = { get: async id => stored.get(id) ?? null, add: jest.fn(async work => stored.set(work.id, work)) };
+  const dao = { isInLibrary: async () => false, add: jest.fn(async () => {}) };
+  let dialog;
+  await act(async () => {
+    dialog = create(
+      <QuickActionsModal isOpen onClose={onClose} work={{ id: '7', title: 'A Title' }} theme={{}} libraryDAO={dao} workDAO={works} />,
+    );
+  });
+  const button = label =>
+    dialog.root.findAllByType('TouchableOpacity').find(b => b.findAllByProps({ children: label }).length);
+  const add = async () => {
+    Toast.show.mockClear();
+    await act(async () => button('component_quick_actions_button_library_add').props.onPress());
+    if (names.length > 1) await act(async () => dialog.root.findByType('CategorySelectionModal').props.onSelect(category));
+    return Toast.show.mock.calls.map(([notice]) => notice);
+  };
+  const failed = [{
+    type: 'error',
+    text1: 'component_quick_actions_toast_library_add_failed_title',
+    text2: 'component_quick_actions_toast_library_add_failed_sub',
+  }];
+
+  // Nothing is stored.
+  works.add.mockRejectedValueOnce(new Error('database or disk is full (code 13)'));
+  expect(await add()).toEqual(failed);
+  expect(dao.add).not.toHaveBeenCalled();
+  // The work is stored, but in no category.
+  dao.add.mockRejectedValueOnce(new Error('database is locked (code 5)'));
+  expect(await add()).toEqual(failed);
+  expect(button('component_quick_actions_button_library_remove')).toBeUndefined();
+
+  expect(await add()).toEqual([expect.objectContaining({ type: 'success' })]);
+  expect(works.add).toHaveBeenCalledTimes(2);
+  expect(dao.add).toHaveBeenLastCalledWith('7', category);
+  expect(button('component_quick_actions_button_library_remove')).toBeDefined();
+  act(() => dialog.unmount());
+  console.error.mockRestore();
 });
