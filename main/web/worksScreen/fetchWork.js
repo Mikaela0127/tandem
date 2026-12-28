@@ -3,7 +3,7 @@ import { getJsonSettings } from '../../storage/jsonSettings';
 import { fetchChapters } from './fetchChapters';
 import { areAll, asReaderSees, bringsMore, fetchWorkQuietly } from './quietWork';
 import { readOnce } from './readOnce';
-import { hiddenTags, noteHiddenTags, showsHiddenTags, withStoredTags } from './hiddenTags';
+import { hiddenTags, noteHiddenTags, showsHiddenTags, withoutHiddenTags, withStoredTags } from './hiddenTags';
 import { chaptersIn, workPageProblem } from './workPageCheck';
 import { processQueue } from '../../downloads/DownloadManager';
 import getUrl from '../requestManager';
@@ -385,12 +385,16 @@ export async function fetchWorkFromWorkID(workId, workDAO, chapterDAO, force = f
     }
 
     if (isGuests) {
-      const hides = await hiddenTags(stored.work);
-      ({ metadata, chapters: rawChapters } = asReaderSees({ metadata, posted: page.posted, chapters: rawChapters }, stored, hides));
+      ({ metadata, chapters: rawChapters } = asReaderSees({ metadata, posted: page.posted, chapters: rawChapters }, stored));
+    }
+    // On iOS a guest can have been led on to the reader's own page (requestManager.js).
+    const isReadersPage = looksSignedIn(html);
+    if (isGuests && !isReadersPage) {
+      metadata = withoutHiddenTags(metadata, await hiddenTags(stored.work), stored.work);
     } else {
       const { hides } = metadata;
       // Authors are shown those of their own work, whatever they hide.
-      if (looksSignedIn(html) && !html.includes(`href="/works/${workId}/edit"`)) await noteHiddenTags(hides);
+      if (isReadersPage && !html.includes(`href="/works/${workId}/edit"`)) await noteHiddenTags(hides);
       const isHidden = hides.warnings || hides.freeforms;
       metadata = withStoredTags(metadata, hides, isHidden ? stored?.work ?? (await workDAO.get(workId)) : null);
     }

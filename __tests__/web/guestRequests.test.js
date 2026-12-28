@@ -251,6 +251,17 @@ describe.each(['android', 'ios'])('on %s', platform => {
       expect(await update()).toMatchObject({ tags: ['Some Fandom', 'Another', 'Tea'], warnings: [], warningStatus: 'No' });
     });
 
+    // On iOS the page that a guest is led on to is the reader's own.
+    test('those that were stored before stay for a work for members, too', async () => {
+      await start({ work: { ...NOW, membersOnly: true } });
+      await openWork();
+      ao3.account = HIDES;
+      for (let i = 0; i < 2; i++) {
+        await update();
+        expect(await library()).toMatchObject({ tags: ['Some Fandom', 'Another', 'Fluff', 'Tea'], warnings: [DEATH], warningStatus: 'Yes' });
+      }
+    });
+
     // Of each work in a library of before.
     const WORDS = { tags: ['Some Fandom', 'Show additional tags'], warnings: ['Show warnings'], warningStatus: 'Yes' };
     test.each([

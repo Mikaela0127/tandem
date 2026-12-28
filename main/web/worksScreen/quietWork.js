@@ -1,7 +1,6 @@
 import { looksSignedIn } from '../account/staleLogin';
 import getUrl from '../requestManager';
 import { readIndex } from './fetchChapters';
-import { withoutHiddenTags } from './hiddenTags';
 
 // The library update asks for the page of a work without the reader's session where it can (requestManager.js).
 // Here is which page that is, whether it shows all of the work, and what it shows otherwise than the reader's own.
@@ -126,9 +125,9 @@ function inMenu(name) {
 
 /**
  * What a guest's page says of a work, as the reader's own would say it: where the two differ although the work is
- * the same, what is stored stays. `hides`: the tags that the account hides (hiddenTags.js).
+ * the same, what is stored stays. Not so its tags: of those an account can hide some (hiddenTags.js).
  */
-export function asReaderSees({ metadata, posted, chapters }, stored, hides) {
+export function asReaderSees({ metadata, posted, chapters }, stored) {
   const { work } = stored;
   const kept = {};
   // The day of the last update is that of the account's time zone.
@@ -136,7 +135,7 @@ export function asReaderSees({ metadata, posted, chapters }, stored, hides) {
 
   const before = new Map(stored.chapters.map(chapter => [chapter.id, chapter]));
   return {
-    metadata: { ...withoutHiddenTags(metadata, hides, work), ...kept },
+    metadata: { ...metadata, ...kept },
     chapters: chapters.map(chapter => {
       const old = before.get(chapter.id);
       if (!old) return chapter;
