@@ -4,7 +4,14 @@
 import React from 'react';
 import { act, create } from 'react-test-renderer';
 
+const mockBack = [];
 jest.mock('react-native', () => ({
+  BackHandler: {
+    addEventListener: (_name, listener) => {
+      mockBack.push(listener);
+      return { remove: () => mockBack.splice(mockBack.indexOf(listener), 1) };
+    },
+  },
   Pressable: 'Pressable',
   ScrollView: 'ScrollView',
   StyleSheet: { create: s => s, hairlineWidth: 1 },
@@ -200,6 +207,34 @@ test('a late message of a request that has ended shows nothing', async () => {
   expect(outcome.error).toMatchObject({ name: 'WebViewFetchError' });
   await act(async () => onMessage({ nativeEvent: { data: JSON.stringify({ type: 'challenge' }) } }));
   expect(checkShown()).toBe(false);
+});
+
+// Whether Android's Back was for the check. Else the page underneath is left.
+const pressBack = () => act(async () => [...mockBack].reverse().some(listener => listener()));
+
+test('Back leaves a check: its request ends with words for the page underneath, and the next one is loaded', async () => {
+  const outcome = await ask();
+  expect(await pressBack()).toBe(false);
+  await loads(CHALLENGE);
+  const next = await ask();
+  expect(await pressBack()).toBe(true);
+  expect(outcome.html).toBeUndefined();
+  expect(outcome.error.message).toBe('ao3_block_title');
+  expect(checkShown()).toBe(false);
+  await act(async () => jest.advanceTimersByTime(200));
+  expect(await pressBack()).toBe(false);
+  await loads(WORK);
+  expect(next.html).toBe(WORK.html);
+});
+
+test('Back is for the notice before a check while that is open', async () => {
+  const outcome = await ask({ cfWarning: true });
+  await loads(CHALLENGE);
+  expect(await pressBack()).toBe(false);
+  expect(outcome.error).toBeUndefined();
+  await closeNotice();
+  expect(await pressBack()).toBe(true);
+  expect(outcome.error).toBeDefined();
 });
 
 // The page covers the app then, and answers no tap: on an iPhone there would be no way back.

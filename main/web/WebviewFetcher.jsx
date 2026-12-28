@@ -8,6 +8,7 @@ import { useTranslation } from 'react-i18next';
 import { IS_MAC, WEB_CONTENT_MODE } from '../utils/tablet';
 import { hiddenFromScreenReader } from '../utils/accessibility';
 import { useKeyCommands } from '../utils/keyCommands';
+import { useBack } from '../utils/useBack';
 import { RequestTimeoutError } from './ao3Pace';
 import { PATIENCE_MS } from './pacedFetch';
 
@@ -165,6 +166,8 @@ export default function WebviewFetcher({ theme, onChallenge }) {
 
   // Its page has the keys then, and nothing under it.
   useKeyCommands([], { active: !!source && visible, blocks: true });
+  // Back leaves the check, and not the page under it. Some pages show the words of the error.
+  useBack(() => settle(null, new Error(t('ao3_block_title'))), !!source && visible);
 
   const onError = ({ nativeEvent }) => {
     settle(null, new WebViewFetchError(
