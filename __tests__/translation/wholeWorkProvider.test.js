@@ -68,7 +68,10 @@ beforeAll(async () => {
   db = nodeDb();
   await migrateCache(db);
   translationCache.mockResolvedValue(db);
-  attachWholeWorkHost({ segments: async (_, chapter) => [{ seg: 0, text: `Chapter ${chapter}.`, kind: 'body' }] });
+  attachWholeWorkHost({
+    segments: async (_, chapter) => [{ seg: 0, text: `Chapter ${chapter}.`, kind: 'body' }],
+    lookInto: async () => undefined,
+  });
 });
 
 beforeEach(() => {

@@ -17,6 +17,7 @@ import { useNavigation } from '@react-navigation/native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { column } from '../utils/tablet';
 import { hairline, radius } from '../utils/tokens';
+import { forLog } from '../web/hideFromLog';
 
 export default function UserInfoScreen({ route }) {
   const {
@@ -71,7 +72,7 @@ export default function UserInfoScreen({ route }) {
         setUserInfo({ ...data, bio: bioHtml });
       })
       .catch(err => {
-        console.error(err);
+        console.error(forLog(err));
         setError(true);
       });
   };

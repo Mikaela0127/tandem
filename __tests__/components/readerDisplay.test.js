@@ -12,6 +12,7 @@ global.IS_REACT_ACT_ENVIRONMENT = true;
 
 const mockSpoken = [];
 let mockTextScale = 1;
+let mockHeight = 800;
 let mockScreenReader = false;
 jest.mock('react-native', () => ({
   AccessibilityInfo: {
@@ -29,7 +30,7 @@ jest.mock('react-native', () => ({
   StyleSheet: { create: styles => styles, flatten: style => Object.assign({}, ...[style].flat(9)), hairlineWidth: 1 },
   Text: 'Text',
   TouchableOpacity: 'TouchableOpacity',
-  useWindowDimensions: () => ({ width: 360, height: 800 }),
+  useWindowDimensions: () => ({ width: 360, height: mockHeight }),
   View: 'View',
 }));
 jest.mock('react-native-reanimated', () => {
@@ -78,6 +79,7 @@ const text = props => open(<TextSettings theme={themes.light} chinese={{ serif: 
 beforeEach(() => {
   mockSpoken.length = 0;
   mockTextScale = 1;
+  mockHeight = 800;
   mockScreenReader = false;
   takeFont.mockClear();
   act(() => {
@@ -205,6 +207,24 @@ describe('font and layout', () => {
     expect(named('reader_text_more(reader_text_para)').props.disabled).toBe(false);
   });
 
+  test('so do the indent, and the letter spacing, which is a percentage', () => {
+    const { press, named, words } = text();
+    expect(words()).toEqual(expect.arrayContaining(['reader_text_indent', '0.0', 'reader_text_letters', '0%']));
+    expect(named('reader_text_less(reader_text_indent)').props.disabled).toBe(true);
+    expect(named('reader_text_less(reader_text_letters)').props.disabled).toBe(true);
+    press('reader_text_more(reader_text_indent)');
+    press('reader_text_more(reader_text_letters)');
+    press('reader_text_more(reader_text_letters)');
+    expect(getReaderSettings()).toMatchObject({ indent: 0.5, letters: 2 });
+    expect(mockSpoken).toEqual(['0.5', '1%', '2%']);
+    expect(words()).toEqual(expect.arrayContaining(['0.5', '2%']));
+    act(() => {
+      patchReaderSettings({ indent: 4, letters: 20 });
+    });
+    expect(named('reader_text_more(reader_text_indent)').props.disabled).toBe(true);
+    expect(named('reader_text_more(reader_text_letters)').props.disabled).toBe(true);
+  });
+
   test('of quick taps each one counts, also before the first is drawn', () => {
     const { named } = text();
     act(() => {
@@ -271,13 +291,22 @@ describe('font and layout', () => {
     });
     expect(getReaderSettings()).toEqual({ ...DEFAULTS, paperLight: 'green', font: 'file:///x/1.ttf' });
     expect(reset().props.disabled).toBe(true);
+    for (const changed of [{ indent: 2 }, { letters: 3 }]) {
+      act(() => {
+        patchReaderSettings(changed);
+      });
+      expect(reset().props.disabled).toBe(false);
+      act(() => {
+        reset().props.onPress();
+      });
+      expect(getReaderSettings()).toEqual({ ...DEFAULTS, paperLight: 'green', font: 'file:///x/1.ttf' });
+    }
   });
 
   test('at very large text a name stands over its control', () => {
     const rows = () => text().tree.root.findAll(node => node.type === 'View' && [node.props.style].flat(9).some(style => style?.flexDirection === 'column'));
     expect(rows()).toHaveLength(0);
-    mockTextScale = 2;
-    expect(rows()).toHaveLength(3); // size, font, margins
+    for (mockTextScale of [1.6, 2]) expect(rows()).toHaveLength(3); // size, font, margins
   });
 });
 
@@ -308,14 +337,38 @@ describe('the sheet', () => {
     expect(keeper.props.children.props.entering).toBeDefined();
   });
 
+  // With all rows it would take a third more of a small phone than it did with five.
+  test.each([
+    ['in a low window', 640, 1],
+    ['at very large text', 800, 2],
+  ])('%s it ends in the middle of the indent, and the rest is there to be scrolled to', (_, height, scale) => {
+    mockHeight = height;
+    mockTextScale = scale;
+    const { tree } = sheet('text');
+    const scroller = () => tree.root.findByType('ScrollView').props;
+    const seen = () => [scroller().style].flat(9).reduce((all, style) => ({ ...all, ...style }), {}).maxHeight;
+    expect(seen()).toBe(216);
+    const [row] = tree.root.findAll(({ type, props }) => type === 'View' && props.onLayout && !props.entering);
+    expect(row.findAllByType('Text')[0].props.children).toBe('reader_text_indent');
+    act(() => row.props.onLayout({ nativeEvent: { layout: { x: 0, y: 260, width: 328, height: 60 } } }));
+    expect(seen()).toBe(290);
+    expect(scroller().scrollEnabled).not.toBe(false);
+  });
+
+  test('where there is room for all rows none is cut, nor among the papers', () => {
+    const seen = tool => [sheet(tool).tree.root.findByType('ScrollView').props.style].flat(9).filter(Boolean).map(style => style.maxHeight);
+    expect(seen('text')).toEqual([undefined]);
+    mockHeight = 640;
+    expect(seen('light')).toEqual([undefined]);
+  });
+
   test('its title is not cut, and has a line of its own where the text is very large', () => {
     const heading = () => {
       const [title] = sheet('text').all({ accessibilityRole: 'header' });
       return [title.props.numberOfLines, title.parent.props.style.flat(9).some(style => style?.flexDirection === 'column')];
     };
     expect(heading()).toEqual([undefined, false]);
-    mockTextScale = 2;
-    expect(heading()).toEqual([undefined, true]);
+    for (mockTextScale of [1.6, 2]) expect(heading()).toEqual([undefined, true]);
   });
 });
 

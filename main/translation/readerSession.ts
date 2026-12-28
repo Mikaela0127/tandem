@@ -86,6 +86,9 @@ export interface SessionDeps {
   // Asked before a segment list (after the cache) or a whole-chapter retranslation is
   // sent; false keeps it queued until approve(). Single paragraphs never ask.
   approve?: (pending: PendingWork) => boolean;
+  // Asked before each request, also one for what was approved or asked for by hand: true keeps it back until
+  // ask().
+  hold?: () => boolean;
   // Per glossary: names checked in finished paragraphs, and how many of them the
   // translation did not use (section 11; counted, never fixed automatically).
   onTermCheck?: (counts: Map<number, TermCheck>) => void;
@@ -188,6 +191,7 @@ export interface ReaderSession {
   stop(): void;
   resume(): void;
   approve(): void;
+  ask(): void; // offers what waits for approve() to deps.approve once more, or sends what deps.hold kept back
   dispose(): void;
   texts(seg: unknown): { source: string; translation: string } | null;
   progress(): SessionProgress;
@@ -610,7 +614,8 @@ export function createReaderSession(input: SessionInput, deps: SessionDeps): Rea
       takeArrived();
       return;
     }
-    const free = (p: Part) => goes(p) && (!awaiting || alone(p.seg));
+    const holds = deps.hold?.() === true;
+    const free = (p: Part) => !holds && goes(p) && (!awaiting || alone(p.seg));
     if (awaiting && !queue.some(free)) return;
     const given = new Set(queue.filter(p => free(p) && p.tries >= MAX_TRIES).map(p => p.seg));
     if (given.size) {
@@ -666,7 +671,7 @@ export function createReaderSession(input: SessionInput, deps: SessionDeps): Rea
         priority,
         sourceChars,
         run: async signal => {
-          if (batch.some(p => live(p) && (sentElsewhere(p) || p.tries >= MAX_TRIES))) throw NOT_LIKE_THIS;
+          if (deps.hold?.() || batch.some(p => live(p) && (sentElsewhere(p) || p.tries >= MAX_TRIES))) throw NOT_LIKE_THIS;
           used = glossary;
           sentNow.set(requestKey, { by: cancelTag, db: deps.db, chapter, engine, told: told(), parts });
           const cameToNothing = (counts: boolean) => {
@@ -1104,6 +1109,12 @@ export function createReaderSession(input: SessionInput, deps: SessionDeps): Rea
       if (halt) report();
       else pump();
     },
+    // `approve` can have more than one reason to say no: once the first is settled, it is asked for the next.
+    ask() {
+      if (disposed || halt) return;
+      if (awaiting) proceed();
+      else if (queue.length) pump();
+    },
     dispose() {
       if (disposed) return;
       cancel([cancelTag, handTag], { finishSent: true });
@@ -1129,7 +1140,8 @@ export function createReaderSession(input: SessionInput, deps: SessionDeps): Rea
         any = true;
       }
       if (!any) return;
-      if (!stopped) approved = false;
+      // Nothing is asked while an error stands, so the question is still due whatever comes next.
+      if (!stopped || halt) approved = false;
       proceed();
     },
     texts(seg) {

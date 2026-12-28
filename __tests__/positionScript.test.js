@@ -417,6 +417,38 @@ describe('a change of the page width', () => {
     expect(Math.abs(win.scrollY - 1450)).toBeLessThan(2);
     expect(api.tdmReportedPosition().anchor).toEqual(before.anchor);
   });
+
+  test.each([['before', true], ['after', false]])('a window that gets higher at the end of the chapter is no move of the reader (the page goes along %s the event)', (_name, before) => {
+    const { win, api } = load(paragraphs(20), { scrollY: 1700 });
+    api.tdmReportedPosition();
+    for (const height of [340, 500]) {
+      win.innerHeight = height;
+      if (before) win.scrollY = 2000 - height; // what the browser does
+      win.listeners.resize();
+      win.scrollY = 2000 - height;
+      api.tdmScrolling();
+      expect(api.tdmReportedPosition()).toMatchObject({ progress: 1, moved: false });
+    }
+    win.scrollY -= 10;
+    api.tdmScrolling();
+    expect(api.tdmReportedPosition()).toMatchObject({ moved: true });
+  });
+
+  test('nor where a key or the wheel had nothing left to scroll there before, in a window that is dragged higher', () => {
+    jest.useFakeTimers();
+    const { win, api } = load(paragraphs(20), { scrollY: 1700 });
+    api.tdmReportedPosition();
+    win.listeners.wheel();
+    for (let height = 310; height <= 600; height += 10) {
+      win.innerHeight = height;
+      win.scrollY = 2000 - height; // what the browser does
+      win.listeners.resize();
+      api.tdmScrolling();
+      jest.advanceTimersByTime(16);
+    }
+    expect(api.tdmReportedPosition()).toMatchObject({ progress: 1, moved: false });
+    jest.useRealTimers();
+  });
 });
 
 describe('a change of the text on an open page', () => {

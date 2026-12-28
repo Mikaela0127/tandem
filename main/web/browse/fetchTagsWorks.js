@@ -1,173 +1,89 @@
-import { extractPaginationInfo, listOnPage } from './fetchWorks';
+import { extractPaginationInfo, fetchFilteredWorks, listOnPage } from './fetchWorks';
 import getUrl from '../requestManager';
-
+import { tagAddress, tagInAddress } from '../other/tagAddress';
+import { forLog } from '../hideFromLog';
+import { moveTag } from '../../utils/currentSearch';
 
 function buildTagSearchParams(filters = {}, page = 1) {
   const params = new URLSearchParams();
 
-  const isFlat = Object.keys(filters).some(k => k.startsWith('work_search['));
+  if (filters['work_search[sort_column]']) {
+    params.append('work_search[sort_column]', filters['work_search[sort_column]']);
+  }
+  if (filters['work_search[sort_direction]']) {
+    params.append('work_search[sort_direction]', filters['work_search[sort_direction]']);
+  }
+  if (filters['work_search[query]']) {
+    params.append('work_search[query]', filters['work_search[query]']);
+  }
+  if (filters['work_search[complete]']) {
+    params.append('work_search[complete]', filters['work_search[complete]']);
+  }
+  if (filters['work_search[crossover]']) {
+    params.append('work_search[crossover]', filters['work_search[crossover]']);
+  }
+  if (filters['work_search[language_id]']) {
+    params.append('work_search[language_id]', filters['work_search[language_id]']);
+  }
+  if (filters['work_search[single_chapter]']) {
+    params.append('work_search[single_chapter]', filters['work_search[single_chapter]']);
+  }
+  if (filters['work_search[word_count]']) {
+    params.append('work_search[word_count]', filters['work_search[word_count]']);
+  }
+  if (filters['work_search[revised_at]']) {
+    params.append('work_search[revised_at]', filters['work_search[revised_at]']);
+  }
+  if (filters['work_search[date_from]']) {
+    params.append('work_search[date_from]', filters['work_search[date_from]']);
+  }
+  if (filters['work_search[date_to]']) {
+    params.append('work_search[date_to]', filters['work_search[date_to]']);
+  }
+  if (filters['work_search[title]']) {
+    params.append('work_search[title]', filters['work_search[title]']);
+  }
+  if (filters['work_search[creators]']) {
+    params.append('work_search[creators]', filters['work_search[creators]']);
+  }
+  if (filters['work_search[hits]']) {
+    params.append('work_search[hits]', filters['work_search[hits]']);
+  }
+  if (filters['work_search[kudos_count]']) {
+    params.append('work_search[kudos_count]', filters['work_search[kudos_count]']);
+  }
+  if (filters['work_search[comments_count]']) {
+    params.append('work_search[comments_count]', filters['work_search[comments_count]']);
+  }
+  if (filters['work_search[bookmarks_count]']) {
+    params.append('work_search[bookmarks_count]', filters['work_search[bookmarks_count]']);
+  }
 
-  if (isFlat) {
-    if (filters['work_search[sort_column]']) {
-      params.append('work_search[sort_column]', filters['work_search[sort_column]']);
-    }
-    if (filters['work_search[sort_direction]']) {
-      params.append('work_search[sort_direction]', filters['work_search[sort_direction]']);
-    }
-    if (filters['work_search[query]']) {
-      params.append('work_search[query]', filters['work_search[query]']);
-    }
-    if (filters['work_search[complete]']) {
-      params.append('work_search[complete]', filters['work_search[complete]']);
-    }
-    if (filters['work_search[crossover]']) {
-      params.append('work_search[crossover]', filters['work_search[crossover]']);
-    }
-    if (filters['work_search[language_id]']) {
-      params.append('work_search[language_id]', filters['work_search[language_id]']);
-    }
-    if (filters['work_search[single_chapter]']) {
-      params.append('work_search[single_chapter]', filters['work_search[single_chapter]']);
-    }
-    if (filters['work_search[word_count]']) {
-      params.append('work_search[word_count]', filters['work_search[word_count]']);
-    }
-    if (filters['work_search[revised_at]']) {
-      params.append('work_search[revised_at]', filters['work_search[revised_at]']);
-    }
-    if (filters['work_search[date_from]']) {
-      params.append('work_search[date_from]', filters['work_search[date_from]']);
-    }
-    if (filters['work_search[date_to]']) {
-      params.append('work_search[date_to]', filters['work_search[date_to]']);
-    }
-    if (filters['work_search[title]']) {
-      params.append('work_search[title]', filters['work_search[title]']);
-    }
-    if (filters['work_search[creators]']) {
-      params.append('work_search[creators]', filters['work_search[creators]']);
-    }
-    if (filters['work_search[hits]']) {
-      params.append('work_search[hits]', filters['work_search[hits]']);
-    }
-    if (filters['work_search[kudos_count]']) {
-      params.append('work_search[kudos_count]', filters['work_search[kudos_count]']);
-    }
-    if (filters['work_search[comments_count]']) {
-      params.append('work_search[comments_count]', filters['work_search[comments_count]']);
-    }
-    if (filters['work_search[bookmarks_count]']) {
-      params.append('work_search[bookmarks_count]', filters['work_search[bookmarks_count]']);
-    }
+  if (filters['work_search[fandom_names]']) {
+    params.append('work_search[fandom_names]', filters['work_search[fandom_names]']);
+  }
+  if (filters['work_search[character_names]']) {
+    params.append('work_search[character_names]', filters['work_search[character_names]']);
+  }
+  if (filters['work_search[relationship_names]']) {
+    params.append('work_search[relationship_names]', filters['work_search[relationship_names]']);
+  }
+  if (filters['work_search[freeform_names]']) {
+    params.append('work_search[freeform_names]', filters['work_search[freeform_names]']);
+  }
 
-    if (filters['work_search[fandom_names]']) {
-      params.append('work_search[fandom_names]', filters['work_search[fandom_names]']);
-    }
-    if (filters['work_search[character_names]']) {
-      params.append('work_search[character_names]', filters['work_search[character_names]']);
-    }
-    if (filters['work_search[relationship_names]']) {
-      params.append('work_search[relationship_names]', filters['work_search[relationship_names]']);
-    }
-    if (filters['work_search[freeform_names]']) {
-      params.append('work_search[freeform_names]', filters['work_search[freeform_names]']);
-    }
+  if (filters['work_search[rating_ids]']) {
+    params.append('work_search[rating_ids][]', filters['work_search[rating_ids]']);
+  }
+  (filters['work_search[archive_warning_ids][]'] || []).forEach(id =>
+    params.append('work_search[archive_warning_ids][]', id)
+  );
+  (filters['work_search[category_ids][]'] || []).forEach(id =>
+    params.append('work_search[category_ids][]', id)
+  );
 
-    if (filters['work_search[rating_ids]']) {
-      params.append('work_search[rating_ids][]', filters['work_search[rating_ids]']);
-    }
-    (filters['work_search[archive_warning_ids][]'] || []).forEach(id =>
-      params.append('work_search[archive_warning_ids][]', id)
-    );
-    (filters['work_search[category_ids][]'] || []).forEach(id =>
-      params.append('work_search[category_ids][]', id)
-    );
-
-    if (filters['work_search[excluded_tag_names]']) {
-      params.append('work_search[excluded_tag_names]', filters['work_search[excluded_tag_names]']);
-    }
-
-  } else {
-    if (filters.sortColumn) {
-      params.append('work_search[sort_column]', filters.sortColumn);
-    }
-
-    const { include = {}, exclude = {} } = filters;
-
-    (include.ratingIds || []).forEach(id =>
-      params.append('include_work_search[rating_ids][]', id)
-    );
-    (include.warningIds || []).forEach(id =>
-      params.append('include_work_search[archive_warning_ids][]', id)
-    );
-    (include.categoryIds || []).forEach(id =>
-      params.append('include_work_search[category_ids][]', id)
-    );
-    (include.fandomIds || []).forEach(id =>
-      params.append('include_work_search[fandom_ids][]', id)
-    );
-    (include.characterIds || []).forEach(id =>
-      params.append('include_work_search[character_ids][]', id)
-    );
-    (include.relationshipIds || []).forEach(id =>
-      params.append('include_work_search[relationship_ids][]', id)
-    );
-    (include.freeformIds || []).forEach(id =>
-      params.append('include_work_search[freeform_ids][]', id)
-    );
-    if (include.otherTagNames) {
-      params.append('work_search[other_tag_names]', include.otherTagNames);
-    }
-
-    (exclude.ratingIds || []).forEach(id =>
-      params.append('exclude_work_search[rating_ids][]', id)
-    );
-    (exclude.warningIds || []).forEach(id =>
-      params.append('exclude_work_search[archive_warning_ids][]', id)
-    );
-    (exclude.categoryIds || []).forEach(id =>
-      params.append('exclude_work_search[category_ids][]', id)
-    );
-    (exclude.fandomIds || []).forEach(id =>
-      params.append('exclude_work_search[fandom_ids][]', id)
-    );
-    (exclude.characterIds || []).forEach(id =>
-      params.append('exclude_work_search[character_ids][]', id)
-    );
-    (exclude.relationshipIds || []).forEach(id =>
-      params.append('exclude_work_search[relationship_ids][]', id)
-    );
-    (exclude.freeformIds || []).forEach(id =>
-      params.append('exclude_work_search[freeform_ids][]', id)
-    );
-    if (exclude.excludedTagNames) {
-      params.append('work_search[excluded_tag_names]', exclude.excludedTagNames);
-    }
-
-    if (filters.crossover !== undefined && filters.crossover !== null) {
-      params.append('work_search[crossover]', filters.crossover);
-    }
-    if (filters.complete !== undefined && filters.complete !== null) {
-      params.append('work_search[complete]', filters.complete);
-    }
-    if (filters.wordsFrom !== undefined && filters.wordsFrom !== null) {
-      params.append('work_search[words_from]', filters.wordsFrom);
-    }
-    if (filters.wordsTo !== undefined && filters.wordsTo !== null) {
-      params.append('work_search[words_to]', filters.wordsTo);
-    }
-    if (filters.dateFrom) {
-      params.append('work_search[date_from]', filters.dateFrom);
-    }
-    if (filters.dateTo) {
-      params.append('work_search[date_to]', filters.dateTo);
-    }
-    if (filters.query) {
-      params.append('work_search[query]', filters.query);
-    }
-    if (filters.languageId) {
-      params.append('work_search[language_id]', filters.languageId);
-    }
+  if (filters['work_search[excluded_tag_names]']) {
+    params.append('work_search[excluded_tag_names]', filters['work_search[excluded_tag_names]']);
   }
 
   if (page > 1) {
@@ -179,20 +95,48 @@ function buildTagSearchParams(filters = {}, page = 1) {
   return params;
 }
 
+// The tag whose works a page of AO3 lists: the link in its heading. The words there can be others than the
+// tag's own name ("Creator Chose Not To Use Archive Warnings"), its address cannot.
+const tagOfPage = doc =>
+  tagInAddress(
+    doc.getElementById('main')?.getElementsByTagName('h2')[0]?.getElementsByTagName('a')[0]?.getAttribute('href'),
+  );
+
+// AO3 has this class on its pages about a tag, a person or a collection, and on no list of works.
+const isAboutTag = doc => doc.getElementsByClassName('profile', false).length > 0;
+
+// AO3 finds a tag also without its capitals and accents, and then drops nothing.
+const plain = name => name.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
+
+/**
+ * The works of a main tag. If AO3 has made it a synonym since, its page leads on to that of the new main tag
+ * without any condition: that one is asked for once more, with them, and is the tag of the search from then on.
+ * If it is no synonym either, AO3 leads to its page about the tag, which has works too, whatever was asked for: then
+ * it is searched for by its name, as if it had been tapped now (runTagSearch).
+ */
 export async function fetchTagWorks(tagName, filters = {}, page = 1) {
   if (!tagName) {
     throw new Error('fetchTagWorks: tagName is required');
   }
 
   try {
-    const encodedTag = encodeURIComponent(tagName.replace(/\//g, '*s*').replace(/\./g, '*d*'));
     const params = buildTagSearchParams(filters, page);
-    const url = `https://archiveofourown.org/tags/${encodedTag}/works?${params.toString()}`;
+    const listOf = async name => {
+      console.log('Fetching tag works');
+      return listOnPage(await getUrl(`${tagAddress(name)}/works?${params.toString()}`));
+    };
 
-    console.log(`Fetching tag works from: ${url}`);
-    const response = await getUrl(url);
-
-    const { works, hasMore, doc } = listOnPage(response);
+    let list = await listOf(tagName);
+    const mainTag = tagOfPage(list.doc);
+    if (mainTag && plain(mainTag) !== plain(tagName)) {
+      moveTag(tagName, mainTag);
+      list = await listOf(mainTag);
+    } else if (!mainTag && isAboutTag(list.doc)) {
+      moveTag(tagName, null);
+      const names = [tagName, filters['work_search[freeform_names]']].filter(Boolean).join(',');
+      return fetchFilteredWorks({ ...filters, 'work_search[freeform_names]': names }, page);
+    }
+    const { works, hasMore, doc } = list;
     const paginationInfo = extractPaginationInfo(doc);
 
     console.log(
@@ -206,7 +150,7 @@ export async function fetchTagWorks(tagName, filters = {}, page = 1) {
       hasMore,
     };
   } catch (error) {
-    console.error('Error fetching tag works:', error);
+    console.error('Error fetching tag works:', forLog(error));
     throw error;
   }
 }

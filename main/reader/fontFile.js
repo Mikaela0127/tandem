@@ -10,6 +10,7 @@ import { Platform } from 'react-native';
 import RNFS from 'react-native-fs';
 import Toast from 'react-native-toast-message';
 import { errorCodes, isErrorWithCode, keepLocalCopy, pick } from '@react-native-documents/picker';
+import { forLog } from '../web/hideFromLog';
 import { CHUNK_BYTES, partReader } from '../storage/fileChunks';
 import { getReaderSettings, patchReaderSettings } from './readerSettings';
 import { FILE_FONT, FONT_WAIT, handsOverFont } from './typeCss';
@@ -112,7 +113,7 @@ let running = null;
 export function chooseFont(t) {
   running ??= importFont()
     .catch(error => {
-      console.error('Error importing a font:', error);
+      console.error('Error importing a font:', forLog(error));
       Toast.show({ type: 'error', text1: t('reader_font_import_failed') });
       return false;
     })
@@ -190,7 +191,7 @@ export function useFontInPage(webViewRef, page, settings) {
     let wanted = true;
     const inject = js => webViewRef.current?.injectJavaScript(js);
     handOver(font, inject, () => wanted).catch(error => {
-      console.error('Error loading the font file:', error);
+      console.error('Error loading the font file:', forLog(error));
       inject(SHOW);
     });
     return () => {

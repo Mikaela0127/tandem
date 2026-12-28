@@ -57,14 +57,22 @@ import {
   useReaderSettings,
 } from '../reader/readerSettings';
 import { PAGE_ROOM, typeCssJs } from '../reader/typeCss';
+import { useChapterEnd } from '../reader/useChapterEnd';
 import { usePageType } from '../reader/usePageType';
-import { normalizeAnchor } from '../storage/dao/ProgressDAO';
+import { idNow } from '../storage/chapterIds';
+import { normalizeAnchor, onProgressSaved } from '../storage/dao/ProgressDAO';
 // Tandem: bilingual translation (translation design 8).
 import { applyWordReplaceRules } from '../reader/wordRules';
 import { useChapterTranslation } from './translation/useChapterTranslation';
+import { forLog } from '../web/hideFromLog';
 
 const PROGRESS_SAVE_DEBOUNCE = 1000;
+// Until the settings are asked for again if they could not be read.
+const SETTINGS_PAUSE = 5000;
 const TOP = { seg: 0, offset: 0 };
+// In movedInRef in place of a chapter: another reader of it has saved a newer place since, or the page got
+// to where it is in incognito mode.
+const OVERTAKEN = 'overtaken';
 // Between two new web views for a page whose process ends again and again.
 const PAGE_PAUSE = 10000;
 // Height of the bottom bar's first row, and of the second one that phones have.
@@ -92,6 +100,9 @@ const ChapterReader = ({
                          workTitle,
                          chapterTitle,
                          chapterID,
+                         // Those of the work.
+                         firstChapterID,
+                         lastChapterID,
                          htmlContent,
                          // If it was read to its end, it is read again from its start.
                          fromStart,
@@ -106,6 +117,8 @@ const ChapterReader = ({
                          previousTitle,
                          chapterTitles,
                          onProgressUpdate,
+                         // Sees to a link on AO3 that the app has a page for; false for every other one.
+                         openInApp,
                          // The place in the chapter left last, only for as long as the reader is open.
                          leftAt,
                          progressDAO,
@@ -138,8 +151,9 @@ const ChapterReader = ({
   const [webViewReady, setWebViewReady] = useState(false);
   // How many pages the web view has loaded: it can load the same chapter again.
   const [pageCount, setPageCount] = useState(0);
-  // Null until the settings are read: a chapter opened in incognito mode leaves no trace.
-  const [isIncognitoMode, setIsIncognitoMode] = useState(null);
+  // Undefined until the settings are asked for, and null while they cannot be read. A chapter opened in
+  // incognito mode leaves no trace, so only false lets anything be stored.
+  const [isIncognitoMode, setIsIncognitoMode] = useState();
   const [commentsVisible, setCommentsVisible] = useState(false);
   const [initialProgressLoaded, setInitialProgressLoaded] = useState(false);
   const [initialScrollAttempted, setInitialScrollAttempted] = useState(false);
@@ -160,7 +174,7 @@ const ChapterReader = ({
   // True once this chapter's saved position has been read from the database.
   const positionLoadedRef = useRef(false);
   const currentProgressRef = useRef(0);
-  // The chapter the reader has moved in since it was opened.
+  // The chapter the reader has moved in since it was opened, or OVERTAKEN.
   const movedInRef = useRef(null);
   const chapterKey = `${workId}:${chapterID}`;
   // The chapter that has stood in the window as a whole for a while: it cannot be scrolled.
@@ -191,7 +205,10 @@ const ChapterReader = ({
     webViewRef,
     workId,
     chapterID,
+    firstChapterID,
+    lastChapterID,
     chapterKey,
+    html: htmlContent,
     workTitle,
     workDAO,
     isIncognitoMode,
@@ -219,21 +236,41 @@ const ChapterReader = ({
   }, [htmlContent]);
 
   const focused = useIsFocused();
+  // A link in the text can open another reader of this chapter over this one. What that one saves counts
+  // until somebody moves here again.
+  useEffect(
+    () =>
+      onProgressSaved(save => {
+        if (focused || `${save.workId}:${save.chapterID}` !== `${workId}:${idNow(chapterID)}`) return;
+        // This one's own last place, which was still waiting when it was covered.
+        if (save.progress === currentProgressRef.current) return;
+        movedInRef.current = OVERTAKEN;
+      }),
+    [focused, workId, chapterID],
+  );
   // Again when a page that lay over the reader is gone: incognito mode can be switched there.
   useEffect(() => {
-    if (!focused) return;
+    if (!focused) return undefined;
+    let left = false;
+    let wait;
     const loadSettings = async () => {
+      let isOn = null;
       try {
-        const settings = await settingsDAO.getSettings();
-        setIsIncognitoMode(settings.isIncognitoMode);
-        setJsonSettings(await getJsonSettings());
+        isOn = (await settingsDAO.getSettings()).isIncognitoMode;
       } catch (error) {
-        console.error('Error loading settings:', error);
-        setIsIncognitoMode(known => known ?? false);
+        console.error('Error loading settings:', forLog(error));
       }
+      // No answer: what was off can have been switched on since.
+      setIsIncognitoMode(before => isOn ?? (before || null));
+      if (isOn === null && !left) wait = setTimeout(loadSettings, SETTINGS_PAUSE);
+      setJsonSettings(await getJsonSettings());
     };
 
     loadSettings();
+    return () => {
+      left = true;
+      clearTimeout(wait);
+    };
   }, [settingsDAO, focused]);
 
   // Load initial progress when chapterID changes and not in incognito. Once for a chapter: the page
@@ -250,9 +287,11 @@ const ChapterReader = ({
       currentProgressRef.current = 0;
       movedInRef.current = null;
 
-      if (isIncognitoMode) {
-        // It is the open chapter again, after the next one did not come.
-        const left = leftAt?.current?.key === chapterKey ? leftAt.current : null;
+      // It is the open chapter again, after the next one did not come. What is stored can be an older place.
+      const last = isIncognitoMode !== false && leftAt?.current?.key === chapterKey ? leftAt.current : null;
+      // One that was read to its end is read anew where the reader goes on to it again.
+      const left = fromStart && last?.progress >= READ_AT ? null : last;
+      if (isIncognitoMode || left) {
         setInitialProgressLoaded(true);
         setScrollProgress(left?.progress ?? 0);
         positionLoadedRef.current = true;
@@ -263,6 +302,8 @@ const ChapterReader = ({
         currentProgressRef.current = left.progress;
         anchorRef.current = left.anchor;
         placedRef.current = chapterKey;
+        // This place does not count until somebody moves here again.
+        movedInRef.current = OVERTAKEN;
         pendingPositionRef.current = left;
         sendWebViewCommand('restorePosition', left);
         return;
@@ -289,7 +330,7 @@ const ChapterReader = ({
           }
         } catch (error) {
           if (cancelled) return;
-          console.error('Error loading saved progress:', error);
+          console.error('Error loading saved progress:', forLog(error));
           setScrollProgress(0);
           positionRestoredRef.current = true;
           positionLoadedRef.current = true;
@@ -303,8 +344,8 @@ const ChapterReader = ({
       }
     };
 
-    // Only load initial progress if incognito mode is determined
-    if (typeof isIncognitoMode === 'boolean' && placedRef.current !== chapterKey) {
+    // Only load initial progress once incognito mode was asked for, also where that gave no answer
+    if (isIncognitoMode !== undefined && placedRef.current !== chapterKey) {
       loadInitialProgress();
     }
     return () => {
@@ -330,7 +371,7 @@ const ChapterReader = ({
           now - latestEntry.date < oneHour
         ) {
           await historyDAO.updateChapterEnd(latestEntry.id, currentChapterIndex, now);
-          console.log(`History updated for work ${workId}. End chapter is now ${currentChapterIndex}`);
+          console.log('History updated');
         } else {
           const newEntry = {
             workId,
@@ -339,10 +380,10 @@ const ChapterReader = ({
             chapterEnd: currentChapterIndex,
           };
           await historyDAO.add(newEntry);
-          console.log(`New history entry created for work ${workId}, chapter ${currentChapterIndex}`);
+          console.log('New history entry created');
         }
       } catch (error) {
-        console.error('Error managing history:', error);
+        console.error('Error managing history:', forLog(error));
       }
     };
 
@@ -352,7 +393,7 @@ const ChapterReader = ({
   useEffect(() => {
     if (!progressDAO || isIncognitoMode !== false) return;
     Promise.all([progressDAO.setLastRead(workId, chapterID), libraryDAO.updateReadIndex(workId)]).catch(error =>
-      console.error('Error saving what was read last:', error),
+      console.error('Error saving what was read last:', forLog(error)),
     );
   }, [workId, chapterID, progressDAO, libraryDAO, isIncognitoMode]);
 
@@ -388,6 +429,19 @@ const ChapterReader = ({
     if (pageCount > 0) webViewRef.current?.injectJavaScript(roomJs);
   }, [roomJs, pageCount]);
 
+  // Kudos and sharing, in that room.
+  const chapterEnd = useChapterEnd({
+    webViewRef,
+    page: pageCount,
+    workId,
+    workTitle,
+    workDAO,
+    kudoHistoryDAO,
+    textScale,
+    toastTop: insets.top + topBarHeight + 8,
+    below: screenReader ? bottomHeight : 0,
+  });
+
   // A finger that moves to the side is a screen reader's own, and on a Mac there is none.
   const swipes = !screenReader && !IS_MAC;
   const gestureJs = `${gestureOptionsJs({
@@ -418,11 +472,12 @@ const ChapterReader = ({
 
   // The system can end the process of the page when memory is short, mostly while the app is away. An
   // empty page is left, which brings no bars either, so another web view takes its place: the chapter
-  // is loaded again, at the same place. Android's old one must go at once.
+  // is loaded again, at the same place. Android's old one must go at once. Under another screen it waits
+  // until it is in front: readers that lie on one another would take the memory from each other without end.
   const [pageEnded, setPageEnded] = useState(false);
   const newPageAt = useRef(0);
   useEffect(() => {
-    if (!pageEnded) return undefined;
+    if (!pageEnded || !focused) return undefined;
     // At most that long, also when the clock has been set back meanwhile.
     const pause = Math.min(PAGE_PAUSE, Math.max(0, newPageAt.current + PAGE_PAUSE - Date.now()));
     // The way out of a chapter that ends it each time.
@@ -432,7 +487,7 @@ const ChapterReader = ({
       setPageEnded(false);
     }, pause);
     return () => clearTimeout(wait);
-  }, [pageEnded]);
+  }, [pageEnded, focused]);
   const onPageEnded = () => {
     setWebViewReady(false);
     setPageEnded(true);
@@ -457,7 +512,7 @@ const ChapterReader = ({
   const onSliderSlidingComplete = useCallback(
     async (value) => {
       onProgressUpdate?.(value);
-      if (!isIncognitoMode) {
+      if (isIncognitoMode === false) {
         // Save immediately on slider complete. The slider sets a scroll fraction, so
         // any earlier paragraph anchor no longer describes this position.
         anchorRef.current = null;
@@ -473,7 +528,7 @@ const ChapterReader = ({
     [onProgressUpdate, isIncognitoMode, workId, chapterID, chapterKey, progressDAO, saveNow]
   );
 
-  // Links leave the reader for the in-app browser, and only as http(s).
+  // The other links leave the reader for the in-app browser, and only as http(s).
   const openExternal = useCallback(
     (url) => {
       if (typeof url !== 'string' || !/^https?:\/\//i.test(url)) return;
@@ -498,6 +553,9 @@ const ChapterReader = ({
     },
     [currentTheme.backgroundColor, currentTheme.primaryColor, t],
   );
+  const openLink = useCallback(url => {
+    if (!openInApp(url)) openExternal(url);
+  }, [openInApp, openExternal]);
 
   // A tap on the text shows the bars, or puts away whatever stands over it.
   const toggleBars = useCallback(() => {
@@ -561,9 +619,9 @@ const ChapterReader = ({
     if (!hasNextChapter) return;
     // Who goes on from its end has read the chapter, also where nobody has scrolled there: smaller
     // text or a turned device can bring the end into the window.
-    if (!isIncognitoMode && scrollProgress >= READ_AT) {
+    if (isIncognitoMode === false && scrollProgress >= READ_AT) {
       waitingSaveRef.current = () => progressDAO.set(workId, chapterID, scrollProgress, anchorRef.current);
-    } else if (!isIncognitoMode && fitsRef.current === chapterKey) {
+    } else if (isIncognitoMode === false && fitsRef.current === chapterKey) {
       waitingSaveRef.current = () => progressDAO.set(workId, chapterID, 1, anchorRef.current ?? TOP);
     }
     saveNow();
@@ -611,7 +669,7 @@ const ChapterReader = ({
             break;
           }
           case 'link':
-            openExternal(data.url);
+            openLink(data.url);
             break;
           case 'restored': {
             if (data.key === chapterKey) {
@@ -636,15 +694,22 @@ const ChapterReader = ({
             const read = data.moved === 'text' ? currentProgressRef.current : progress;
             anchorRef.current = anchor;
             currentProgressRef.current = read;
-            if (isIncognitoMode) {
+            if (leftAt) leftAt.current = { key: chapterKey, progress: read, anchor };
+            if (isIncognitoMode !== false) {
               // The page stays here when the mode is switched off, and a place counts from then on.
               placedRef.current = chapterKey;
-              if (leftAt) leftAt.current = { key: chapterKey, progress: read, anchor };
+              movedInRef.current = OVERTAKEN;
               break;
             }
+            // Only the text has changed here, at a place that does not count.
+            if (data.moved === 'text' && movedInRef.current === OVERTAKEN) break;
             movedInRef.current = chapterKey;
             fitsRef.current = null;
-            waitingSaveRef.current = () => progressDAO.set(workId, chapterID, read, anchor);
+            waitingSaveRef.current = () => {
+              // Another reader of this chapter can have saved a newer place since.
+              if (data.moved === 'text' && movedInRef.current === OVERTAKEN) return;
+              progressDAO.set(workId, chapterID, read, anchor);
+            };
             clearTimeout(saveTimerRef.current);
             // The page goes on for a moment when the app goes away in the middle of a scroll.
             if (AppState.currentState === 'background') saveNow();
@@ -652,7 +717,7 @@ const ChapterReader = ({
             break;
           }
           case 'fits': {
-            if (data.key !== chapterKey || !positionLoadedRef.current || isIncognitoMode) break;
+            if (data.key !== chapterKey || !positionLoadedRef.current || isIncognitoMode !== false) break;
             fitsRef.current = chapterKey;
             // Only going on tells that it was read, if there is a chapter after it.
             if (hasNextChapter || currentProgressRef.current >= READ_AT) break;
@@ -704,6 +769,10 @@ const ChapterReader = ({
             if (size !== textSize(getReaderSettings())) patchReaderSettings({ size, customSize: true });
             break;
           }
+          case 'end': {
+            if (data.key === chapterKey) chapterEnd.onTap(data);
+            break;
+          }
           case 'fonts': {
             takeChineseFonts(data.found);
             break;
@@ -717,13 +786,13 @@ const ChapterReader = ({
             console.log('RN: Unknown message type from WebView:', data.type);
         }
       } catch (error) {
-        console.error('RN: Error handling message from WebView:', error);
+        console.error('RN: Error handling message from WebView:', forLog(error));
       }
     },
     [
       onProgressUpdate,
       leftAt,
-      openExternal,
+      openLink,
       toggleBars,
       sides,
       showTapHint,
@@ -738,6 +807,7 @@ const ChapterReader = ({
       saveNow,
       sendWebViewCommand,
       translation,
+      chapterEnd,
       takeChineseFonts,
     ]
   );
@@ -778,7 +848,7 @@ const ChapterReader = ({
   // chapter that was only opened there is nothing to save, and if its place could not be read, this
   // would write the start of the chapter over it.
   useBeforeQuit(() => {
-    if (isIncognitoMode || movedInRef.current !== chapterKey) return undefined;
+    if (isIncognitoMode !== false || movedInRef.current !== chapterKey) return undefined;
     return progressDAO.set(workId, chapterID, currentProgressRef.current, anchorRef.current);
   });
 
@@ -870,6 +940,8 @@ const ChapterReader = ({
     }
     // The reader has scrolled before anything could tell the app.
     if (window.scrollY > 0) handleScroll();
+    // Last, so that a web view that cannot draw the buttons loses nothing else.
+    ${chapterEnd.script}
     true;
   `;
 
@@ -1121,7 +1193,7 @@ const ChapterReader = ({
             showsVerticalScrollIndicator={false}
             bounces={false}
             overScrollMode="never"
-            onOpenWindow={(syntheticEvent) => openExternal(syntheticEvent.nativeEvent.targetUrl)}
+            onOpenWindow={(syntheticEvent) => openLink(syntheticEvent.nativeEvent.targetUrl)}
             onShouldStartLoadWithRequest={(req) => {
               const url = req.url ?? '';
               if (url === 'about:blank' || url.startsWith('about:blank#')) return true;
@@ -1129,7 +1201,7 @@ const ChapterReader = ({
               // which reports it, not a navigation the page started by itself.
               if (req.isTopFrame === false) return false;
               if (Platform.OS === 'ios' && req.navigationType !== 'click') return false;
-              openExternal(url);
+              openLink(url);
               return false;
             }}
           />
@@ -1142,6 +1214,7 @@ const ChapterReader = ({
           titles={chapterTitles}
           theme={currentTheme}
         />
+        {chapterEnd.anchor}
         {renderTopBar()}
         {renderBottomBar()}
         {tool ? (

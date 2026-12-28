@@ -42,6 +42,7 @@ import {
   useSearch,
 } from '../utils/currentSearch';
 import { hiddenFromScreenReader } from '../utils/accessibility';
+import { forLog } from '../web/hideFromLog';
 
 // Out of sight whichever way the phone is held: it may be turned while the panel is closed.
 const belowScreen = () => {
@@ -240,7 +241,7 @@ const BrowseScreen = ({
 
         if (!result.hasMore) setHasMore(false);
       } catch (err) {
-        console.error('Error loading worksScreen:', err);
+        console.error('Error loading worksScreen:', forLog(err));
         if (mine !== latestLoad.current) return;
         if (reset) {
           setError(err);

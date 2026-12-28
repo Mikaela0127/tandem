@@ -3,6 +3,7 @@ import { Platform } from 'react-native';
 import RNFS from 'react-native-fs';
 import JSZip from 'jszip';
 import { database } from './DatabaseManager';
+import { forLog } from '../web/hideFromLog';
 import { bytesToBase64, CHUNK_BYTES, readBytes, writeBytes } from './fileChunks';
 import {
   checkClosedCleanly,
@@ -52,7 +53,7 @@ async function reopenDb() {
   try {
     await database.open();
   } catch (reopenError) {
-    console.error('Failed to reopen database:', reopenError);
+    console.error('Failed to reopen database:', forLog(reopenError));
   }
 }
 
@@ -233,7 +234,7 @@ async function exportBackupNow() {
     return outputPath;
   } catch (error) {
     if (part) await RNFS.unlink(part).catch(() => {});
-    console.error('Backup export failed:', error);
+    console.error('Backup export failed:', forLog(error));
     throw error;
   } finally {
     await RNFS.unlink(dbCopy).catch(() => {});
@@ -346,10 +347,10 @@ async function importBackupNow(zipPath) {
       database.recheckInterruptedRestore();
       throw needsRestart(error);
     }
-    await discardRestore().catch(e => console.error('Could not clear up after the restore:', e));
+    await discardRestore().catch(e => console.error('Could not clear up after the restore:', forLog(e)));
     return true;
   } catch (error) {
-    console.error('Backup import failed:', error);
+    console.error('Backup import failed:', forLog(error));
     throw error;
   }
 }

@@ -1,12 +1,32 @@
 import { fetchKudoAuthenticityToken } from '../account/fetchAuthenticityToken';
-import { getCredsToken } from '../../storage/Credentials';
+import { getCredsToken, getLastLogin } from '../../storage/Credentials';
 import { AO3_USER_AGENT } from '../userAgent';
 import { pacedFetch } from '../pacedFetch';
+import { Ao3Refusal, errorOn, evenAtLimit, isPageOf, noticeIn } from './ao3Answer';
+import { forLog } from '../hideFromLog';
 
-export default async function sendKudo(workId) {
+// AO3 says what has become of kudos under the text, at the anchor it leads to (kudos_controller.rb). Only the part
+// from there on is AO3's: the text above it can be long, and hold such words and boxes as well.
+const atKudos = html => {
+  const start = html.lastIndexOf('id="kudos_message"');
+  return start < 0 ? '' : html.slice(start);
+};
+
+// AO3 counts the kudos of a reader who is logged in by the account, and those of guests by their network (kudo.rb).
+export const isLoggedIn = async () => Boolean(await getLastLogin());
+
+/**
+ * @param {object} [options]
+ * @param {boolean} [options.asMember] - Send nothing unless AO3 shows the work to a reader who is logged in. In another
+ *   network it would count the kudos of a guest a second time, and nobody can take them back.
+ * @returns {Promise<'sent'|'before'|'given'|false>} `'before'` if this reader has left kudos on the work already,
+ *   `'given'` if AO3 does not say whether these are the first, false if the answer is no page of the work. AO3's other
+ *   refusals are thrown (Ao3Refusal).
+ */
+export default async function sendKudo(workId, { asMember = false } = {}) {
   try {
-    // Get the authenticity token
-    const authenticityToken = await fetchKudoAuthenticityToken(workId);
+    // Nor from anyone who has logged in on this phone: once AO3 has ended the login, it would take them without a name.
+    const authenticityToken = await fetchKudoAuthenticityToken(workId, { asMember: asMember || (await isLoggedIn()) });
 
     // Prepare the form data
     const formData = new FormData();
@@ -31,7 +51,7 @@ export default async function sendKudo(workId) {
         // iOS adds this to the stored cookies: without a token it would spoil the session among them.
         ...(token && { Cookie: `user_credentials=1; _otwarchive_session=${token}` }),
       },
-    });
+    }).catch(evenAtLimit(url => isPageOf(workId, url)));
 
     if (!response.ok) {
       throw new Error(
@@ -39,26 +59,23 @@ export default async function sendKudo(workId) {
       );
     }
 
-    // Check if kudos was successful by examining the response
-    // AO3 typically redirects back to the work page after successful kudos
-    if (response.url.includes(`/works/${workId}`)) {
+    const html = await response.text();
+    const answer = atKudos(html);
+    const thanked = noticeIn(answer, 'kudos_notice') !== '';
+    const against = thanked ? '' : noticeIn(answer, 'kudos_error') || errorOn(html);
+    if (/already left kudos/i.test(against)) return 'before';
+    if (against) throw new Ao3Refusal(against);
+    // Some pages of the work have no room for the notice, such as the one that asks before a work for adults, and its
+    // limit on requests can keep the page back.
+    if (thanked || isPageOf(workId, response.url)) {
       console.log('Kudos sent successfully!');
-      return true;
-    }
-
-    const responseText = await response.text();
-    if (
-      responseText.includes('Thank you for leaving kudos!') ||
-      responseText.includes('already left kudos')
-    ) {
-      console.log('Kudos processed (may have already been given)');
-      return true;
+      return thanked ? 'sent' : 'given';
     }
 
     console.warn('Kudos request completed but success unclear', response.status);
     return false;
   } catch (error) {
-    console.error('Error sending kudos:', error);
+    if (!(error instanceof Ao3Refusal)) console.error('Error sending kudos:', forLog(error));
     throw error;
   }
 }

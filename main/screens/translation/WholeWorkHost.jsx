@@ -5,12 +5,14 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { AppState, DeviceEventEmitter, StyleSheet, View } from 'react-native';
 import { WebView } from 'react-native-webview';
-import { downloadChapter, isDownloaded } from '../../downloads/Downloader';
+import { downloadChapter, getDownloaded, isDownloaded } from '../../downloads/Downloader';
 import { fetchChapterWithTheme } from '../../web/worksScreen/fetchChapter';
 import { applyWordReplaceRules } from '../../reader/wordRules';
 import { positionScript } from '../../reader/positionScript';
 import { TRANSLATION_SCRIPT_BODY, translationCommandJs } from '../../reader/translationScript';
 import { idNow } from '../../storage/chapterIds';
+import { authorWish } from '../../translation/authorWishes';
+import { noteWish } from '../../translation/wishAnswers';
 import { hiddenFromScreenReader } from '../../utils/accessibility';
 import { attachWholeWorkHost, wholeWorkJobs } from './wholeWorkJobs';
 
@@ -35,6 +37,12 @@ if (window.ReactNativeWebView) {
   window.ReactNativeWebView.postMessage(JSON.stringify({ type: 'job-ready', key: TDM_CHAPTER_KEY }));
 }
 true;`;
+}
+
+// What the author says on a page against translating the work is known for all of it from then on.
+async function noteWishOn(page, workId, settingsDAO) {
+  const words = authorWish({ page });
+  if (words) await noteWish(workId, words, (await settingsDAO.getSettings()).isIncognitoMode === false);
 }
 
 // The page obeys only commands that carry its own key.
@@ -64,7 +72,9 @@ export default function WholeWorkHost({ workDAO, settingsDAO, theme }) {
       }
       const { settingsDAO: dao, theme: th } = depsRef.current;
       if (!dao) throw new Error('Settings are not ready');
-      const html = await applyWordReplaceRules(await fetchChapterWithTheme(workId, chapterId, th, dao));
+      const chapter = await fetchChapterWithTheme(workId, chapterId, th, dao);
+      await noteWishOn(chapter, workId, dao);
+      const html = await applyWordReplaceRules(chapter);
       stopIfCancelled();
       return new Promise((resolve, reject) => {
         pendingRef.current?.fail(new Error('Replaced'));
@@ -90,8 +100,20 @@ export default function WholeWorkHost({ workDAO, settingsDAO, theme }) {
         setPage({ key, html: withPagePolicy(html), js: pageScript(key) });
       });
     };
+    const lookInto = async (workId, chapterIds) => {
+      for (const id of new Set(chapterIds)) {
+        try {
+          if (!(await isDownloaded(workId, id))) continue;
+          const [html] = await getDownloaded(workId, id);
+          await noteWishOn(html, workId, depsRef.current.settingsDAO);
+        } catch {
+          // Its page is looked at again before it is sent.
+        }
+      }
+    };
     const detach = attachWholeWorkHost({
       segments,
+      lookInto,
       get workDAO() {
         return depsRef.current.workDAO;
       },

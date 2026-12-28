@@ -54,6 +54,12 @@ export const SEARCH_FORMS = [
   one('excludedRatings', ['Explicit', 'Mature'], 'excluded_tag_names', 'Explicit,Mature'),
   one('excludedWarnings', ['Major Character Death'], 'excluded_tag_names', 'Major Character Death'),
   [
+    'an excluded warning that AO3 shows under another name than its tag has',
+    { excludedWarnings: ['Creator Chose Not To Use Archive Warnings'] },
+    null,
+    { 'work_search[excluded_tag_names]': 'Choose Not To Use Archive Warnings', ...SORT },
+  ],
+  [
     'excluded tags, ratings and warnings',
     {
       excludedFandoms: [tag('A')],
@@ -65,6 +71,22 @@ export const SEARCH_FORMS = [
     },
     null,
     { 'work_search[excluded_tag_names]': 'A,B,C/D,E,Explicit,Major Character Death', ...SORT },
+  ],
+  // AO3 takes only the plain comma for the end of a name, and allows neither of the others in one.
+  [
+    'tags typed as one, with the commas of a Chinese or Japanese keyboard',
+    {
+      canonicalTagName: 'A、B', title: 'C，D', creator: 'E、F',
+      additionalTags: ['甜，虐'], excludedCharacters: [tag('甲、 乙')], excludedAdditionalTags: ['丙,丁，'],
+    },
+    'A、B',
+    {
+      'work_search[title]': 'C，D',
+      'work_search[creators]': 'E、F',
+      'work_search[freeform_names]': '甜,虐',
+      'work_search[excluded_tag_names]': '甲,乙,丙,丁',
+      ...SORT,
+    },
   ],
   ['a canonical tag', { canonicalTagName: '斗罗大陆 | Douluo Dalu' }, '斗罗大陆 | Douluo Dalu', SORT],
   [
@@ -105,7 +127,7 @@ export const SEARCH_FORMS = [
   ],
 ];
 
-// As presets of the first versions were saved.
+// As presets of older versions were saved.
 export const OLD_FORMS = [
   [
     'tags as plain strings',
@@ -124,5 +146,11 @@ export const OLD_FORMS = [
     { canonicalTagName: 'A', excludedTags: ['B', 'C'] },
     'A',
     { 'work_search[excluded_tag_names]': 'B,C', ...SORT },
+  ],
+  [
+    'excluded ratings and warnings among the excluded tags, where the form had put them',
+    { canonicalTagName: 'A', excludedAdditionalTags: ['B', 'Explicit', 'Creator Chose Not To Use Archive Warnings'] },
+    'A',
+    { 'work_search[excluded_tag_names]': 'B,Explicit,Choose Not To Use Archive Warnings', ...SORT },
   ],
 ];

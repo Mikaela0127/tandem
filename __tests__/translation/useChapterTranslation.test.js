@@ -27,6 +27,7 @@ jest.mock('react-native-toast-message', () => ({ show: jest.fn() }));
 jest.mock('@react-navigation/native', () => {
   const { useEffect } = require('react');
   return {
+    useIsFocused: () => true,
     useNavigation: () => mockNavigation,
     // Runs on mount like the real one; a test calls mockFocus.current() to come back to
     // the screen.
@@ -84,7 +85,9 @@ import { loadReaderPrefs, updateReaderPrefs } from '../../main/translation/reade
 import { loadTranslationSettings } from '../../main/translation/configStore';
 import { glossaryStore, workContext } from '../../main/screens/translation/glossaryShared';
 
-const mockNavigation = { navigate: jest.fn() };
+let mockNavigation;
+// Another one for each test: how the switch was turned is known until the app is ended.
+let work = 6;
 const mockFocus = { current: null };
 
 const t = key => key;
@@ -107,7 +110,7 @@ function prefs(on) {
     mode: 'bilingual',
     style: 'plain',
     costThreshold: { USD: 0.1, CNY: 0.7 },
-    works: on ? { 7: true } : {},
+    works: on ? { [work]: true } : {},
   };
 }
 
@@ -161,7 +164,7 @@ function Harness(props) {
 }
 
 const reader = props =>
-  React.createElement(Harness, { webViewRef, workId: 7, chapterID: 11, chapterKey: '7:11', workTitle: 'Work', workDAO, theme, t, ...props });
+  React.createElement(Harness, { webViewRef, workId: work, chapterID: 11, chapterKey: `${work}:11`, workTitle: 'Work', workDAO, isIncognitoMode: false, theme, t, ...props });
 
 async function mount() {
   await act(async () => {
@@ -217,6 +220,8 @@ beforeAll(() => {
 
 beforeEach(() => {
   jest.clearAllMocks();
+  mockNavigation = { navigate: jest.fn() };
+  work += 1;
   sessions = [];
   createReaderSession.mockImplementation(() => {
     const s = fakeSession();
@@ -297,7 +302,7 @@ describe('coming back to the reader', () => {
     await focus();
     expect(sessions).toHaveLength(2);
     expect(sessions[0].resume).not.toHaveBeenCalled();
-    expect(createReaderSession.mock.calls[1][0].key).toBe('7/11/zh-Hant');
+    expect(createReaderSession.mock.calls[1][0].key).toBe(`${work}/11/zh-Hant`);
   });
 
   it('stops the session when the active configuration was removed', async () => {
@@ -398,7 +403,7 @@ describe('a work that is not in English', () => {
     await opened(kind, 'Русский');
     let time = 0;
     const clock = jest.spyOn(Date, 'now').mockImplementation(() => (time += 1000)); // a sheet takes no tap at once
-    const page = (type, seg) => act(async () => hook.onMessage({ type, seg, key: '7:11' }));
+    const page = (type, seg) => act(async () => hook.onMessage({ type, seg, key: `${work}:11` }));
     const press = label => act(async () => pressable(label).props.onPress());
     await page('tr:retry', 1);
     await page('tr:stale', 2);
@@ -535,7 +540,7 @@ describe('a translation that the reader has stopped', () => {
     await mount();
     await pageReady();
     await act(async () => sessions[0].stop());
-    await rerender({ chapterID: 12, chapterKey: '7:12' });
+    await rerender({ chapterID: 12, chapterKey: `${work}:12` });
     await pageReady();
     expect(sessions).toHaveLength(2);
     expect(sessions[1].stop).not.toHaveBeenCalled();
@@ -607,6 +612,51 @@ describe('overlapping starts', () => {
   });
 });
 
+// What the reader has tapped since is newer than what was stored.
+describe('a tap before the preferences have been read', () => {
+  it.each([[true, false], [false, true]])('switched on: %s, stored: %s', async (on, stored) => {
+    const reading = deferred();
+    loadReaderPrefs.mockImplementationOnce(() => reading.promise);
+    await mount();
+    await pageReady();
+    for (let i = 0; i < (on ? 1 : 2); i++) {
+      await act(async () => hook.keys[0].run());
+      await flush();
+    }
+    reading.resolve(prefs(stored));
+    await flush();
+    expect(hook.button.props.accessibilityState).toEqual({ selected: on });
+    expect(sessions).toHaveLength(1);
+    expect(sessions[0].dispose).toHaveBeenCalledTimes(on ? 0 : 1);
+  });
+
+  it.each([['mode', 'translation'], ['style', 'bar']])('counts for the %s, and only for that', async (what, chosen) => {
+    const stored = { ...prefs(true), mode: 'original', style: 'muted' };
+    const reading = deferred();
+    loadReaderPrefs.mockImplementationOnce(() => reading.promise);
+    await mount();
+    await pageReady();
+    await act(async () => pressable(`translation_reader_${what}_${chosen}`).props.onPress());
+    reading.resolve({ ...stored });
+    await flush();
+    const wanted = { mode: 'original', style: 'muted', [what]: chosen };
+    const checked = () =>
+      renderer.root
+        .findAll(n => n.type === 'TouchableOpacity' && n.props.accessibilityState?.checked)
+        .map(n => n.findByType('Text').props.children);
+    // In the menu, on the page and in the store.
+    expect(checked()).toEqual([`translation_reader_mode_${wanted.mode}`, `translation_reader_style_${wanted.style}`]);
+    const commands = webViewRef.current.injectJavaScript.mock.calls.map(([command]) => JSON.parse(command));
+    expect(commands.filter(({ cmd }) => cmd === 'init')).toEqual([expect.objectContaining(wanted)]);
+    updateReaderPrefs.mock.calls.forEach(([change]) => change(stored));
+    expect(stored).toMatchObject(wanted);
+    // When they are read again, another reader can have chosen since.
+    loadReaderPrefs.mockResolvedValue(prefs(true));
+    await rerender({ t: key => t(key) });
+    expect(checked()).toEqual(['translation_reader_mode_bilingual', 'translation_reader_style_plain']);
+  });
+});
+
 describe('storage failures', () => {
   it('turning translation on still starts when the switch cannot be saved', async () => {
     loadReaderPrefs.mockResolvedValue(prefs(false));
@@ -652,9 +702,9 @@ describe('the glossary', () => {
     await act(async () => {
       await pressable('glossary_title').props.onPress();
     });
-    expect(workContext).toHaveBeenCalledWith(workDAO, 7, 'Work');
+    expect(workContext).toHaveBeenCalledWith(workDAO, work, 'Work');
     expect(mockNavigation.navigate).toHaveBeenCalledWith('GlossaryList', {
-      workId: '7',
+      workId: String(work),
       workTitle: 'Work',
       tags: ['Fandom A'],
     });
@@ -673,7 +723,7 @@ describe('the glossary', () => {
       await mount();
       await pageReady();
       await act(async () => {
-        hook.onMessage({ type: 'tr:longpress', key: '7:11', seg: 2 });
+        hook.onMessage({ type: 'tr:longpress', key: `${work}:11`, seg: 2 });
       });
       now += 1000;
       await act(async () => {
@@ -702,7 +752,7 @@ describe('the glossary', () => {
   ])('a name that is in the list already (%s) gets the new translation, not a second entry', async (_name, old) => {
     const store = new GlossaryStore(nodeDb());
     await store.ensureSchema();
-    const id = await store.createGlossary({ name: 'Work', scope: 'work', scopeKey: '7' });
+    const id = await store.createGlossary({ name: 'Work', scope: 'work', scopeKey: String(work) });
     await store.addEntry(id, { target: '黑利', kind: 'name', ...old });
     glossaryStore.mockResolvedValue(store);
     let now = 1_000_000;
@@ -710,7 +760,7 @@ describe('the glossary', () => {
     try {
       await mount();
       await pageReady();
-      await act(async () => hook.onMessage({ type: 'tr:longpress', key: '7:11', seg: 2 }));
+      await act(async () => hook.onMessage({ type: 'tr:longpress', key: `${work}:11`, seg: 2 }));
       now += 1000;
       await act(async () => pressable('glossary_reader_add').props.onPress());
       const field = label => renderer.root.findByProps({ accessibilityLabel: label });

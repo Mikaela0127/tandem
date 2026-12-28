@@ -118,6 +118,7 @@ import {JSErrorScreen} from "./screens/JSErrorScreen";
 import { deleteOldTemporaryBackups, finishInterruptedRestore } from './storage/Backups';
 import { processQueue } from './downloads/DownloadManager';
 import { finishInterruptedLogout } from './web/account/logout';
+import { forLog } from './web/hideFromLog';
 
 export const AppContext = createContext();
 const Stack = createNativeStackNavigator();
@@ -919,7 +920,7 @@ const App = () => {
           PermissionsAndroid.PERMISSIONS.POST_NOTIFICATIONS,
         );
       } catch (err) {
-        console.error(err);
+        console.error(forLog(err));
       }
     }
 
@@ -960,7 +961,7 @@ const App = () => {
       // Chapters that were still waiting when the app was ended show as being downloaded.
       processQueue();
     } catch (error) {
-      console.error('Error initializing app:', error);
+      console.error('Error initializing app:', forLog(error));
       Alert.alert(i18n.t('general_error'), i18n.t('app_init_failed'));
     } finally {
       setLoading(false);

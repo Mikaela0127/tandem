@@ -15,7 +15,8 @@
 //   answered after BULK_TIMEOUT_MS is given up, so one stuck request (a hidden
 //   WebView nobody can see, for example) cannot hold up every later one. A caller
 //   that cancels (its `signal` fires) before its request is sent is dropped from
-//   the queue without reaching AO3.
+//   the queue without reaching AO3. A request whose answer calls for another one
+//   (followUp) keeps its turn for that: all of this holds for the second, too.
 //
 // Gaps and pauses run on an elapsed clock that never goes backwards, so a wall
 // clock set back cannot stretch them.
@@ -58,6 +59,16 @@ export class RequestTimeoutError extends Error {
     this.url = url;
   }
 }
+
+class FollowUp {
+  constructor(task) {
+    this.task = task;
+  }
+}
+
+// What a bulk task returns when AO3 has to be asked once more for the same thing: `task` runs next, before
+// the rest of the queue, and its answer is the answer.
+export const followUp = task => new FollowUp(task);
 
 // How long AO3 asked us to wait, from a Retry-After value (seconds or an HTTP
 // date). Missing or unreadable values get DEFAULT_BLOCK_MS.
@@ -135,6 +146,9 @@ export function createPacer({
       const error = new RateLimitedError(at, url);
       // This request's 429 began the pause and onBlocked has told the reader.
       error.startedPause = Boolean(starts && onBlocked);
+      // Where AO3 had led it by then. A redirect counts as a request of its own: AO3 can have done what was asked
+      // for, and have refused only the page that comes after it.
+      error.landedOn = err?.response?.url;
       throw error;
     }
   }
@@ -219,7 +233,10 @@ export function createPacer({
       if (waitLeft() > 0) return Promise.reject(new RateLimitedError(retryAt(), url));
       return attempt(task, url, onBlocked);
     }
-    const turn = bulkTail.then(() => bulkAttempts(task, url, onBlocked, signal));
+    const send = next => bulkAttempts(next, url, onBlocked, signal);
+    const turn = bulkTail
+      .then(() => send(task))
+      .then(answer => (answer instanceof FollowUp ? send(answer.task) : answer));
     bulkTail = turn.catch(() => {});
     return turn;
   }

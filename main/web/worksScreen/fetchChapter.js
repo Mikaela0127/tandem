@@ -4,30 +4,65 @@ import { readerTheme } from '../../reader/papers';
 import { loadedReaderSettings } from '../../reader/readerSettings';
 import { fontWait, pageTypeCss, typeStyles } from '../../reader/typeCss';
 import { getDownloaded, isDownloaded } from '../../downloads/Downloader';
+import { looksSignedIn } from '../account/staleLogin';
 import getUrl from '../requestManager';
+import { hidesCreatorStyles, noteCreatorStyles } from './creatorStyles';
+import { fetchChapters } from './fetchChapters';
+import { readOnce } from './readOnce';
 import { closeColumns, escapeStyleText, sanitizeStoredHtml, serializeElement } from './serializeHtml';
+import { linkSeriesAsReader } from './seriesLinks';
 
 let DomParser = require('react-native-html-parser').DOMParser;
 
+// The number of chapters on the page of a work that has one: "1/1", "1/?".
+const ONE_POSTED = /<dd class="chapters">\s*1\s*\//;
+
 export async function fetchChapter(workId, chapterId, noWebview = false, signal) {
-  const load = async path => {
-    const url = `https://archiveofourown.org/works/${workId}${path}?view_adult=true`;
-    console.log(`Fetching chapter from: ${url}`);
-    const page = closeColumns(await getUrl(url, noWebview, { bulk: noWebview, signal }));
-    return new DomParser().parseFromString(page, 'text/html');
+  const read = readOnce(html => new DomParser().parseFromString(closeColumns(html), 'text/html'));
+  // With the session AO3 follows the account by itself; a guest has to say it.
+  const guestStyle = noWebview && (await hidesCreatorStyles()) ? '&style=disable' : '';
+
+  let guestsPage;
+  // Without an id: from the work's own page.
+  const load = async id => {
+    const url = `https://archiveofourown.org/works/${workId}${id ? `/chapters/${id}` : ''}?view_adult=true`;
+    console.log('Fetching a chapter');
+    // Without an id a guest is given the whole work (quietWork.js): with a second chapter that is too much.
+    const guest = {
+      url: `${url}${id ? '' : '&view_full_work=true'}${guestStyle}`,
+      isEnough: html => {
+        const isEnough = (!!id || ONE_POSTED.test(html)) && !!read(html)?.getElementById('workskin');
+        // On iOS it can be the reader's all the same (requestManager.js).
+        if (isEnough && !looksSignedIn(html)) guestsPage = read(html);
+        return isEnough;
+      },
+    };
+    const html = await getUrl(url, noWebview, { bulk: noWebview, signal, guest });
+    if (!noWebview) await noteCreatorStyles(html);
+    return read(html);
   };
 
   // A one-shot has no chapter id: fetchWork gives its chapter the negated work id.
   const isOnly = !chapterId || String(chapterId).replace('-', '') === String(workId);
-  let doc = await load(isOnly ? '' : `/chapters/${chapterId}`);
+  let doc;
+  let menu;
+  try {
+    doc = await load(isOnly ? null : chapterId);
+    menu = idsInMenu(doc);
+  } catch (error) {
+    // All of a work that has grown since can take longer than ky waits, at each try: its index names the chapters.
+    if (!isOnly || !noWebview || error?.name !== 'TimeoutError') throw error;
+    menu = (await fetchChapters(workId, true, () => true, signal)).map(({ id }) => id);
+  }
 
-  // The work can have more chapters by now, and its own page shows the first one. If the author has put
-  // that one before the only one of then, the chapter is the oldest.
-  const ids = idsInMenu(doc);
+  // The work can have more chapters by now, and its own page shows the first one, or all of them to an account that
+  // sees whole works. If the author has put that one before the only one of then, the chapter is the oldest.
+  const ids = menu.length ? menu : idsOnPage(doc);
+  const isWhole = !menu.length && ids.length > 1;
   const oldest = Math.min(...ids);
-  if (isOnly && ids.length && ids[0] !== oldest) doc = await load(`/chapters/${oldest}`);
-  // For a chapter that the author has taken away AO3 leads to the first one, too.
-  if (!isOnly && ids.length && !ids.includes(Number(chapterId))) return null;
+  if (isOnly && ids.length && (!doc || isWhole || ids[0] !== oldest)) doc = await load(oldest);
+  // For a chapter that the author has taken away AO3 leads to the work's own page, too.
+  if (!isOnly && (ids.length ? !ids.includes(Number(chapterId)) : isWithoutParts(doc))) return null;
 
   const chapterDiv = pickChapterBody(doc);
 
@@ -35,6 +70,8 @@ export async function fetchChapter(workId, chapterId, noWebview = false, signal)
     console.log('No chapter content found');
     return null;
   }
+
+  if (doc === guestsPage) await linkSeriesAsReader(doc, workId, signal);
 
   let cssStyles = '';
 
@@ -73,6 +110,20 @@ function idsInMenu(doc) {
   return Array.from(options, option => parseInt(option.getAttribute('value'), 10)).filter(id => id > 0);
 }
 
+// The chapters whose text is on the page: the title of each leads to its own address. Only AO3 gives ids, so nothing
+// that an author wrote is taken for one.
+function idsOnPage(doc) {
+  return Array.from(doc.getElementsByClassName('chapter', false))
+    .filter(part => /^chapter-\d+$/.test(part.getAttribute('id')))
+    .map(part => part.getElementsByClassName('title')[0]?.getElementsByTagName('a')[0]?.getAttribute('href'))
+    .map(address => Number(/\/chapters\/(\d+)/.exec(address)?.[1]))
+    .filter(id => id > 0);
+}
+
+// The own page of a work that is to have one chapter gives its text without an id. The heading of the text stands in a
+// part of its own on every page of a chapter.
+const isWithoutParts = doc => doc.getElementById('work')?.parentNode?.getAttribute?.('id') === 'chapters';
+
 const classesIn = css => new Set(Array.from(css.matchAll(/\.(-?[_a-z][\w-]*)/gi), ([, name]) => name));
 
 export async function fetchChapterWithTheme(workId, chapterId, currentTheme = null) {
@@ -80,7 +131,7 @@ export async function fetchChapterWithTheme(workId, chapterId, currentTheme = nu
   const isDL = await isDownloaded(workId, chapterId);
 
   if (isDL) {
-    console.log(`Using downloaded resource for chapter ${chapterId} on work ${workId}`);
+    console.log('Using the downloaded chapter');
   }
 
   const dataSource = isDL
@@ -94,7 +145,7 @@ export async function fetchChapterWithTheme(workId, chapterId, currentTheme = nu
 
   const completeHtml = await createCompleteHtml(chapterHtml, cssStyles, currentTheme);
 
-  console.log(`Successfully fetched content for work ${workId}`);
+  console.log('Successfully fetched the chapter');
 
   return completeHtml;
 }

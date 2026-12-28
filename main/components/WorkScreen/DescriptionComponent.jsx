@@ -143,7 +143,8 @@ export const WorkDescription = React.memo(({ work, currentTheme, jsonSettings, t
       </View>
 
       <Animated.View style={[styles.descriptionWrapper, animatedStyle]}>
-        {renderedContent}
+        {/* Not held to the box's height: iOS cuts the last line that fits off, instead of wrapping it. */}
+        <View style={styles.ownHeight}>{renderedContent}</View>
 
         {isActuallyTall && (
           <Animated.View
@@ -195,6 +196,12 @@ const styles = StyleSheet.create({
     width: '100%',
     overflow: 'hidden',
     position: 'relative',
+  },
+  ownHeight: {
+    position: 'absolute',
+    top: 0,
+    left: 0,
+    right: 0,
   },
   contentPadding: {
     paddingBottom: 10,

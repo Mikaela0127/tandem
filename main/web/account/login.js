@@ -16,6 +16,8 @@ import { RateLimitedError } from '../ao3Pace';
 import { noticeUnlessShown } from '../pauseNotice';
 import { cancelCookieSweep, forgetLogout, logoutStamp, resumeCookieSweep } from './logout';
 import { looksSignedIn, looksSignedOut } from './staleLogin';
+import { forLog } from '../hideFromLog';
+import { forgetUnrevealed } from '../memberWorks';
 
 export const handleLogin = async (username, password) => {
   const t = i18n.t;
@@ -44,7 +46,7 @@ export const handleLogin = async (username, password) => {
       throw t('screen_account_login_failed_invalid_creds_or_server_error');
     }
   } catch (error) {
-    console.error('Login error:', error);
+    console.error('Login error:', forLog(error));
     if (error instanceof RateLimitedError) noticeUnlessShown(error);
     throw t('screen_account_login_failed_generic');
   }
@@ -71,6 +73,8 @@ export async function keepLogin(sessionToken) {
     await deleteCredsToken().catch(() => {});
     throw error;
   }
+  // AO3 may show this account a work that it has hidden from the last one.
+  await forgetUnrevealed();
 }
 
 // AO3 takes an e-mail address, too, but its pages go by the name: it leads to that of the reader then.
@@ -154,7 +158,7 @@ export default async function login(username, password) {
     throw new Error(`Login failed: ${response.status} ${response.statusText}`);
   } catch (error) {
     if (error === 'already logged in.') stranded = true;
-    console.error('Login error:', error);
+    console.error('Login error:', forLog(error));
     throw error;
   } finally {
     // AO3 shows its form to nobody who is signed in: with its cookies left, every further try would fail.

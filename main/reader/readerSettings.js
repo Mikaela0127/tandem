@@ -5,6 +5,7 @@
 // value is checked when it is read or set: it reaches the page's CSS, and a backup can bring any.
 import { useSyncExternalStore } from 'react';
 import { getJsonSettings, updateJsonSettings } from '../storage/jsonSettings';
+import { forLog } from '../web/hideFromLog';
 
 const PLAIN_FACES = ['system', 'serif', 'kai'];
 export const FACES = [...PLAIN_FACES, 'file'];
@@ -16,17 +17,22 @@ export const RANGES = {
   size: { min: 0.5, max: 3, step: 0.1 },
   line: { min: 1.3, max: 2.2, step: 0.1 },
   para: { min: 0, max: 2, step: 0.2 },
+  // Of the first line of a paragraph, in em.
+  indent: { min: 0, max: 4, step: 0.5 },
+  // More room between the letters, in hundredths of an em.
+  letters: { min: 0, max: 20, step: 1 },
 };
 
 const oneOf = (list, fallback) => value => list.includes(value) ? value : fallback;
 const flag = fallback => value => typeof value === 'boolean' ? value : fallback;
 const text = fallback => value => typeof value === 'string' && value !== '' ? value : fallback;
 const number = (name, fallback) => value => {
-  const { min, max } = RANGES[name];
+  const { min, max, step } = RANGES[name];
   // Nothing at all would count as 0.
   const given = value === null || value === '' ? NaN : Number(value);
   if (!Number.isFinite(given)) return fallback;
-  return Math.round(Math.min(max, Math.max(min, given)) * 10) / 10;
+  const parts = step < 1 ? 10 : 1;
+  return Math.round(Math.min(max, Math.max(min, given)) * parts) / parts;
 };
 
 // Each value: where it is kept, and the check that also names what it is without one.
@@ -42,6 +48,8 @@ const VALUES = {
   plainFace: { key: 'readerFace', check: oneOf(PLAIN_FACES, 'system') },
   line: { key: 'readerLine', check: number('line', 1.6) },
   para: { key: 'readerPara', check: number('para', 1) },
+  indent: { key: 'readerIndent', check: number('indent', 0) },
+  letters: { key: 'readerLetters', check: number('letters', 0) },
   margin: { key: 'readerMargin', check: oneOf(MARGINS, 'normal') },
   // One for the light theme of the app and one for its dark ones.
   paperLight: { key: 'readerPaperLight', check: oneOf(PAPERS, 'app') },
@@ -62,6 +70,8 @@ export const TEXT_DEFAULTS = Object.freeze({
   face: DEFAULTS.face,
   line: DEFAULTS.line,
   para: DEFAULTS.para,
+  indent: DEFAULTS.indent,
+  letters: DEFAULTS.letters,
   margin: DEFAULTS.margin,
 });
 
@@ -125,7 +135,7 @@ async function write({ row, json }) {
     if (Object.keys(json).length > 0) await updateJsonSettings(json);
     return true;
   } catch (error) {
-    console.error('Error saving the reader settings:', error);
+    console.error('Error saving the reader settings:', forLog(error));
     return false;
   }
 }

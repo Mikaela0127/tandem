@@ -46,6 +46,7 @@ import { useNavigation } from '@react-navigation/native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { DEFAULT_CATEGORY, loadCategories } from '../../storage/categories';
 import BackButton from '../../components/common/BackButton';
+import { forLog } from '../../web/hideFromLog';
 
 const PreferencesScreen = ({ route }) => {
   const {
@@ -132,7 +133,7 @@ const PreferencesScreen = ({ route }) => {
         setSyncBookmarksToLibraryCategory(jsonSettings.bookmarksCategory);
       }
     } catch (error) {
-      console.error('Error loading settings:', error);
+      console.error('Error loading settings:', forLog(error));
     }
   };
 
@@ -140,7 +141,7 @@ const PreferencesScreen = ({ route }) => {
     try {
       await settingsDAO.updateSettings(newSettings);
     } catch (error) {
-      console.error('Error saving DB settings:', error);
+      console.error('Error saving DB settings:', forLog(error));
     }
   };
 
@@ -314,12 +315,14 @@ const PreferencesScreen = ({ route }) => {
     </head>
     <body>
       <div id="workskin">
-        <h1>${t('screen_preferences_sample_title')}</h1>
-        <p>${t('screen_preferences_sample_text')}</p>
-        <blockquote>
-          <p>${t('screen_preferences_sample_blockquotes')}</p>
-        </blockquote>
-        <p>${t('screen_preferences_sample_end')}</p>
+        <div class="userstuff">
+          <h1>${t('screen_preferences_sample_title')}</h1>
+          <p>${t('screen_preferences_sample_text')}</p>
+          <blockquote>
+            <p>${t('screen_preferences_sample_blockquotes')}</p>
+          </blockquote>
+          <p>${t('screen_preferences_sample_end')}</p>
+        </div>
       </div>
     </body>
     </html>

@@ -18,7 +18,8 @@ export class SettingsDAO {
 
   /**
    * Retrieves the application settings from the storage.
-   * If no settings exist, it returns a default Settings object.
+   * If no settings exist, it returns a default Settings object. So it does if they cannot be read,
+   * but with null for incognito mode: it can be on.
    * @returns {Promise<Settings>} The application settings.
    */
   async getSettings() {
@@ -31,13 +32,12 @@ export class SettingsDAO {
         data.isIncognitoMode = Boolean(data.isIncognitoMode);
         data.useCustomSize = Boolean(data.useCustomSize);
         data.useCustomFont = Boolean(data.useCustomFont);
-        console.log(data);
         return new Settings(data);
       }
       return new Settings({});
     } catch (error) {
       console.error('Error getting settings:', error);
-      return new Settings({});
+      return new Settings({ isIncognitoMode: null });
     }
   }
 

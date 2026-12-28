@@ -13,6 +13,12 @@
 // value or a text can look like an attribute.
 export const OWN_LOOK = 'data-tdm-own';
 
+// Two more marks for the text settings, of what their CSS (reader/typeCss.js) cannot see. A paragraph that
+// begins without an indent: "spaces" where the author has made one with spaces, which a translation loses.
+export const FLUSH = 'data-tdm-flush';
+// An element with letters that join, as those of Arabic do: room between them would tear the words apart.
+export const JOINED = 'data-tdm-joined';
+
 const ALLOWED_ELEMENTS = new Set([
   'a', 'abbr', 'acronym', 'address', 'b', 'big', 'blockquote', 'br', 'caption',
   'center', 'cite', 'code', 'col', 'colgroup', 'dd', 'del', 'details', 'dfn', 'div',
@@ -116,6 +122,58 @@ function attributeValue(element, wanted) {
   return null;
 }
 
+// Wide spaces, or some that do not collapse. A single one of these is left over from a word processor.
+const AUTHORS_INDENT = /^[\s\u200b]*?(?:[\u2000-\u2003\u3000]|\u00a0[ \t\r\n]*\u00a0)/;
+const VISIBLE = /[^\s\u200b-\u200f\u2060]/;
+
+// Dividers have none of this: letters, but for those of "xXx", "oOo" and "ーーー", numbers, and the signs of speech.
+const SAID = /(?![xXoOー])\p{L}|[\p{N}"'«»\u2018-\u201f‹›「-』\u301d-\u301f＂＇!?¡¿‽！？]/u;
+const DOT = /[.\u2025\u2026\u3002\u30fb]/;
+const LINE = /[-\u2010-\u2015ー]|(?:[xXoO]\s*){3}/;
+const OTHER_SIGN = /[^\s\u200b-\u200f\u2060xXoOー.\u2025\u2026\u3002\u30fb\-\u2010-\u2015]/;
+// "……" and "——……" are silences.
+const isDivider = text => !SAID.test(text) && (OTHER_SIGN.test(text) || (LINE.test(text) && !DOT.test(text)));
+
+const APART = new Set(['li', 'dt', 'dd', 'table', 'figure']);
+const ALIGNED = new Set(['left', 'justify', 'right', 'center', 'middle']);
+
+// In a list, a table or a figure, in the middle, or at the side where lines end. The nearest element that says
+// so counts.
+function standsApart(paragraph) {
+  let align;
+  let direction;
+  for (let node = paragraph; node?.nodeType === 1; node = node.parentNode) {
+    const tag = String(node.tagName).toLowerCase();
+    if (APART.has(tag)) return true;
+    // Browsers heed the attribute on these.
+    const given = tag === 'p' || tag === 'div' ? attributeValue(node, 'align')?.toLowerCase() : tag;
+    if (!align && ALIGNED.has(given)) align = given;
+    direction ||= attributeValue(node, 'dir')?.toLowerCase();
+  }
+  return align === 'center' || align === 'middle' || align === (direction === 'rtl' ? 'left' : 'right');
+}
+
+function flushMark(paragraph) {
+  if (standsApart(paragraph)) return ` ${FLUSH}=""`;
+  const text = paragraph.textContent;
+  if (AUTHORS_INDENT.test(text)) return ` ${FLUSH}="spaces"`;
+  const isFlush = VISIBLE.test(text) ? isDivider(text) : paragraph.getElementsByTagName('img').length > 0;
+  return isFlush ? ` ${FLUSH}=""` : '';
+}
+
+// Arabic, Syriac, N'Ko, Mandaic, Mongolian, Phags-pa, Rohingya and Adlam; and Devanagari, Bengali and Gurmukhi,
+// whose letters hang on one line. One alone joins nothing: faces like "٩(ˊᗜˋ*)و" have such.
+const JOINED_LETTERS =
+  /[\u0600-\u077f\u07c0-\u07ff\u0840-\u0a7f\u1800-\u18af\ua840-\ua87f\ua8e0-\ua8ff\ufb50-\ufdff\ufe70-\ufefc\u{10d00}-\u{10d3f}\u{1e900}-\u{1e95f}]{2}/u;
+
+function joinedMark(element) {
+  const children = element.childNodes || [];
+  for (let i = 0; i < children.length; i++) {
+    if (children[i].nodeType === 3 && JOINED_LETTERS.test(children[i].nodeValue)) return ` ${JOINED}=""`;
+  }
+  return '';
+}
+
 function mediaUrl(element) {
   let src = attributeValue(element, 'src');
   if (!src) {
@@ -165,7 +223,8 @@ export function serializeElement(element, named) {
     return serializeChildren(element, named);
   }
 
-  const open = `<${tag}${serializeAttributes(tag, element, named)}>`;
+  const marks = (tag === 'p' ? flushMark(element) : '') + joinedMark(element);
+  const open = `<${tag}${serializeAttributes(tag, element, named)}${marks}>`;
   if (VOID_ELEMENTS.has(tag)) return open;
   return `${open}${serializeChildren(element, named)}</${tag}>`;
 }

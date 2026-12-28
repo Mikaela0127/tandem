@@ -22,6 +22,7 @@ import { useNavigation } from '@react-navigation/native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import InAppBrowser from '../../utils/inAppBrowser';
 import BackButton from '../../components/common/BackButton';
+import { forLog } from '../../web/hideFromLog';
 
 export default function ReadLaterScreen({ route }) {
   const {
@@ -80,7 +81,7 @@ export default function ReadLaterScreen({ route }) {
       setentries(res?.works ?? []);
       setHasMore(!!res?.hasMore);
     } catch (error) {
-      console.error('Error loading marked for later entries:', error);
+      console.error('Error loading marked for later entries:', forLog(error));
       if (mine !== reading.current) return;
       setentries([]);
       setError(error);
@@ -105,7 +106,7 @@ export default function ReadLaterScreen({ route }) {
       setCurrentPage(nextPage);
       setHasMore(!!res?.hasMore);
     } catch (error) {
-      console.error('Error loading more bookmarks:', error);
+      console.error('Error loading more bookmarks:', forLog(error));
       if (mine === reading.current) setMoreError(error);
     } finally {
       if (mine === reading.current) setLoadingMore(false);

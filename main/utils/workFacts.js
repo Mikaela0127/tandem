@@ -4,6 +4,7 @@ import { isWorkComplete } from './workStatus';
 /** A work of one of AO3's lists as its card takes it (BookCard). */
 export const listedBook = (work, t) => ({
   id: work.id,
+  address: work.address,
   title: work.title,
   author: work.author,
   rating: work.rating,

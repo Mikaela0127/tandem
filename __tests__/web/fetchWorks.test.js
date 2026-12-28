@@ -6,9 +6,11 @@ import { fetchMarkedLater } from '../../main/web/other/markedLater';
 import { fetchUserWorks } from '../../main/web/user/userWorks';
 import { fetchWorkFromWorkID } from '../../main/web/worksScreen/fetchWork';
 import getUrl from '../../main/web/requestManager';
+import { fourSquareSymbols } from '../../main/utils/fourSquare';
 
 jest.mock('../../main/web/requestManager', () => ({ __esModule: true, default: jest.fn() }));
 jest.mock('../../main/web/pacedFetch', () => ({}));
+jest.mock('../../main/utils/currentSearch', () => ({}));
 jest.mock('../../main/web/userAgent', () => ({}));
 jest.mock('../../main/web/download/exportWork', () => ({ rememberDownloadLinks: () => {} }));
 jest.mock('../../main/downloads/DownloadManager', () => ({}));
@@ -56,6 +58,42 @@ test('AO3 leaves out what is zero', async () => {
   });
 });
 
+test.each([
+  ['3/10', 3, 10],
+  ['12/?', 12, '?'],
+  ['1,234/1,234', 1234, 1234],
+  ['<a href="/works/7/chapters/9">1,000</a>/?', 1000, '?'],
+])('how many chapters a work in a list has: %s', async (chapters, currentChapter, chapterCount) => {
+  getUrl.mockResolvedValueOnce(page('', `<dl class="stats"><dd class="chapters">${chapters}</dd></dl>`));
+  expect((await fetchFilteredWorks()).works).toMatchObject([{ currentChapter, chapterCount }]);
+});
+
+// What AO3 has in the place of tags that the account hides.
+test('a link that shows hidden tags is none of them', async () => {
+  const hidden = (type, words) =>
+    `<li class="${type}" id="work_7_category_${type}"><strong><a data-remote="true" href="/tags/show_hidden?creation_id=7&amp;creation_type=Work&amp;tag_type=${type}">${words}</a></strong></li>`;
+  const tags = `${hidden('warnings', 'Show warnings')}<li class="characters"><a class="tag" href="/tags/Tom/works">Tom</a></li>${hidden('freeforms', 'Show additional tags')}`;
+  const symbols = '<ul class="required-tags"><li><a><span class="warning-yes warnings" title="Major Character Death"></span></a></li></ul>';
+  const list = inside => getUrl.mockResolvedValueOnce(page('').replace('<ul class="tags commas"></ul>', inside));
+  list(`${symbols}<ul class="tags commas">${tags}</ul>`);
+  expect((await fetchFilteredWorks()).works).toMatchObject([{ tags: ['Winter', 'Tom'], warnings: [], warningStatus: 'Yes' }]);
+  // A tag can have the same name.
+  list('<ul class="tags commas"><li class="freeforms"><a class="tag" href="/tags/Show%20warnings/works">Show warnings</a></li></ul>');
+  expect((await fetchFilteredWorks()).works).toMatchObject([{ tags: ['Winter', 'Show warnings'] }]);
+});
+
+// TagsHelper#get_warnings_class: the sign is there for an account that hides the warnings, too.
+test.each([
+  ['warning-yes', 'yes'],
+  ['warning-choosenotto', 'unspecified'],
+  ['warning-no', null],
+])("the square of a work whose warnings are hidden, from AO3's sign: %s", async (sign, square) => {
+  const inside = `<ul class="required-tags"><li><a><span class="${sign} warnings" title="Any"></span></a></li></ul><ul class="tags commas"></ul>`;
+  getUrl.mockResolvedValueOnce(page('').replace('<ul class="tags commas"></ul>', inside));
+  const [work] = (await fetchFilteredWorks()).works;
+  expect([work.warnings, fourSquareSymbols(work).warnings]).toEqual([[], square]);
+});
+
 test('a work whose numbers AO3 does not show has none, and a bookmarked series only its own', async () => {
   expect(await numbers('')).toEqual({ kudos: '?', bookmarks: '?', hits: '?' });
   const series = '<dl class="stats"><dd>90,000</dd><dd>3</dd><dd class="bookmarks"><a href="#">310</a></dd></dl>';
@@ -73,6 +111,21 @@ test.each([
   const html = blurb('').replace('id="work_7" class="work blurb group"', `id="bookmark_5" class="bookmark blurb group ${what}"`);
   const doc = new DOMParser().parseFromString(`<ol>${html}</ol>`, 'text/html');
   expect(parseWorkElements([doc.getElementById('bookmark_5')])[0].id).toBe(id);
+});
+
+// Such a bookmark has a page on AO3 all the same, which its title leads to.
+test.each([
+  ['series-12 user-3', '/series/12', 'https://archiveofourown.org/series/12'],
+  ['external-work-12 user-3', '/external_works/12', 'https://archiveofourown.org/external_works/12'],
+  ['series-12', 'https://archiveofourown.org/series/12?page=2', 'https://archiveofourown.org/series/12'],
+  ['work-7', '/works/7', null],
+  ['series-12', 'https://example.org/series/12', null],
+  ['series-12', '//example.org/series/12', null],
+  ['series-12', '/series/12/../../users/logout', null],
+])('the page of a bookmark that is no work: %s with a link to %s', async (what, href, address) => {
+  const entry = page('').replace('id="work_7" class="work blurb group"', `id="bookmark_5" class="bookmark blurb group ${what}"`);
+  getUrl.mockResolvedValueOnce(entry.replace('href="/works/7"', `href="${href}"`));
+  expect((await fetchBookmarks(1)).works.map(work => work.address)).toEqual([address]);
 });
 
 describe('the author of a work', () => {

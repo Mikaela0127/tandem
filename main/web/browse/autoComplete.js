@@ -1,5 +1,4 @@
-import { ao3Pacer } from '../ao3Pace';
-import { showPauseNotice } from '../pauseNotice';
+import { pacedFetch } from '../pacedFetch';
 import { AO3_USER_AGENT } from '../userAgent';
 
 // Service for fetching autocomplete suggestions from AO3
@@ -45,26 +44,18 @@ export const fetchAutocompleteSuggestions = async (type, term) => {
         const kept = keptAnswer(url);
         if (kept) return kept;
         // Interactive, through ao3Pace: during a pause AO3 asked for it fails at once
-        // without reaching AO3, and a 429 here starts that pause.
-        const data = await ao3Pacer.run(async () => {
-            const response = await fetch(url, {
-                method: 'GET',
-                headers: {
-                    'Accept': 'application/json',
-                    'Content-Type': 'application/json',
-                    'User-Agent': AO3_USER_AGENT,
-                },
-            });
-
-            if (!response.ok) {
-                const error = new Error(`HTTP error! status: ${response.status}`);
-                error.status = response.status;
-                error.response = response;
-                throw error;
-            }
-
-            return response.json();
-        }, { url, onBlocked: showPauseNotice });
+        // without reaching AO3, and a 429 here starts that pause. Without an answer it is
+        // given up after a while, which Android itself never does.
+        const response = await pacedFetch(url, {
+            method: 'GET',
+            headers: {
+                'Accept': 'application/json',
+                'Content-Type': 'application/json',
+                'User-Agent': AO3_USER_AGENT,
+            },
+        });
+        if (!response.ok) throw new Error(`HTTP error! status: ${response.status}`);
+        const data = await response.json();
 
         // Ensure we return an array of objects with id and name properties
         if (!Array.isArray(data)) return [];

@@ -27,7 +27,6 @@ import BookDetailsModal from '../components/Library/BookDetailsModal';
 import { fetchWorkFromWorkID } from '../web/worksScreen/fetchWork';
 import { onlyChapterId } from '../storage/chapterIds';
 import { fetchChapterWithTheme } from '../web/worksScreen/fetchChapter';
-import sendKudo from '../web/other/kudoRequest';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { DEFAULT_CATEGORY, loadCategories } from '../storage/categories';
 import CategorySelectionModal from '../components/WorkScreen/CategorySelectionModal';
@@ -35,6 +34,7 @@ import Popover from '../components/common/Popover';
 import { confirmRemoval } from '../components/WorkScreen/confirmRemoval';
 import { markForLater } from '../web/other/markedLater';
 import Toast from 'react-native-toast-message';
+import { Ao3Refusal } from '../web/other/ao3Answer';
 import { bookmark } from '../web/other/bookmarks';
 import { askBookmarkVisibility } from '../web/other/bookmarkVisibility';
 import { normalizeWorkData } from '../storage/dao/WorkDAO';
@@ -55,6 +55,7 @@ import FourSquare from '../components/common/FourSquare';
 import { exportWork } from '../web/download/exportWork';
 import { RateLimitedError } from '../web/ao3Pace';
 import { noticeUnlessShown, showPauseNotice } from '../web/pauseNotice';
+import { forLog } from '../web/hideFromLog';
 import { backdropColor, dialogShadow, hairline, mono, radius } from '../utils/tokens';
 import { nextUp, READ_AT } from '../utils/readingProgress';
 import { factLines, hasProfile } from '../utils/workFacts';
@@ -66,6 +67,7 @@ import { saveAs } from '../utils/saveAs';
 import { PAGE_PADDING, useWideLayout } from '../utils/wideLayout';
 import { useContentWidth } from '../utils/shell';
 import { useDialogInsets } from '../utils/dialogInsets';
+import { useKudos } from '../utils/useKudos';
 import { useStillHere } from '../utils/useStillHere';
 import { StackActions, useFocusEffect, useNavigation } from '@react-navigation/native';
 import { WholeWorkDialog, WholeWorkStrip, useWholeWork } from './translation/WholeWorkPanel';
@@ -86,6 +88,7 @@ import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context'
 import InAppBrowser from '../utils/inAppBrowser';
 
 const NATIVE_DOWNLOAD_FORMATS = ['azw3', 'epub', 'mobi', 'pdf', 'html'];
+const TOAST_PLACE = { position: 'bottom', bottomOffset: 80 };
 
 // Under the work the heading of the chapters is a row of their list: see ChapterScroll.
 const CHAPTERS_HEADING = { id: 'heading' };
@@ -666,8 +669,7 @@ const ChapterInfoScreen = ({ route }) => {
   const [isDescriptionExpanded, setIsDescriptionExpanded] = useState(false);
   const [allTagsVisible, setAllTagsVisible] = useState(false);
   const [inLibrary, setInLibrary] = useState(false);
-  const [liked, setLiked] = useState(false);
-  const [likeLoading, setLikeLoading] = useState(false);
+  const { given: liked, sending: likeLoading, give: handleLike } = useKudos(workId, kudoHistoryDAO, { remembered: true, toast: TOAST_PLACE });
   const [isLoadingContinue, setIsLoadingContinue] = useState(false);
   const [categories, setCategories] = useState([DEFAULT_CATEGORY]);
   const [showCategoryModal, setShowCategoryModal] = useState(false);
@@ -709,8 +711,7 @@ const ChapterInfoScreen = ({ route }) => {
       type: type,
       text1: type === 'success' ? t('general_success') : t('general_error'),
       text2: message,
-      position: 'bottom',
-      bottomOffset: 80,
+      ...TOAST_PLACE,
     });
   };
   useEffect(() => {
@@ -765,7 +766,7 @@ const ChapterInfoScreen = ({ route }) => {
           : t('screen_work_toast_added_to_library');
       showToast(message, 'success');
     } catch (error) {
-      console.error('Error adding to library:', error);
+      console.error('Error adding to library:', forLog(error));
       showToast(t('screen_work_toast_failed_to_add_to_library'));
     }
   };
@@ -931,7 +932,7 @@ const ChapterInfoScreen = ({ route }) => {
         }
       }
     } catch (err) {
-      console.error('Error loading work data:', err);
+      console.error('Error loading work data:', forLog(err));
       if (err instanceof RateLimitedError) noticeUnlessShown(err);
       // The work is there, without the chapter that was asked for.
       else if (shown && (await stillHere())) showToast(t('screen_work_toast_failed_to_load_chapter'));
@@ -947,7 +948,7 @@ const ChapterInfoScreen = ({ route }) => {
         const isInLib = await libraryDAO.isInLibrary(workId);
         setInLibrary(isInLib);
       } catch (error) {
-        console.error('Error checking library status:', error);
+        console.error('Error checking library status:', forLog(error));
       }
     };
     checkLibraryStatus();
@@ -960,34 +961,6 @@ const ChapterInfoScreen = ({ route }) => {
       await showCategorySelection('add');
     }
   }, [inLibrary, workId, libraryDAO, work, categories]);
-
-  const handleLike = useCallback(async () => {
-    if (likeLoading) return;
-
-    setLikeLoading(true);
-    try {
-      const success = await sendKudo(workId);
-      if (success) {
-        setLiked(true);
-
-        const kudoEntry = {
-          workId: workId,
-          date: Date.now(),
-        };
-        await kudoHistoryDAO.add(kudoEntry);
-
-        showToast(t('screen_work_toast_kudo_sent'), 'success');
-      } else {
-        showToast(t('screen_work_toast_failed_to_send_kudo'));
-      }
-    } catch (error) {
-      console.error('Error sending kudo:', error);
-      showToast(t('screen_work_toast_failed_to_send_kudo'));
-      setLiked(false);
-    } finally {
-      setLikeLoading(false);
-    }
-  }, [workId, likeLoading, kudoHistoryDAO, t]);
 
   const handleOpenWebView = useCallback(() => {
     InAppBrowser.open('https://archiveofourown.org/works/' + workId, {
@@ -1028,7 +1001,7 @@ const ChapterInfoScreen = ({ route }) => {
       .catch(error => {
         // The notice of the pause is on show, and says when to try again.
         if (error instanceof RateLimitedError) return;
-        showToast(t('component_quick_actions_toast_bookmark_failed_title'));
+        showToast(error instanceof Ao3Refusal ? error.message : t('component_quick_actions_toast_bookmark_failed_title'));
       });
   };
 
@@ -1040,7 +1013,7 @@ const ChapterInfoScreen = ({ route }) => {
       })
       .catch(error => {
         if (error instanceof RateLimitedError) return;
-        showToast(t('component_quick_actions_toast_mark_later_failed_title'));
+        showToast(error instanceof Ao3Refusal ? error.message : t('component_quick_actions_toast_mark_later_failed_title'));
       });
   };
 
@@ -1109,7 +1082,7 @@ const ChapterInfoScreen = ({ route }) => {
           },
         });
       } catch (error) {
-        console.error('Error opening chapter reader:', error);
+        console.error('Error opening chapter reader:', forLog(error));
         if (error instanceof RateLimitedError) noticeUnlessShown(error);
         else showToast(t('screen_work_toast_failed_to_load_chapter'));
       }
@@ -1822,7 +1795,6 @@ const ChapterInfoScreen = ({ route }) => {
 
       const chapter = chapters[currentIndex];
       const chId = chapter.id;
-      console.log(chapter);
 
       const alreadyDownloaded = await isDownloaded(workId, chId);
 

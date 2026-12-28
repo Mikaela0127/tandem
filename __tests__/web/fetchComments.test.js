@@ -65,14 +65,14 @@ test('a failed request throws', async () => {
   expect(noticeUnlessShown).not.toHaveBeenCalled();
 });
 
-test("refused comments leave their status and address in the device's log, not the login session sent with them", async () => {
+test("refused comments leave their status in the device's log, not their address or the login session sent with them", async () => {
   const { console: device, lines } = deviceLog();
   console.error.mockImplementation(device.error);
   const error = refusedPage(404, 'https://archiveofourown.org/comments/show_comments?work_id=5&page=1');
   fail(error);
   await expect(load()).rejects.toBe(error);
-  expect(lines).toEqual([expect.stringContaining('status code 404: GET https://archiveofourown.org/comments')]);
-  expect(lines[0]).not.toContain(SESSION);
+  expect(lines).toEqual([expect.stringMatching(/Error fetching comments.*status code 404/)]);
+  for (const part of [SESSION, 'archiveofourown', 'work_id']) expect(lines[0]).not.toContain(part);
   expect(error.response.status).toBe(404);
 });
 

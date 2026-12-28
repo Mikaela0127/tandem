@@ -8,6 +8,37 @@ const COLUMNS = [
   'category', 'warningStatus', 'isCompleted', 'words',
 ];
 
+// A save is one transaction, for a work without its tags looks like one whose author wishes nothing.
+// None of its statements may count on the one before (see moveOnly in chapterIds.js), and none of them
+// can tell by the work itself whether the transaction still stands. So it begins with a tag that only
+// the transaction sees, and each of them asks for that one. Ids start at 1, and no name equals a blob.
+const BEGUN = "INSERT OR REPLACE INTO tags (id, name) VALUES (0, x'')";
+const STANDS = 'EXISTS (SELECT 1 FROM tags WHERE id = 0)';
+const DONE = 'DELETE FROM tags WHERE id = 0';
+
+const rowStatement = work => [
+  `UPDATE works SET ${COLUMNS.map(column => `${column} = ?`).join(', ')} WHERE id = ? AND ${STANDS}`,
+  [...COLUMNS.map(column => work[column]), work.id],
+];
+
+// For the tags or the warnings of a work: the names, and the table that links them to it, in this order.
+function nameStatements(workId, names, table, links, key) {
+  const statements = [[`DELETE FROM ${links} WHERE workId = ? AND ${STANDS}`, [workId]]];
+  for (const name of names) {
+    statements.push(
+      [
+        `INSERT INTO ${table} (name) SELECT ? WHERE NOT EXISTS (SELECT 1 FROM ${table} WHERE name = ?) AND ${STANDS}`,
+        [name, name],
+      ],
+      [
+        `INSERT OR IGNORE INTO ${links} (workId, ${key}) SELECT ?, id FROM ${table} WHERE name = ? AND ${STANDS}`,
+        [workId, name],
+      ],
+    );
+  }
+  return statements;
+}
+
 export class WorkDAO {
   constructor(db) {
     this.db = db;
@@ -23,26 +54,31 @@ export class WorkDAO {
       throw new Error('Work ID is required');
     }
 
-    // The INSERT does nothing when the row exists. It comes first so that of two saves at
-    // the same time the later one stands, as it did with REPLACE.
-    await this.db.executeSql(
+    // The INSERT does nothing when the row exists.
+    const insert = [
       `INSERT INTO works (${COLUMNS.join(', ')}, id)
        SELECT ${COLUMNS.map(() => '?').join(', ')}, ?
-       WHERE NOT EXISTS (SELECT 1 FROM works WHERE id = ?)`,
+       WHERE NOT EXISTS (SELECT 1 FROM works WHERE id = ?) AND ${STANDS}`,
       [...COLUMNS.map(column => work[column]), id, id],
-    );
-    await this._updateRow(work);
-
-    await this._syncTags(id, tags);
-    await this._syncWarnings(id, warnings);
+    ];
+    await this._save([insert, rowStatement(work)], id, tags, warnings);
     return id;
   }
 
-  async _updateRow(work) {
-    await this.db.executeSql(
-      `UPDATE works SET ${COLUMNS.map(column => `${column} = ?`).join(', ')} WHERE id = ?`,
-      [...COLUMNS.map(column => work[column]), work.id],
-    );
+  // The work's row, its tags and its warnings change together, or not at all.
+  async _save(rowStatements, id, tags, warnings) {
+    const statements = [
+      [BEGUN, []],
+      ...rowStatements,
+      ...nameStatements(id, tags, 'tags', 'work_tags', 'tagId'),
+      ...nameStatements(id, warnings, 'warnings', 'work_warnings', 'warningId'),
+      [DONE, []],
+    ];
+    await this.db.transaction(tx => {
+      statements.forEach(([sql, params]) => {
+        tx.executeSql(sql, params);
+      });
+    });
   }
 
   async get(id) {
@@ -100,10 +136,7 @@ export class WorkDAO {
       throw new Error('Work ID is required');
     }
 
-    await this._updateRow(work);
-
-    await this._syncTags(id, tags);
-    await this._syncWarnings(id, warnings);
+    await this._save([rowStatement(work)], id, tags, warnings);
   }
 
   async getWorksByTag(tagName) {
@@ -180,64 +213,6 @@ export class WorkDAO {
       { length: results.rows.length },
       (_, i) => results.rows.item(i).name,
     );
-  }
-
-  async _syncTags(workId, tagNames) {
-    await this.db.executeSql('DELETE FROM work_tags WHERE workId = ?', [
-      workId,
-    ]);
-
-    for (const name of tagNames) {
-      let [tagResult] = await this.db.executeSql(
-        'SELECT id FROM tags WHERE name = ?',
-        [name],
-      );
-      let tagId;
-
-      if (tagResult.rows.length === 0) {
-        [tagResult] = await this.db.executeSql(
-          'INSERT INTO tags (name) VALUES (?)',
-          [name],
-        );
-        tagId = tagResult.insertId;
-      } else {
-        tagId = tagResult.rows.item(0).id;
-      }
-
-      await this.db.executeSql(
-        'INSERT OR IGNORE INTO work_tags (workId, tagId) VALUES (?, ?)',
-        [workId, tagId],
-      );
-    }
-  }
-
-  async _syncWarnings(workId, warningNames) {
-    await this.db.executeSql('DELETE FROM work_warnings WHERE workId = ?', [
-      workId,
-    ]);
-
-    for (const name of warningNames) {
-      let [warnResult] = await this.db.executeSql(
-        'SELECT id FROM warnings WHERE name = ?',
-        [name],
-      );
-      let warningId;
-
-      if (warnResult.rows.length === 0) {
-        [warnResult] = await this.db.executeSql(
-          'INSERT INTO warnings (name) VALUES (?)',
-          [name],
-        );
-        warningId = warnResult.insertId;
-      } else {
-        warningId = warnResult.rows.item(0).id;
-      }
-
-      await this.db.executeSql(
-        'INSERT OR IGNORE INTO work_warnings (workId, warningId) VALUES (?, ?)',
-        [workId, warningId],
-      );
-    }
   }
 }
 

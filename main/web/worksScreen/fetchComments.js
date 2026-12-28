@@ -1,6 +1,6 @@
 import ky from 'ky';
 import { ao3Pacer, RateLimitedError } from '../ao3Pace';
-import { hideFromLog } from '../hideFromLog';
+import { forLog, hideFromLog } from '../hideFromLog';
 import { noticeUnlessShown, showPauseNotice } from '../pauseNotice';
 import { AO3_USER_AGENT } from '../userAgent';
 import { commentText } from '../../translation/commentText';
@@ -47,7 +47,7 @@ export async function fetchComments(setCannotNext, setStep, preferHTML, singleCh
     // every scroll to the end loaded page 1 again).
     var url = `https://archiveofourown.org/comments/show_comments?${singleChapter ? 'work' : 'chapter'}_id=${Math.abs(workOrChapterId)}&page=${page}`;
 
-    console.log(`Fetching comments from: ${url}`);
+    console.log('Fetching comments');
 
     const headers = new Headers({
       "Accept": "*/*;q=0.5, text/javascript, application/javascript, application/ecmascript, application/x-ecmascript",
@@ -161,7 +161,7 @@ export async function fetchComments(setCannotNext, setStep, preferHTML, singleCh
     return comments.reverse();
   } catch (error) {
     hideFromLog(error);
-    console.error("Error fetching chapters:", error);
+    console.error("Error fetching comments:", forLog(error));
     if (error instanceof RateLimitedError) noticeUnlessShown(error);
     throw error;
   }

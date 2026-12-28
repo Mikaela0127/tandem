@@ -20,6 +20,7 @@ import { processQueue } from '../../downloads/DownloadManager';
 import { useTranslation } from 'react-i18next';
 import { hairline, radius } from '../../utils/tokens';
 import FourSquare from '../common/FourSquare';
+import { forLog } from '../../web/hideFromLog';
 
 const UpdateBookCard = ({ update, workDAO, theme, onPress, style }) => {
   const [work, setWork] = useState(null);
@@ -42,7 +43,7 @@ const UpdateBookCard = ({ update, workDAO, theme, onPress, style }) => {
       const workData = await workDAO.get(update.workId);
       setWork(workData);
     } catch (error) {
-      console.error('Error loading work:', error);
+      console.error('Error loading work:', forLog(error));
     } finally {
       setLoading(false);
     }

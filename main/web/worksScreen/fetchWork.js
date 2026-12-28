@@ -1,13 +1,17 @@
 import { Work } from '../../storage/models/work';
 import { getJsonSettings } from '../../storage/jsonSettings';
 import { fetchChapters } from './fetchChapters';
-import { workPageProblem } from './workPageCheck';
+import { areAll, asReaderSees, bringsMore, fetchWorkQuietly, withStoredNames } from './quietWork';
+import { readOnce } from './readOnce';
+import { hiddenTags, noteHiddenTags, showsHiddenTags, withoutHiddenTags, withStoredTags } from './hiddenTags';
+import { chaptersIn, workPageProblem } from './workPageCheck';
 import { processQueue } from '../../downloads/DownloadManager';
 import getUrl from '../requestManager';
+import { looksSignedIn } from '../account/staleLogin';
 import { rememberDownloadLinks } from '../download/exportWork';
-import { warningStatusOf } from '../../utils/warningStatus';
 import { onlyChapterId } from '../../storage/chapterIds';
 import { keepOnlyChapter } from '../../storage/onlyChapter';
+import { forLog } from '../hideFromLog';
 
 let DomParser = require('react-native-html-parser').DOMParser;
 
@@ -32,18 +36,7 @@ function parseDate(dateString) {
   }
 }
 
-function parseChapters(chapterText) {
-  if (!chapterText) return { current: 1, total: null };
-
-  const match = chapterText.match(/(\d+)\/(\d+|\?)/);
-  if (match) {
-    return {
-      current: parseInt(match[1], 10),
-      total: match[2] === '?' ? null : parseInt(match[2], 10)
-    };
-  }
-  return { current: 1, total: null };
-}
+const parseChapters = text => chaptersIn(text) ?? { current: 1, total: null };
 
 function extractWorkMetadata(doc) {
   const result = {
@@ -52,8 +45,10 @@ function extractWorkMetadata(doc) {
     category: null,
     language: null,
     tags: [],
+    freeforms: [],
+    // Which of them the account hides, as far as this page tells.
+    hides: {},
     published: null,
-    completed: null,
     words: null,
     chapters: null,
     comments: null,
@@ -88,6 +83,8 @@ function extractWorkMetadata(doc) {
     } else if (dtClass === "warning tags") {
       const warningLinks = ddElement.getElementsByTagName("a");
       for (let j = 0; j < warningLinks.length; j++) {
+        result.hides.warnings = showsHiddenTags(warningLinks[j]);
+        if (result.hides.warnings) continue;
         const warningText = getElementText(warningLinks[j]);
         if (warningText) {
           result.warnings.push(warningText);
@@ -105,11 +102,17 @@ function extractWorkMetadata(doc) {
       dtClass === 'character tags' ||
       dtClass === 'freeform tags'
     ) {
+      // The additional tags apart: an account can hide them (hiddenTags.js).
+      const tags = dtClass === 'freeform tags' ? result.freeforms : result.tags;
       const tagLinks = ddElement.getElementsByTagName('a');
       for (let j = 0; j < tagLinks.length; j++) {
+        if (dtClass === 'freeform tags') {
+          result.hides.freeforms = showsHiddenTags(tagLinks[j]);
+          if (result.hides.freeforms) continue;
+        }
         const tagText = getElementText(tagLinks[j]);
         if (tagText) {
-          result.tags.push(tagText);
+          tags.push(tagText);
         }
       }
     } else if (dtClass === 'stats') {
@@ -125,7 +128,7 @@ function extractWorkMetadata(doc) {
           if (statClass === 'published') {
             result.published = parseDate(statText);
           } else if (statClass === 'status') {
-            // "Updated" or "Completed": only works with several chapters have it.
+            // "Updated" or "Completed": only works with several chapters have it. The number of chapters says which.
             result.updated = parseDate(statText);
           } else if (statClass === 'words') {
             result.words =
@@ -243,6 +246,40 @@ export function extractWorkContent(doc) {
   return result;
 }
 
+// What the page of a work says, or null when it is none that can be read. `problem`: why it must not be saved.
+function readWorkPage(html) {
+  const doc = new DomParser().parseFromString(html, 'text/html');
+  if (!doc) return null;
+  const metadata = extractWorkMetadata(doc);
+  const content = extractWorkContent(doc);
+  const stats = { title: content.title, chapterStat: metadata.chapters };
+  const { current: posted, total: planned } = parseChapters(metadata.chapters);
+  return {
+    metadata,
+    content,
+    menu: extractChapters(doc),
+    posted,
+    planned,
+    stats,
+    problem: workPageProblem(stats),
+  };
+}
+
+// How often each work has been saved since the app was started. The request of a check can wait for minutes: if the
+// reader opens the work meanwhile, what is stored by then can be newer than the answer.
+const saves = new Map();
+const savesOf = workId => saves.get(String(workId)) ?? 0;
+
+// A work is saved in several steps: a check that read or saved it between them would count too few chapters.
+let lastTurn = Promise.resolve();
+function inTurn(task) {
+  const done = lastTurn.then(task);
+  lastTurn = done.catch(() => {});
+  return done;
+}
+
+const asStored = ({ work, chapters }) => work && Object.assign(work, { chapters });
+
 // `rethrow`: a failed request rejects instead of resolving to null, so the library
 // update can tell AO3 failing (stop) from one work that is gone (skip).
 export async function fetchWorkFromWorkID(workId, workDAO, chapterDAO, force = false, downloadOnUpdate = false, noWebview = false, { rethrow = false } = {}) {
@@ -255,7 +292,7 @@ export async function fetchWorkFromWorkID(workId, workDAO, chapterDAO, force = f
 
         if (cachedChapters && cachedChapters.length > 0) {
           console.log(
-            `[Cache] Returning complete work ${workId} with ${cachedChapters.length} chapters.`,
+            `[Cache] Returning complete work with ${cachedChapters.length} chapters.`,
           );
           // Again: the app can have been ended after it had stored the chapters.
           await keepOnlyChapter(workId, cachedChapters);
@@ -263,56 +300,82 @@ export async function fetchWorkFromWorkID(workId, workDAO, chapterDAO, force = f
           return cachedWork;
         } else {
           console.log(
-            `[Cache] Work ${workId} exists, but has NO chapters. Fetching from web...`,
+            '[Cache] Work exists, but has NO chapters. Fetching from web...',
           );
         }
       }
     }
 
     const url = `https://archiveofourown.org/works/${workId}?view_adult=true`;
-    console.log(`[Web] Fetching work from: ${url}`);
+    console.log('[Web] Fetching work');
 
-    const response = await getUrl(url, noWebview);
-    rememberDownloadLinks(workId, response);
-    const doc = new DomParser().parseFromString(response, 'text/html');
+    const read = readOnce(readWorkPage);
+    let stored;
+    let savesSeen;
+    const readStored = () => inTurn(async () => {
+      savesSeen = savesOf(workId);
+      const work = await workDAO.get(workId);
+      return { work, chapters: await chapterDAO.getChaptersForWork(workId) };
+    });
+    const isOvertaken = () => noWebview && savesOf(workId) !== savesSeen;
+    let answer;
+    if (noWebview) {
+      stored = await readStored();
+      answer = await fetchWorkQuietly(workId, stored, read, isOvertaken);
+      if (isOvertaken()) {
+        const before = stored;
+        stored = await readStored();
+        if (!answer || !bringsMore(read(answer.html), stored, before)) return asStored(stored);
+      }
+    } else {
+      answer = await getUrl(url).then(html => ({ html }), async error => {
+        // To an account that sees whole works AO3 gives all of it here, and a long one does not come in time.
+        if (error?.name !== 'TimeoutError') throw error;
+        const index = await fetchChapters(workId);
+        return { html: await getUrl(`https://archiveofourown.org/works/${workId}/chapters/${index[0].id}?view_adult=true`), index };
+      });
+    }
+    const { html, isGuests, guestIndex, index } = answer;
+    rememberDownloadLinks(workId, html);
+    const page = read(html);
 
-    if (!doc) {
-      console.error(`Failed to parse HTML for work ${workId}`);
+    if (!page) {
+      console.error('Failed to parse HTML for work');
       return null;
     }
-
-    const metadata = extractWorkMetadata(doc);
-    const content = extractWorkContent(doc);
 
     // Tandem: a page that is not this work (workPageCheck.js) is a failed fetch.
-    const page = { title: content.title, chapterStat: metadata.chapters };
-    let problem = workPageProblem(page);
-    if (problem) {
-      console.error(`[Web] Work ${workId} not saved: ${problem}`);
+    if (page.problem) {
+      console.error(`[Web] Work not saved: ${page.problem}`);
       return null;
     }
+    const { content } = page;
+    let { metadata } = page;
 
     const useIndex = (await getJsonSettings()).showChapterDate;
-    let rawChapters = useIndex
-      ? await fetchChapters(workId, noWebview)
-      : extractChapters(doc);
+    // A guest who has been at the index already would get the same one again.
+    const asGuest = isGuests && !guestIndex;
+    const fetchIndex = () => fetchChapters(workId, noWebview, asGuest ? ids => areAll(ids, page.posted, stored) || isOvertaken() : null);
+    // The names in the menu are cut.
+    let rawChapters = index && page.menu.length ? index : page.menu;
+    if (useIndex && rawChapters !== index) rawChapters = guestIndex?.length >= page.posted ? guestIndex : await fetchIndex();
 
     // Tandem: AO3's whole-work view (an account preference) has no chapter menu, nor has the page of
     // a work of one chapter; the index still lists the chapters. That one chapter is asked for only if
     // the work has, or had when it was read, chapters with ids of their own (from the index, or because
     // the author took others away): what was read and saved is under those.
     if (!useIndex && !rawChapters.length &&
-        (workPageProblem({ ...page, chaptersFound: 0 }) || (await chapterDAO.hadOwnIds(workId)))) {
-      rawChapters = await fetchChapters(workId, noWebview);
+        (workPageProblem({ ...page.stats, chaptersFound: 0 }) || (await chapterDAO.hadOwnIds(workId)))) {
+      rawChapters = await fetchIndex();
     }
 
-    problem = workPageProblem({ ...page, chaptersFound: rawChapters ? rawChapters.length : 0 });
+    const problem = workPageProblem({ ...page.stats, chaptersFound: rawChapters.length });
     if (problem) {
-      console.error(`[Web] Work ${workId} not saved: ${problem}`);
+      console.error(`[Web] Work not saved: ${problem}`);
       return null;
     }
 
-    if (!rawChapters || rawChapters.length === 0) {
+    if (rawChapters.length === 0) {
       console.log('No chapters found in dropdown. Assuming One-Shot.');
       rawChapters = [
         {
@@ -327,6 +390,20 @@ export async function fetchWorkFromWorkID(workId, workDAO, chapterDAO, force = f
       ];
     }
 
+    if (stored) rawChapters = withStoredNames(rawChapters, stored);
+    if (isGuests) metadata = asReaderSees(metadata, page.posted, stored);
+    // On iOS a guest can have been led on to the reader's own page (requestManager.js).
+    const isReadersPage = looksSignedIn(html);
+    if (isGuests && !isReadersPage) {
+      metadata = withoutHiddenTags(metadata, await hiddenTags(stored.work), stored.work);
+    } else {
+      const { hides } = metadata;
+      // Authors are shown those of their own work, whatever they hide.
+      if (isReadersPage && !html.includes(`href="/works/${workId}/edit"`)) await noteHiddenTags(hides);
+      const isHidden = hides.warnings || hides.freeforms;
+      metadata = withStoredTags(metadata, hides, isHidden ? stored?.work ?? (await workDAO.get(workId)) : null);
+    }
+
     const cleanChapters = rawChapters.map((ch, index) => ({
       id: ch.id,
       workId: workId,
@@ -336,7 +413,6 @@ export async function fetchWorkFromWorkID(workId, workDAO, chapterDAO, force = f
     }));
 
     const chapterInfo = parseChapters(metadata.chapters);
-    const isCompleted = metadata.completed !== null;
 
     const work = new Work({
       id: workId,
@@ -348,7 +424,7 @@ export async function fetchWorkFromWorkID(workId, workDAO, chapterDAO, force = f
       updated: metadata.updated || metadata.published || Date.now(),
       bookmarks: metadata.bookmarks || 0,
       words: metadata.words || "?",
-      tags: metadata.tags || [],
+      tags: [...metadata.tags, ...metadata.freeforms],
       warnings: metadata.warnings || [],
       description: content.summary || '',
       descriptionHTML: content.summaryHTML || '',
@@ -357,30 +433,37 @@ export async function fetchWorkFromWorkID(workId, workDAO, chapterDAO, force = f
       chapterCount: chapterInfo.total || "?",
       rating: metadata.rating || 'Not Rated',
       category: metadata.category || 'None',
-      warningStatus: warningStatusOf(metadata.warnings),
-      isCompleted: isCompleted ? 1 : 0,
+      warningStatus: metadata.warningStatus,
+      isCompleted: chapterInfo.current === chapterInfo.total ? 1 : 0,
     });
 
-    // The chapters first: the library update finds new ones by the count saved with the
-    // work, so an interrupted save leaves them to be found again.
-    console.log(`[DB] Syncing ${cleanChapters.length} chapters...`);
-    const known = (await chapterDAO.getChaptersForWork(workId)).filter(({ id }) => id !== onlyChapterId(workId));
-    const isLate = (await chapterDAO.syncChaptersForWork(workId, cleanChapters, downloadOnUpdate)) === false;
-    // The one that was the only chapter can be gone by now: the next one is not it.
-    await keepOnlyChapter(workId, [...known, ...cleanChapters]);
+    const isSaved = await inTurn(async () => {
+      // While the index was on its way.
+      if (isOvertaken()) return false;
+      // The chapters first: the library update finds new ones by the count saved with the
+      // work, so an interrupted save leaves them to be found again.
+      console.log(`[DB] Syncing ${cleanChapters.length} chapters...`);
+      const known = (await chapterDAO.getChaptersForWork(workId)).filter(({ id }) => id !== onlyChapterId(workId));
+      const isLate = (await chapterDAO.syncChaptersForWork(workId, cleanChapters, downloadOnUpdate)) === false;
+      if (!isLate) saves.set(String(workId), savesOf(workId) + 1);
+      // The one that was the only chapter can be gone by now: the next one is not it.
+      await keepOnlyChapter(workId, [...known, ...cleanChapters]);
 
-    console.log(`[DB] Updating Work Metadata...`);
-    // Else the work would be a complete one of one chapter.
-    if (!isLate) await workDAO.add(work);
+      console.log(`[DB] Updating Work Metadata...`);
+      // Else the work would be a complete one of one chapter.
+      if (!isLate) await workDAO.add(work);
+      return true;
+    });
+    if (!isSaved) return asStored(await readStored());
     const jsonSetting = await getJsonSettings();
     if (jsonSetting.downloadOnUpdate && downloadOnUpdate) {
       processQueue()
     }
 
-    console.log(`Successfully fetched and cached: ${work.title}`);
+    console.log('Successfully fetched and cached the work');
     return work;
   } catch (error) {
-    console.error(`Error fetching work ${workId}:`, error);
+    console.error('Error fetching work:', forLog(error));
     if (rethrow) throw error;
     return null;
   }

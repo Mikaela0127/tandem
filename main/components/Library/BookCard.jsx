@@ -12,6 +12,7 @@ import { isWorkComplete } from '../../utils/workStatus';
 import { chaptersText, hasProfile, kudosText, readingOf, readingText, wordsText } from '../../utils/workFacts';
 import FourSquare from '../common/FourSquare';
 import TagLine from './TagLine';
+import InAppBrowser from '../../utils/inAppBrowser';
 import { useSecondaryClick } from '../../utils/keyCommands';
 import { IS_TABLET } from '../../utils/tablet';
 import { useReading } from './useReading';
@@ -29,6 +30,9 @@ const CARD_INSET = 2 * 16 + 2;
 // `cardWidth`: its width where cards stand side by side (WorkList).
 const BookCard = ({ book, reading: loadedReading, viewMode, theme, onUpdate, setScreens, libraryDAO, workDAO, settingsDAO, historyDAO, progressDAO, kudoHistoryDAO, openTagSearch, showDate = true, jsonSettings, chapterDAO, cardWidth }) => {
   const navigation = useNavigation();
+  // A bookmark can be of a series, or of a work outside AO3. Without the number of a work the card has only the page
+  // of that on AO3 to open: no details, no menu, no place in it.
+  const isWork = !!book.id;
 
   const [isMainModalOpen, setIsMainModalOpen] = useState(false);
   const [isAllTagsModalOpen, setIsAllTagsModalOpen] = useState(false);
@@ -46,10 +50,10 @@ const BookCard = ({ book, reading: loadedReading, viewMode, theme, onUpdate, set
     else setIsQuickActionsOpen(true);
   };
 
-  const menuId = useSecondaryClick(event => openDialog('quickActions', event));
+  const menuId = useSecondaryClick(event => isWork && openDialog('quickActions', event));
 
   useEffect(() => {
-    if (!jsonSettings?.showStatusBadge) {
+    if (!isWork || !jsonSettings?.showStatusBadge) {
       return;
     }
 
@@ -79,7 +83,7 @@ const BookCard = ({ book, reading: loadedReading, viewMode, theme, onUpdate, set
 
     if (jsonSettings?.showStatusBadge) getBadgeColor();
 
-  }, [book.id, chapterDAO, jsonSettings, progressDAO, theme.statusBadge.clicked, theme.statusBadge.finished, theme.statusBadge.started, workDAO]);
+  }, [isWork, book.id, chapterDAO, jsonSettings, progressDAO, theme.statusBadge.clicked, theme.statusBadge.finished, theme.statusBadge.started, workDAO]);
 
   const isSmall = viewMode === 'small';
   const isMed = viewMode === 'med';
@@ -115,6 +119,22 @@ const BookCard = ({ book, reading: loadedReading, viewMode, theme, onUpdate, set
     }
   }
 
+  function openPage() {
+    if (!book.address) return;
+    InAppBrowser.open(book.address, {
+      // Android
+      showTitle: true,
+      toolbarColor: theme.backgroundColor,
+      enableUrlBarHiding: true,
+      enableDefaultShare: true,
+      forceCloseOnRedirection: false,
+      // iOS
+      dismissButtonStyle: 'close',
+      preferredBarTintColor: theme.backgroundColor,
+      preferredControlTintColor: theme.textColor,
+    });
+  }
+
   const profile = hasProfile(book.author);
   function openAuthor() {
     navigation.push('User', {
@@ -136,8 +156,12 @@ const BookCard = ({ book, reading: loadedReading, viewMode, theme, onUpdate, set
   // it as actions. accessibilityElementsHidden (iOS only) keeps the captions of those
   // buttons out of that text; TalkBack still stops at each button.
   const accessibilityActions = [
-    { name: 'details', label: t('screen_work_more_info') },
-    { name: 'quickActions', label: t('component_book_card_quick_actions') },
+    ...(isWork
+      ? [
+          { name: 'details', label: t('screen_work_more_info') },
+          { name: 'quickActions', label: t('component_book_card_quick_actions') },
+        ]
+      : []),
     ...(profile ? [{ name: 'author', label: `${t('screen_user_profile_title')}: ${book.author}` }] : []),
     ...(summaryTranslated
       ? [
@@ -276,7 +300,17 @@ const BookCard = ({ book, reading: loadedReading, viewMode, theme, onUpdate, set
   ]
     .filter(Boolean)
     .join(', ');
-  const tagRow = (
+  const chips = tags.length === 0 ? (
+    chip(tagsCaption, theme.tagTextColor)
+  ) : IS_TABLET ? (
+    <TagLine tags={tags} theme={theme} />
+  ) : (
+    <>
+      {tags.slice(0, TAGS_SHOWN).map((tag, i) => chip(tag, theme.tagTextColor, i))}
+      {tags.length > TAGS_SHOWN && chip(`+${tags.length - TAGS_SHOWN}`, theme.secondaryTextColor)}
+    </>
+  );
+  const tagRow = isWork ? (
     <TouchableOpacity
       style={styles.tags}
       onPress={() => openDialog('details')}
@@ -286,17 +320,14 @@ const BookCard = ({ book, reading: loadedReading, viewMode, theme, onUpdate, set
       accessibilityLabel={tagsLabel || tagsCaption}
       accessibilityElementsHidden={tags.length === 0}
     >
-      {tags.length === 0 ? (
-        chip(tagsCaption, theme.tagTextColor)
-      ) : IS_TABLET ? (
-        <TagLine tags={tags} theme={theme} />
-      ) : (
-        <>
-          {tags.slice(0, TAGS_SHOWN).map((tag, i) => chip(tag, theme.tagTextColor, i))}
-          {tags.length > TAGS_SHOWN && chip(`+${tags.length - TAGS_SHOWN}`, theme.secondaryTextColor)}
-        </>
-      )}
+      {chips}
     </TouchableOpacity>
+  ) : (
+    tags.length > 0 && (
+      <View style={styles.tags} accessibilityLabel={tagsLabel}>
+        {chips}
+      </View>
+    )
   );
 
   // A number stays with its unit, and the date goes under the line when both do not fit.
@@ -343,10 +374,10 @@ const BookCard = ({ book, reading: loadedReading, viewMode, theme, onUpdate, set
     <TouchableOpacity
       ref={card}
       nativeID={menuId}
-      onPress={handleClick}
-      onLongPress={event => openDialog('quickActions', event)}
+      onPress={isWork ? handleClick : openPage}
+      onLongPress={isWork ? event => openDialog('quickActions', event) : undefined}
       activeOpacity={0.7}
-      accessibilityRole="button"
+      accessibilityRole={isWork ? 'button' : 'link'}
       accessibilityActions={accessibilityActions}
       onAccessibilityAction={handleAccessibilityAction}
       style={[
@@ -358,7 +389,7 @@ const BookCard = ({ book, reading: loadedReading, viewMode, theme, onUpdate, set
     >
       {header}
 
-      {isSmall ? (
+      {isSmall ? isWork && (
         <TouchableOpacity
           style={[styles.infoButton, { backgroundColor: theme.buttonBackground }]}
           onPress={() => openDialog('details')}
@@ -384,7 +415,7 @@ const BookCard = ({ book, reading: loadedReading, viewMode, theme, onUpdate, set
         </>
       )}
 
-      {dialogs ? null : (
+      {dialogs || !isWork ? null : (
         <>
           <QuickActionsModal
             isOpen={isQuickActionsOpen}

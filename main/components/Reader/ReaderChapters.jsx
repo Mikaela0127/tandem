@@ -9,6 +9,7 @@ import { hairline, mono } from '../../utils/tokens';
 import { useTextScale } from '../../utils/windowSize';
 import { useChapterTitle, useCurrentTitles } from '../WorkScreen/useChapterTitle';
 import { PanelHeader } from './ReaderPanel';
+import { forLog } from '../../web/hideFromLog';
 
 const ChapterRow = React.memo(({ index, title: name, progress, selected, titles, onOpen, theme }) => {
   const { t } = useTranslation();
@@ -81,7 +82,7 @@ export default function ReaderChapters({
       .then(list => {
         if (live) setProgress(new Map(list.map(entry => [String(entry.chapterID), entry.progress])));
       })
-      .catch(err => console.error('Error loading the progress of the chapters:', err));
+      .catch(err => console.error('Error loading the progress of the chapters:', forLog(err)));
     return () => {
       live = false;
     };

@@ -17,6 +17,7 @@ import { useTextScale, useWindowWidth } from '../../utils/windowSize';
 import Popover from '../common/Popover';
 import DisplayOptions from './DisplayOptions';
 import { PLACES } from './places';
+import { forLog } from '../../web/hideFromLog';
 
 const SLIDE = 260;
 
@@ -80,7 +81,7 @@ const useCategories = libraryDAO => {
       libraryDAO
         .getCollectionsWithCounts()
         .then(found => mine === latest && setCategories(found))
-        .catch(err => console.error('Error loading the categories of the sidebar:', err));
+        .catch(err => console.error('Error loading the categories of the sidebar:', forLog(err)));
     };
     load();
     // An update check can add many works in a row.

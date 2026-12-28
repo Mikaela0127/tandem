@@ -21,6 +21,7 @@ import {
   getCredsToken,
   runAll,
 } from '../../storage/Credentials';
+import { forLog } from '../hideFromLog';
 
 const DomParser = require('react-native-html-parser').DOMParser;
 
@@ -203,7 +204,7 @@ export function scheduleCookieSweep({
       if (generation !== sweepGeneration) return;
       if (!signedIn) await clearCookies();
       if (finished && generation === sweepGeneration) await forgetLogout();
-    })().catch(error => console.error('Cookie sweep failed:', error));
+    })().catch(error => console.error('Cookie sweep failed:', forLog(error)));
   }, delayMs);
 }
 
@@ -240,7 +241,7 @@ export const finishInterruptedLogout = () =>
         await clearLocalSession();
       },
     });
-  }).catch(error => console.error('The logout is not finished yet:', error)));
+  }).catch(error => console.error('The logout is not finished yet:', forLog(error))));
 
 // Logs out: AO3 first, then this phone, whatever AO3 answered. Returns what AO3
 // answered ('signed-out', 'not-signed-in' or 'failed'); throws only when the local
@@ -260,7 +261,7 @@ async function logOut({ sendLogout = sendAo3Logout, ...here } = {}) {
   try {
     remote = await sendLogout();
   } catch (error) {
-    console.warn('AO3 logout was not sent:', error?.name || error);
+    console.warn('AO3 logout was not sent:', forLog(error));
     remote = 'failed';
   }
   await clearHere(here);

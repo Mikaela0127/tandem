@@ -8,7 +8,8 @@ import BrowseScreen from '../../main/screens/Browse';
 import { fetchFilteredWorks } from '../../main/web/browse/fetchWorks';
 import { fetchTagWorks } from '../../main/web/browse/fetchTagsWorks';
 import { getJsonSettings } from '../../main/storage/jsonSettings';
-import { forgetSearch, loadDraft, runSearch } from '../../main/utils/currentSearch';
+import { checkTagCanonical } from '../../main/web/other/tagUtils';
+import { forgetSearch, loadDraft, runSearch, runTagSearch } from '../../main/utils/currentSearch';
 import { t } from '../helpers/english';
 import { OLD_FORMS, SEARCH_FORMS } from '../helpers/searchForms';
 
@@ -372,6 +373,17 @@ describe('the conditions under the search box', () => {
     expect(list().refreshControl.props.refreshing).toBe(false);
   });
 
+  test('have the main tag of a tapped synonym, whose works are asked for at once', async () => {
+    checkTagCanonical.mockResolvedValueOnce({ isCanonical: false, canonicalFor: 'A | B' });
+    await open();
+    const before = asked();
+    await act(async () => { await runTagSearch('B'); });
+    await settle();
+    expect(pills()).toEqual(['A | B']);
+    expect(asked()).toBe(before + 1);
+    expect(last()).toMatchObject({ tagName: 'A | B', page: 1 });
+  });
+
   test('that do not fit on two lines are counted, and open the form', async () => {
     const tags = Array.from({ length: 9 }, (_, i) => `Tag number ${i}`); // 120 points each
     await open();
@@ -402,7 +414,7 @@ describe('the conditions under the search box', () => {
 });
 
 describe('the filter form', () => {
-  const SECTIONS = ['Work Info', 'Work Tags', 'Work Stats', 'Search Options'];
+  const SECTIONS = ['Work Info', 'Work Tags', 'Work Tag Exclude', 'Work Stats', 'Search Options'];
   const heads = () =>
     buttons()
       .filter(({ props }) => props.accessibilityValue)
@@ -410,7 +422,13 @@ describe('the filter form', () => {
 
   test('opens on a phone with all its sections closed, each with what is chosen in it', async () => {
     await open();
-    expect(heads()).toEqual(['Work Info (Collapsed)', 'Work Tags (Collapsed)', 'Work Stats (Collapsed)', 'Search Options, Date Updated, Descending (Collapsed)']);
+    expect(heads()).toEqual([
+      'Work Info (Collapsed)',
+      'Work Tags (Collapsed)',
+      'Work Tag Exclude (Collapsed)',
+      'Work Stats (Collapsed)',
+      'Search Options, Date Updated, Descending (Collapsed)',
+    ]);
     await search({ canonicalTagName: 'A | B', wordCount: '>10', singleChapter: true, rating: '13', kudos: '>5', excludedRatings: ['Mature'], sortBy: 'hits' });
     expect(heads()).toEqual([
       'Work Info, Single Chapter · Word Count: >10 (Collapsed)',
@@ -546,6 +564,28 @@ describe('the filter form', () => {
     expect(field('Characters').props.value).toBe('');
   });
 
+  test('sends a search once for a double tap, and again for other conditions or a later tap', async () => {
+    // Where the form stays on show.
+    mockBeside = ROOM;
+    await open();
+    await search({ title: 'A' });
+    await press('Work Tags');
+    // Typed and not added yet: the first tap makes a tag of it.
+    await act(async () => field('Characters').props.onChangeText('Klein'));
+    const before = asked();
+    await press('Search');
+    await wait(200);
+    await press('Search');
+    expect(asked()).toBe(before + 1);
+    await act(async () => field('Characters').props.onChangeText('Amon'));
+    await press('Search');
+    expect(asked()).toBe(before + 2);
+    expect(last().filters).toContainEqual(['work_search[character_names]', 'Klein,Amon']);
+    await wait(1000);
+    await press('Search');
+    expect(asked()).toBe(before + 3);
+  });
+
   test('clears the search as well as itself', async () => {
     await open();
     await search({ title: 'A' });
@@ -557,20 +597,32 @@ describe('the filter form', () => {
     expect(last()).toEqual({ tagName: null, filters: [], page: 1 });
   });
 
-  test('has the excluded tags of a search without a main tag, too', async () => {
+  test('excludes tags, ratings and warnings without a main tag, too, and with nothing else asked for', async () => {
     await open();
-    const warning = "No canonical tag was provided. Excludes won't be available.";
-    expect(shows(warning)).toBe(true);
-    await search({ excludedAdditionalTags: ['Angst'] });
     await press('Work Search');
-    await press('Work Tag Exclude, Angst');
-    expect(shows(warning)).toBe(false);
-    // Taken out, to be replaced by another one.
-    await press('Delete Angst');
-    expect(heads()).toContain('Work Tag Exclude (Expanded)');
+    await press('Work Tag Exclude');
+    await act(async () => field('Exclude Characters').props.onChangeText('Klein'));
+    await press('Explicit');
+    await press('Creator Chose Not To Use Archive Warnings');
     await press('Search');
-    expect(heads().some(head => head.startsWith('Work Tag Exclude'))).toBe(false);
-    expect(shows(warning)).toBe(true);
+    expect(last()).toEqual({
+      tagName: null,
+      page: 1,
+      filters: [
+        ['work_search[excluded_tag_names]', 'Klein,Explicit,Choose Not To Use Archive Warnings'],
+        ['work_search[sort_column]', 'revised_at'],
+        ['work_search[sort_direction]', 'desc'],
+      ],
+    });
+    const excluded = ['Klein', 'Explicit', 'Creator Chose Not To Use Archive Warnings'];
+    expect(pills()).toEqual(excluded.map(name => `Exclude: ${name}`));
+    expect(heads()).toContain(`Work Tag Exclude, ${excluded.join(' · ')} (Collapsed)`);
+    // Without the last of them the newest works are left.
+    for (const pill of pills()) await press(`Remove condition: ${pill}`);
+    await wait(900);
+    await settle();
+    expect(last()).toEqual({ tagName: null, filters: [], page: 1 });
+    expect(heads()).toContain('Work Tag Exclude (Collapsed)');
   });
 
   // Android gives the focus of a field that goes away to the search box, which opens the search.
@@ -580,7 +632,6 @@ describe('the filter form', () => {
     act(() => loadDraft({ canonicalTagName: 'A | B', excludedAdditionalTags: ['Angst'], excludedRatings: ['Mature'] }));
     await press('Work Tag Exclude, Angst · Mature');
     const excludes = fields();
-    // Nothing keeps the open section any more.
     await press('Remove canonical tag: A | B');
     await press('Delete Angst');
     await act(async () => field('Exclude Characters').props.onChangeText('half'));
@@ -594,7 +645,7 @@ describe('the filter form', () => {
     Keyboard.dismiss.mockReset();
     expect(seen).toEqual([excludes]);
     expect(fields()).toBe(0);
-    expect(heads().some(head => head.startsWith('Work Tag Exclude'))).toBe(false);
+    expect(heads()).toContain('Work Tag Exclude (Collapsed)');
   });
 
   test('a preset is saved with the typed tag, and picked without a search', async () => {

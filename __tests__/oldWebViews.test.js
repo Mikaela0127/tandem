@@ -69,6 +69,7 @@ jest.mock('../main/utils/keyCommands', () => ({ useKeyCommands: () => {} }));
 jest.mock('../main/utils/useBack', () => ({ useBack: () => {} }));
 jest.mock('../main/utils/windowSize', () => ({ useTextScale: () => 1 }));
 jest.mock('../main/web/worksScreen/fetchChapter', () => ({ fetchChapterWithTheme: async () => '<p>One</p>' }));
+jest.mock('../main/web/other/kudoRequest', () => jest.fn());
 
 let tree;
 let injected;

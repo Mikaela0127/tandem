@@ -24,7 +24,6 @@ const sameName = (a, b) => a.trim() === b.trim();
 
 export async function searchJsonPreset(term) {
   const jsonPresets = await getJsonPresets();
-  console.log("res:", jsonPresets);
   const res = jsonPresets.presets.filter(o => o.name.toLowerCase().includes(term.toLowerCase()))
   return res;
 }

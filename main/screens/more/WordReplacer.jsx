@@ -17,6 +17,7 @@ import { column } from '../../utils/tablet';
 import { hairline, radius } from '../../utils/tokens';
 import { useTextScale } from '../../utils/windowSize';
 import BackButton from '../../components/common/BackButton';
+import { forLog } from '../../web/hideFromLog';
 
 const STORAGE_KEY = 'WordReplaceRules';
 
@@ -40,7 +41,7 @@ export default function WordReplacer({ route }) {
       const res = await AsyncStorage.getItem(STORAGE_KEY);
       setRules(res ? JSON.parse(res) : []);
     } catch (error) {
-      console.error('Error loading word replace rules:', error);
+      console.error('Error loading word replace rules:', forLog(error));
     }
   }
 
@@ -48,7 +49,7 @@ export default function WordReplacer({ route }) {
     try {
       await AsyncStorage.setItem(STORAGE_KEY, JSON.stringify(rulesToSave));
     } catch (error) {
-      console.error('Error saving word replace rules:', error);
+      console.error('Error saving word replace rules:', forLog(error));
     }
   }
 

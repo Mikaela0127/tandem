@@ -1,7 +1,7 @@
 // What can be set while reading: brightness and the paper behind the text, and its font and layout.
 // On a phone each of the two stands in a low sheet in place of the bars, with the text above it
 // changing at once; on a tablet both stand in the panel at the right.
-import React, { Fragment, useEffect, useRef } from 'react';
+import React, { Fragment, useEffect, useRef, useState } from 'react';
 import {
   AccessibilityInfo,
   Pressable,
@@ -57,6 +57,9 @@ const PILL_HIT_SLOP = { top: 9, bottom: 9 };
 const MAX_FONT_SCALE = 1.4;
 // From here on a name stands over its control instead of beside it.
 const STACKED = 1.6;
+// In a window lower than this, all rows of font and layout would leave less of the text in sight than five of them
+// do on a small phone (360 x 640).
+const ROOM_FOR_ALL = 736;
 
 // Half of a circle for each kind of theme.
 const BothThemes = () => (
@@ -172,11 +175,11 @@ export function LightSettings({ theme, appTheme }) {
 }
 
 // A name with its control beside it, which takes the rest of the row or, `atEnd`, stands at its end.
-const Row = ({ label, atEnd = false, theme, children }) => {
+const Row = ({ label, atEnd = false, onLayout, theme, children }) => {
   const textScale = useTextScale();
-  const stacked = !atEnd && textScale > STACKED;
+  const stacked = !atEnd && textScale >= STACKED;
   return (
-    <View style={[styles.row, stacked && styles.stacked]}>
+    <View style={[styles.row, stacked && styles.stacked]} onLayout={onLayout}>
       <Text
         style={[
           styles.text,
@@ -191,9 +194,10 @@ const Row = ({ label, atEnd = false, theme, children }) => {
   );
 };
 
-const Stepper = ({ name, label, value, theme }) => {
+const Stepper = ({ name, label, value, asPercent = false, onLayout, theme }) => {
   const { t } = useTranslation();
   const { min, max, step } = RANGES[name];
+  const written = number => (asPercent ? `${number}%` : number.toFixed(1));
   const button = (icon, by, spoken) => {
     const enabled = by < 0 ? value > min : value < max;
     return (
@@ -203,7 +207,7 @@ const Stepper = ({ name, label, value, theme }) => {
         onPress={() => {
           // Not from `value`: the second of two quick taps comes before the first is drawn.
           patchReaderSettings({ [name]: getReaderSettings()[name] + by });
-          AccessibilityInfo.announceForAccessibility(getReaderSettings()[name].toFixed(1));
+          AccessibilityInfo.announceForAccessibility(written(getReaderSettings()[name]));
         }}
         disabled={!enabled}
         accessibilityRole="button"
@@ -215,22 +219,26 @@ const Stepper = ({ name, label, value, theme }) => {
     );
   };
   return (
-    <Row label={label} theme={theme} atEnd>
+    <Row label={label} onLayout={onLayout} theme={theme} atEnd>
       {button('remove', -step, t('reader_text_less', { what: label }))}
       <Text
         style={[styles.stepperValue, { color: theme.textColor }]}
         maxFontSizeMultiplier={MAX_FONT_SCALE}
         numberOfLines={1}
       >
-        {value.toFixed(1)}
+        {written(value)}
       </Text>
       {button('add', step, t('reader_text_more', { what: label }))}
     </Row>
   );
 };
 
-/** Font and layout. `chinese` says which Chinese fonts the page has found, null before it has looked. */
-export function TextSettings({ theme, chinese }) {
+/**
+ * Font and layout. `chinese` says which Chinese fonts the page has found, null before it has looked. `onFold` gets
+ * the height at which to cut them where there is no room for all: in the middle of a row, which shows that there are
+ * more.
+ */
+export function TextSettings({ theme, chinese, onFold }) {
   const { t } = useTranslation();
   const settings = useReaderSettings();
   const size = textSize(settings);
@@ -293,6 +301,14 @@ export function TextSettings({ theme, chinese }) {
       </Row>
       <Stepper name="line" label={t('reader_text_line')} value={settings.line} theme={theme} />
       <Stepper name="para" label={t('reader_text_para')} value={settings.para} theme={theme} />
+      <Stepper
+        name="indent"
+        label={t('reader_text_indent')}
+        value={settings.indent}
+        onLayout={onFold && (({ nativeEvent: { layout } }) => onFold(Math.round(layout.y + layout.height / 2)))}
+        theme={theme}
+      />
+      <Stepper name="letters" label={t('reader_text_letters')} value={settings.letters} asPercent theme={theme} />
       <Row label={t('reader_text_margins')} theme={theme}>
         <Segmented
           theme={theme}
@@ -315,7 +331,7 @@ const Reset = ({ theme }) => {
   const size = textSize(settings);
   const changed =
     size !== TEXT_DEFAULTS.size ||
-    ['face', 'line', 'para', 'margin'].some(name => settings[name] !== TEXT_DEFAULTS[name]);
+    ['face', 'line', 'para', 'indent', 'letters', 'margin'].some(name => settings[name] !== TEXT_DEFAULTS[name]);
   return (
     <TouchableOpacity
       style={[styles.reset, !changed && styles.off]}
@@ -339,6 +355,9 @@ export function ReaderSheet({ tool, theme, appTheme, chinese, onClose, onHeight 
   const { height } = useWindowDimensions();
   const textScale = useTextScale();
   const stacked = textScale >= STACKED;
+  // Four and a half rows, until they are measured.
+  const [fold, setFold] = useState(216);
+  const cut = tool === 'text' && (stacked || height < ROOM_FOR_ALL);
   const title = useRef(null);
   useScreenReaderFocus(title);
   const justOpened = useJustChanged();
@@ -382,11 +401,15 @@ export function ReaderSheet({ tool, theme, appTheme, chinese, onClose, onHeight 
               <Icon name="close" size={22} color={theme.iconColor} />
             </TouchableOpacity>
           </View>
-          <ScrollView style={styles.content} contentContainerStyle={styles.sheetPart} bounces={false}>
+          <ScrollView
+            style={[styles.content, cut && { maxHeight: fold }]}
+            contentContainerStyle={styles.sheetPart}
+            bounces={false}
+          >
             {tool === 'light' ? (
               <LightSettings theme={theme} appTheme={appTheme} />
             ) : (
-              <TextSettings theme={theme} chinese={chinese} />
+              <TextSettings theme={theme} chinese={chinese} onFold={setFold} />
             )}
           </ScrollView>
         </Fragment>

@@ -5,6 +5,7 @@
 
 import { database } from '../../storage/Database';
 import { GlossaryStore } from '../../translation/glossary/store';
+import { authorWish } from '../../translation/authorWishes';
 
 let cachedStore = null;
 
@@ -45,8 +46,9 @@ export async function loadGlossary(workId, tags) {
   }
 }
 
-// Work context for the prompt from CO3's stored work, plus its tags and language. Tags are stored
-// without their type, so only relationship tags (with '/' or ' & ') are recognised.
+// Work context for the prompt from CO3's stored work, plus its tags and language, and what its author
+// says in the tags or the summary against translating it. Tags are stored without their type, so only
+// relationship tags (with '/' or ' & ') are recognised.
 export async function workContext(workDAO, workId, fallbackTitle) {
   let work = null;
   try {
@@ -63,5 +65,6 @@ export async function workContext(workDAO, workId, fallbackTitle) {
     characters: [],
     rating: typeof work?.rating === 'string' ? work.rating : undefined,
     language: work?.language,
+    wish: authorWish({ summary: work?.descriptionHTML || work?.description, tags }),
   };
 }

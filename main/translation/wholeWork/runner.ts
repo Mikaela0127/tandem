@@ -34,6 +34,9 @@ export interface RunnerDeps {
   // The segments of one chapter, as the reader's page would send them. `signal` fires
   // when the run stops; the runner no longer waits for the result then.
   segments(workId: number, chapterId: string, signal?: AbortSignal): Promise<unknown>;
+  // Whether the reader has to be asked before anything of the work is sent. Looked up for each chapter once
+  // its page is there: it can be the first to show that the author does not want the work translated.
+  mustAsk?(workId: number): Promise<boolean>;
   onChange(job: TranslationJob): void;
   createSession?: typeof createReaderSession;
 }
@@ -185,7 +188,12 @@ export async function runJob(
         if ((await unlessAborted(deps.sleep(BACKOFF_MS * 2 ** attempt))) === ABORTED) return job;
       }
     }
+    const asks = await deps.mustAsk?.(job.workId);
     if (control.aborted()) return job;
+    if (asks) {
+      await save({ state: 'paused', error: 'wish' });
+      return job;
+    }
 
     let outcome = await translateChapter(job, chapterId, segments, prepared, deps, chapterControl);
     // One more pass for paragraphs that failed: the rest come from the cache. Not when

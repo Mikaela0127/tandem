@@ -1,6 +1,7 @@
 import React, { createContext, useCallback, useContext, useEffect, useRef, useState } from 'react';
 import {
   ActivityIndicator,
+  Dimensions,
   KeyboardAvoidingView,
   PixelRatio,
   Platform,
@@ -32,7 +33,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { column, IS_TABLET } from '../utils/tablet';
 import { useTextScale } from '../utils/windowSize';
 import { backdropColor, dialogShadow, hairline, radius } from '../utils/tokens';
-import { withTypedTags } from '../utils/searchForm';
+import { tagList, toSearch, typedName, typedTags, withTypedTags } from '../utils/searchForm';
 import { conditionsOf, summaryOf } from '../utils/searchConditions';
 import { searchOptions } from '../utils/searchOptions';
 import {
@@ -47,10 +48,16 @@ import {
 } from '../utils/currentSearch';
 import { RateLimitedError } from '../web/ao3Pace';
 import { noticeUnlessShown } from '../web/pauseNotice';
+import { forLog } from '../web/hideFromLog';
 
 // Kept above a field for its label.
 const LABEL_ROOM = 48;
-// Brings a field to the top of the form (AdvancedSearchScreen); nothing on phones.
+// A window lower than this, as on a phone held sideways, has no room for the label: the keyboard
+// would lie over the field itself.
+const LOW_WINDOW = 480;
+// A second tap on Search within this time belongs to the first.
+const DOUBLE_TAP_MS = 500;
+// Brings a field to the top of the form (AdvancedSearchScreen).
 const BringToTop = createContext(undefined);
 
 /**
@@ -67,6 +74,8 @@ const AutocompleteInput = ({
   const draft = useDraft();
   const selectedItems = draft.form[field];
   const inputValue = draft.typing[field] ?? '';
+  // AO3 suggests for one name at a time.
+  const { name: typedLast, before: typedBefore } = typedName(inputValue);
   const onItemsChange = items => editDraft({ [field]: items });
   const setInputValue = text => typeTag(field, text);
   const [suggestions, setSuggestions] = useState([]);
@@ -76,7 +85,7 @@ const AutocompleteInput = ({
   const input = useRef(null);
   const bringToTop = useContext(BringToTop);
   // None for a text that is gone, as after a preset was picked.
-  const suggesting = isFocused && !!inputValue && suggestions.length > 0;
+  const suggesting = isFocused && !!typedLast && suggestions.length > 0;
 
   // The keyboard would lie over the suggestions: the form keeps only the field itself
   // above it.
@@ -87,7 +96,7 @@ const AutocompleteInput = ({
   // Only the field in use asks AO3, and an answer counts only while its words are still in the
   // field. What was suggested for the words before stays until it comes.
   useEffect(() => {
-    if (!isFocused || !inputValue) {
+    if (!isFocused || !typedLast) {
       setSuggestions([]);
       setLoading(false);
       return undefined;
@@ -96,7 +105,7 @@ const AutocompleteInput = ({
     const timer = setTimeout(async () => {
       setLoading(true);
       // None after an error: the form works without them.
-      const found = await fetchSuggestions(inputValue).catch(error => {
+      const found = await fetchSuggestions(typedLast).catch(error => {
         if (error instanceof RateLimitedError) noticeUnlessShown(error);
         return [];
       });
@@ -108,22 +117,15 @@ const AutocompleteInput = ({
       live = false;
       clearTimeout(timer);
     };
-  }, [isFocused, inputValue, fetchSuggestions]);
+  }, [isFocused, typedLast, fetchSuggestions]);
 
-  const addItem = item => {
-    // Avoid adding duplicates
-    if (
-      !selectedItems.find(
-        selected => selected.name.toLowerCase() === item.name.toLowerCase(),
-      )
-    ) {
-      onItemsChange([...selectedItems, item]);
-    }
+  const addItems = (...items) => {
+    onItemsChange(tagList([...selectedItems, ...items]));
     setInputValue('');
   };
 
   const handleSelectSuggestion = item => {
-    addItem(item);
+    addItems(...typedTags(typedBefore), item);
   };
 
   const handleRemoveItem = itemToRemove => {
@@ -131,13 +133,7 @@ const AutocompleteInput = ({
   };
 
   const handleSubmit = () => {
-    if (inputValue.trim()) {
-      const newItem = {
-        id: `custom-${inputValue.trim()}`,
-        name: inputValue.trim(),
-      };
-      addItem(newItem);
-    }
+    if (inputValue.trim()) addItems(...typedTags(inputValue));
   };
 
   return (
@@ -443,10 +439,6 @@ const AdvancedSearchScreen = ({ currentTheme, onClose, onSearch, open }) => {
   const filledIn = withTypedTags(draft, typing);
   const conditions = conditionsOf(filledIn, t);
   const [openSections, setOpenSections] = useState(OPEN_SECTIONS);
-  // The sheet of a work's tags excludes some without a canonical tag, too. Once open, their
-  // section stays: the last one can be replaced, and no field in use goes (see leaveField).
-  const excluding =
-    !!draft.canonicalTagName || !!openSections.exclude || conditions.some(condition => condition.excluded);
   const section = name => ({
     summary: summaryOf(name, conditions, filledIn, t),
     isOpen: !!openSections[name],
@@ -477,9 +469,10 @@ const AdvancedSearchScreen = ({ currentTheme, onClose, onSearch, open }) => {
     return () => cancelAnimationFrame(frame);
   }, [textScale]);
   const bringToTop = useCallback(field => {
+    const room = Dimensions.get('window').height < LOW_WINDOW ? 8 : LABEL_ROOM;
     form.current?.getNativeScrollRef()?.measureInWindow((_x, top) =>
       field?.measureInWindow((_fieldX, fieldTop) =>
-        form.current?.scrollTo({ y: Math.max(0, formOffset.current + fieldTop - top - LABEL_ROOM) }),
+        form.current?.scrollTo({ y: Math.max(0, formOffset.current + fieldTop - top - room) }),
       ),
     );
   }, []);
@@ -507,14 +500,21 @@ const AdvancedSearchScreen = ({ currentTheme, onClose, onSearch, open }) => {
     try {
       const loadedPresets = await getAllPresets();
       setPresets(loadedPresets);
-      console.log(loadedPresets);
     } catch (error) {
-      console.error('Error loading presets:', error);
+      console.error('Error loading presets:', forLog(error));
     }
   };
 
+  const searched = useRef({});
   const handleSearch = () => {
-    searchDraft();
+    const asked = JSON.stringify(toSearch(filledIn));
+    const at = Date.now();
+    // Either way, in case the clock was set back.
+    const doubleTap = asked === searched.current.asked && Math.abs(at - searched.current.at) < DOUBLE_TAP_MS;
+    if (!doubleTap) {
+      searched.current = { asked, at };
+      searchDraft();
+    }
     onSearch();
   };
 
@@ -796,11 +796,12 @@ const AdvancedSearchScreen = ({ currentTheme, onClose, onSearch, open }) => {
         </View>
       </View>
 
-      <BringToTop.Provider value={IS_TABLET ? bringToTop : undefined}>
+      <BringToTop.Provider value={bringToTop}>
       <ScrollView
         ref={form}
-        onScroll={IS_TABLET ? onFormScroll : undefined}
-        scrollEventThrottle={100}
+        onScroll={onFormScroll}
+        // From 17 on some events would be left out, the last of a movement among them.
+        scrollEventThrottle={16}
         style={styles.container}
         contentContainerStyle={[
           styles.contentContainer,
@@ -851,34 +852,7 @@ const AdvancedSearchScreen = ({ currentTheme, onClose, onSearch, open }) => {
               />
             </TouchableOpacity>
           </View>
-        ) : excluding ? null : (
-          <View
-            style={[
-              styles.canonicalTagBanner,
-              {
-                backgroundColor: currentTheme.warningMessageBackground,
-                borderColor: currentTheme.warningMessageTextColor,
-              },
-            ]}
-          >
-            <Icon
-              name="local-offer"
-              size={14}
-              style={{
-                color: currentTheme.warningMessageTextColor,
-                marginRight: 6,
-              }}
-            />
-            <Text
-              style={[
-                styles.canonicalTagBannerText,
-                { color: currentTheme.warningMessageTextColor, flex: 1 },
-              ]}
-            >
-              {t('screen_advancedSearch_no_canonical_tag_banner')}
-            </Text>
-          </View>
-        )}
+        ) : null}
 
         <FilterSection
           title={t('screen_advancedSearch_filter_work_info')}
@@ -1122,73 +1096,71 @@ const AdvancedSearchScreen = ({ currentTheme, onClose, onSearch, open }) => {
           />
         </FilterSection>
 
-        {excluding && (
-          <FilterSection
-            title={t('screen_advancedSearch_filter_exclude')}
-            {...section('exclude')}
-          >
-            <AutocompleteInput
-              field="excludedFandoms"
-              label={t('screen_advancedSearch_label_exclude_fandoms')}
-              placeholder={t('screen_advancedSearch_placeholder_fandoms')}
-              fetchSuggestions={fetchFandomSuggestions}
-              theme={{
-                ...currentTheme,
-                primaryColor: currentTheme.warningTextColor,
-              }}
-              redText={true}
-            />
-            <AutocompleteInput
-              field="excludedCharacters"
-              label={t('screen_advancedSearch_label_exclude_characters')}
-              placeholder={t('screen_advancedSearch_placeholder_characters')}
-              fetchSuggestions={fetchCharacterSuggestions}
-              theme={{
-                ...currentTheme,
-                primaryColor: currentTheme.warningTextColor,
-              }}
-              redText={true}
-            />
-            <AutocompleteInput
-              field="excludedRelationships"
-              label={t('screen_advancedSearch_label_exclude_relationships')}
-              placeholder={t('screen_advancedSearch_placeholder_relationships')}
-              fetchSuggestions={fetchRelationshipSuggestions}
-              theme={{
-                ...currentTheme,
-                primaryColor: currentTheme.warningTextColor,
-              }}
-              redText={true}
-            />
-            <AutocompleteInput
-              field="excludedAdditionalTags"
-              label={t('screen_advancedSearch_label_exclude_additional_tags')}
-              placeholder={t(
-                'screen_advancedSearch_placeholder_additional_tags',
-              )}
-              fetchSuggestions={fetchFreeformSuggestions}
-              theme={{
-                ...currentTheme,
-                primaryColor: currentTheme.warningTextColor,
-              }}
-              redText={true}
-            />
-            <CheckboxGroup
-              title={t('screen_advancedSearch_label_exclude_ratings')}
-              options={options.excludedRatings}
-              selected={draft.excludedRatings}
-              onSelect={set('excludedRatings')}
-              theme={currentTheme}
-            />
-            <CheckboxGroup
-              title={t('screen_advancedSearch_label_exclude_warnings')}
-              options={options.excludedWarnings}
-              selected={draft.excludedWarnings}
-              onSelect={set('excludedWarnings')}
-              theme={currentTheme}
-            />
-          </FilterSection>
-        )}
+        <FilterSection
+          title={t('screen_advancedSearch_filter_exclude')}
+          {...section('exclude')}
+        >
+          <AutocompleteInput
+            field="excludedFandoms"
+            label={t('screen_advancedSearch_label_exclude_fandoms')}
+            placeholder={t('screen_advancedSearch_placeholder_fandoms')}
+            fetchSuggestions={fetchFandomSuggestions}
+            theme={{
+              ...currentTheme,
+              primaryColor: currentTheme.warningTextColor,
+            }}
+            redText={true}
+          />
+          <AutocompleteInput
+            field="excludedCharacters"
+            label={t('screen_advancedSearch_label_exclude_characters')}
+            placeholder={t('screen_advancedSearch_placeholder_characters')}
+            fetchSuggestions={fetchCharacterSuggestions}
+            theme={{
+              ...currentTheme,
+              primaryColor: currentTheme.warningTextColor,
+            }}
+            redText={true}
+          />
+          <AutocompleteInput
+            field="excludedRelationships"
+            label={t('screen_advancedSearch_label_exclude_relationships')}
+            placeholder={t('screen_advancedSearch_placeholder_relationships')}
+            fetchSuggestions={fetchRelationshipSuggestions}
+            theme={{
+              ...currentTheme,
+              primaryColor: currentTheme.warningTextColor,
+            }}
+            redText={true}
+          />
+          <AutocompleteInput
+            field="excludedAdditionalTags"
+            label={t('screen_advancedSearch_label_exclude_additional_tags')}
+            placeholder={t(
+              'screen_advancedSearch_placeholder_additional_tags',
+            )}
+            fetchSuggestions={fetchFreeformSuggestions}
+            theme={{
+              ...currentTheme,
+              primaryColor: currentTheme.warningTextColor,
+            }}
+            redText={true}
+          />
+          <CheckboxGroup
+            title={t('screen_advancedSearch_label_exclude_ratings')}
+            options={options.excludedRatings}
+            selected={draft.excludedRatings}
+            onSelect={set('excludedRatings')}
+            theme={currentTheme}
+          />
+          <CheckboxGroup
+            title={t('screen_advancedSearch_label_exclude_warnings')}
+            options={options.excludedWarnings}
+            selected={draft.excludedWarnings}
+            onSelect={set('excludedWarnings')}
+            theme={currentTheme}
+          />
+        </FilterSection>
 
         <FilterSection
           title={t('screen_advancedSearch_filter_stats')}

@@ -1,7 +1,7 @@
 // The warning square of AO3's four-square icons, worked out from a work's archive
 // warning tags the way AO3 does it (otwarchive, TagsHelper#get_warnings_class).
 
-const NONE_APPLY = 'No Archive Warnings Apply';
+export const NONE_APPLY = 'No Archive Warnings Apply';
 export const CHOSE_NOT_TO_WARN = 'Creator Chose Not To Use Archive Warnings';
 
 // 'Yes' (a real warning), CHOSE_NOT_TO_WARN, or 'No'. The opt-out wins over

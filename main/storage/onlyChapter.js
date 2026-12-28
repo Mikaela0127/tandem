@@ -5,6 +5,7 @@ import { moveChapter } from '../translation/cache';
 import { translationCache } from '../translation/cacheDb';
 import { renameStopped } from '../translation/stoppedChapters';
 import { onceOnly, onlyChapterId } from './chapterIds';
+import { forLog } from '../web/hideFromLog';
 
 /**
  * For a work of several chapters: what was saved while it had one goes with that one, its translation
@@ -19,19 +20,19 @@ export async function keepOnlyChapter(workId, chapters) {
   try {
     await moveChapter(await translationCache(), workId, only, chapter.id);
   } catch (error) {
-    console.error('Error keeping the translation of an only chapter:', error);
+    console.error('Error keeping the translation of an only chapter:', forLog(error));
   }
   await renameStopped(workId, only, chapter.id);
   try {
     await moveDownloaded(workId, only, chapter.id);
   } catch (error) {
-    console.error('Error keeping the text of an only chapter:', error);
+    console.error('Error keeping the text of an only chapter:', forLog(error));
   }
   try {
     // After the text: with that there nothing is asked of AO3.
     await renameDownload(workId, only, chapter.id);
   } catch (error) {
-    console.error('Error keeping the waiting download of an only chapter:', error);
+    console.error('Error keeping the waiting download of an only chapter:', forLog(error));
   }
   DeviceEventEmitter.emit('chapters_named', { workId });
 }

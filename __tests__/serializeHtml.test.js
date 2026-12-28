@@ -114,6 +114,95 @@ describe('serializeElement', () => {
   });
 });
 
+// What the CSS of the text settings cannot see by itself (reader/typeCss.js).
+describe('the marks for the text settings', () => {
+  const { sanitizeStoredHtml } = require('../main/web/worksScreen/serializeHtml');
+  // That of each paragraph, null for none. The same when a stored chapter is read.
+  const marks = (html, name) => {
+    const once = serialize(html);
+    expect(sanitizeStoredHtml(once)).toBe(once);
+    return Array.from(once.matchAll(/<p([^>]*)>/g), ([, attributes]) => new RegExp(` ${name}="([^"]*)"`).exec(attributes)?.[1] ?? null);
+  };
+  const flush = html => marks(html, 'data-tdm-flush');
+
+  describe('no indent of the first line', () => {
+    test.each([
+      '***', '* * *', '⁂', '~', '~*~', '---', '—', '– – –', '———————', 'ーーー', '───', '_____', '=====', '#', '•', '◆◇◆', '※', '♥♥♥', '🌸🌸🌸', '＊　＊　＊',
+      '&lt;&gt;&lt;&gt;', '. * .', 'xXx', 'x x x', 'oOo', '-x-', '~o~', '\u200b***\u200b', '<strong>*</strong> <em>*</em> *',
+    ])('for a divider: %s', text => {
+      expect(flush(`<p>${text}</p>`)).toEqual(['']);
+    });
+
+    test.each([
+      // Said, or a silence.
+      '……', '...', '. . .', '——……', '・・・', '。。。', '?', '?!', '！？', '“…”', '「……」', '「——」', "'—'", '"*"', '«…»', 'Ox.', 'Ooo…', 'Oh', 'O', 'No', 'Да', '咦', 'नहीं',
+      // Counted.
+      '1', '1.', '2)', 'II.', 'X', 'XX', '一', '１', '①', '*1*', '3 / 3', '10:30',
+      // Nothing.
+      '', ' ', '&nbsp;', '<br>', '\u200b',
+    ])('but not for: %s', text => {
+      expect(flush(`<p>${text}</p>`)).toEqual([null]);
+    });
+
+    test('for a picture without words', () => {
+      const picture = '<img src="https://e.example/a.png" alt="A map">';
+      expect(flush(`<p>${picture}</p><p><a href="https://e.example"> ${picture}</a>&nbsp;</p><p>${picture} The map.</p>`)).toEqual(['', '', null]);
+    });
+
+    test('for what stands in the middle or at the right, by the nearest that says so', () => {
+      const text = align => `<p align="${align}">One</p>`;
+      expect(flush(['center', 'CENTER', 'middle', 'right', 'left', 'justify', 'wrong'].map(text).join(''))).toEqual(['', '', '', '', null, null, null]);
+      expect(flush(`<center><p>One</p>${text('left')}${text('wrong')}<blockquote><p>Two</p></blockquote></center><p>Three</p>`)).toEqual(['', null, '', '', null]);
+      expect(flush(`<div align="right"><p>One</p><div align="justify"><p>Two</p><div><p>Three</p></div></div></div>`)).toEqual(['', null, null]);
+      // Where no browser heeds it.
+      expect(flush('<blockquote align="center"><p>One</p></blockquote>')).toEqual([null]);
+    });
+
+    test('in text from right to left it is the left side that is another one', () => {
+      expect(flush('<div dir="rtl"><p align="right">א</p><p align="left">ב</p><p align="center">ג</p><p>ד</p></div>')).toEqual([null, '', '', null]);
+      expect(flush('<p dir="RTL" align="right">א</p><div dir="rtl"><p dir="ltr" align="right">One</p></div>')).toEqual([null, '']);
+      expect(flush('<div dir="rtl"><p dir="" align="right">א</p></div>')).toEqual([null]);
+    });
+
+    test('in a list, a table or a figure, but not in a quotation', () => {
+      expect(flush('<ul><li><p>One</p><blockquote><p>Two</p></blockquote></li></ul><dl><dt><p>a</p></dt><dd><p>b</p></dd></dl>')).toEqual(['', '', '', '']);
+      expect(flush('<table><tr><td align="left"><p align="left">One</p></td></tr></table><figure><p>Two</p><figcaption><p>Three</p></figcaption></figure>')).toEqual(['', '', '']);
+      expect(flush('<blockquote><p>One</p></blockquote><details><summary>More</summary><p>Two</p></details>')).toEqual([null, null]);
+    });
+
+    test('where the author has made one with spaces, which is told apart', () => {
+      for (const spaces of ['\u3000\u3000', '\u3000', '&emsp;', '&ensp;', '&nbsp;&nbsp;', '&nbsp; &nbsp; ', ' \n&nbsp;\n&nbsp;', '\u200b\u3000', '<em>&nbsp;</em>&nbsp;']) {
+        expect(flush(`<p>${spaces}One</p>`)).toEqual(['spaces']);
+      }
+      // One, a word processor leaves behind.
+      expect(flush('<p>&nbsp;One</p><p>One\u3000\u3000Two</p><p>One&nbsp;&nbsp;Two</p>')).toEqual([null, null, null]);
+      expect(flush('<p align="center">&nbsp;&nbsp;One</p>')).toEqual(['']);
+    });
+  });
+
+  test('letters that join: on the element that has them, not on one around it', () => {
+    const joined = text => marks(`<p>${text}</p>`, 'data-tdm-joined')[0] === '';
+    for (const text of ['مرحبا', 'سلام (hello)', 'ܫܠܡܐ', 'ߒߞߏ', 'ࡀࡁࡂ', 'ᠮᠣᠩᠭᠣᠯ', 'ꡖꡍꡂ', '𞤀𞤣𞤤𞤢𞤥', '𐴀𐴁', 'नमस्ते', 'নমস্কার', 'ਸਤਿ', 'ﷺ ﻣﺮ']) {
+      expect([text, joined(text)]).toEqual([text, true]);
+    }
+    // The last three are faces, drawn with single letters of such scripts.
+    for (const text of ['One', '你好', 'かな', '안녕', 'Привет', 'שלום', 'ไทย', 'தமிழ்', 'ગુજરાતી', '٩(ˊᗜˋ*)و', 'ლ(´ڡ`ლ)', '(；´༎ຶД༎ຶ`)']) {
+      expect([text, joined(text)]).toEqual([text, false]);
+    }
+    expect(serialize('<ul><li>مرحبا</li></ul><p>One <em>سلام</em> two</p><p>سلام <em>One</em></p>')).toBe(
+      wrap(
+        '<ul><li data-tdm-joined="">مرحبا</li></ul><p>One <em data-tdm-joined="">سلام</em> two</p><p data-tdm-joined="">سلام <em>One</em></p>',
+      ),
+    );
+  });
+
+  test('the content cannot set them', () => {
+    expect(serialize('<p data-tdm-flush="" data-tdm-joined="">One</p><p data-tdm-flush="x" align="center">Two</p>')).toBe(
+      wrap('<p>One</p><p align="center" data-tdm-flush="">Two</p>'),
+    );
+  });
+});
+
 describe('escapeStyleText', () => {
   test('breaks every form of a closing style tag', () => {
     expect(escapeStyleText('a</style><x></STYLE ><y></style\n>')).toBe(

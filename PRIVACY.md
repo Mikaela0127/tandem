@@ -15,8 +15,10 @@ runs, and the page is a bug.
 | Your library with the category of each work, reading history and positions, kudos history, statistics, the details of works you open, work update checks and your glossaries | A SQLite database in the app's private storage (`library.db`) |
 | Chapters you download, and the font file you chose for the text | Files in the app's private storage |
 | Translated paragraphs, AO3 tags, titles, summaries, chapter titles and comments, usage records (provider, model, characters and tokens of each request, its time, and the work and chapter it was for) and whole-work translation jobs | A second SQLite database (`translations.db`) |
-| Most app and reader settings, the list of your categories, search presets and your last search, word replacer rules, translation settings (the provider, its address, the model, any extra headers and your extra instructions; never the key), and the last 500 chapters whose translation you stopped or declined (work, chapter and language) | The app's key-value store (AsyncStorage) |
+| Most app and reader settings, the list of your categories, search presets and your last search, word replacer rules, translation settings (the provider, its address, the model, any extra headers and your extra instructions; never the key), the last 500 chapters whose translation you stopped or declined (work, chapter and language), the works whose translation you have turned on, the chapters that wait to be downloaded or could not be (work and chapter, and when and why it failed), the complete works of which a check of your library did not find all chapters (how many there were, and how often and when it looked), the works you translate although their author asks for no translation or no use of AI, and the sentence with such a request that a chapter you opened, downloaded or translated has shown, for up to 300 other works | The app's key-value store (AsyncStorage) |
 | AO3 tags a provider declined to translate, with that provider, model and a hash of your instructions, kept 30 days so they are not sent again | The app's key-value store (AsyncStorage); part of a backup |
+| The numbers of up to 1,000 works that AO3 shows to logged-in readers only, so that the app asks for them with your session at once, and of up to 1,000 works that are not revealed yet, so that it does not ask for them with your session at every check | The app's key-value store (AsyncStorage); part of a backup |
+| Whether your AO3 account hides creators' styles, warnings or additional tags, so that downloads and the library check leave them out too | The app's key-value store (AsyncStorage); part of a backup |
 | The keys of your translation providers | The iOS Keychain or the Android Keystore, for this device only; on iOS they are not synced through iCloud Keychain. On a Mac, the item "Tandem" in the login keychain: it is not synced either, and macOS gives it to no other app without asking you |
 | Your AO3 login: the session, your user name and the time of your last login, and your password only if you ask the app to remember it (then protected by your device's biometrics or passcode) | The iOS Keychain or the Android Keystore; on a Mac, the same item in the login keychain |
 | AO3's session cookies | The system cookie store used by the app's requests |
@@ -44,20 +46,25 @@ Backups:
   AO3 login, any translation or the font file. Importing a backup keeps this device's
   translation settings. What happens to the file after that is up to you.
 
-Logs: the translation code never writes chapter text, translations or keys to the
-device's system log, and no page of AO3 is written there. Code inherited from CO3 does
-write diagnostic messages, such as the addresses of the pages it asks for. The log can
-therefore show what you searched for and read, and your AO3 user name. It stays on the
-device unless you share it, for example in a bug report or by connecting the device to a
-computer for debugging.
+Logs: the app never writes chapter text, translations, keys or pages of AO3 to the
+device's system log, and its diagnostic messages leave out addresses, searches, titles
+and names. The log stays on the device unless you share it, for example in a bug report
+or by connecting the device to a computer for debugging.
 
 ## What leaves your device, and where it goes
 
 **AO3.** Browsing, searching, reading, downloading, logging in, kudos, bookmarks,
 comments and the library update check (which can also run in the background on
 Android) are requests to `archiveofourown.org`, as in a web browser. When you
-are logged in they carry your AO3 session. AO3's own privacy policy applies. Images
-and other media that a work embeds load from wherever their author hosts them.
+are logged in they carry your AO3 session. Checks for new chapters, and chapters fetched
+to download or translate them, go out without it where they can: with it, AO3 would list
+the work in your history there as if you had just opened it. They carry the session only
+if AO3 does not show everyone the work, or not all of it, to make sure when a work seems
+to be complete, and while AO3 checks its visitors for bots.
+With the last chapter of a work the app also asks for the page of its series with your
+session: only there does AO3 name the parts that are for logged-in readers. That page does
+not count in your history. AO3's own privacy policy applies. Images and other media that a
+work embeds load from wherever their author hosts them.
 
 **The translation provider you choose.** When you translate with an account provider
 (for example Cloudflare, Groq, Microsoft, OpenAI, Anthropic, DeepSeek or a custom
@@ -106,9 +113,10 @@ device and is not sent to any provider.
 glossary index or check an imported glossary for updates, the app downloads it from
 `raw.githubusercontent.com` or `cdn.jsdelivr.net`. Nothing is uploaded.
 
-**Links.** Links you open, such as a provider's key page or the project's pages, open
-in the system's in-app browser or in your default browser, and on a Mac always in the
-latter, under that site's own policies.
+**Links.** Links in a chapter to a work or a person on AO3 open in the app, like any
+other page of AO3 that you open there (see AO3 above). Other links you open, such as a
+provider's key page or the project's pages, open in the system's in-app browser or in
+your default browser, and on a Mac always in the latter, under that site's own policies.
 
 **Notifications** are created on the device; the app uses no push service.
 
@@ -125,11 +133,16 @@ button), as with the original text.
   of one work or all of them. Deleting all of them includes AO3 tags, titles, summaries
   and comments. Usage records are kept
   until the app's data is deleted. The list of chapters whose translation you stopped is
-  kept too; a chapter leaves it when you go on translating it.
+  kept too; a chapter leaves it when you go on translating it. So is what the app
+  remembers of authors who ask for no translation or no use of AI, and of your answers.
+  The works whose translation is turned on are kept too, until you turn it off.
 - **Provider keys:** removing a provider configuration deletes its key.
 - **Glossaries:** each glossary's screen has **Delete the glossary**.
 - **AO3 login:** logging out (More > Account) deletes the session, the cookies, the
-  saved user name and password, and the time of your last login.
+  saved user name and password, and the time of your last login. The lists of works that
+  AO3 shows to logged-in readers only, and of works that are not revealed yet, stay; they
+  hold nothing but their numbers, and the next login empties the second one. The note
+  whether that account hides creators' styles, warnings or additional tags stays, too.
 - **Reading history:** **Clear** on the History page empties that list only. Your reading
   positions and the statistics stay. For works that are in neither your library nor your
   kudos history, **Clear unused cache** (More > Data and storage) then removes those too.

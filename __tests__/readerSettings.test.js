@@ -61,7 +61,7 @@ afterEach(() => jest.restoreAllMocks());
 
 test('a new installation reads as before', async () => {
   expect(await start()).toEqual(store.DEFAULTS);
-  expect(store.DEFAULTS).toMatchObject({ face: 'system', line: 1.6, para: 1, margin: 'normal', paperLight: 'app' });
+  expect(store.DEFAULTS).toMatchObject({ face: 'system', line: 1.6, para: 1, indent: 0, letters: 0, margin: 'normal', paperLight: 'app' });
   expect(store.textSize(store.DEFAULTS)).toBe(1);
 });
 
@@ -187,6 +187,27 @@ test('a stored value that means nothing counts as the default, a number outside 
   expect(store.getReaderSettings()).toMatchObject({ line: 1.7, size: 1 });
   expect(json().readerLine).toBe(1.7);
   mockStored.set('Settings', JSON.stringify({ readerFace: 'file', readerMargin: 'huge', readerPaperLight: 'pink', readerPaperDark: 'green ' }));
+  expect(await start()).toEqual(store.DEFAULTS);
+});
+
+test('the first-line indent and the letter spacing: kept, checked, and gone with "Reset"', async () => {
+  await start();
+  await store.patchReaderSettings({ indent: 1.5, letters: 7 });
+  expect(json()).toEqual({ readerIndent: 1.5, readerLetters: 7 });
+  expect(await start()).toMatchObject({ indent: 1.5, letters: 7 });
+  const stored = async (readerIndent, readerLetters) => {
+    mockStored.set('Settings', JSON.stringify({ readerIndent, readerLetters }));
+    const { indent, letters } = await start();
+    return [indent, letters];
+  };
+  // Hundredths of an em, and only whole ones.
+  expect(await stored(2.04, 4.6)).toEqual([2, 5]);
+  expect(await stored(40, 40)).toEqual([4, 20]);
+  expect(await stored(-1, -1)).toEqual([0, 0]);
+  expect(await stored('2em;}</style>', {})).toEqual([0, 0]);
+  await store.patchReaderSettings({ indent: 4, letters: 20 });
+  await store.patchReaderSettings(store.TEXT_DEFAULTS);
+  expect(json()).toMatchObject({ readerIndent: 0, readerLetters: 0 });
   expect(await start()).toEqual(store.DEFAULTS);
 });
 

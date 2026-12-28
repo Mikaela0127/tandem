@@ -135,6 +135,7 @@ import { Platform } from 'react-native';
 import { addToDownloadQueue, getDownloadQueue } from '../main/downloads/DownloadQueue';
 import { database } from '../main/storage/DatabaseManager';
 import { backupNeedsSaveDialog, deleteOldTemporaryBackups, endRestoreHold, exportBackup, importBackup } from '../main/storage/Backups';
+import { noteSwitch, noteWish, saidYes, sayYes, switchedTo, wishToAsk } from '../main/translation/wishAnswers';
 
 const ANDROID_DB_PATH = '/data/user/0/app.example/databases/library.db';
 const DB_PATH = ANDROID_DB_PATH;
@@ -411,6 +412,27 @@ describe('importBackup', () => {
     });
     await Promise.all([addToDownloadQueue({ workId: '1', chapterId: 12 }), importBackup(PICKED)]);
     expect(await getDownloadQueue()).toEqual(restored);
+  });
+
+  // Android's restart keeps this JS runtime, and with it what was said before.
+  test('what the reader said about translating works before a restore counts no longer', async () => {
+    const words = 'Please do not translate my works.';
+    noteSwitch(7, true);
+    await noteWish(7, words, true);
+    await noteWish(8, words, true);
+    await sayYes(8, true);
+    await putZip(zip => {
+      goodBackup(zip);
+      zip.file('async-storage.json', JSON.stringify({ TranslationReaderPrefs: '{"works":{}}' }));
+    });
+    await importBackup(PICKED);
+    expect(switchedTo(7)).toBeUndefined();
+    expect(saidYes(8)).toBe(false);
+    // What the authors wrote is still known: nothing goes out unasked meanwhile.
+    expect([7, 8].map(id => wishToAsk(id, null, null))).toEqual([words, words]);
+    // A page that shows it again stores it again.
+    await noteWish(7, words, true);
+    expect(JSON.parse((await storageState()).TranslationReaderPrefs).authorWishes).toEqual([[7, words]]);
   });
 
   test('replaces library.db only while closed, drops its side files, leaves no temporary files', async () => {

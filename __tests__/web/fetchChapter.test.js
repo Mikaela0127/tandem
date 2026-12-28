@@ -225,7 +225,7 @@ describe('the page a chapter is fetched from', () => {
       getUrl.mockImplementation(answer(ids));
       expect((await fetchChapter('7', -7, true, signal))[0]).toContain(text);
       expect(getUrl).toHaveBeenCalledTimes(asked);
-      expect(getUrl.mock.lastCall.slice(1)).toEqual([true, { bulk: true, signal }]);
+      expect(getUrl.mock.lastCall.slice(1)).toEqual([true, expect.objectContaining({ bulk: true, signal })]);
     }
     // Any other chapter is asked for as it is.
     getUrl.mockClear();
@@ -236,6 +236,64 @@ describe('the page a chapter is fetched from', () => {
     getUrl.mockImplementation(async () => answer([71, 73])(''));
     expect(await fetchChapter('7', 72)).toBeNull();
     expect((await fetchChapter('7', '71'))[0]).toContain('Text of 71');
+  });
+
+  // To download it, a guest asks for all of the work, which can have become very long since.
+  describe('when all of a work takes too long', () => {
+    const LATE = Object.assign(new Error('Request timed out'), { name: 'TimeoutError' });
+    const WORK = 'https://archiveofourown.org/works/7';
+    const indexOf = ids => `<html><body><ol class="chapter index group">${ids
+      .map(id => `<li><a href="/works/7/chapters/${id}">Part</a></li>`)
+      .join('')}</ol></body></html>`;
+    let index;
+    const asked = () => getUrl.mock.calls.map(([url]) => url.replace(WORK, '').replace('?view_adult=true', ''));
+    beforeEach(() => {
+      getUrl.mockReset();
+      getUrl.mockImplementation(async url => {
+        const id = /chapters\/(\d+)/.exec(url)?.[1];
+        if (id) return page.replace('Text', `Text of ${id}`);
+        if (url.includes('/navigate')) return index;
+        throw LATE;
+      });
+    });
+
+    test.each([
+      ['after', [71, 72]],
+      ['before', [72, 71]],
+    ])('its only chapter of then comes by an address of its own, still as a guest, with a new one %s it', async (_, ids) => {
+      index = indexOf(ids);
+      const signal = {};
+      expect((await fetchChapter('7', -7, true, signal))[0]).toContain('Text of 71');
+      expect(asked()).toEqual(['', '/navigate', '/chapters/71']);
+      for (const [, ...given] of getUrl.mock.calls) {
+        expect(given).toEqual([true, expect.objectContaining({ signal, guest: expect.anything() })]);
+      }
+      expect(getUrl.mock.calls[1][2].guest.isEnough(index)).toBe(true);
+    });
+
+    test('nothing else is asked for where that would not help', async () => {
+      // The reader waits, and AO3 leads on to the first chapter then.
+      await expect(fetchChapter('7', -7)).rejects.toBe(LATE);
+      const refused = new Error('Request failed with status code 500');
+      for (const [id, error] of [[-7, refused], [71, LATE]]) {
+        getUrl.mockRejectedValue(error);
+        await expect(fetchChapter('7', id, true)).rejects.toBe(error);
+      }
+      expect(asked()).toEqual(['', '', '/chapters/71']);
+    });
+  });
+
+  // Without a menu. What an author writes can have AO3's classes, and links to any chapter.
+  test('which chapter it shows is told by its own title alone', async () => {
+    const link = id => `<a href="/works/7/chapters/${id}">Part</a>`;
+    getUrl.mockResolvedValue(
+      '<html><body><div id="workskin"><div id="chapters"><div class="chapter" id="chapter-2">' +
+        `<p class="notice">To accept, visit <a href="/users/me/creatorships">your page</a>.</p>` +
+        `<div class="chapter preface group"><h3 class="title">${link(72)}: ${link(75)}</h3></div>` +
+        `<div class="userstuff module"><div class="chapter"><h3 class="title">${link(79)}</h3></div></div></div></div></div></body></html>`,
+    );
+    for (const id of [75, 79]) expect(await fetchChapter('7', id)).toBeNull();
+    expect((await fetchChapter('7', 72))[0]).toContain('chapters/79');
   });
 
   test('a real chapter id has its own page', async () => {

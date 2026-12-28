@@ -25,6 +25,7 @@ import { useKeptPlace } from '../utils/keptPlace';
 import { useContentWidth } from '../utils/shell';
 import { usePageSides } from '../utils/wideLayout';
 import { useTextScale } from '../utils/windowSize';
+import { forLog } from '../web/hideFromLog';
 
 const HistoryScreen = ({
   currentTheme,
@@ -87,7 +88,7 @@ const HistoryScreen = ({
       });
       setReadingDates([...new Set(datesAsStrings)]);
     } catch (error) {
-      console.error('Error loading reading dates:', error);
+      console.error('Error loading reading dates:', forLog(error));
     }
   };
 
@@ -107,8 +108,8 @@ const HistoryScreen = ({
           };
         } catch (error) {
           console.error(
-            `Error fetching work for history item ${item.id}:`,
-            error,
+            'Error fetching the work of a history item:',
+            forLog(error),
           );
           return {
             ...item,
@@ -167,7 +168,7 @@ const HistoryScreen = ({
       setTotalCount(count);
       setHasMore(historyData.length === limit);
     } catch (error) {
-      console.error('Error loading history:', error);
+      console.error('Error loading history:', forLog(error));
       if (!pages) setHistory([]);
     } finally {
       setLoading(false);
@@ -206,7 +207,7 @@ const HistoryScreen = ({
         setHasMore(false);
       }
     } catch (error) {
-      console.error('Error loading more history:', error);
+      console.error('Error loading more history:', forLog(error));
     } finally {
       setLoadingMore(false);
     }
@@ -240,7 +241,7 @@ const HistoryScreen = ({
                 await loadReadingDates();
               }
             } catch (error) {
-              console.error('Error clearing history:', error);
+              console.error('Error clearing history:', forLog(error));
             }
           },
         },
@@ -287,7 +288,7 @@ const HistoryScreen = ({
         setHasMore(filteredHistory.length === PAGE_SIZE);
       }
     } catch (error) {
-      console.error('Error applying date filter:', error);
+      console.error('Error applying date filter:', forLog(error));
     } finally {
       setLoading(false);
     }
@@ -326,7 +327,7 @@ const HistoryScreen = ({
       setTotalCount(count);
       setHasMore(historyData.length === PAGE_SIZE);
     } catch (error) {
-      console.error('Error loading history:', error);
+      console.error('Error loading history:', forLog(error));
       setHistory([]);
     } finally {
       setLoading(false);

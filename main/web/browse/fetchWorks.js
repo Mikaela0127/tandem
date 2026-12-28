@@ -2,6 +2,11 @@ import i18n from 'i18next';
 import { Work } from '../../storage/models/work';
 import getUrl from '../requestManager';
 import { parseListDate } from '../../utils/dates';
+import { CHOSE_NOT_TO_WARN, NONE_APPLY } from '../../utils/warningStatus';
+import { looksSignedIn } from '../account/staleLogin';
+import { forLog } from '../hideFromLog';
+import { noteHiddenTags, showsHiddenTags } from '../worksScreen/hiddenTags';
+import { chaptersIn } from '../worksScreen/workPageCheck';
 
 let DomParser = require('react-native-html-parser').DOMParser;
 
@@ -15,19 +20,6 @@ function getElementText(element) {
         text += child.nodeType === 3 ? child.nodeValue : getElementText(child) || "";
     }
     return text.trim() || null;
-}
-
-function parseChapters(chapterText) {
-    if (!chapterText) return { current: null, total: null };
-
-    const match = chapterText.match(/(\d+)\/(\d+|\?)/);
-    if (match) {
-        return {
-            current: parseInt(match[1], 10),
-            total: match[2] === '?' ? null : parseInt(match[2], 10)
-        };
-    }
-    return { current: null, total: null };
 }
 
 function extractRequiredTags(workElement) {
@@ -48,7 +40,8 @@ function extractRequiredTags(workElement) {
             result.rating = title;
         } else if (className.includes("warnings")) {
             result.warnings = title;
-            result.warningStatus = className.includes("warning-yes") ? "Yes" : "No";
+            // An account that hides the warnings has this sign all the same.
+            result.warningStatus = className.includes("warning-yes") ? "Yes" : className.includes("warning-no") ? NONE_APPLY : CHOSE_NOT_TO_WARN;
         } else if (className.includes("category")) {
             result.category = title;
         } else if (className.includes("complete")) {
@@ -59,7 +52,7 @@ function extractRequiredTags(workElement) {
     return result;
 }
 
-function categorizeTagsByClass(workElement) {
+function categorizeTagsByClass(workElement, hides) {
   const tagsContainer = workElement.getElementsByClassName('tags commas')[0];
   const fandomContainer = workElement.getElementsByClassName('fandoms heading')[0];
 
@@ -71,6 +64,8 @@ function categorizeTagsByClass(workElement) {
     freeforms: [],
   };
   const tagItems = Array.from(tagsContainer?.getElementsByTagName('li') ?? []);
+  // Authors are shown those of their own works, whatever they hide.
+  const isOwn = /(?:^|\s)own(?:\s|$)/.test(workElement.getAttribute('class') ?? '');
 
   let fandomAelements = Array.from(fandomContainer?.getElementsByTagName('a') ?? []);
   for (let i = 0; i < fandomAelements.length ; i++) {
@@ -82,15 +77,19 @@ function categorizeTagsByClass(workElement) {
     const linkElement = item.getElementsByTagName('a')[0];
     const tagText = getElementText(linkElement);
 
-    if (tagText) {
+    if (showsHiddenTags(linkElement)) {
+      hides[className.includes('warnings') ? 'warnings' : 'freeforms'] = true;
+    } else if (tagText) {
       if (className.includes('warnings')) {
         categorized.warnings.push(tagText);
+        if (!isOwn) hides.warnings ??= false;
       } else if (className.includes('relationships')) {
         categorized.relationships.push(tagText);
       } else if (className.includes('characters')) {
         categorized.characters.push(tagText);
       } else if (className.includes('freeforms')) {
         categorized.freeforms.push(tagText);
+        if (!isOwn) hides.freeforms ??= false;
       }
     }
   });
@@ -136,17 +135,18 @@ function totalFound(doc) {
 
 /**
  * The works among the entries of a list. One that is no work, such as the bookmark of a deleted one,
- * is left out, and so is one that cannot be read; if none can, it throws.
+ * is left out, and so is one that cannot be read; if none can, it throws. `hides` gets the tags that the
+ * account hides, as far as the list tells (hiddenTags.js).
  */
-export function parseWorkElements(workElements) {
+export function parseWorkElements(workElements, hides = {}) {
   const works = [];
   let failure = null;
   for (const workElement of workElements) {
     try {
-      const work = parseWorkElement(workElement);
+      const work = parseWorkElement(workElement, hides);
       if (work) works.push(work);
     } catch (error) {
-      console.error('An entry of the list could not be read:', error);
+      console.error('An entry of the list could not be read:', forLog(error));
       failure ??= error;
     }
   }
@@ -169,10 +169,19 @@ export function listOnPage(html, kind = 'work blurb') {
   // Without AO3's links to its pages, as for the newest works, a full page may be followed by another.
   const { hasNext = entries.length >= PAGE_SIZE } = extractPaginationInfo(doc);
   // An empty one ends the list, whatever its links say: the list has become shorter meanwhile.
-  return { works: parseWorkElements(entries), hasMore: entries.length > 0 && hasNext, doc };
+  const hides = {};
+  const works = parseWorkElements(entries, hides);
+  // Before the reader has opened one of them, the library update has nothing else to go by. That the account hides
+  // nothing, a list for a guest cannot tell, nor one of bookmarks, where "own" is said of the bookmark.
+  const isTold = kind === 'work blurb' && looksSignedIn(html);
+  noteHiddenTags(isTold ? hides : Object.fromEntries(Object.entries(hides).filter(([, isHidden]) => isHidden)));
+  return { works, hasMore: entries.length > 0 && hasNext, doc };
 }
 
-function parseWorkElement(workElement) {
+// Where the title of a bookmark leads that is no work of AO3: to a series, or to AO3's page about a work elsewhere.
+const NO_WORK = /^(?:https:\/\/archiveofourown\.org)?(\/(?:series|external_works)\/\d+)(?:[?#]|$)/;
+
+function parseWorkElement(workElement, hides) {
     let workId = workElement.getAttribute("id")?.replace("work_", "") || null;
 
     if (!workId || workId.includes("bookmark")) {
@@ -187,8 +196,10 @@ function parseWorkElement(workElement) {
     const authorElement = Array.from(heading?.getElementsByTagName("a") || [])
       .find(a => a.getAttribute("rel") === "author");
 
+    const otherPage = workId ? null : titleElement.getAttribute("href")?.match(NO_WORK)?.[1];
+
     const requiredTags = extractRequiredTags(workElement);
-    const categorizedTags = categorizeTagsByClass(workElement);
+    const categorizedTags = categorizeTagsByClass(workElement, hides);
 
     const allTags = [
       ...categorizedTags.fandoms,
@@ -225,7 +236,7 @@ function parseWorkElement(workElement) {
       });
     }
 
-    const chapterInfo = parseChapters(stats.chapters);
+    const chapterInfo = chaptersIn(stats.chapters);
 
     // AO3 leaves out a number of a work that is zero, and all of them of one it does not show
     // yet. A series, among bookmarks, has some of them and no chapters.
@@ -237,6 +248,7 @@ function parseWorkElement(workElement) {
 
     return new Work({
       id: workId,
+      address: otherPage ? `https://archiveofourown.org${otherPage}` : null,
       title: getElementText(titleElement) || "Work not found",
       // Without a link the author of a work is anonymous, as on its own page (fetchWork.js). Of a series or a
       // work outside AO3, among bookmarks, that is not known.
@@ -252,8 +264,8 @@ function parseWorkElement(workElement) {
       description: fullDescriptionText,
       descriptionHTML: fullDescriptionHTML,
       chapters: [],
-      currentChapter: chapterInfo.current || "?",
-      chapterCount: chapterInfo.total || "?",
+      currentChapter: chapterInfo?.current || "?",
+      chapterCount: chapterInfo?.total || "?",
       rating: requiredTags.rating || 'Not Rated',
       category: requiredTags.category || 'None',
       warningStatus: requiredTags.warningStatus || 'NoWarningsApply',
@@ -297,7 +309,7 @@ export async function fetchFilteredWorks(filters = {}, page = 1) {
 
         let error = false;
 
-        console.log(`Fetching works from: ${url}`);
+        console.log('Fetching works');
         const response = await getUrl(url)
 
         if (error) {
@@ -317,7 +329,7 @@ export async function fetchFilteredWorks(filters = {}, page = 1) {
             total: totalFound(doc)
         };
     } catch (error) {
-        console.error("Error fetching worksScreen:", error);
+        console.error("Error fetching worksScreen:", forLog(error));
         throw error;
     }
 }

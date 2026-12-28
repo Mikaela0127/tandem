@@ -236,12 +236,16 @@ test('the queue of a backup that is restored during an outage stays as it is', a
   expect(await getDownloaded('2', 22)).toEqual(['<p>text</p>', '']);
 });
 
-test('a chapter that is gone fails alone', async () => {
+test.each([
+  ['refuses it', async () => { throw answer(404); }, 'Request failed with status code 404'],
+  // From one that the author has taken away it leads to another page of the work: that has no text for this one.
+  ['shows another page for it', async () => null, 'No chapter text for work 7'],
+])('a chapter that is gone fails alone, as what it is, when AO3 %s', async (_, end, reason) => {
   await addToDownloadQueue([item('7', 71), item('7', 72)]);
-  fetchChapter.mockRejectedValueOnce(answer(404));
+  fetchChapter.mockImplementationOnce(end);
   await processQueue();
   expect(await getDownloadQueue()).toEqual([]);
-  expect(await failed()).toEqual([expect.objectContaining(item('7', 71))]);
+  expect(await failed()).toEqual([expect.objectContaining({ ...item('7', 71), reason, waits: false })]);
   expect(await getDownloaded('7', 72)).toEqual(['<p>7 72</p>', '']);
   // Nothing would change at the next try, until the reader asks for it.
   await processQueue();

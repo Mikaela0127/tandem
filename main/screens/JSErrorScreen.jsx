@@ -8,6 +8,7 @@ import {
   TouchableOpacity,
   Linking,
   BackHandler,
+  Platform,
 } from 'react-native';
 import Clipboard from '@react-native-clipboard/clipboard';
 import { AppContext, navigationRef } from '../app';
@@ -16,6 +17,7 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { projectLink } from '../constant';
 import { hairline, radius } from '../utils/tokens';
 import { column } from '../utils/tablet';
+import { forLog } from '../web/hideFromLog';
 
 function ErrButton({ currentTheme, onClick, title, accessibilityRole = 'button' }) {
   return (
@@ -53,13 +55,11 @@ class JSErrorScreenInner extends React.Component {
   }
 
   componentDidCatch(error, errorInfo) {
-    console.error('Error caught by boundary:', error, errorInfo);
+    console.error('Error caught by boundary:', forLog(error), errorInfo);
   }
 
   render() {
     const { currentTheme, t } = this.props;
-
-    console.log(this.state);
 
     if (this.state.hasError) {
       return (
@@ -133,13 +133,16 @@ class JSErrorScreenInner extends React.Component {
               />
             </View>
             <View style={styles.errBtnRow}>
-              <ErrButton
-                currentTheme={currentTheme}
-                title={t('screen_js_error_close')}
-                onClick={() => {
-                  BackHandler.exitApp();
-                }}
-              />
+              {/* exitApp does nothing anywhere else. */}
+              {Platform.OS === 'android' ? (
+                <ErrButton
+                  currentTheme={currentTheme}
+                  title={t('screen_js_error_close')}
+                  onClick={() => {
+                    BackHandler.exitApp();
+                  }}
+                />
+              ) : null}
               <ErrButton
                 currentTheme={currentTheme}
                 title={t('screen_js_error_recover')}

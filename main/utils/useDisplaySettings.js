@@ -2,6 +2,7 @@ import { useContext } from 'react';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { AppContext } from '../app';
 import { STORAGE_KEYS } from './constants';
+import { forLog } from '../web/hideFromLog';
 
 /** The settings of the menu, and of the sidebar of a tablet: each is saved as it changes. */
 export function useDisplaySettings() {
@@ -25,7 +26,7 @@ export function useDisplaySettings() {
       }
       show(value);
     } catch (error) {
-      console.error(`Error saving ${name}:`, error);
+      console.error(`Error saving ${name}:`, forLog(error));
     }
   };
 

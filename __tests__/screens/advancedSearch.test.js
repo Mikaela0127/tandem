@@ -9,9 +9,10 @@ import { ao3Pacer } from '../../main/web/ao3Pace';
 
 global.IS_REACT_ACT_ENVIRONMENT = true;
 
+let mockWindow;
 jest.mock('react-native', () => ({
   ActivityIndicator: 'ActivityIndicator',
-  Dimensions: { get: () => ({ width: 390, height: 844 }), addEventListener: () => ({ remove: () => {} }) },
+  Dimensions: { get: () => mockWindow, addEventListener: () => ({ remove: () => {} }) },
   Keyboard: { dismiss: () => {} },
   KeyboardAvoidingView: 'KeyboardAvoidingView',
   PixelRatio: { getFontScale: () => 1 },
@@ -43,6 +44,13 @@ jest.mock('../../main/web/ao3Pace', () => {
 
 let tree;
 const form = open => <AdvancedSearchScreen currentTheme={{}} onClose={() => {}} onSearch={() => {}} open={open} />;
+// The form begins 100 points below the top of the screen, and its field stands at 500.
+const scrollTo = jest.fn();
+const createNodeMock = ({ type: kind }) => ({
+  scrollTo,
+  getNativeScrollRef: () => ({ measureInWindow: report => report(0, 100) }),
+  measureInWindow: kind === 'TextInput' ? report => report(0, 500) : undefined,
+});
 const field = () => tree.root.findAllByType('TextInput').find(({ props }) => props.accessibilityLabel === 'Characters');
 const press = name => {
   const button = tree.root
@@ -80,7 +88,9 @@ beforeEach(async () => {
     url => new Promise((resolve, reject) => waiting.set(new URL(url).searchParams.get('term'), { resolve, reject })),
   );
   forgetSearch();
-  await act(async () => { tree = create(form(true)); });
+  mockWindow = { width: 390, height: 844 };
+  scrollTo.mockClear();
+  await act(async () => { tree = create(form(true), { createNodeMock }); });
   await press('Work Tags');
   await act(async () => field().props.onFocus());
 });
@@ -223,4 +233,88 @@ test('a request that fails leaves no suggestions, no wheel and no notice', async
   expect(suggested()).toEqual([]);
   expect(wheel()).toBe(false);
   expect(Toast.show).not.toHaveBeenCalled();
+});
+
+test('the field goes to the top of the form when suggestions come: the keyboard would lie over them', async () => {
+  await typeAndWait('har');
+  expect(scrollTo).not.toHaveBeenCalled();
+  await answer('har', 'Harley Quinn');
+  // From the top of the form, with room for its label.
+  expect(scrollTo.mock.calls).toEqual([[{ y: 500 - 100 - 48 }]]);
+  await typeAndWait('harr');
+  await answer('harr', 'Harry Potter');
+  expect(scrollTo).toHaveBeenCalledTimes(1);
+
+  await act(async () => field().props.onBlur());
+  const page = tree.root.findAll(({ type: kind, props }) => kind === 'ScrollView' && props.automaticallyAdjustKeyboardInsets)[0];
+  // From 17 on the place where a movement ends may not be told, and the field's own is counted from it.
+  expect(page.props.scrollEventThrottle).toBeLessThanOrEqual(16);
+  await act(async () => page.props.onScroll({ nativeEvent: { contentOffset: { y: 200 } } }));
+  await act(async () => field().props.onFocus());
+  await wait(300);
+  expect(scrollTo).toHaveBeenLastCalledWith({ y: 200 + 500 - 100 - 48 });
+});
+
+test('on a phone held sideways it goes there without its label: with it, the keyboard would lie over the field', async () => {
+  mockWindow = { width: 844, height: 390 };
+  await typeAndWait('har');
+  await answer('har', 'Harley Quinn');
+  expect(scrollTo.mock.calls).toEqual([[{ y: 500 - 100 - 8 }]]);
+});
+
+const chips = () =>
+  tree.root
+    .findAllByType('TouchableOpacity')
+    .map(({ props }) => props.accessibilityLabel)
+    .filter(label => label?.startsWith('Delete '));
+
+test('names typed with commas between them are a chip each, which go one by one', async () => {
+  const enter = () => act(async () => field().props.onSubmitEditing());
+  await type('克莱恩，阿蒙、');
+  await enter();
+  expect(field().props.value).toBe('');
+  expect(chips()).toEqual(['Delete 克莱恩', 'Delete 阿蒙']);
+  await type('阿蒙, 罗塞尔');
+  await enter();
+  expect(chips()).toEqual(['Delete 克莱恩', 'Delete 阿蒙', 'Delete 罗塞尔']);
+  await press('Delete 阿蒙');
+  expect(chips()).toEqual(['Delete 克莱恩', 'Delete 罗塞尔']);
+  // A closed section says the same, also of names that are not added yet.
+  await type('伦纳德、奥黛丽');
+  await press('Work Tags');
+  await press('Work Tags, 克莱恩 · 罗塞尔 · 伦纳德 · 奥黛丽');
+});
+
+// AO3's tags have the straight one, and hardly any the other, which looks the same.
+test('a name typed with the curly apostrophe of an Apple keyboard becomes a tag with the straight one', async () => {
+  await type('Howl’s，克莱恩');
+  await act(async () => field().props.onSubmitEditing());
+  await typeAndWait('Don’t，har');
+  await answer('har', 'Harley’s');
+  await press('Harley’s');
+  // The one that was picked is AO3's own.
+  expect(chips()).toEqual(["Delete Howl's", 'Delete 克莱恩', "Delete Don't", 'Delete Harley’s']);
+});
+
+test.each([
+  ['Klein, har', 'har', ['Klein']],
+  ['克莱恩，阿蒙、 har', 'har', ['克莱恩', '阿蒙']],
+])('after a comma, as in "%s", AO3 suggests for the last name, and picking keeps those before it', async (typed, word, before) => {
+  await typeAndWait(typed);
+  expect(asked()).toEqual([word]);
+  await answer(word, 'Harley Quinn');
+  expect(suggested()).toEqual(['Harley Quinn']);
+  await press('Harley Quinn');
+  expect(field().props.value).toBe('');
+  expect(chips()).toEqual([...before, 'Harley Quinn'].map(name => `Delete ${name}`));
+});
+
+test('a comma ends the suggestions for the name before it', async () => {
+  await typeAndWait('har');
+  await answer('har', 'Harley Quinn');
+  await typeAndWait('har，');
+  expect(suggested()).toEqual([]);
+  await typeAndWait('har， ');
+  expect(asked()).toEqual(['har']);
+  expect(wheel()).toBe(false);
 });

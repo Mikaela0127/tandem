@@ -34,6 +34,7 @@ test('recolours an open page in place', () => {
       color: theme.textColor,
     });
     expect(vars['--primary-color']).toBe(theme.primaryColor);
+    expect(vars['--liked-color']).toBe(theme.likedColor);
     expect(links.map(one => one.style.color)).toEqual(['var(--primary-color)', 'var(--primary-color)', undefined]);
   }
 });

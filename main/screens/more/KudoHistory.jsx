@@ -22,6 +22,7 @@ import { dayBounds, dayKey } from '../../utils/dates';
 import { column } from '../../utils/tablet';
 import { radius } from '../../utils/tokens';
 import BackButton from '../../components/common/BackButton';
+import { forLog } from '../../web/hideFromLog';
 
 const KudoHistoryScreen = ({ route }) => {
   const {
@@ -68,7 +69,7 @@ const KudoHistoryScreen = ({ route }) => {
       });
       setReadingDates([...new Set(datesAsStrings)]);
     } catch (error) {
-      console.error('Error loading reading dates:', error);
+      console.error('Error loading reading dates:', forLog(error));
     }
   };
 
@@ -88,8 +89,8 @@ const KudoHistoryScreen = ({ route }) => {
           };
         } catch (error) {
           console.error(
-            `Error fetching work for history item ${item.id}:`,
-            error,
+            'Error fetching the work of a history item:',
+            forLog(error),
           );
           return {
             ...item,
@@ -132,7 +133,7 @@ const KudoHistoryScreen = ({ route }) => {
       setTotalCount(count);
       setHasMore(historyData.length === PAGE_SIZE);
     } catch (error) {
-      console.error('Error loading kudos history:', error);
+      console.error('Error loading kudos history:', forLog(error));
       setHistory([]);
     } finally {
       setLoading(false);
@@ -170,7 +171,7 @@ const KudoHistoryScreen = ({ route }) => {
         setHasMore(false);
       }
     } catch (error) {
-      console.error('Error loading more history:', error);
+      console.error('Error loading more history:', forLog(error));
     } finally {
       setLoadingMore(false);
     }
@@ -204,7 +205,7 @@ const KudoHistoryScreen = ({ route }) => {
                 await loadReadingDates();
               }
             } catch (error) {
-              console.error('Error clearing kudos history:', error);
+              console.error('Error clearing kudos history:', forLog(error));
             }
           },
         },
@@ -252,7 +253,7 @@ const KudoHistoryScreen = ({ route }) => {
         setHasMore(filteredHistory.length === PAGE_SIZE);
       }
     } catch (error) {
-      console.error('Error applying date filter:', error);
+      console.error('Error applying date filter:', forLog(error));
     } finally {
       setLoading(false);
     }
@@ -276,7 +277,7 @@ const KudoHistoryScreen = ({ route }) => {
       setTotalCount(count);
       setHasMore(historyData.length === PAGE_SIZE);
     } catch (error) {
-      console.error('Error loading kudos history:', error);
+      console.error('Error loading kudos history:', forLog(error));
       setHistory([]);
     } finally {
       setLoading(false);

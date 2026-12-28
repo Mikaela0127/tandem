@@ -16,6 +16,7 @@ import Toast from 'react-native-toast-message';
 import CategorySelectionModal from '../WorkScreen/CategorySelectionModal';
 import { confirmRemoval } from '../WorkScreen/confirmRemoval';
 import { RateLimitedError } from '../../web/ao3Pace';
+import { Ao3Refusal } from '../../web/other/ao3Answer';
 import { markForLater } from '../../web/other/markedLater';
 import { bookmark } from '../../web/other/bookmarks';
 import { askBookmarkVisibility } from '../../web/other/bookmarkVisibility';
@@ -25,6 +26,7 @@ import { useTranslation } from 'react-i18next';
 import { useDialogInsets } from '../../utils/dialogInsets';
 import { IS_TABLET } from '../../utils/tablet';
 import { backdropColor, dialogShadow, hairline, radius } from '../../utils/tokens';
+import { forLog } from '../../web/hideFromLog';
 
 const QuickActionsModal = ({
   isOpen,
@@ -36,15 +38,19 @@ const QuickActionsModal = ({
   libraryDAO,
   workDAO,
 }) => {
-  const [inLibrary, setInLibrary] = useState(false);
+  // Both null until they are known.
+  const [inLibrary, setInLibrary] = useState(null);
   const [categories, setCategories] = useState(null);
+  const known = inLibrary !== null && categories !== null;
+  // "Add" was tapped before that.
+  const [addTapped, setAddTapped] = useState(false);
   const [categoryAction, setCategoryAction] = useState(null);
   const [showCategoryModal, setShowCategoryModal] = useState(false);
 
   const { t } = useTranslation();
   const dialogInsets = useDialogInsets();
 
-  // Again each time it opens: they may have been changed since.
+  // Both again each time it opens: they may have changed since.
   useEffect(() => {
     loadCategories().then(setCategories);
     if (isOpen) setShowCategoryModal(false);
@@ -56,11 +62,15 @@ const QuickActionsModal = ({
         const isInLib = await libraryDAO.isInLibrary(work.id);
         setInLibrary(isInLib);
       } catch (error) {
-        console.error('Error checking library status:', error);
+        console.error('Error checking library status:', forLog(error));
+        // "Add" can be tried all the same, and says so if it fails.
+        setInLibrary(before => before ?? false);
       }
     };
+    // A work that was not there may be by now: "Add" waits for the answer again.
+    if (isOpen) setInLibrary(before => before || null);
     checkLibraryStatus();
-  }, [libraryDAO, work]);
+  }, [libraryDAO, work, isOpen]);
 
   const showCategorySelection = async (action = 'add') => {
     if (action === 'remove') {
@@ -89,7 +99,9 @@ const QuickActionsModal = ({
       await libraryDAO.add(work.id, collection);
       setInLibrary(true);
     } catch (error) {
-      console.error('Error adding to library:', error);
+      console.error('Error adding to library:', forLog(error));
+      // The caller tells the reader.
+      throw error;
     }
   };
 
@@ -109,14 +121,15 @@ const QuickActionsModal = ({
           text2: t('component_quick_actions_toast_library_remove_success_sub'),
         });
       } catch (error) {
+        console.error('Error removing from library:', forLog(error));
         Toast.show({
           type: 'error',
           text1: t('component_quick_actions_toast_library_remove_failed_title'),
-          text2:
-            error.message ||
-            t('component_quick_actions_toast_library_remove_failed_sub'),
+          text2: t('component_quick_actions_toast_library_remove_failed_sub'),
         });
       }
+    } else if (!known) {
+      setAddTapped(true);
     } else if (categories.length === 1) {
       onClose();
       try {
@@ -127,20 +140,29 @@ const QuickActionsModal = ({
           text1: t('component_quick_actions_toast_library_add_success_title'),
           text2: t('component_quick_actions_toast_library_add_success_sub'),
         });
-      } catch (error) {
+      } catch {
         Toast.show({
           type: 'error',
           text1: t('component_quick_actions_toast_library_add_failed_title'),
-          text2:
-            error.message ||
-            t('component_quick_actions_toast_library_add_failed_sub'),
+          text2: t('component_quick_actions_toast_library_add_failed_sub'),
         });
       }
     } else {
       setCategoryAction('add');
       setShowCategoryModal(true);
     }
-  }, [inLibrary, categories, work, workDAO, libraryDAO]);
+  }, [inLibrary, categories, known, work, workDAO, libraryDAO]);
+
+  // By now the dialog can be closed, or its button can say that the work is in the library.
+  useEffect(() => {
+    if (!addTapped || (isOpen && !known)) return;
+    setAddTapped(false);
+    if (isOpen && !inLibrary) handleAddToLibrary();
+  }, [addTapped, isOpen, known, inLibrary, handleAddToLibrary]);
+
+  // The messages that are meant for the reader; the others are for a developer.
+  const reasonOf = error =>
+    error instanceof Ao3Refusal || error.message === t('ao3_page_unknown') ? error.message : null;
 
   const handleMarkForLater = () => {
     onClose();
@@ -158,9 +180,7 @@ const QuickActionsModal = ({
         Toast.show({
           type: 'error',
           text1: t('component_quick_actions_toast_mark_later_failed_title'),
-          text2:
-            error.message ||
-            t('component_quick_actions_toast_mark_later_failed_sub'),
+          text2: reasonOf(error) ?? t('component_quick_actions_toast_mark_later_failed_sub'),
         });
       });
   };
@@ -175,13 +195,11 @@ const QuickActionsModal = ({
         type: 'success',
         text1: t('component_quick_actions_toast_library_add_success_title'),
       });
-    } catch (error) {
+    } catch {
       Toast.show({
         type: 'error',
         text1: t('component_quick_actions_toast_library_add_failed_title'),
-        text2:
-          error.message ||
-          t('component_quick_actions_toast_library_add_failed_sub'),
+        text2: t('component_quick_actions_toast_library_add_failed_sub'),
       });
     }
   };
@@ -204,9 +222,7 @@ const QuickActionsModal = ({
         Toast.show({
           type: 'error',
           text1: t('component_quick_actions_toast_bookmark_failed_title'),
-          text2:
-            error.message ||
-            t('component_quick_actions_toast_bookmark_failed_sub'),
+          text2: reasonOf(error) ?? t('component_quick_actions_toast_bookmark_failed_sub'),
         });
       });
   };
@@ -384,7 +400,8 @@ const QuickActionsModal = ({
 
       <CategorySelectionModal
         visible={showCategoryModal}
-        categories={categories}
+        // Not shown before they are loaded, but drawn with the dialog.
+        categories={categories ?? []}
         onSelect={handleCategorySelect}
         onCancel={() => setShowCategoryModal(false)}
         theme={theme}

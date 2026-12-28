@@ -1,37 +1,34 @@
+import i18n from 'i18next';
 import getUrl from '../requestManager';
+import { tagAddress } from './tagAddress';
+import { forLog } from '../hideFromLog';
 
 let DomParser = require('react-native-html-parser').DOMParser;
 
+/**
+ * What AO3's page of a tag says about it: whether it is a main tag, and for a synonym the name of its
+ * main tag (`canonicalFor`). Throws for a page that is none of AO3's, which says nothing about the tag.
+ */
 export async function checkTagCanonical(tagName) {
   if (!tagName) {
     throw new Error('checkTagCanonical: tagName is required');
   }
 
-  const encodedTag = encodeURIComponent(tagName.replace(/\//g, '*s*').replace(/\./g, '*d*'));
-  const url = `https://archiveofourown.org/tags/${encodedTag}`;
+  const url = tagAddress(tagName);
 
-  console.log(`Checking tag: ${url}`);
+  console.log('Checking a tag');
 
   let response;
   try {
     response = await getUrl(url);
   } catch (error) {
-    console.error('checkTagCanonical: network error', error);
+    console.error('checkTagCanonical: network error', forLog(error));
     throw error;
   }
 
-  if (!response) {
-    return { isCanonical: false, exists: false, category: null, canonicalFor: null };
-  }
-
-  const doc = new DomParser().parseFromString(response, 'text/html');
-
-  const notices = Array.from(doc.getElementsByTagName('p'))
-    .map(p => p.getAttribute('class') || '');
-  const mainDiv = doc.getElementById('main');
-  if (!mainDiv) {
-    return { isCanonical: false, exists: false, category: null, canonicalFor: null };
-  }
+  // As in listOnPage (fetchWorks.js). Of an empty text the parser makes no document at all.
+  const doc = response ? new DomParser().parseFromString(response, 'text/html') : null;
+  if (!(doc?.documentElement && doc.getElementById('main'))) throw new Error(i18n.t('ao3_page_unknown'));
 
   const allLinks = Array.from(doc.getElementsByTagName('a'));
   const canonicalLink = allLinks.find(
@@ -53,29 +50,15 @@ export async function checkTagCanonical(tagName) {
     }
   }
 
-  let canonicalFor = null;
-  if (!isCanonical) {
-    const allParagraphs = Array.from(doc.getElementsByTagName('p'));
-    for (const p of allParagraphs) {
-      const text = getNodeText(p);
-      if (text.toLowerCase().includes('synonym of') || text.toLowerCase().includes('merger of')) {
-        // Find the linked canonical tag name
-        const synonymLink = Array.from(p.getElementsByTagName('a')).find(a => {
-          const href = a.getAttribute('href') || '';
-          return href.startsWith('/tags/') && !href.includes('/works') && !href.includes('/bookmarks');
-        });
-        if (synonymLink) {
-          canonicalFor = getNodeText(synonymLink);
-        }
-        break;
-      }
-    }
-  }
+  // AO3 names the main tag in a block of its own. The page of a tag that is neither lists works, and
+  // what their authors wrote can read the same.
+  const merger = doc.getElementsByClassName('merger', false)[0];
+  const canonicalFor = getNodeText(merger?.getElementsByTagName('a')[0]) || null;
 
   const bodyText = getNodeText(doc.getElementsByTagName('body')[0] || doc);
   const exists = !bodyText.toLowerCase().includes("couldn't find the tag");
 
-  console.log(`Tag "${tagName}": exists=${exists}, isCanonical=${isCanonical}, category=${category}, canonicalFor=${canonicalFor}`);
+  console.log(`Tag checked: exists=${exists}, isCanonical=${isCanonical}`);
 
   return { isCanonical, exists, category, canonicalFor };
 }

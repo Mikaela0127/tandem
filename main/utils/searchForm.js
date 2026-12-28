@@ -1,5 +1,6 @@
 // The search form: one object, as storage/jsonSearches keeps it. The list on Browse, its
 // conditions, the search box and the filter form are all drawn from it.
+import { CHOSE_NOT_TO_WARN } from './warningStatus';
 
 const TEXTS = [
   'anyField', 'title', 'creator', 'date', 'completionStatus', 'crossoverStatus', 'wordCount',
@@ -29,15 +30,32 @@ export const EMPTY_FORM = Object.freeze({
 
 const text = value => (value ? String(value).trim() : '');
 
-// Tags were plain strings once. One of each name.
-const tags = list => {
+// AO3 allows none of these in the name of a tag.
+const COMMAS = /[,，、]/;
+
+/**
+ * The tags, `{ id, name }`, of a list of tags or plain texts (as they were stored once), one of
+ * each name. A text with commas is several: AO3 itself goes by the plain comma alone, and would
+ * look for "甜，虐" as one name, which finds nothing, or excludes nothing without a word.
+ */
+export const tagList = list => {
   const found = new Map();
   for (const item of Array.isArray(list) ? list : []) {
-    const name = text(typeof item === 'string' ? item : item?.name);
-    const key = name.toLowerCase();
-    if (name && !found.has(key)) found.set(key, { id: item.id ?? `custom-${name}`, name });
+    const typed = text(typeof item === 'string' ? item : item?.name);
+    for (const name of typed.split(COMMAS).map(text)) {
+      const key = name.toLowerCase();
+      // An id is that of the whole text. Chips are taken away by it: parts must not share it.
+      const id = (name === typed ? item?.id : null) ?? `custom-${name}`;
+      if (name && !found.has(key)) found.set(key, { id, name });
+    }
   }
   return [...found.values()];
+};
+
+/** What stands in a tag field: the name being typed, after the last comma, and all `before` it. */
+export const typedName = typed => {
+  const name = typed.split(COMMAS).pop();
+  return { name: name.trimStart(), before: typed.slice(0, typed.length - name.length) };
 };
 
 /** A form with every field, from whatever was stored: also by an earlier version, or by none. */
@@ -46,9 +64,9 @@ export function normalizeForm(stored) {
   return {
     ...each(TEXTS, field => text(from[field])),
     ...each(CHOICES, field => (Array.isArray(from[field]) ? from[field].filter(Boolean) : [])),
-    ...each(TAGS, field => tags(from[field])),
+    ...each(TAGS, field => tagList(from[field])),
     // One list for all kinds of tags, before each kind had its own.
-    excludedAdditionalTags: tags(from.excludedAdditionalTags || from.excludedTags),
+    excludedAdditionalTags: tagList(from.excludedAdditionalTags || from.excludedTags),
     singleChapter: !!from.singleChapter,
     sortBy: text(from.sortBy) || EMPTY_FORM.sortBy,
     sortDirection: text(from.sortDirection) || EMPTY_FORM.sortDirection,
@@ -65,7 +83,9 @@ export const tagForm = ({ page, included, excluded }) =>
 export const withTypedTags = (form, typing) =>
   normalizeForm({
     ...form,
-    ...Object.fromEntries(Object.entries(typing).map(([field, name]) => [field, [...form[field], name]])),
+    ...Object.fromEntries(
+      Object.entries(typing).map(([field, words]) => [field, [...form[field], ...typedTags(words)]]),
+    ),
   });
 
 const filled = value => (Array.isArray(value) ? value.length > 0 : !!value);
@@ -91,6 +111,9 @@ export function typedAfter(before, after) {
 // Keyboards put in curly signs by themselves, and most titles and names have a straight apostrophe.
 const straight = words => words.replace(/[‘’]/g, "'");
 
+/** The tags of a text as it was typed. A tag that was chosen has AO3's own name, which can have either sign. */
+export const typedTags = words => tagList([straight(words ?? '')]);
+
 /** Whether a text names a day that exists, as in 2023-01-31. */
 const isDay = text => {
   const [, year, month, day] = text.match(/^(\d{4})-(\d\d)-(\d\d)$/) ?? [];
@@ -115,6 +138,10 @@ function dateConditions(date) {
     'work_search[date_to]': sign === '>' ? '' : days[days.length - 1],
   };
 }
+
+// Excluded tags are looked up by name, and AO3 shows this one warning under another name than its own.
+// It has no tag of the name on show: the works would stay in the list without a word.
+const ownName = name => (name === CHOSE_NOT_TO_WARN ? 'Choose Not To Use Archive Warnings' : name);
 
 /**
  * What AO3 is asked for: the conditions in the order they are sent, and the canonical tag whose
@@ -145,15 +172,13 @@ export function toSearch(stored, page = 1) {
     'work_search[relationship_names]': names(form.relationships),
     'work_search[freeform_names]': names(form.additionalTags),
     'work_search[excluded_tag_names]': [
-      names([
-        ...form.excludedFandoms,
-        ...form.excludedCharacters,
-        ...form.excludedRelationships,
-        ...form.excludedAdditionalTags,
-      ]),
+      ...form.excludedFandoms,
+      ...form.excludedCharacters,
+      ...form.excludedRelationships,
+      ...form.excludedAdditionalTags,
       ...form.excludedRatings,
       ...form.excludedWarnings,
-    ].filter(Boolean).join(','),
+    ].map(item => ownName(item.name ?? item)).join(','),
     'work_search[hits]': form.hits,
     'work_search[kudos_count]': form.kudos,
     'work_search[comments_count]': form.comments,

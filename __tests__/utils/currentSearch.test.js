@@ -80,6 +80,17 @@ describe('who changes what', () => {
     expect(mockAlert).not.toHaveBeenCalled();
   });
 
+  test('a synonym is searched on the page of its main tag, which everything then has', async () => {
+    const search = load();
+    mockCheckTag = jest.fn(async () => ({ isCanonical: false, canonicalFor: 'B | C' }));
+    expect(await search.runTagSearch('C', { typed: 'c' })).toBe(true);
+    expect(search.applied()).toEqual(form({ canonicalTagName: 'B | C', typed: 'c' }));
+    expect(search.draft()).toEqual({ form: search.applied(), typing: {} });
+    expect(mockStored.preset).toEqual(search.applied());
+    // The main tag of a synonym is one for certain.
+    expect(mockCheckTag.mock.calls).toEqual([['C']]);
+  });
+
   test('a preset picked in the form changes the list only with the search', () => {
     const search = load();
     search.runSearch({ title: 'A' });
@@ -161,6 +172,55 @@ describe('who changes what', () => {
     expect(cleared).toBeGreaterThan(before);
     jest.runAllTimers();
     expect(search.number()).toBe(cleared);
+  });
+});
+
+describe('a tag that is no main tag any more', () => {
+  test('gives way to its main tag everywhere, without another search', () => {
+    const search = load();
+    search.runSearch({ title: 'A', canonicalTagName: 'B', typed: 'b' });
+    search.editDraft({ creator: 'C' });
+    search.typeTag('fandoms', 'half');
+    const before = search.number();
+    search.moveTag('B', 'B | D');
+    const moved = { title: 'A', canonicalTagName: 'B | D', typed: 'b' };
+    expect(search.useSearch()).toMatchObject({ form: form(moved), number: before, waiting: false });
+    expect(search.draft()).toEqual({ form: form({ ...moved, creator: 'C' }), typing: { fandoms: 'half' } });
+    expect(mockStored.preset).toEqual(form(moved));
+  });
+
+  test('stays away once a condition is taken away while AO3 answers', () => {
+    const search = load();
+    search.runSearch({ title: 'A', canonicalTagName: 'B' });
+    search.remove('title');
+    search.moveTag('B', 'B | D');
+    jest.runAllTimers();
+    expect(search.applied()).toEqual(form({ canonicalTagName: 'B | D' }));
+    expect(mockStored.preset).toEqual(search.applied());
+  });
+
+  test('is one of the tags asked for by name if it is no synonym either, and the typed words stay with it', () => {
+    const search = load();
+    search.runSearch({ title: 'A', canonicalTagName: 'B', additionalTags: ['C'], typed: 'b' });
+    search.editDraft({ creator: 'D' });
+    search.moveTag('B', null);
+    const moved = { title: 'A', additionalTags: ['B', 'C'], typed: 'b' };
+    expect(search.applied()).toEqual(form(moved));
+    expect(search.draft().form).toEqual(form({ ...moved, creator: 'D' }));
+    expect(mockStored.preset).toEqual(form(moved));
+    search.remove('title');
+    expect(search.applied().typed).toBe('b');
+    search.remove('additionalTags');
+    expect(search.applied()).toEqual(form({ additionalTags: ['C'] }));
+  });
+
+  test('says nothing about a search that has come since', () => {
+    const search = load();
+    search.runSearch({ canonicalTagName: 'C' });
+    const before = [search.useSearch().form, search.draft().form];
+    search.moveTag('B', 'B | D');
+    expect([search.useSearch().form, search.draft().form]).toEqual(before);
+    expect(search.stored).toHaveBeenCalledTimes(1);
   });
 });
 

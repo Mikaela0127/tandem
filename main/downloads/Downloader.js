@@ -16,7 +16,10 @@ export const buildPath = (workId, chapterId) => pathUnder(workId, idNow(chapterI
 // `signal` (optional): cancels the download while it waits for its turn at AO3; the
 // rejection propagates and nothing is saved. It rejects as well when the files cannot be written.
 export async function downloadChapter(workId, chapterId, signal) {
-  const [html, css] = await fetchChapter(workId, chapterId, true, signal);
+  const chapter = await fetchChapter(workId, chapterId, true, signal);
+  // AO3 has another page in its place, as for one that the author has taken away.
+  if (!chapter) throw new Error(`No chapter text for work ${workId}`);
+  const [html, css] = chapter;
   await inTurn(() => saveFile(html, css, workId, chapterId));
 }
 
@@ -46,7 +49,7 @@ const saveFile = async (html, css, workId, chapterId) => {
     for (const type of ['html', 'css']) await RNFS.unlink(`${path}.${type}`).catch(() => {});
     throw error;
   }
-  console.log(`Download successful ${chapterId} from work ${workId} to ${path}.html and .css`);
+  console.log('Download successful');
 };
 
 export async function isDownloaded(workId, chapterId) {

@@ -9,6 +9,8 @@ export function useReading(workId, progressDAO, loaded) {
   const [found, setFound] = useState(null);
 
   useEffect(() => {
+    // Among bookmarks there are series, too.
+    if (!workId) return undefined;
     let live = true;
     let latest = 0;
     const read = async () => {

@@ -1,11 +1,14 @@
 // Where the reader is in a chapter: what is saved of it, and what of it when the Mac app ends. And what
 // comes of taps, swipes and two fingers on the page.
 import React, { cloneElement } from 'react';
+import { Share } from 'react-native';
 import { act, create } from 'react-test-renderer';
 import Toast from 'react-native-toast-message';
+import { endScript } from '../../main/reader/endScript';
 import { DEFAULTS, getReaderSettings, patchReaderSettings } from '../../main/reader/readerSettings';
 import { pageThemeJs } from '../../main/reader/pageTheme';
 import ChapterReader from '../../main/screens/chapterReader';
+import sendKudo from '../../main/web/other/kudoRequest';
 
 global.IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -14,10 +17,12 @@ const mockShow = jest.fn();
 jest.mock('react-native', () => ({
   AppState: { addEventListener: () => ({ remove: () => {} }) },
   Animated: { Value: class {}, View: 'Animated.View', timing: () => ({ start: () => {} }) },
+  findNodeHandle: () => 7,
   Linking: {},
   NativeModules: {},
   Platform: { OS: 'ios', isPad: true, isMacCatalyst: true, select: options => options.ios },
   ScrollView: 'ScrollView',
+  Share: { share: jest.fn(async () => ({})) },
   StatusBar: 'StatusBar',
   StyleSheet: { create: styles => styles, absoluteFill: {}, hairlineWidth: 1 },
   Text: 'Text',
@@ -36,7 +41,8 @@ jest.mock('react-i18next', () => {
   const t = key => key;
   return { useTranslation: () => ({ t }) };
 });
-jest.mock('@react-navigation/native', () => ({ useIsFocused: () => true, useNavigation: () => ({ goBack: () => {} }) }));
+let mockFocused = true;
+jest.mock('@react-navigation/native', () => ({ useIsFocused: () => mockFocused, useNavigation: () => ({ goBack: () => {} }) }));
 jest.mock('../../main/components/common/AppModal', () => 'Modal');
 jest.mock('../../main/components/common/AccessibleSlider', () => 'Slider');
 jest.mock('../../main/components/Reader/commentsScreen', () => ({ CommentsScreen: 'CommentsScreen' }));
@@ -70,6 +76,7 @@ jest.mock('../../main/utils/inAppBrowser', () => ({}));
 jest.mock('../../main/utils/keyCommands', () => ({ useKeyCommands: () => {} }));
 jest.mock('../../main/utils/windowSize', () => ({ useTextScale: () => 1 }));
 jest.mock('../../main/utils/beforeQuit', () => ({ useBeforeQuit: save => { mockQuit = save; } }));
+jest.mock('../../main/web/other/kudoRequest', () => jest.fn());
 
 const HALF = { progress: 0.5, anchor: { seg: 12, offset: 0.25 } };
 const PANEL = { what: null, where: 'closed', width: 280 };
@@ -141,6 +148,7 @@ beforeEach(() => {
   jest.useFakeTimers();
   jest.clearAllMocks();
   mockScreenReader = false;
+  mockFocused = true;
   jest.spyOn(console, 'log').mockImplementation(() => {});
   jest.spyOn(console, 'error').mockImplementation(() => {});
 });
@@ -204,7 +212,7 @@ describe('the place in a chapter', () => {
     let underWay = false; // the line that says so stands under a paragraph
     const load = async (place, at, touch, { height = 4000, ...props } = {}) => {
       await open(place, props);
-      const element = () => ({ style: { setProperty() {} }, setAttribute() {}, appendChild() {}, classList: { toggle() {} } });
+      const element = () => ({ style: { setProperty() {} }, setAttribute() {}, appendChild() {}, addEventListener() {}, classList: { toggle() {} } });
       const body = { ...element(), scrollHeight: height };
       const paragraphs = Array.from({ length: 40 }, (_, i) => ({
         tagName: 'P',
@@ -236,6 +244,7 @@ describe('the place in a chapter', () => {
         readyState: 'complete',
         addEventListener,
         createElement: element,
+        createElementNS: element,
         getElementById: id => (id === 'workskin' ? { querySelectorAll: () => paragraphs } : null),
         getElementsByTagName: () => [element()],
         querySelector: name => (name === '.tdm-st-waiting' && underWay ? element() : null),
@@ -302,6 +311,7 @@ describe('the place in a chapter', () => {
 
     test.each([
       ['in incognito mode', { isIncognitoMode: true }],
+      ['while that can be on', { isIncognitoMode: 'unknown' }],
       // 120 of the page are the room for the bars, with nothing in them.
       ['of a chapter that goes on below the window', { height: 761 }],
     ])('nothing is kept %s', async (_name, props) => {
@@ -476,11 +486,12 @@ describe('a chapter that is opened', () => {
     expect(dao.getPosition).not.toHaveBeenCalled();
   });
 
-  test('is read as always when the settings cannot be', async () => {
+  test('is at its place when the settings cannot be read, but leaves no trace: incognito mode can be on', async () => {
     await open(HALF, { isIncognitoMode: 'unknown' });
     expect(dao.getPosition).toHaveBeenCalledTimes(1);
-    expect(dao.setLastRead.mock.calls).toEqual([['7', 1]]);
-    expect(library.updateReadIndex.mock.calls).toEqual([['7']]);
+    expect(history.add).not.toHaveBeenCalled();
+    expect(library.updateReadIndex).not.toHaveBeenCalled();
+    expect(dao.setLastRead).not.toHaveBeenCalled();
   });
 });
 
@@ -550,8 +561,8 @@ describe('at the end of the Mac app', () => {
     expect(dao.set.mock.calls).toEqual([['7', 1, 0.7, null]]);
   });
 
-  test('nothing is written in incognito mode', async () => {
-    await open(NOTHING, { isIncognitoMode: true });
+  test.each([['in incognito mode', true], ['while that can be on', 'unknown']])('nothing is written %s', async (_name, isIncognitoMode) => {
+    await open(NOTHING, { isIncognitoMode });
     await say('webview-ready');
     await say('scroll', HALF);
     await act(async () => tree.root.findByType('Slider').props.onSlidingComplete(0.75));
@@ -627,6 +638,58 @@ describe('a page whose process the system has ended', () => {
     expect(page()).toBeDefined();
   });
 
+  // Another screen lies over the reader, or is gone again.
+  const comeInFront = (change, focused) => {
+    mockFocused = focused;
+    return change({});
+  };
+
+  test('is not loaded under another screen; back in front it comes at once, with the same place', async () => {
+    const { change } = await open(HALF);
+    await restored();
+    await say('scroll', MOVED);
+    await second();
+    // It has ended once before, so that the next one has to wait.
+    await end();
+    await pass(0);
+    await restored();
+    await comeInFront(change, false);
+    await end();
+    await pass(3600 * 1000);
+    expect(page()).toBeUndefined();
+    expect(barsShown()).toBe(false);
+    dao.set.mockClear();
+    await comeInFront(change, true);
+    await pass(0);
+    expect(page()).toBeDefined();
+    expect(barsShown()).toBe(false);
+    inject.mockClear();
+    await say('webview-ready');
+    const sent = inject.mock.calls.map(([js]) => js).join('');
+    expect(sent).toContain(`"action":"restorePosition","payload":${JSON.stringify({ key: '7:1', ...MOVED })}`);
+    expect(dao.set).not.toHaveBeenCalled();
+  });
+
+  test('that is covered during its ten seconds comes when they are over, but only in front', async () => {
+    const { change } = await open(HALF);
+    await restored();
+    await end();
+    await pass(0);
+    await end();
+    await pass(4000);
+    await comeInFront(change, false);
+    await pass(2000);
+    await comeInFront(change, true);
+    await pass(3999);
+    expect(page()).toBeUndefined();
+    await comeInFront(change, false);
+    await pass(60 * 1000);
+    expect(page()).toBeUndefined();
+    await comeInFront(change, true);
+    await pass(0);
+    expect(page()).toBeDefined();
+  });
+
   test('is not waited for by a reader that is closed', async () => {
     await open(HALF);
     await restored();
@@ -641,6 +704,43 @@ describe('a page whose process the system has ended', () => {
     expect(cleared).toHaveBeenCalledWith(value);
     timers.mockRestore();
     cleared.mockRestore();
+  });
+});
+
+// The buttons there and what they do: endScript.test.js and useChapterEnd.test.js.
+describe('at the end of a chapter', () => {
+  const kudos = { get: jest.fn(async () => null), add: jest.fn(async () => {}) };
+  const heart = () => {
+    const last = inject.mock.calls.flat().filter(js => js.includes('tdmSetEnd(')).at(-1);
+    return JSON.parse(last.match(/tdmSetEnd\((\{.*\})\)/)[1]).kudos;
+  };
+
+  test.each([['', false], [' in incognito mode too', true]])('kudos are given from the page%s', async (_name, isIncognitoMode) => {
+    sendKudo.mockResolvedValue('sent');
+    await open(NOTHING, { kudoHistoryDAO: kudos, isIncognitoMode });
+    expect(tree.root.findByType('WebView').props.injectedJavaScript).toContain(endScript);
+    await restored();
+    expect(heart()).toMatchObject({ given: false, busy: false });
+    // A page that is on its way out.
+    await say('end', { action: 'kudos', chapterID: 2 });
+    expect(sendKudo).not.toHaveBeenCalled();
+    await say('end', { action: 'kudos' });
+    expect(sendKudo.mock.calls).toEqual([['7']]);
+    expect(kudos.add.mock.calls).toEqual([[expect.objectContaining({ workId: '7' })]]);
+    expect(heart()).toMatchObject({ given: true, busy: false });
+    // Under the bar at the top.
+    expect(Toast.show.mock.calls).toEqual([[expect.objectContaining({ topOffset: 32 })]]);
+  });
+
+  test('the share sheet points at the button, also where the web view ends above the bar', async () => {
+    mockScreenReader = true;
+    await open(NOTHING, { workTitle: 'A Title', workDAO: { get: async () => null } });
+    const [, bar] = tree.root.findAll(({ type, props }) => type === 'Animated.View' && props.onLayout);
+    await act(async () => bar.props.onLayout({ nativeEvent: { layout: { height: 70 } } }));
+    await say('end', { action: 'share', place: { left: 0.5, width: 0.25, bottom: 100, height: 44 } });
+    expect(Share.share.mock.calls).toEqual([[expect.objectContaining({ title: 'A Title' }), expect.objectContaining({ anchor: 7 })]]);
+    const [view] = tree.root.findAll(({ type, props }) => type === 'View' && props.collapsable === false);
+    expect(Object.assign({}, ...view.props.style)).toMatchObject({ left: '50%', width: '25%', bottom: 170 });
   });
 });
 

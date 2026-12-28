@@ -8,6 +8,9 @@ import { useTranslation } from 'react-i18next';
 import { IS_MAC, WEB_CONTENT_MODE } from '../utils/tablet';
 import { hiddenFromScreenReader } from '../utils/accessibility';
 import { useKeyCommands } from '../utils/keyCommands';
+import { useBack } from '../utils/useBack';
+import { RequestTimeoutError } from './ao3Pace';
+import { PATIENCE_MS } from './pacedFetch';
 
 // --- Queue ---
 
@@ -40,8 +43,11 @@ export class WebViewFetchError extends Error {
 
 // `failed`: the page came with a status Cloudflare uses for its checks. Without a check
 // on it, it is AO3's own error page (overloaded, refused), not the page asked for.
+// A page that is not all there yet gives no answer, nor does the empty one before it.
 export const challengeDetection = failed => `
   (function() {
+    if (!/^http/.test(document.URL) || document.readyState === 'loading') return;
+
     const isChallenge =
       typeof window._cf_chl_opt !== 'undefined' ||
       !!document.querySelector('script[src*="cdn-cgi/challenge-platform"]') ||
@@ -76,6 +82,7 @@ export const ACCEPTED_TOS_KEY = 'accepted_tos';
 export default function WebviewFetcher({ theme, onChallenge }) {
   const { t } = useTranslation();
   const [source, setSource] = useState(null);
+  const [turn, setTurn] = useState(0);
   const [visible, setVisible] = useState(false);
   const [showCFWarning, setShowCFWarning] = useState(false);
   const webViewRef = useRef(null);
@@ -85,9 +92,12 @@ export default function WebviewFetcher({ theme, onChallenge }) {
   const interimErrorRef = useRef(null);
   // Whether the notice is open: a check waits behind it.
   const noticeOpenRef = useRef(false);
+  // Android's web view waits for an answer for ever, and every request behind it would, too.
+  const giveUpRef = useRef(null);
 
   const loadCurrent = () => {
     setVisible(false);
+    setTurn(count => count + 1);
     setSource({ uri: currentRef.current.url });
   };
 
@@ -95,6 +105,11 @@ export default function WebviewFetcher({ theme, onChallenge }) {
     if (currentRef.current || queue.length === 0) return;
     currentRef.current = queue.shift();
     httpErrorRef.current = null;
+    giveUpRef.current = setTimeout(() => {
+      // One last look, with two seconds for the answer: the page can be there, but for a picture that does not come.
+      giveUpRef.current = setTimeout(() => settle(null, new RequestTimeoutError()), 2000);
+      look();
+    }, PATIENCE_MS);
     loadCurrent();
   };
 
@@ -118,15 +133,16 @@ export default function WebviewFetcher({ theme, onChallenge }) {
   const settle = (value, error) => {
     const item = currentRef.current;
     currentRef.current = null;
+    clearTimeout(giveUpRef.current);
     setSource(null);
     setVisible(false);
     error ? item?.reject(error) : item?.resolve(value);
     setTimeout(processNext, 150);
   };
 
-  const onLoadEnd = () => {
+  // Leaves the status where it is: the load of the page can still end.
+  const look = () => {
     const err = httpErrorRef.current;
-    httpErrorRef.current = null;
 
     if (err && !CF_INTERIM_STATUSES.has(err.status)) {
       settle(null, new WebViewFetchError(err.status, err.statusText, err.url));
@@ -135,6 +151,11 @@ export default function WebviewFetcher({ theme, onChallenge }) {
 
     if (err) interimErrorRef.current = err;
     webViewRef.current?.injectJavaScript(challengeDetection(err));
+  };
+
+  const onLoadEnd = () => {
+    look();
+    httpErrorRef.current = null;
   };
 
   const onHttpError = ({ nativeEvent }) => {
@@ -147,6 +168,8 @@ export default function WebviewFetcher({ theme, onChallenge }) {
 
   // Its page has the keys then, and nothing under it.
   useKeyCommands([], { active: !!source && visible, blocks: true });
+  // Back leaves the check, and not the page under it. Some pages show the words of the error.
+  useBack(() => settle(null, new Error(t('ao3_block_title'))), !!source && visible);
 
   const onError = ({ nativeEvent }) => {
     settle(null, new WebViewFetchError(
@@ -155,6 +178,10 @@ export default function WebviewFetcher({ theme, onChallenge }) {
       nativeEvent.url,
     ));
   };
+
+  // The system can end the process of a page to have its memory back, mostly while the app is away. What is left of
+  // the page would cover the app and answer no tap.
+  const onPageEnded = () => settle(null, new WebViewFetchError(0, 'The page has ended', currentRef.current?.url));
 
   const onMessage = ({ nativeEvent }) => {
     // Late, from the page of a request that has ended.
@@ -165,6 +192,10 @@ export default function WebviewFetcher({ theme, onChallenge }) {
         // Can come more than once for one check: iOS reports each change of the address.
         const item = currentRef.current;
         item.challenged = true;
+        // The status that was looked at is that of the check. A newer one is that of the page behind it.
+        if (httpErrorRef.current === interimErrorRef.current) httpErrorRef.current = null;
+        // The reader has to do something now, and has all the time for it.
+        clearTimeout(giveUpRef.current);
         if (item.cfWarning && !item.announced) {
           item.announced = true;
           noticeOpenRef.current = true;
@@ -223,6 +254,8 @@ export default function WebviewFetcher({ theme, onChallenge }) {
           {...hiddenFromScreenReader(!visible)}
         >
           <WebView
+            // A new one for each request: the last one can still be there, and its page would be taken for the answer.
+            key={turn}
             ref={webViewRef}
             // Like the app's own requests, it says that it is on a Mac.
             contentMode={IS_MAC ? 'desktop' : WEB_CONTENT_MODE}
@@ -230,6 +263,8 @@ export default function WebviewFetcher({ theme, onChallenge }) {
             onLoadEnd={onLoadEnd}
             onHttpError={onHttpError}
             onError={onError}
+            onRenderProcessGone={onPageEnded}
+            onContentProcessDidTerminate={onPageEnded}
             onMessage={onMessage}
             javaScriptEnabled
             domStorageEnabled
