@@ -142,7 +142,8 @@ function wishIn(raw: string): string | null {
   const text = fold(own);
   for (const [from, to] of sentencesOf(text)) {
     const sentence = text.slice(from, to);
-    const at = IN_SENTENCE.test(sentence) && askIn(withoutNames(own.slice(from, to), sentence));
+    const said = own.slice(from, to);
+    const at = IN_SENTENCE.test(sentence) && askIn(withoutNames(said, sentence), said);
     if (at) {
       const words = written.replace(/\s+/g, ' ');
       const [start, end, wish, wishEnd] = placesIn(words, [from, to, from + at[0], from + at[0] + at[1]]);
@@ -194,6 +195,7 @@ function shorten(sentence: string, [from, length]: [number, number]): string {
 
 interface Rule {
   ask: RegExp;
+  plain?: boolean; // a long dash is no hyphen in a plain word: "Translation of this fic—reposting is not allowed"
   only?: RegExp; // nothing but these may stand in the first group of `ask`
   about?: RegExp; // what the sentence has to speak of besides
   before?: RegExp; // the same, but up to the end of `ask`: "no AI in my stories" is not "do not give my stories to AI"
@@ -203,13 +205,15 @@ interface Subject {
   not?: RegExp; // a sentence with this asks for nothing
 }
 
-function askIn(sentence: string): [number, number] | null {
+function askIn(sentence: string, own: string): [number, number] | null {
+  const dashed = sentence.replace(/-/g, (sign, at) => (/[\u2012-\u2015]/.test(own[at]) ? '\u2014' : sign));
   for (const { rules, not } of SUBJECTS) {
     if (not?.test(sentence)) continue;
-    for (const { ask, only, about, before } of rules) {
+    for (const { ask, plain, only, about, before } of rules) {
       if (about && !about.test(sentence)) continue;
+      const text = plain ? dashed : sentence;
       ask.lastIndex = 0;
-      for (let m = ask.exec(sentence); m; m = ask.exec(sentence)) {
+      for (let m = ask.exec(text); m; m = ask.exec(text)) {
         const said = !before || before.test(sentence.slice(0, m.index + m[0].length));
         if (said && (!only || !(m[1] ?? '').replace(only, ''))) return [m.index, m[0].length];
         ask.lastIndex = m.index + 1;
@@ -228,16 +232,18 @@ const IN_SENTENCE = new RegExp(`${SUBJECT.source}|ai(?![a-z])`);
 
 const rule = (ask: string, more: Omit<Rule, 'ask'> = {}): Rule => ({ ask: new RegExp(ask, 'g'), ...more });
 
-// Up to `n` words, none of which turns the sentence round. Words and what stands between them share no
-// character, so a long text costs no more than its length. A hyphen is part of a word ("this one-shot") where it is
-// no sign between two.
-const upTo = (n: number, turns: string, letters = "\\w'", between = ' ,/&+.;:()|-') => {
-  const word = between.includes('-') ? `[${letters}]+` : `[${letters}]+(?:-[${letters}]+)*`;
-  return `(?:[${between}]+(?!(?:${turns})(?![${letters}]))${word}){0,${n}}`;
-};
 // "Translation from English, copying prohibited" is about a translation that exists. So between what is refused
 // and its refusal stand plain words, or a list with an "and": "translation, copying and sharing prohibited".
 const PLAIN = ' ';
+// Up to `n` words, none of which turns the sentence round. Words and what stands between them share no
+// character, so a long text costs no more than its length. `hyphen` is one that a plain word may hold.
+const upTo = (n: number, turns: string, hyphen: string, letters = "\\w'", between = ' ,/&+.;:()|-') => {
+  const word = between === PLAIN ? `[${letters}]+(?:${hyphen}[${letters}]+)*` : `[${letters}]+`;
+  return `(?:[${between}]+(?!(?:${turns})(?![${letters}]))${word}){0,${n}}`;
+};
+// The hyphen in "this one-shot" and "my Spider-Man fics", with one of `own` a few words before it. Any other may be part of
+// a label, as in "Traducción inglés-español no autorizada".
+const near = (own: string, letters = "\\w'") => `(?<= (?:${own}) (?:[${letters}-]{1,40} ){0,4}[${letters}-]{1,40})-`;
 const withOthers = (what: string, and: string) => `(?:(?:, (?:${what})\\b){0,4},? ?(?:(?:${and}) |[/&+] ?)(?:${what})\\b)?`;
 
 // "Prohibido copiar, traducir o resubir": after a comma a verb counts in the middle of a list, behind one of its own kind.
@@ -250,7 +256,8 @@ const amid = (like: string, word: string, and: string) =>
 
 const EN_TURNS =
   "but|however|though|although|except|unless|if|when|because|before|after|until|ask|feel|free|welcome|fine|okay|ok|can|could|will|is|are|was|were|isn't|aren't|wasn't|weren't|am|has|had|i|i'm|i'll|we|they|he|she|who";
-const en = (n: number, between?: string) => upTo(n, EN_TURNS, undefined, between);
+const EN_HYPHEN = near('my|our|this|these');
+const en = (n: number, between?: string) => upTo(n, EN_TURNS, EN_HYPHEN, undefined, between);
 // Where a request begins. "The jokes do not translate" is none, nor is "some words, like saudade, do not".
 const HEAD = "(?:^|[^\\w ',] ?|\\b(?:please|pls|plz|kindly),? )";
 // "I write in Spanish and never translate my works" is none either.
@@ -365,7 +372,7 @@ const ENGLISH: Subject[] = [
       rule(`\\bplease,? no (?:(?:\\w+(?:,|/| or| and) ?){0,2}\\w+(?:/| or| and) ?)?${SUCH}translat(?:ions?|ing)\\b${NOT_ALL}(?! (?:requests?|questions?|corrections?|complaints?|offers?|comments?|errors?|mistakes?|advice|tips?|notes?|suggestions?|critiques?|criticism|nitpick\\w*|help|is|are|was|were|in (?:the |my )?(?:comments?|reviews?))\\b)`),
       // After a comma it can be the next clause: "Please no spoilers, translations are at the end."
       rule(`\\bplease,? no (?:\\w+(?:,|/| or| and) ?){1,3}${SUCH}translat(?:ions?|ing)\\b${NOT_ALL}(?=$|[^\\w :-]| [^\\w:-]| (?:or|nor|and ${COPYING}|please|at all|whatsoever|${LEAVE})\\b)`),
-      rule(`${NOT_WHERE}\\btranslat(?:ions?|ing)\\b(?! (?:of )?the (?!work|story|fic|text))${AND_OTHERS}${en(10, PLAIN)}${IS_REFUSED}`),
+      rule(`${NOT_WHERE}\\btranslat(?:ions?|ing)\\b(?! (?:of )?the (?!work|story|fic|text))${AND_OTHERS}${en(10, PLAIN)}${IS_REFUSED}`, { plain: true }),
       rule(`\\btranslating (?:my|these|any)\\b${en(12)}${IS_REFUSED}`),
       rule(`(?:(?:^|[^\\w '] ?|${MY_WORK} |\\b(?:fics?|works|stor(?:y|ies)|this|mine) )(?:(?:may|must|shall|is|are) )?${NOT_TO_BE}|${MY_WORK} (?:should not|shouldn't) be)\\b${en(12)}[ ,/&+-]+(?<!\\b${HOW_WELL}[ -])translated(?=$|[^\\w ]| (?:or|and|nor|without|into|to|in${NOT_HOW}|by|for|on|anywhere|elsewhere|at all)\\b)`),
       rule(`${NOT_OF}\\b${MINE} (?:can ?not|can't) be\\b${en(12)}[ ,/&+-]+(?<!\\b(?:${HOW_WELL}|fully|really|truly)[ -])translated${NO_MORE}`),
@@ -414,7 +421,7 @@ const ENGLISH: Subject[] = [
       rule(`(?:^|[^\\w '] ?|\\b(?:please|pls|absolutely|strictly|and|or) )no ${FEEDING}\\b${en(12)}[ ,/&+-]+${AI}`, { before: new RegExp(MY) }),
       rule(`(?:^|[^\\w '] ?|\\b(?:is|are) )not (?:to be used )?(?:for|to train|for training|for use (?:in|by|with))(?: \\w+)? ${AI}`),
       // "In this story AI is forbidden" is about the world of the story.
-      rule(`${NOT_WHERE}${AI}(?:[- ]${AI_USE}\\b)?${AND_OTHERS}${en(10, PLAIN)}${IS_REFUSED}(?! in\\b)`, { about: new RegExp(`(?<!\\bin )${MY_WORK}|${AI}[- ]${AI_USE}\\b`) }),
+      rule(`${NOT_WHERE}${AI}(?:[- ]${AI_USE}\\b)?${AND_OTHERS}${en(10, PLAIN)}${IS_REFUSED}(?! in\\b)`, { plain: true, about: new RegExp(`(?<!\\bin )${MY_WORK}|${AI}[- ]${AI_USE}\\b`) }),
       rule(`${AI} (?:(?:may|must|shall|should|can) ?not be|(?:is|are) ${NOT_TO_BE}) (?:trained|used) (?:on|with|for) (?:any of )?(?:my|this|these)\\b`),
       rule(`${NOT} (?:give|grant) ${AI} (?:any )?(?:permission|consent|rights?|access) to\\b${en(6)}[ ,/&+-]+${MY_WORK}`),
       rule(`\\bkeep (?:my|this|these)\\b${en(5)} (?:out of|away from|off) ${AI}`),
@@ -520,8 +527,10 @@ const JAPANESE_AND_KOREAN: Subject[] = [
 
 // French, Spanish and German, without their accents (see fold).
 
+// "La traduction de mes textes est-elle interdite ?" is a question.
+const FR_HYPHEN = `${near('mes|mon|ma|nos|notre|ce(?:s|t|tte)?|des')}(?!(?:t-)?(?:ils?|elles?)\\b|etre\\b)`;
 const fr = (n: number, between?: string) =>
-  upTo(n, "mais|sauf|si|car|j'ai|autorisees?|autorise|permise?s?|bienvenues?|ok", undefined, between);
+  upTo(n, "mais|sauf|si|car|j'ai|autorisees?|autorise|permise?s?|bienvenues?|ok", FR_HYPHEN, undefined, between);
 const FR_HEAD = "(?:^|[^\\w '] ?|\\b(?:merci(?: d'avance)?(?: beaucoup)? de|priere de|veuillez|svp|s'il (?:vous|te) plait|et|ou) )";
 const FR_AI = '(?<!\\w)(?:ia|i\\.a\\.?|intelligences? artificielles?|chatgpt)(?!\\w)';
 const FR_WORK = '(?:histoires?|fics?|fanfics?|(?:fan)?fictions?|textes?|oe?uvres?|ecrits?|travail|travaux|recits?|chapitres?)';
@@ -543,8 +552,9 @@ const FR_AMID =
 // "… soient copiés, traduits ou repostés", "… que l'on copie, traduise ou reposte"
 const FR_AMID_THOSE = `(?:${amid('\\bsoi(?:en)?t .{0,60}', 'traduite?s?', 'et|ou|ni')}|${amid('\\bque .{0,60}', 'traduise', 'et|ou|ni')})`;
 
+const ES_HYPHEN = near('de (?:mis?|nuestr[ao]s?|est[aeo]s?|l[ao]s)');
 const es = (n: number, between?: string) =>
-  upTo(n, 'pero|salvo|excepto|si|porque|autorizadas?|permitidas?|bienvenidas?', undefined, between);
+  upTo(n, 'pero|salvo|excepto|si|porque|autorizadas?|permitidas?|bienvenidas?', ES_HYPHEN, undefined, between);
 const ES_HEAD = "(?:^|[^\\w '] ?|\\b(?:por favor|favor(?: de)?|porfa|pido|ruego|y) )";
 const ES_AI = '(?<!\\w)(?:ias?|inteligencias? artificial(?:es)?|chatgpt)(?!\\w)';
 const ES_WORK = '(?:historias?|obras?|fics?|fanfics?|(?:fan ?)?fictions?|textos?|trabajos?|escritos?|relatos?|capitulos?)';
@@ -562,8 +572,9 @@ const ES_AMID =
 const ES_AMID_THOSE = `(?:${amid('\\bsean? .{0,60}', 'traducid[ao]s?', 'y|o|u|ni')}|${amid('\\bque .{0,60}', 'traduzcan?', 'y|o|u|ni')})`;
 const ES_NO = 'no (?:les |le )?(?:autorizo|permito|consiento|acepto|quiero que|doy (?:mi )?(?:permiso|autorizacion|consentimiento))';
 
+const DE_HYPHEN = near('(?:mein|unser|dies)\\w*|der');
 const de = (n: number, between?: string) =>
-  upTo(n, 'aber|wenn|sofern|falls|erlaubt|gestattet|willkommen|ok', undefined, between);
+  upTo(n, 'aber|wenn|sofern|falls|erlaubt|gestattet|willkommen|ok', DE_HYPHEN, undefined, between);
 const DE_HEAD = "(?:^|[^\\w '] ?|\\bbitte (?:\\w+ ){0,8}?|\\bund )";
 const DE_AI = '(?<!\\w)(?:kis?(?:-\\w+)?|kunstliche[nr]? intelligenz(?:en)?|chatgpt|sprachmodelle?n?)(?!\\w)';
 const DE_MY = /\b(?:mein|diese)\w* (?:\w+ )?(?:geschicht|werk|text|fic|fanfi|arbeit|kapitel|stor)/;
@@ -582,7 +593,7 @@ const FRENCH: Subject[] = [
     rules: [
       rule(`${FR_HEAD}ne (?:pas|jamais|surtout pas)(?:(?: (?:\\w+er|reproduire|(?:re)?prendre|(?:re)?vendre|transcrire|convertir)\\b(?: (?:mes|ce(?:s|t|tte)?|mon|ma|les?|la) \\w+)?)?(?: ni| et| ou|,|/)(?: de)?(?: ne pas)?){0,5} traduire${FR_OBJECT}`),
       rule(`\\bne (?:l[ae]s? )?traduisez (?:pas|jamais)${FR_OBJECT}`),
-      rule(`\\btraductions?\\b${FR_OF_STORY}${withOthers('(?:la |les |toute )?(?:reproduction|(?:re)?publication|copie|adaptation|diffusion|distribution|utilisation|modification|(?:re-?)?post)s?', 'et|ou|ni')}${fr(8, PLAIN)} (?:${FR_FORBIDDEN}|non autorisees?|pas autorisees?|prohibees?)\\b(?! aux | a etre)`),
+      rule(`\\btraductions?\\b${FR_OF_STORY}${withOthers('(?:la |les |toute )?(?:reproduction|(?:re)?publication|copie|adaptation|diffusion|distribution|utilisation|modification|(?:re-?)?post)s?', 'et|ou|ni')}${fr(8, PLAIN)} (?:${FR_FORBIDDEN}|non autorisees?|pas autorisees?|prohibees?)\\b(?! aux | a etre)`, { plain: true }),
       rule('\\bpas de (?:\\w+(?:,| ni| ou| et)(?: de)? ){0,3}traductions?(?=,? (?:sans|svp|s\'il|merci|ni)\\b)'),
       rule(`\\b${FR_NO}\\b${fr(10)}(?:[ /]tradu(?:ctions?|ites?|its?|isiez|ise)\\b|${FR_AMID_THOSE})`, { about: FR_AUTHOR }),
       rule(`\\bne donne (?:pas|aucune)\\b${fr(5)}[ '](?:autorisation|permission|accord)\\b${fr(5)}(?:[ '/]tradu(?:ire|ctions?)\\b|${FR_AMID})`, { about: FR_AUTHOR }),
@@ -612,7 +623,7 @@ const SPANISH: Subject[] = [
       rule(`\\bno (?:l[ao]s? )?tradu(?:zcan?|zcais|zcas)${ES_OBJECT}`),
       rule(`\\bno se (?:permiten?|aceptan?|autorizan?|admiten?)\\b${es(6)}(?:[ /]traduc(?:ciones|cion|ir)\\b${ES_OF_STORY}|${ES_AMID})`),
       rule(`\\bno estan? (?:permitid[ao]s?|autorizad[ao]s?|permitido)\\b${es(6)}(?:[ /]traduc(?:ciones|cion|ir)\\b${ES_OF_STORY}|${ES_AMID})`),
-      rule(`\\btraduccion(?:es)?\\b${ES_OF_STORY}${withOthers('(?:la |las )?(?:adaptacion|copia|reproduccion|publicacion|resubida|distribucion|redistribucion|repost)(?:e?s)?', 'y|o|u|ni')}${es(6, PLAIN)} (?:no (?:estan? )?(?:permitidas?|autorizadas?)|${ES_FORBIDDEN})\\b`),
+      rule(`\\btraduccion(?:es)?\\b${ES_OF_STORY}${withOthers('(?:la |las )?(?:adaptacion|copia|reproduccion|publicacion|resubida|distribucion|redistribucion|repost)(?:e?s)?', 'y|o|u|ni')}${es(6, PLAIN)} (?:no (?:estan? )?(?:permitidas?|autorizadas?)|${ES_FORBIDDEN})\\b`, { plain: true }),
       rule(`\\b${ES_FORBIDDEN}\\b${es(8)}(?:[ /](?:traduccion(?:es)?\\b${ES_OF_STORY}|traducir${ES_OBJECT})|${ES_AMID})`),
       rule(`\\b${ES_NO}\\b${es(12)}(?:[ /]tradu(?:cciones|ccion|zcan?|cir|cidas?|cidos?)\\b|${ES_AMID}|${ES_AMID_THOSE})`),
     ],
@@ -636,7 +647,7 @@ const GERMAN: Subject[] = [
       rule(`\\bbitte (?:\\w+ ){0,3}?ubersetz(?:t|e|en sie)\\b${de(6)} nicht\\b`),
       rule('\\bbitte keine (?:\\w+(?:,| und| oder|/) ?(?:keine )?){0,4}ubersetzung(?:en)?(?=$|[^\\w -])'),
       rule('(?:^|[^\\w \'] ?|\\bbitte )keine (?:\\w+(?:,| und| oder|/) ?(?:keine )?){0,4}ubersetzung(?:en)?(?= (?:ohne|erlaubt|gestattet|bitte|meiner)\\b|, bitte)'),
-      rule(`\\bubersetz(?:ung|ungen|en)\\b${DE_OF_STORY}${withOthers('(?:das |die )?(?:kopieren|kopien?|\\w*verbreit\\w*|hochladen|repost\\w*|vervielfaltig\\w*|veroffentlich\\w*)', 'und|oder')}${de(8, PLAIN)} ${DE_REFUSED}\\b`),
+      rule(`\\bubersetz(?:ung|ungen|en)\\b${DE_OF_STORY}${withOthers('(?:das |die )?(?:kopieren|kopien?|\\w*verbreit\\w*|hochladen|repost\\w*|vervielfaltig\\w*|veroffentlich\\w*)', 'und|oder')}${de(8, PLAIN)} ${DE_REFUSED}\\b`, { plain: true }),
       rule(`\\b(?:erlaube|gestatte|genehmige|mochte|will|wunsche)\\b${de(3)} keine\\b${de(4)} ubersetzung(?:en)?\\b`, { about: DE_AUTHOR }),
       rule(`\\b(?:erlaube|gestatte|genehmige|mochte|will|wunsche)\\b${de(3)} nicht\\b${de(10)}(?:[ /]ubersetzt\\b|${deAmid('\\bdass .{0,80}')})`, { about: DE_AUTHOR }),
       rule(`\\b(?:durfen|darf)\\b${de(6)} nicht\\b${de(8)}(?:[ /]ubersetzt\\b|${deAmid('')})`, { about: DE_OWN }),
@@ -654,8 +665,10 @@ const GERMAN: Subject[] = [
 
 // Russian. \b and \w know no Cyrillic.
 
+const RU_LETTERS = 'а-яa-z0-9';
+const RU_HYPHEN = `(?:${near('(?:мо|наш|эт|данн)[а-я]+', RU_LETTERS)}|-(?=(?:либо|прежнему)(?![а-я])))`;
 const ru = (n: number, more = '', between?: string) =>
-  upTo(n, `но|а|если|можно|разрешен[аоы]?|копировани[еяю]|публикаци[яию]|размещени[еяю]${more}`, 'а-яa-z0-9', between);
+  upTo(n, `но|а|если|можно|разрешен[аоы]?|копировани[еяю]|публикаци[яию]|размещени[еяю]${more}`, RU_HYPHEN, RU_LETTERS, between);
 const RU_HEAD = '(?:^|[^а-яa-z0-9 ,] ?|, |(?<![а-я])(?:пожалуйста|просьба|прошу|и|но) )';
 const RU_OBJECT =
   '(?=$|[^а-я ]| [^а-я]| (?:и|или|без|в|на (?:друг|иностр|англ|русск|сво|чуж)[а-я]*|мо[а-я]+|эт[а-я]+|данн[а-я]+|работ[а-я]*|фик[а-я]*|фанфик[а-я]*|текст[а-я]*|истори[а-я]*|произведени[а-я]*|нигде|никуда|пожалуйста|спасибо)(?![а-я]))';
@@ -676,7 +689,7 @@ const RUSSIAN: Subject[] = [
     not: /(?<![а-я])(?:этот|мой|данный|наш) перевод|разрешени[ея] на перевод (?:получен|есть|дан)|оригинальн[а-я]+ автор|автор[а-я]* оригинала|(?<![а-я])(?:мир|стран|город|планет|королевств)[а-я]*,? где(?![а-я])/,
     rules: [
       rule(`${RU_HEAD}не(?:(?: [а-я]+(?:ть|ти|те)(?![а-я])(?: (?:и|или) [а-я]+(?:ть|ти|те)(?![а-я]))?)?(?:,| и| или|/)(?: не)?){0,5} (?:переводить|переводите|переведите)${RU_OBJECT}`),
-      rule(`(?<![а-я])(?:перевод|переводы)(?![а-я])(?! (?:денег|часов|времени|стрелок))(?:(?: ?[/&+] ?| (?:и|или) )(?:копировани|публикаци|размещени|распространени|перепечатк|использовани|репост)[а-я]*){0,3}${ru(10, '|[а-я]+-то', PLAIN)} ${RU_REFUSED}(?! [а-я]+ть(?![а-я]))`),
+      rule(`(?<![а-я])(?:перевод|переводы)(?![а-я])(?! (?:денег|часов|времени|стрелок))(?:(?: ?[/&+] ?| (?:и|или) )(?:копировани|публикаци|размещени|распространени|перепечатк|использовани|репост)[а-я]*){0,3}${ru(10, '', PLAIN)} ${RU_REFUSED}(?! [а-я]+ть(?![а-я]))`, { plain: true }),
       rule(`(?<![а-я])переводить(?![а-я])${ru(10)} ${RU_REFUSED}`),
       rule(`(?<![а-я])${RU_NO}(?![а-я])${ru(10)}(?:[ /](?:переводить|перевести)${RU_OBJECT}|${RU_AMID})`),
       rule(`(?<![а-я])${RU_NO}(?![а-я])${ru(6, '|[а-я]+(?:ть|ти|чь)(?:ся)?')} (?:перевод|переводы|переводов)(?![а-я])`),

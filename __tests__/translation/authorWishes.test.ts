@@ -124,6 +124,7 @@ const ASKS: Record<string, string[]> = {
     'Please no unauthorized translations.',
     'Please no machine translations.',
     'Translation of this one-shot is not allowed.',
+    'Translations of my Spider-Man fics are not allowed—please respect that.',
   ],
   'English, AI': [
     'Do not feed this to AI.',
@@ -427,6 +428,7 @@ const ASKS: Record<string, string[]> = {
     'Перевод фанфика на какой-либо язык запрещён.',
     'Запрещаю кому-то ещё переводить мои работы.',
     'Я против того, чтобы мои тексты кто-то скармливал нейросетям.',
+    'Перевод моих мини-фиков по-прежнему запрещён.',
   ],
   German: [
     'Bitte nicht übersetzen.',
@@ -639,6 +641,8 @@ const ASKS_NOTHING: Record<string, string[]> = {
     'Please no more Google translations in the comments.',
     'Please no machine translation errors, haha.',
     'Translation by a friend - reposting is not allowed.',
+    'Translation of this Russian fic—reposting is not allowed.',
+    'Translation of half-forgotten spells is forbidden.',
   ],
   'English, AI': [
     'No AI was used to write this.',
@@ -926,6 +930,8 @@ const ASKS_NOTHING: Record<string, string[]> = {
     'Drago lui demande de ne pas traduire ce texte.',
     'Hermione apprend qu’il est interdit de traduire ce texte.',
     'Elle décide de ne pas traduire ce récit.',
+    'La traduction de mes textes est-elle interdite ? Non, allez-y !',
+    'La traduction en haut-elfique est interdite par le roi.',
   ],
   Spanish: [
     'Traducción autorizada.',
@@ -974,6 +980,7 @@ const ASKS_NOTHING: Record<string, string[]> = {
     'No está permitido tocar, traducir o llevarse los pergaminos.',
     'La traducción no está terminada.',
     'La traducción de las runas no está permitida.',
+    'Traducción inglés-español no autorizada.',
   ],
   Russian: [
     'Разрешение на перевод получено.',
@@ -1002,6 +1009,8 @@ const ASKS_NOTHING: Record<string, string[]> = {
     'Запрещено читать, переводить и копировать свитки.',
     'Не разрешается читать, переводить или выносить древние книги.',
     'Перевод какого-то свитка запрещён.',
+    'Перевод каких-нибудь свитков запрещён.',
+    'Перевод из-за границы запрещён.',
   ],
   German: [
     'Aus dem Englischen übersetzt.',
@@ -1039,6 +1048,8 @@ const ASKS_NOTHING: Record<string, string[]> = {
     'Die Übersetzung seines Tagebuchs ist verboten.',
     'Bitte keine Übersetzungsfehler melden.',
     'Übersetzung aus dem Englischen - das Kopieren ist verboten.',
+    'Übersetzung dieser Geschichte aus dem Englischen–Kopieren verboten.',
+    'Übersetzung Deutsch-Englisch nicht gestattet.',
   ],
 };
 
