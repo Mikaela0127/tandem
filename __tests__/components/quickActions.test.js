@@ -219,6 +219,17 @@ test.each([
   console.error.mockRestore();
 });
 
+test('offers "Remove" at once for a work that it knows to be there, while it looks again', async () => {
+  let look = async () => true;
+  const props = { onClose, work: { id: '7', title: 'A Title' }, theme: {}, libraryDAO: { isInLibrary: () => look() } };
+  let dialog;
+  await act(async () => { dialog = create(<QuickActionsModal {...props} isOpen={false} />); });
+  look = () => new Promise(() => {});
+  await act(async () => dialog.update(<QuickActionsModal {...props} isOpen />));
+  expect(dialog.root.findAllByProps({ children: 'component_quick_actions_button_library_remove' }).length).toBeGreaterThan(0);
+  act(() => dialog.unmount());
+});
+
 describe('"Add" that is tapped before the categories are loaded', () => {
   const isIn = async () => true;
   const isNotIn = async () => false;
