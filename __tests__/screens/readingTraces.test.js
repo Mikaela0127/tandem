@@ -324,6 +324,20 @@ test('nor is anything once they cannot be read again after a page that lay over 
   expect(asked).not.toHaveBeenCalled();
 });
 
+// There is nowhere to scroll in it: going on tells that it was read.
+test.each([['off', 1], ['on', 0], ['not known', 0]])('a chapter that fits in the window is noted as read by whoever goes on while incognito mode is %s', async (mode, times) => {
+  incognito(false);
+  const reader = await open();
+  await say('webview-ready', 71);
+  await say('fits', 71);
+  if (mode === 'not known') lockSettings();
+  await switchOver(reader, mode === 'on');
+  await say('swipeEnd', 71, { next: true, distance: 200 });
+  expect(tree.root.findByType(ChapterReader).props.chapterID).toBe(72);
+  await act(async () => tree.unmount());
+  expect(place()).toHaveLength(times);
+});
+
 // The next chapter does not come, and the reader goes back from the page that says so.
 const goOnInVain = async () => {
   jest.spyOn(console, 'error').mockImplementation(() => {});
