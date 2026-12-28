@@ -521,8 +521,8 @@ const fr = (n: number, between?: string) =>
 const FR_HEAD = "(?:^|[^\\w '] ?|\\b(?:merci(?: d'avance)?(?: beaucoup)? de|priere de|veuillez|svp|s'il (?:vous|te) plait|et|ou) )";
 const FR_AI = '(?<!\\w)(?:ia|i\\.a\\.?|intelligences? artificielles?|chatgpt)(?!\\w)';
 const FR_WORK = '(?:histoires?|fics?|fanfics?|(?:fan)?fictions?|textes?|oe?uvres?|ecrits?|travail|travaux|recits?|chapitres?)';
-const FR_MY = new RegExp(`\\b(?:mes|mon|ma|cette?|ces) (?:\\w+ )?${FR_WORK}\\b`);
-const FR_OBJECT = `(?=$|[^\\w ']| (?:(?:mes?|mon|ma|cette?|ces|la|les?) (?:\\w+ )?${FR_WORK}|l'histoire|ceci|cela|sans|ni|ou|et|svp|merci|s'il)\\b)`;
+const FR_MY = new RegExp(`\\b(?:mes|mon|ma|ce(?:s|t|tte)?) (?:\\w+ )?${FR_WORK}\\b`);
+const FR_OBJECT = `(?=$|[^\\w ']| (?:(?:mes?|mon|ma|ce(?:s|t|tte)?|la|les?) (?:\\w+ )?${FR_WORK}|l'histoire|ceci|cela|sans|ni|ou|et|svp|merci|s'il)\\b)`;
 const FR_NO =
   "(?:n'autorise|n'accepte|ne (?:permets|consens|veux|souhaite)|(?<!ne )(?:refuse(?! d[e'])|m'oppose)|(?<!n')interdis)";
 // "Il refuse que ses poèmes soient traduits" is part of a story.
@@ -576,14 +576,15 @@ const FRENCH: Subject[] = [
   {
     not: /\b(?:cette|ces|ma|mes|notre|nos|sa|ses|la presente|de la)(?: (?!et|ou|ni)\w+)? traductions?(?! de (?:mes|cette|ce|mon|ma|toute))|\b(?:copie|reproduction|publication|diffusion|distribution|utilisation)s? des traductions\b(?! de (?:mes|ce|mon|ma))|\bauteure? originale?\b|\bj'ai (?:choisi|decide|prefere)|\btraduite? (?:de|du)\b|\b(?:copi|(?:re)?post|(?:re)?publi|partag|utilis|vol|diffus)er (?:la|les|une) traductions?\b|\bque (?:la|les) traductions? soi|\b(?:monde|pays|ville|royaume|planete|univers|epoque) ou\b/,
     rules: [
-      rule(`${FR_HEAD}ne (?:pas|jamais|surtout pas)(?:(?: (?:\\w+er|reproduire|(?:re)?prendre|(?:re)?vendre|transcrire|convertir)\\b(?: (?:mes|cette?|ces|mon|ma|les?|la) \\w+)?)?(?: ni| et| ou|,|/)(?: de)?(?: ne pas)?){0,5} traduire${FR_OBJECT}`),
+      rule(`${FR_HEAD}ne (?:pas|jamais|surtout pas)(?:(?: (?:\\w+er|reproduire|(?:re)?prendre|(?:re)?vendre|transcrire|convertir)\\b(?: (?:mes|ce(?:s|t|tte)?|mon|ma|les?|la) \\w+)?)?(?: ni| et| ou|,|/)(?: de)?(?: ne pas)?){0,5} traduire${FR_OBJECT}`),
       rule(`\\bne (?:l[ae]s? )?traduisez (?:pas|jamais)${FR_OBJECT}`),
       rule(`\\btraductions?\\b${FR_OF_STORY}${withOthers('(?:la |les |toute )?(?:reproduction|(?:re)?publication|copie|adaptation|diffusion|distribution|utilisation|modification|(?:re-?)?post)s?', 'et|ou|ni')}${fr(8, PLAIN)} (?:${FR_FORBIDDEN}|non autorisees?|pas autorisees?|prohibees?)\\b(?! aux | a etre)`),
       rule('\\bpas de (?:\\w+(?:,| ni| ou| et)(?: de)? ){0,3}traductions?(?=,? (?:sans|svp|s\'il|merci|ni)\\b)'),
       rule(`\\b${FR_NO}\\b${fr(10)}(?:[ /]tradu(?:ctions?|ites?|its?|isiez|ise)\\b|${FR_AMID_THOSE})`, { about: FR_AUTHOR }),
       rule(`\\bne donne (?:pas|aucune)\\b${fr(5)}[ '](?:autorisation|permission|accord)\\b${fr(5)}(?:[ '/]tradu(?:ire|ctions?)\\b|${FR_AMID})`, { about: FR_AUTHOR }),
       rule(`\\bn'autorise personne a\\b${fr(6)}(?:[ /]traduire\\b|${FR_AMID})`, { about: FR_AUTHOR }),
-      rule(`\\b(?:${FR_FORBIDDEN}|interdiction(?: formelle| stricte| absolue)?|defense) de\\b${fr(6)}(?:[ /]traduire${FR_OBJECT}|${FR_AMID})`),
+      // "Hermione apprend qu'il est interdit de traduire ce texte" is part of a story.
+      rule(`\\b(?:${FR_FORBIDDEN}|interdiction(?: formelle| stricte| absolue)?|defense) de\\b${fr(6)}(?:[ /]traduire(?! cet? )${FR_OBJECT}|${FR_AMID})`),
     ],
   },
   {
@@ -592,7 +593,7 @@ const FRENCH: Subject[] = [
       rule(`\\b(?:ne (?:donnez|mettez|copiez|partagez|soumettez)|n'(?:utilisez|entrez)) (?:pas|jamais)\\b${fr(14)}[ '][^ ]{0,2}${FR_AI}`, { before: FR_MY }),
       rule(`${FR_HEAD}ne (?:pas|jamais|surtout pas) (?:utiliser|nourrir|alimenter|entrainer) [^ ]{0,4} ?${FR_AI} (?:sur|avec|pour (?:traduire|resumer|continuer|lire|analyser)) `, { about: FR_MY }),
       rule(`\\b${FR_NO}\\b${fr(18)}[ '][^ ]{0,2}${FR_AI}`, { before: FR_MY }),
-      rule(`\\b${FR_NO}\\b${fr(8)}[ '][^ ]{0,2}${FR_AI}${fr(6)} (?:utilis|entrain|nourr|aliment|exploit|copi|analys|appren)\\w*${fr(3)} (?:mes|mon|ma|cette?|ces) (?:\\w+ )?${FR_WORK}\\b`),
+      rule(`\\b${FR_NO}\\b${fr(8)}[ '][^ ]{0,2}${FR_AI}${fr(6)} (?:utilis|entrain|nourr|aliment|exploit|copi|analys|appren)\\w*${fr(3)} (?:mes|mon|ma|ce(?:s|t|tte)?) (?:\\w+ )?${FR_WORK}\\b`),
       rule(`\\b(?:entrain\\w+|apprentissage|alimenter|nourrir)\\b${fr(8)}[ '][^ ]{0,2}${FR_AI}${fr(4)} (?:${FR_FORBIDDEN}|non autorisee?s?|prohibee?s?)\\b`),
       rule(`\\b(?:${FR_FORBIDDEN}|interdiction)\\b${fr(10)} (?:entrain\\w+|alimenter|nourrir)\\b${fr(4)}[ '][^ ]{0,2}${FR_AI}`),
     ],

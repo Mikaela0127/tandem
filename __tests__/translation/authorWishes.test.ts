@@ -353,6 +353,10 @@ const ASKS: Record<string, string[]> = {
     'Je refuse que cette œuvre soit traduite.',
     'N’utilisez pas mes histoires pour entraîner une IA.',
     'N’entrez jamais mes textes dans une IA.',
+    'Merci de ne pas traduire ce texte.',
+    'Ne traduisez pas ce récit sans ma permission.',
+    'Ne pas copier ou traduire cet écrit !',
+    'Merci de ne pas utiliser ce texte pour entraîner une IA.',
   ],
   Spanish: [
     'Por favor, no traducir ni resubir.',
@@ -906,6 +910,9 @@ const ASKS_NOTHING: Record<string, string[]> = {
     'Je n’autorise pas la publication des traductions sur d’autres sites.',
     'Je n’autorise pas la reprise de mes anciennes traductions.',
     'Traduction de l’œuvre originale, reproduction interdite.',
+    'Drago lui demande de ne pas traduire ce texte.',
+    'Hermione apprend qu’il est interdit de traduire ce texte.',
+    'Elle décide de ne pas traduire ce récit.',
   ],
   Spanish: [
     'Traducción autorizada.',
@@ -1034,6 +1041,7 @@ const MISSED = [
   'Sie darf nicht übersetzt werden.',
   'Diese Sammlung darf nicht übersetzt werden.',
   'La traduction de ce recueil est interdite.',
+  'Il est interdit de traduire ce texte.',
   'Prohibida la traducción de esta novela.',
 ];
 
