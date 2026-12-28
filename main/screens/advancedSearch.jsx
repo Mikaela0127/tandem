@@ -53,7 +53,7 @@ import { forLog } from '../web/hideFromLog';
 const LABEL_ROOM = 48;
 // A second tap on Search within this time belongs to the first.
 const DOUBLE_TAP_MS = 500;
-// Brings a field to the top of the form (AdvancedSearchScreen); nothing on phones.
+// Brings a field to the top of the form (AdvancedSearchScreen).
 const BringToTop = createContext(undefined);
 
 /**
@@ -791,10 +791,10 @@ const AdvancedSearchScreen = ({ currentTheme, onClose, onSearch, open }) => {
         </View>
       </View>
 
-      <BringToTop.Provider value={IS_TABLET ? bringToTop : undefined}>
+      <BringToTop.Provider value={bringToTop}>
       <ScrollView
         ref={form}
-        onScroll={IS_TABLET ? onFormScroll : undefined}
+        onScroll={onFormScroll}
         scrollEventThrottle={100}
         style={styles.container}
         contentContainerStyle={[

@@ -43,6 +43,13 @@ jest.mock('../../main/web/ao3Pace', () => {
 
 let tree;
 const form = open => <AdvancedSearchScreen currentTheme={{}} onClose={() => {}} onSearch={() => {}} open={open} />;
+// The form begins 100 points below the top of the screen, and its field stands at 500.
+const scrollTo = jest.fn();
+const createNodeMock = ({ type: kind }) => ({
+  scrollTo,
+  getNativeScrollRef: () => ({ measureInWindow: report => report(0, 100) }),
+  measureInWindow: kind === 'TextInput' ? report => report(0, 500) : undefined,
+});
 const field = () => tree.root.findAllByType('TextInput').find(({ props }) => props.accessibilityLabel === 'Characters');
 const press = name => {
   const button = tree.root
@@ -80,7 +87,8 @@ beforeEach(async () => {
     url => new Promise((resolve, reject) => waiting.set(new URL(url).searchParams.get('term'), { resolve, reject })),
   );
   forgetSearch();
-  await act(async () => { tree = create(form(true)); });
+  scrollTo.mockClear();
+  await act(async () => { tree = create(form(true), { createNodeMock }); });
   await press('Work Tags');
   await act(async () => field().props.onFocus());
 });
@@ -223,6 +231,24 @@ test('a request that fails leaves no suggestions, no wheel and no notice', async
   expect(suggested()).toEqual([]);
   expect(wheel()).toBe(false);
   expect(Toast.show).not.toHaveBeenCalled();
+});
+
+test('the field goes to the top of the form when suggestions come: the keyboard would lie over them', async () => {
+  await typeAndWait('har');
+  expect(scrollTo).not.toHaveBeenCalled();
+  await answer('har', 'Harley Quinn');
+  // From the top of the form, with room for its label.
+  expect(scrollTo.mock.calls).toEqual([[{ y: 500 - 100 - 48 }]]);
+  await typeAndWait('harr');
+  await answer('harr', 'Harry Potter');
+  expect(scrollTo).toHaveBeenCalledTimes(1);
+
+  await act(async () => field().props.onBlur());
+  const page = tree.root.findAll(({ type: kind, props }) => kind === 'ScrollView' && props.automaticallyAdjustKeyboardInsets)[0];
+  await act(async () => page.props.onScroll({ nativeEvent: { contentOffset: { y: 200 } } }));
+  await act(async () => field().props.onFocus());
+  await wait(300);
+  expect(scrollTo).toHaveBeenLastCalledWith({ y: 200 + 500 - 100 - 48 });
 });
 
 const chips = () =>
