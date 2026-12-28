@@ -165,7 +165,9 @@ export function withStoredNames(chapters, stored) {
   return chapters.map(chapter => {
     const old = before.get(chapter.id);
     if (!old) return chapter;
-    const isSame = !chapter.date && inMenu(old.name ?? '') === chapter.name;
-    return { ...chapter, name: isSame ? old.name : chapter.name, date: chapter.date ?? old.date };
+    // Its number stands before the name, and is another one where the author has put a chapter before it.
+    const name = (old.name ?? '').replace(/^\d+/, chapter.number);
+    const isSame = !chapter.date && inMenu(name) === chapter.name;
+    return { ...chapter, name: isSame ? name : chapter.name, date: chapter.date ?? old.date };
   });
 }

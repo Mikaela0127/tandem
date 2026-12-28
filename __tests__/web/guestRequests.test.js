@@ -571,6 +571,16 @@ describe.each(['android', 'ios'])('on %s', platform => {
       expect((await library()).chapters.map(({ id }) => id)).toEqual([70, 71, 72]);
     });
 
+    // The number of a chapter stands before its name.
+    test('keeps the names of its chapters, too, where each has another number since', async () => {
+      await start({ work: NOW, account: { wholeWork: true } });
+      await openWork();
+      ao3.instead = isTooLong;
+      ao3.work = { ...NOW, chapters: [...chapters(70), ...NOW.chapters] };
+      await update();
+      expect(await names()).toEqual(['1. Chapter 1', `2. ${LONG}`, `3. ${LONG}`]);
+    });
+
     test('for members that was added from a list has its chapters after a check', async () => {
       await start({ work: { ...NOW, membersOnly: true }, account: { wholeWork: true } });
       await addFromList(2);
