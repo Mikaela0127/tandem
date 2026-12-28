@@ -211,6 +211,18 @@ describe.each(['android', 'ios'])('on %s', platform => {
     });
   });
 
+  // The index would not come either.
+  test.each([
+    ['has no such work any more', refused(404)],
+    ['cannot be reached', new TypeError('Network request failed')],
+  ])('the check of a work of one chapter ends at once where AO3 %s', async (_, error) => {
+    await start({ work: { ...ONE, planned: '?' } });
+    await openWork();
+    ao3.instead = () => error;
+    await expect(update()).rejects.toBe(error);
+    expect(ao3.sinceThen().asked).toEqual([WHOLE]);
+  });
+
   describe('of an account that hides warnings and additional tags', () => {
     const HIDES = { hidesTags: true, hidesWarnings: true };
     const DEATH = 'Major Character Death';
