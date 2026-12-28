@@ -137,12 +137,14 @@ async function startApp() {
     let renderer = null;
     let props;
     let shown = new Map();
+    let starts = 0;
     let paragraphs;
     const webViewRef = {
       current: {
         injectJavaScript: command => {
           if (command.key !== hook.key) return;
           if (command.cmd === 'init') shown = new Map();
+          if (command.cmd === 'init') starts += 1;
           if (command.cmd === 'init') hook.onMessage({ type: 'tr:segments', key: command.key, segments: paragraphs });
           if (command.cmd === 'apply') command.items.forEach(({ seg, text }) => shown.set(seg, text));
           if (command.cmd === 'clear') shown = new Map();
@@ -173,9 +175,9 @@ async function startApp() {
       await flush();
     };
     Object.assign(one, {
-      async open(chapterID, { incognito = false, notes = null } = {}) {
+      async open(chapterID, { incognito = false, notes = null, ...more } = {}) {
         paragraphs = Array.from({ length: PARAGRAPHS }, (_, seg) => ({ seg, text: `${chapterID}/${seg}.`, kind: 'body' }));
-        await render({ chapterID, chapterKey: `${WORK}:${chapterID}`, html: pageOf(chapterID, notes), isIncognitoMode: incognito });
+        await render({ chapterID, chapterKey: `${WORK}:${chapterID}`, html: pageOf(chapterID, notes), isIncognitoMode: incognito, ...more });
         await act(async () => hook.onPageReady());
         await flush();
       },
@@ -229,6 +231,7 @@ async function startApp() {
       question: () => renderer.root.findAll(n => n.type === 'ScrollView' && n.props.bounces === false).flatMap(texts)[0],
       line: () => renderer.root.findAll(n => n.type === 'Text' && n.props.numberOfLines === 2).map(n => n.props.children)[0],
       shown: () => [...shown.keys()].sort().join(''),
+      starts: () => starts,
       isOn: () => hook.button.props.accessibilityState.selected,
     });
     readers.push(one);
@@ -854,6 +857,43 @@ describe('what one page has said', () => {
     await app.open(11, { notes: '<p>Thank you for reading!</p>' });
     expect(app.question()).toBeUndefined();
     expect(prefs().authorWishes ?? []).toEqual([]);
+  });
+});
+
+// The notes for the whole work stand on its first and its last page. These can be on the device without having been
+// opened since the app looks for such words.
+describe('what a page that is on the device has', () => {
+  const ends = { firstChapterID: 10, lastChapterID: 15 };
+  const lookInto = look => require('../../main/screens/translation/wholeWorkJobs').attachWholeWorkHost({ lookInto: look });
+  const has = chapter => async (id, chapters) => {
+    if (chapters.includes(chapter)) await require('../../main/translation/wishAnswers').noteWish(id, WORDS, true);
+  };
+  beforeEach(() => { work = { ...work, tags: [] }; });
+
+  it.each([['first', 10], ['last', 15]])('is asked about in any chapter: the page of the %s one', async (_, chapter) => {
+    lookInto(has(chapter));
+    await app.open(12, ends);
+    await expectAsked();
+    // Nor does the chapter start anew each time the reader is drawn.
+    for (let i = 0; i < 3; i++) await app.incognito(false);
+    expect(app.starts()).toBe(1);
+    await app.tap(YES);
+    await app.answer();
+    expect(sent).toEqual(all(12));
+  });
+
+  it('is looked for by two starts at once, and only the later one makes a session', async () => {
+    let found;
+    lookInto(() => new Promise(resolve => { found = resolve; }));
+    await app.open(12, ends);
+    const first = found;
+    await app.reload();
+    first();
+    await app.incognito(false);
+    expect(app.starts()).toBe(0);
+    found();
+    await app.incognito(false);
+    expect(app.starts()).toBe(1);
   });
 });
 

@@ -33,6 +33,7 @@ import { messageIn } from '../../translation/providers/http';
 import { cannotRead } from '../../translation/tags/translator';
 import { adviceFor } from '../../translation/setup';
 import { glossaryStore, loadGlossary, workContext } from './glossaryShared';
+import { wishBefore } from './wholeWorkJobs';
 import { estimateLines } from './estimateText';
 import { nameCandidates } from '../../translation/glossary/candidates';
 import { providerNeedsGoogleAttribution } from '../../translation/attribution';
@@ -80,8 +81,9 @@ const storeSwitch = (workId, on) =>
     else delete p.works[String(workId)];
   }).catch(() => {});
 
-// `html` is the chapter as AO3 has it, before the reader's word rules.
-export function useChapterTranslation({ webViewRef, workId, chapterID, chapterKey, html, workTitle, workDAO, isIncognitoMode, theme, t, lineBottom = 16, onOpenMenu, onMenuAction }) {
+// `html` is the chapter as AO3 has it, before the reader's word rules; `firstChapterID` and `lastChapterID` are
+// those of the work.
+export function useChapterTranslation({ webViewRef, workId, chapterID, firstChapterID, lastChapterID, chapterKey, html, workTitle, workDAO, isIncognitoMode, theme, t, lineBottom = 16, onOpenMenu, onMenuAction }) {
   const navigation = useNavigation();
   const [enabled, setEnabled] = useState(false);
   const [mode, setMode] = useState('bilingual');
@@ -285,6 +287,11 @@ export function useChapterTranslation({ webViewRef, workId, chapterID, chapterKe
       // Output per source character measured on this model's recent calls (design 10).
       const outputRatio = await recentOutputRatios(db, rt.providerId, rt.config.model).then(calibratedOutputRatio, () => null);
       const stoppedChapters = await loadStopped();
+      // The notes for the whole work stand on its first and its last page, and these can be on the device
+      // without having been opened.
+      if (!(pageWishRef.current ?? workWish) && !wishToAsk(workId, prefs, null)) {
+        await wishBefore(workId, null, [firstChapterID, lastChapterID].filter(id => id !== chapterID));
+      }
       if (!current()) return;
       tagsRef.current = tags;
       glossaryRef.current = glossary;
@@ -372,7 +379,7 @@ export function useChapterTranslation({ webViewRef, workId, chapterID, chapterKe
       stopSession();
       setStartError(adviceLine(e, t));
     }
-  }, [workDAO, workId, workTitle, chapterID, sendTo, stopSession, mustAsk, askWish, t]);
+  }, [workDAO, workId, workTitle, chapterID, firstChapterID, lastChapterID, sendTo, stopSession, mustAsk, askWish, t]);
 
   // Per-work switch and display preferences. Unreadable preferences leave the defaults
   // and translation off.

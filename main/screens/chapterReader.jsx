@@ -94,6 +94,9 @@ const ChapterReader = ({
                          workTitle,
                          chapterTitle,
                          chapterID,
+                         // Those of the work.
+                         firstChapterID,
+                         lastChapterID,
                          htmlContent,
                          // If it was read to its end, it is read again from its start.
                          fromStart,
@@ -195,6 +198,8 @@ const ChapterReader = ({
     webViewRef,
     workId,
     chapterID,
+    firstChapterID,
+    lastChapterID,
     chapterKey,
     html: htmlContent,
     workTitle,

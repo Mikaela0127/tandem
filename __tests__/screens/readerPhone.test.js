@@ -106,8 +106,12 @@ jest.mock('../../main/downloads/Downloader', () => ({
   isDownloaded: async () => true,
 }));
 jest.mock('../../main/reader/wordRules', () => ({ applyWordReplaceRules: async html => html }));
+let mockTranslated;
 jest.mock('../../main/screens/translation/useChapterTranslation', () => ({
-  useChapterTranslation: () => ({ onMessage: () => false, onPageReady: () => {}, script: '', keys: [] }),
+  useChapterTranslation: chapter => {
+    mockTranslated = chapter;
+    return { onMessage: () => false, onPageReady: () => {}, script: '', keys: [] };
+  },
 }));
 jest.mock('../../main/utils/beforeQuit', () => ({ useBeforeQuit: () => {} }));
 const mockOpen = jest.fn(async () => {});
@@ -293,6 +297,14 @@ describe('a link to AO3 in the chapter', () => {
     await act(async () => page().onMessage({ nativeEvent: { url: `${AO3}/works/7`, data: JSON.stringify({ type: 'link', url: FIC }) } }));
     expect(mockPush).not.toHaveBeenCalled();
   });
+});
+
+// The notes for the whole work stand on these.
+test('the translation of every chapter knows which is the first one and which the last', async () => {
+  const ends = { firstChapterID: 1, lastChapterID: 2 };
+  expect(mockTranslated).toMatchObject({ chapterID: 1, ...ends });
+  await press('screen_work_next_chapter');
+  expect(mockTranslated).toMatchObject({ chapterID: 2, ...ends });
 });
 
 test('a paper covers everything at once, one for the light theme of the app and one for the dark ones', async () => {

@@ -336,6 +336,8 @@ export const ReaderWrapper = ({ route, navigation }) => {
           workTitle={chapterData.workTitle}
           chapterTitle={chapterData.chapterTitle}
           chapterID={chapterData.chapterId}
+          firstChapterID={chapterList[0]?.id}
+          lastChapterID={chapterList[chapterList.length - 1]?.id}
           htmlContent={chapterData.htmlContent}
           fromStart={chapterData.fromStart}
           currentChapterIndex={chapterData.chapterIndex}
