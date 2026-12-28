@@ -217,6 +217,8 @@ const ASKS: Record<string, string[]> = {
     '禁止任何未经授权翻译',
     '請勿未獲作者授權翻譯',
     '禁止未经许可翻译',
+    '请勿将本文翻译转载',
+    '请勿把作品翻译成其他语言',
   ],
   Japanese: [
     '無断転載・無断翻訳禁止',
@@ -280,6 +282,7 @@ const ASKS: Record<string, string[]> = {
     'Merci de ne pas nourrir une IA avec mes textes.',
     'Ne donnez pas mes histoires à une IA.',
     'L’auteur n’autorise pas la traduction.',
+    'Je n’autorise pas les traductions de mes fics.',
   ],
   Spanish: [
     'Por favor, no traducir ni resubir.',
@@ -297,6 +300,7 @@ const ASKS: Record<string, string[]> = {
     'Traducciones y adaptaciones prohibidas.',
     'No permito que la IA use mis textos.',
     'Por favor, no alimentar a la IA con mis textos.',
+    'No permito que hagan traducciones de mis historias.',
   ],
   Russian: [
     'Пожалуйста, не переводите мои работы.',
@@ -623,6 +627,9 @@ const ASKS_NOTHING: Record<string, string[]> = {
     '请勿转载，无授权的翻译',
     '请勿转载，未经许可翻译',
     '翻译未授权，转载禁止',
+    '请勿把翻译转载到其他平台',
+    '禁止将翻译转载至其他平台',
+    '請勿將翻譯搬運到其他網站',
   ],
   Japanese: [
     '翻訳作品です。無断転載禁止。',
@@ -701,6 +708,9 @@ const ASKS_NOTHING: Record<string, string[]> = {
     'L’auteur m’a interdit de traduire le titre.',
     'Sherlock refuse que ses lettres soient traduites.',
     'Le roi n’autorise pas la traduction du grimoire.',
+    'Je n’autorise pas la publication de mes traductions.',
+    'Je refuse que mes traductions soient repostées.',
+    'Je n’autorise pas la copie de ces traductions.',
   ],
   Spanish: [
     'Traducción autorizada.',
@@ -725,6 +735,9 @@ const ASKS_NOTHING: Record<string, string[]> = {
     'Prohibido usar IA para comentar en mis historias.',
     'Le han prohibido traducir la carta del rey.',
     'No autorizo que suban la traducción a otro sitio.',
+    'Prohibido resubir mis traducciones.',
+    'Prohibido copiar estas traducciones.',
+    'No autorizo la publicación de mis traducciones en otros sitios.',
   ],
   Russian: [
     'Разрешение на перевод получено.',
@@ -777,6 +790,13 @@ const ASKS_NOTHING: Record<string, string[]> = {
   ],
 };
 
+// Wishes that are not found: a rule for them would also take a sentence that asks for nothing. If one of them is found
+// one day, it belongs to the first table.
+const MISSED = [
+  'Please no reposts, translating my fics.',
+  'Interdiction de reposter ou traduire mes textes, ces traductions seront signalées.',
+];
+
 const rows = (table: Record<string, string[]>) =>
   Object.entries(table).flatMap(([language, texts]) => texts.map(text => [language, text] as const));
 
@@ -807,6 +827,10 @@ describe('a sentence of the author', () => {
     expect(authorWish({ tags: ['Fluff', text] })).toBeNull();
     expect(authorWish({ summary: `<p>${escapeText(text)}</p>` })).toBeNull();
     expect(authorWish({ page: chapterPage({ end: module('end notes', `<p>Thanks for reading!<br>${escapeText(text)}</p>`) }) })).toBeNull();
+  });
+
+  test.each(MISSED)('is missed: %s', text => {
+    expect(authorWish({ tags: ['Fluff', text] })).toBeNull();
   });
 });
 
