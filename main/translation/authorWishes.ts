@@ -294,8 +294,8 @@ const AND = '(?:,? (?:and/or|or|and|nor) | ?[,/&+] ?)';
 const LEAVE = `(?:without|w/o) (?:[\\w']+ ){0,4}${ASKED}`;
 const MINE = `(?:my|our) (?:\\w+ ){0,2}${WORK}`;
 const THIS_ONE = '(?:this|these) (?:works?|fics?|fanfics?|fan ?fictions?|stor(?:y|ies)|series)';
-// "The title of my fic can't be translated"
-const NOT_OF = '(?<!\\b(?:of|in|into|from|for|to|with|on|by|about|behind) )';
+// "The title of my fic can't be translated", "It's a shame that my works can't be translated"
+const NOT_OF = '(?<!\\b(?:of|in|into|from|for|to|with|on|by|about|behind|(?:sad|shame|pity|says?)(?: that)?) )';
 const PUBLISH = '(?:re-?post|(?:re-?)?(?:upload|publish|distribute)|plagiari[sz]e|podfic)';
 const PUBLISHED = '(?:re-?posted|(?:re-?)?(?:uploaded|published|distributed)|plagiari[sz]ed|copied|stolen|shared|used)';
 const NO_MORE = `${NOT_ALL}(?=$|[^\\w ']| [^\\w]| (?:or|nor|and ${PUBLISH}|anywhere|elsewhere|at all|please|unless|${LEAVE}|(?:into|to|in|on|for|by) (?:any|other|another))\\b)`;
@@ -361,7 +361,7 @@ const ENGLISH: Subject[] = [
       rule(`${NOT_WHERE}\\btranslat(?:ions?|ing)\\b(?! (?:of )?the (?!work|story|fic|text))${AND_OTHERS}${en(10, PLAIN)}${IS_REFUSED}`),
       rule(`\\btranslating (?:my|these|any)\\b${en(12)}${IS_REFUSED}`),
       rule(`(?:(?:^|[^\\w '] ?|${MY_WORK} |\\b(?:fics?|works|stor(?:y|ies)|this|mine) )(?:(?:may|must|shall|is|are) )?${NOT_TO_BE}|${MY_WORK} (?:should not|shouldn't) be)\\b${en(12)}[ ,/&+-]+(?<!\\b${HOW_WELL}[ -])translated(?=$|[^\\w ]| (?:or|and|nor|without|into|to|in${NOT_HOW}|by|for|on|anywhere|elsewhere|at all)\\b)`),
-      rule(`${NOT_OF}\\b${MINE} (?:can ?not|can't) be\\b${en(12)}[ ,/&+-]+(?<!\\b${HOW_WELL}[ -])translated${NO_MORE}`),
+      rule(`${NOT_OF}\\b${MINE} (?:can ?not|can't) be\\b${en(12)}[ ,/&+-]+(?<!\\b(?:${HOW_WELL}|fully|really|truly)[ -])translated${NO_MORE}`),
       rule(`${NOT_OF}\\b${THIS_ONE} (?:can ?not|can't) be (?:\\w+${AND}){0,3}(?:${PUBLISHED}${AND}(?:\\w+${AND}){0,3}translated|translated(?:${AND}(?:\\w+${AND}){0,3}${PUBLISHED}| ${LEAVE}))\\b`),
       rule(`\\b(?:none|no (?:parts?|portions?)) of (?:${MINE}|${THIS_ONE})\\b${en(4)} (?:may|can|shall|should|must|(?:is|are) to) (?:\\w+ )?be\\b${en(12)}[ ,/&+-]+(?<!\\b${HOW_WELL}[ -])translated${NO_MORE}`),
       rule(`\\b(?:can ?not|can't|should not|shouldn't) be ${REUSE}(?:e?d|ed)?\\b${en(10)}[ ,/&+-]+translated\\b`),
