@@ -171,7 +171,11 @@ describe.each(['android', 'ios'])('a work that its author has put into a collect
   });
 
   // On iOS the guest's request comes back from the login page as the reader's own.
-  test('and that is for members leaves one visit at a check', async () => {
+  test.each([
+    ['two chapters', WORK],
+    ['one so far', { ...WORK, chapters: chapters(71), planned: '?' }],
+  ])('and that is for members leaves one visit at a check: %s', async (_, work) => {
+    ao3.work = work;
     await openWork();
     ao3.work = { ...HIDDEN, membersOnly: true };
     for (let i = 0; i < 2; i++) {
