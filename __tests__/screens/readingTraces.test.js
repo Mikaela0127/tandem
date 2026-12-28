@@ -585,6 +585,24 @@ describe('a reader that lies under another one of the same chapter', () => {
     await act(async () => tree.unmount());
   });
 
+  test.each([
+    ['a second later', wait],
+    ['as the app goes away', () => act(async () => mockAppState.forEach(listener => listener('background')))],
+    ['as it is closed', () => act(async () => tree.unmount())],
+  ])('nor with a save that was waiting when the other one saved: %s', async (_name, due) => {
+    incognito(false);
+    const reader = await open();
+    await moveIn(71);
+    await cover(reader, true);
+    // Both get the larger text, and the one in front is scrolled within that second.
+    await say('scroll', 71, { progress: 0.48, anchor: { seg: 3, offset: 0.02 }, moved: 'text' });
+    await readToTheEnd(71);
+    await due();
+    expect(place()).toMatchObject(END);
+    await act(async () => tree.unmount());
+    expect(place()).toMatchObject(END);
+  });
+
   test('is not one that is in front, whose own save is done late', async () => {
     incognito(false);
     await open();

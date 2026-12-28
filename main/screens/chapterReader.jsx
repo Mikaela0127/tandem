@@ -713,7 +713,11 @@ const ChapterReader = ({
             if (data.moved === 'text' && movedInRef.current === OVERTAKEN) break;
             movedInRef.current = chapterKey;
             fitsRef.current = null;
-            waitingSaveRef.current = () => progressDAO.set(workId, chapterID, read, anchor);
+            waitingSaveRef.current = () => {
+              // Another reader of this chapter can have saved a newer place since.
+              if (data.moved === 'text' && movedInRef.current === OVERTAKEN) return;
+              progressDAO.set(workId, chapterID, read, anchor);
+            };
             clearTimeout(saveTimerRef.current);
             // The page goes on for a moment when the app goes away in the middle of a scroll.
             if (AppState.currentState === 'background') saveNow();
