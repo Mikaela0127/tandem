@@ -512,7 +512,7 @@ const fr = (n: number, between?: string) =>
   upTo(n, "mais|sauf|si|car|j'ai|autorisees?|autorise|permise?s?|bienvenues?|ok", undefined, between);
 const FR_HEAD = "(?:^|[^\\w '] ?|\\b(?:merci(?: d'avance)?(?: beaucoup)? de|priere de|veuillez|svp|s'il (?:vous|te) plait|et|ou) )";
 const FR_AI = '(?<!\\w)(?:ia|i\\.a\\.?|intelligences? artificielles?|chatgpt)(?!\\w)';
-const FR_WORK = '(?:histoires?|fics?|fanfics?|fictions?|textes?|(?:oe|œ)uvres?|ecrits?|travail|travaux|recits?|chapitres?)';
+const FR_WORK = '(?:histoires?|fics?|fanfics?|(?:fan)?fictions?|textes?|(?:oe|œ)uvres?|ecrits?|travail|travaux|recits?|chapitres?)';
 const FR_MY = new RegExp(`\\b(?:mes|mon|ma|cette?|ces) (?:\\w+ )?${FR_WORK}\\b`);
 const FR_OBJECT = `(?=$|[^\\w ']| (?:(?:mes?|mon|ma|cette?|ces|la|les?) (?:\\w+ )?${FR_WORK}|l'histoire|ceci|cela|sans|ni|ou|et|svp|merci|s'il)\\b)`;
 const FR_NO =
@@ -520,6 +520,8 @@ const FR_NO =
 // "Il refuse que ses poèmes soient traduits" is part of a story.
 const FR_AUTHOR = /^\W*(?:refuse|n'a|ne )|\b(?:je|j|nous|on|mes|mon|ma|nos|notre|auteure?s?|autrice)\b/;
 const FR_FORBIDDEN = '(?<!\\b(?:pas|jamais|plus) )interdite?s?';
+// "La traduction du grimoire est interdite" is part of a story: after "du" and the like the work has to be named.
+const FR_OF_STORY = `(?! (?:(?:du|des|de la|de ce(?:s|t|tte)?)\\b|de l')(?! ?(?:\\w+ ){0,3}?(?:${FR_WORK}|contenus?|os|one-?shots?|series?)\\b))`;
 const FR_AMID = amid('(?:er|ir|re)', 'traduire', 'et|ou|ni|sans');
 // "… soient copiés, traduits ou repostés", "… que l'on copie, traduise ou reposte"
 const FR_AMID_THOSE = `(?:${amid('\\bsoi(?:en)?t .{0,60}', 'traduite?s?', 'et|ou|ni')}|${amid('\\bque .{0,60}', 'traduise', 'et|ou|ni')})`;
@@ -528,12 +530,14 @@ const es = (n: number, between?: string) =>
   upTo(n, 'pero|salvo|excepto|si|porque|autorizadas?|permitidas?|bienvenidas?', undefined, between);
 const ES_HEAD = "(?:^|[^\\w '] ?|\\b(?:por favor|favor(?: de)?|porfa|pido|ruego|y) )";
 const ES_AI = '(?<!\\w)(?:ias?|inteligencias? artificial(?:es)?|chatgpt)(?!\\w)';
-const ES_WORK = '(?:historias?|obras?|fics?|fanfics?|textos?|trabajos?|escritos?|relatos?|capitulos?)';
+const ES_WORK = '(?:historias?|obras?|fics?|fanfics?|(?:fan ?)?fictions?|textos?|trabajos?|escritos?|relatos?|capitulos?)';
 const ES_MY_WORK = `(?:mis?|est[aeo]s?) (?:\\w+ )?${ES_WORK}`;
 const ES_MY = new RegExp(`\\b${ES_MY_WORK}\\b|\\bentrena|\\balimenta`);
 const ES_OBJECT = `(?=$|[^\\w ']| (?:${ES_MY_WORK}|(?:la|el|l[ao]s|ningun[ao]?)(?: de mis)? (?:\\w+ )?${ES_WORK}|esto|sin|ni|o|y|nada|a otr[oa]s?|por favor|gracias)\\b)`;
 // "La ley prohíbe …" and "En este reino se prohíbe …" tell of the world of a story.
 const ES_FORBIDDEN = "(?<!\\b(?:no|nunca|jamas|tampoco) (?:\\w+ )?)(?:prohib(?:id[oa]s?|o)|(?<=(?:^|[^\\w '] ?|\\b(?:y|tambien) ))se prohiben?)";
+// The same. "Esta" counts only after "de": "La traducción está prohibida" has one, too.
+const ES_OF_STORY = `(?! (?:del|de (?:l[ao]s?|es(?:t?[ae]s?|t?os))|el|l[ao]s?|es[ae]s?|est?os|estas)\\b(?! (?:\\w+ ){0,3}?(?:${ES_WORK}|contenidos?|one-?shots?|series?)\\b))`;
 const ES_AMID = amid('[aei]r(?:l[ao]s?)?', 'traducir(?:l[ao]s?)?', 'y|o|u|ni|sin|a otr[oa]s?');
 const ES_AMID_THOSE = `(?:${amid('\\bsean? .{0,60}', 'traducid[ao]s?', 'y|o|u|ni')}|${amid('\\bque .{0,60}', 'traduzcan?', 'y|o|u|ni')})`;
 const ES_NO = 'no (?:les |le )?(?:autorizo|permito|consiento|acepto|quiero que|doy (?:mi )?(?:permiso|autorizacion|consentimiento))';
@@ -544,6 +548,10 @@ const DE_HEAD = "(?:^|[^\\w '] ?|\\bbitte (?:\\w+ ){0,8}?|\\bund )";
 const DE_AI = '(?<!\\w)(?:kis?(?:-\\w+)?|kunstliche[nr]? intelligenz(?:en)?|chatgpt|sprachmodelle?n?)(?!\\w)';
 const DE_MY = /\b(?:mein|diese)\w* (?:\w+ )?(?:geschicht|werk|text|fic|fanfi|arbeit|kapitel|stor)/;
 const DE_AUTHOR = /^\W*(?:erlaube|gestatte|genehmige|mochte|will|wunsche)\b|\b(?:ich|wir|mein\w*|unser\w*|autor\w*|verfasser\w*)\b/;
+const DE_WORK = '(?:geschicht|werk|text|inhalt|arbeit|fanfi|kapitel|stor(?:y|ies)|\\b(?:fics?|ffs?|os|one-?shots?|drabbles?|reihe|serie)\\b)';
+// "Das Tagebuch darf nicht übersetzt werden" and "Das Übersetzen der Runen ist verboten" are part of a story, too.
+const DE_OWN = new RegExp(`(?:^|[^\\w ',] ?|\\b(?:das|dies(?:es?)?) (?:hier )?)(?:darf|durfen)\\b|\\b(?:mein|unser)|${DE_WORK}`);
+const DE_OF_STORY = `(?! (?:de[rs]|diese[rs]|von)\\b(?! (?:\\w+ )?(?:mein|unser|\\w*${DE_WORK})))`;
 const DE_REFUSED = '(?:nicht (?:erlaubt|gestattet|erwunscht|gewunscht)|(?<!\\b(?:nicht|nie|keineswegs) )(?:verboten|untersagt|unerwunscht))';
 const deAmid = (like: string) => `${amid(`${like}(?:t|en)`, 'ubersetzt', 'und|oder')}(?=.*\\b(?:werden|wird)\\b)`;
 
@@ -553,7 +561,7 @@ const FRENCH: Subject[] = [
     rules: [
       rule(`${FR_HEAD}ne (?:pas|jamais|surtout pas)(?:(?: (?:\\w+er|reproduire|(?:re)?prendre|(?:re)?vendre|transcrire|convertir)\\b(?: (?:mes|cette?|ces|mon|ma|les?|la) \\w+)?)?(?: ni| et| ou|,|/)(?: de)?(?: ne pas)?){0,5} traduire${FR_OBJECT}`),
       rule(`\\bne (?:l[ae]s? )?traduisez (?:pas|jamais)${FR_OBJECT}`),
-      rule(`\\btraductions?\\b${withOthers('(?:la |les |toute )?(?:reproduction|(?:re)?publication|copie|adaptation|diffusion|distribution|utilisation|modification|(?:re-?)?post)s?', 'et|ou|ni')}${fr(8, PLAIN)} (?:${FR_FORBIDDEN}|non autorisees?|pas autorisees?|prohibees?)\\b(?! aux | a etre)`),
+      rule(`\\btraductions?\\b${FR_OF_STORY}${withOthers('(?:la |les |toute )?(?:reproduction|(?:re)?publication|copie|adaptation|diffusion|distribution|utilisation|modification|(?:re-?)?post)s?', 'et|ou|ni')}${fr(8, PLAIN)} (?:${FR_FORBIDDEN}|non autorisees?|pas autorisees?|prohibees?)\\b(?! aux | a etre)`),
       rule('\\bpas de (?:\\w+(?:,| ni| ou| et)(?: de)? ){0,3}traductions?(?=,? (?:sans|svp|s\'il|merci|ni)\\b)'),
       rule(`\\b${FR_NO}\\b${fr(10)}(?:[ /]tradu(?:ctions?|ites?|its?|isiez|ise)\\b|${FR_AMID_THOSE})`, { about: FR_AUTHOR }),
       rule(`\\bne donne (?:pas|aucune)\\b${fr(5)}[ '](?:autorisation|permission|accord)\\b${fr(5)}(?:[ '/]tradu(?:ire|ctions?)\\b|${FR_AMID})`, { about: FR_AUTHOR }),
@@ -580,10 +588,10 @@ const SPANISH: Subject[] = [
     rules: [
       rule(`${ES_HEAD}no(?:(?: \\w+[aei]r(?:l[ao]s?)?\\b(?: (?:mis?|esta?s?|l[ao]s?|el) \\w+)?)?(?:,| y| ni| o|/)(?: no)?){0,6} traducir(?:l[ao]s?)?${ES_OBJECT}`),
       rule(`\\bno (?:l[ao]s? )?tradu(?:zcan?|zcais|zcas)${ES_OBJECT}`),
-      rule(`\\bno se (?:permiten?|aceptan?|autorizan?|admiten?)\\b${es(6)}(?:[ /]traduc(?:ciones|cion|ir)\\b|${ES_AMID})`),
-      rule(`\\bno estan? (?:permitid[ao]s?|autorizad[ao]s?|permitido)\\b${es(6)}(?:[ /]traduc(?:ciones|cion|ir)\\b|${ES_AMID})`),
-      rule(`\\btraduccion(?:es)?\\b${withOthers('(?:la |las )?(?:adaptacion|copia|reproduccion|publicacion|resubida|distribucion|redistribucion|repost)(?:e?s)?', 'y|o|u|ni')}${es(6, PLAIN)} (?:no (?:permitidas?|autorizadas?)|${ES_FORBIDDEN})\\b`),
-      rule(`\\b${ES_FORBIDDEN}\\b${es(8)}(?:[ /](?:traduccion(?:es)?\\b|traducir${ES_OBJECT})|${ES_AMID})`),
+      rule(`\\bno se (?:permiten?|aceptan?|autorizan?|admiten?)\\b${es(6)}(?:[ /]traduc(?:ciones|cion|ir)\\b${ES_OF_STORY}|${ES_AMID})`),
+      rule(`\\bno estan? (?:permitid[ao]s?|autorizad[ao]s?|permitido)\\b${es(6)}(?:[ /]traduc(?:ciones|cion|ir)\\b${ES_OF_STORY}|${ES_AMID})`),
+      rule(`\\btraduccion(?:es)?\\b${ES_OF_STORY}${withOthers('(?:la |las )?(?:adaptacion|copia|reproduccion|publicacion|resubida|distribucion|redistribucion|repost)(?:e?s)?', 'y|o|u|ni')}${es(6, PLAIN)} (?:no (?:permitidas?|autorizadas?)|${ES_FORBIDDEN})\\b`),
+      rule(`\\b${ES_FORBIDDEN}\\b${es(8)}(?:[ /](?:traduccion(?:es)?\\b${ES_OF_STORY}|traducir${ES_OBJECT})|${ES_AMID})`),
       rule(`\\b${ES_NO}\\b${es(12)}(?:[ /]tradu(?:cciones|ccion|zcan?|cir|cidas?|cidos?)\\b|${ES_AMID}|${ES_AMID_THOSE})`),
     ],
   },
@@ -605,10 +613,10 @@ const GERMAN: Subject[] = [
       rule(`${DE_HEAD}nicht(?: ohne (?:\\w+ ){0,3}(?:erlaubnis|genehmigung|zustimmung))?(?:(?: \\w+)? \\w+en(?:,| und| oder|/)){0,6} ubersetzen\\b`),
       rule(`\\bbitte (?:\\w+ ){0,3}?ubersetz(?:t|e|en sie)\\b${de(6)} nicht\\b`),
       rule('(?:^|[^\\w \'] ?|\\bbitte )keine (?:\\w+(?:,| und| oder|/) ?(?:keine )?){0,4}ubersetzung(?:en)?(?= (?:ohne|erlaubt|gestattet|bitte|meiner)\\b|, bitte)'),
-      rule(`\\bubersetz(?:ung|ungen|en)\\b${withOthers('(?:das |die )?(?:kopieren|kopien?|\\w*verbreit\\w*|hochladen|repost\\w*|vervielfaltig\\w*|veroffentlich\\w*)', 'und|oder')}${de(8, PLAIN)} ${DE_REFUSED}\\b`),
+      rule(`\\bubersetz(?:ung|ungen|en)\\b${DE_OF_STORY}${withOthers('(?:das |die )?(?:kopieren|kopien?|\\w*verbreit\\w*|hochladen|repost\\w*|vervielfaltig\\w*|veroffentlich\\w*)', 'und|oder')}${de(8, PLAIN)} ${DE_REFUSED}\\b`),
       rule(`\\b(?:erlaube|gestatte|genehmige|mochte|will|wunsche)\\b${de(3)} keine\\b${de(4)} ubersetzung(?:en)?\\b`, { about: DE_AUTHOR }),
       rule(`\\b(?:erlaube|gestatte|genehmige|mochte|will|wunsche)\\b${de(3)} nicht\\b${de(10)}(?:[ /]ubersetzt\\b|${deAmid('\\bdass .{0,80}')})`, { about: DE_AUTHOR }),
-      rule(`\\b(?:durfen|darf)\\b${de(6)} nicht\\b${de(8)}(?:[ /]ubersetzt\\b|${deAmid('')})`),
+      rule(`\\b(?:durfen|darf)\\b${de(6)} nicht\\b${de(8)}(?:[ /]ubersetzt\\b|${deAmid('')})`, { about: DE_OWN }),
     ],
   },
   {
