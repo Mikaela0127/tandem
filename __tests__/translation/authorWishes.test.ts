@@ -107,6 +107,9 @@ const ASKS: Record<string, string[]> = {
     'No translations, thank you.',
     'No translations of any kind.',
     'No translations w/o permission.',
+    'Do not translate, even with credit.',
+    'No unauthorized translations',
+    'You may not translate this work.',
   ],
   'English, AI': [
     'Do not feed this to AI.',
@@ -187,6 +190,7 @@ const ASKS: Record<string, string[]> = {
     'I do not consent to AI to be used on my works.',
     'You cannot feed my works to AI.',
     "You can't use AI on my fics.",
+    'Do not upload this fic to Ai.',
   ],
   Chinese: [
     '请勿翻译。',
@@ -248,6 +252,10 @@ const ASKS: Record<string, string[]> = {
     '请勿投喂Ai',
     '请勿转发、翻译',
     '請勿剽竊、翻譯本文',
+    '禁止未经授权的翻译',
+    '禁止未经本人授权翻译',
+    '不要把我的小说翻译成其他语言',
+    '请勿翻译、转发',
   ],
   Japanese: [
     '無断転載・無断翻訳禁止',
@@ -320,6 +328,7 @@ const ASKS: Record<string, string[]> = {
     'La traduction de l’histoire est interdite.',
     'La traduction de la fanfiction est interdite.',
     'Interdit de traduire les textes.',
+    'La traduction du contenu est interdite.',
   ],
   Spanish: [
     'Por favor, no traducir ni resubir.',
@@ -346,6 +355,9 @@ const ASKS: Record<string, string[]> = {
     'La traducción de los textos está prohibida.',
     'La traducción de mis obras está prohibida.',
     'No está permitido traducir la historia.',
+    'Prohibido copiar o traducir mis historias.',
+    'La traducción de las historias está prohibida.',
+    'La traducción de los capítulos está prohibida.',
   ],
   Russian: [
     'Пожалуйста, не переводите мои работы.',
@@ -397,6 +409,8 @@ const ASKS: Record<string, string[]> = {
     'Die Geschichte darf nicht übersetzt werden.',
     'Der Text darf nicht übersetzt werden.',
     'Das Übersetzen der Texte ist verboten.',
+    'Inhalte dürfen nicht kopiert, verbreitet oder übersetzt werden.',
+    'Der OS darf nicht übersetzt werden.',
   ],
 };
 
@@ -552,6 +566,7 @@ const ASKS_NOTHING: Record<string, string[]> = {
     "It is a sound you can't copy or translate.",
     "This fic can't be translated, I used too many puns.",
     'None of my stories can be translated by Google.',
+    'Do not translate even the names.',
   ],
   'English, AI': [
     'No AI was used to write this.',
@@ -729,6 +744,11 @@ const ASKS_NOTHING: Record<string, string[]> = {
     '请勿分享翻译到其他平台',
     '请勿转发，翻译和校对都是我一个人',
     '个人翻译，转发禁止',
+    '请勿把我的翻译转载到其他平台',
+    '不要翻译我的话。',
+    '不要翻译这张纸条。',
+    '舍不得翻译',
+    '难以鉴别翻译',
   ],
   Japanese: [
     '翻訳作品です。無断転載禁止。',
@@ -817,6 +837,7 @@ const ASKS_NOTHING: Record<string, string[]> = {
     'La traduction des runes est interdite depuis mille ans.',
     'La traduction de cette langue est interdite depuis la guerre.',
     'Le roi a interdit de traduire les textes anciens.',
+    'La traduction de ces runes est interdite.',
   ],
   Spanish: [
     'Traducción autorizada.',
@@ -915,6 +936,7 @@ const ASKS_NOTHING: Record<string, string[]> = {
     'Diese Runen dürfen nicht übersetzt werden.',
     'Die Übersetzung der Runen ist verboten.',
     'Das Übersetzen von Zaubersprüchen ist verboten.',
+    'Das Übersetzen der Runen ist verboten.',
   ],
 };
 
