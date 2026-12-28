@@ -420,6 +420,22 @@ describe('a reader that lies under another one of the same chapter', () => {
     expect(place()).toMatchObject([{ chapterID: 72, progress: 1 }, { chapterID: 71, progress: 0.9, anchor_offset: 0.1 }]);
     await act(async () => tree.unmount());
   });
+
+  test('is not one that is in front, whose own save is done late', async () => {
+    incognito(false);
+    await open();
+    const { executeSql } = mockDb;
+    let done;
+    mockDb.executeSql = (...query) => new Promise(resolve => { done = () => resolve(executeSql(...query)); });
+    await moveIn(71);
+    mockDb.executeSql = executeSql;
+    await say('scroll', 71, { progress: 0.9, anchor: { seg: 9, offset: 0 } });
+    await act(async () => done());
+    expect(place()).toMatchObject([{ chapterID: 71, progress: 0.5 }]);
+    await quit();
+    expect(place()).toMatchObject([{ chapterID: 71, progress: 0.9 }]);
+    await act(async () => tree.unmount());
+  });
 });
 
 // Android stops the app's timers there, and can end it at any moment.
