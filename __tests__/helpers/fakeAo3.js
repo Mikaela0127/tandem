@@ -80,9 +80,13 @@ export function fakeAo3({ work, account = null, platform = 'android' }) {
   function page(address, reader, jar) {
     const { pathname, searchParams } = new URL(address, 'https://archiveofourown.org');
     if (pathname === '/users/login') return reader ? { to: searchParams.get('return_to') } : loginPage();
+    if (pathname === '/') return layout(reader, '<div class="splash"></div>');
     const [, id, action, chapterId] = /^\/works\/(\d+)(?:\/(navigate|chapters\/(\d+)))?$/.exec(pathname);
     const it = (!reader && ao3.olderForGuests(address)) || ao3.work;
     if (id !== it.id || it.isGone) return refused(404);
+    // check_visibility_for: the index of a work tells whoever may not see it neither that it is for members nor that it
+    // is not revealed yet.
+    if (action === 'navigate' && !reader?.isAuthor && (it.unrevealed || (it.membersOnly && !reader))) return { to: '/' };
     if (it.membersOnly && !reader) return { to: `/users/login?restricted=true&return_to=${encodeURIComponent(address)}` };
 
     const shown = it.chapters.filter(({ draft }) => !draft || reader?.isAuthor);

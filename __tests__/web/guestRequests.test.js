@@ -392,7 +392,7 @@ describe.each(['android', 'ios'])('on %s', platform => {
     await start({ work: { ...WORK, membersOnly: true } });
     await addFromList(2);
     await update();
-    expect(ao3.sinceThen()).toEqual({ asked: platform === 'ios' ? [INDEX, FIRST] : [INDEX, AS_READER], visits: 1 });
+    expect(ao3.sinceThen()).toEqual({ asked: [INDEX, AS_READER], visits: 1 });
     expect((await library()).chapters).toHaveLength(2);
     await update();
     expect(ao3.sinceThen().asked).toEqual([AS_READER]);
@@ -510,7 +510,7 @@ describe.each(['android', 'ios'])('on %s', platform => {
     await start({ work: ao3.work });
     await addFromList('?', 'Anonymous');
     await expect(update()).resolves.toBeNull();
-    expect(ao3.sinceThen().asked).toEqual([INDEX, FIRST, AS_READER]);
+    expect(ao3.sinceThen().asked).toEqual([INDEX, AS_READER]);
   });
 
   // From a chapter that is gone AO3 leads to the first one, on iOS with the cookies of the reader: that is the page.

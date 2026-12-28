@@ -49,7 +49,6 @@ const chapters = (...ids) => ids.map(id => ({ id, text: `Text of chapter ${id}, 
 const WORK = { id: '7', title: 'A Title', chapters: chapters(71, 72), adult: true };
 const AS_READER = 'session /works/7?view_adult=true';
 const FIRST = 'guest /works/7/chapters/71?view_adult=true';
-const INDEX = 'guest /works/7/navigate?view_adult=true';
 
 let app;
 let ao3;
@@ -186,10 +185,9 @@ describe.each(['android', 'ios'])('a work that its author has put into a collect
     expect(await update()).toMatchObject({ currentChapter: 3 });
   });
 
-  // AO3 leads a guest to its front page instead of the index, and from that of a work for members, too.
+  // From its index AO3 leads to the front page, and a guest from that of a work for members, too.
   test('before the app has seen its chapters is found when it is revealed, also if it is for members', async () => {
     await app.works.add({ id: '7', title: 'A Title', author: 'someone', currentChapter: 2, chapterCount: '?' });
-    ao3.instead = (who, address) => (`${who} ${address}` === INDEX ? '<div class="splash"></div>' : undefined);
     ao3.work = { ...HIDDEN, membersOnly: true };
     await expect(update()).resolves.toBeNull();
     ao3.work = { ...WORK, membersOnly: true };
