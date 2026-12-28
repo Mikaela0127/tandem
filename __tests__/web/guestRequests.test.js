@@ -644,6 +644,7 @@ describe.each(['android', 'ios'])('on %s', platform => {
     test.each([
       ['has got more since', chapters(71, 72, 73, 74), 4],
       ['has lost one again', chapters(71, 72), 3],
+      ['has another one in place of the last', chapters(71, 72, 74), 3],
     ])('is stored as the page of the reader has it where it %s', async (_, now, planned) => {
       ao3.work = { ...WORK, chapters: now, planned };
       expect(await update()).toMatchObject({ currentChapter: now.length, chapterCount: planned });

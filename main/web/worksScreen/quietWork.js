@@ -120,9 +120,11 @@ export async function fetchWorkQuietly(workId, stored, read, isOvertaken) {
     if (!isComplete(read(own))) return { html: own };
   }
   // With a new chapter, more can have come since: the index for the reader tells.
-  const { posted, planned } = read(html);
+  const { posted, planned, menu } = read(html);
   if (known > 0 && posted > known && planned === posted && !looksSignedIn(html) && !isOvertaken()) {
-    if ((await readersIndex()).length !== posted) return { html: await getUrl(guestsAddress, true) };
+    const ids = (await readersIndex()).map(({ id }) => id);
+    const isSame = ids.length === posted && areAll(ids, posted, { chapters: menu });
+    if (!isSame) return { html: await getUrl(guestsAddress, true) };
   }
   return { html, isGuests: true, guestIndex };
 }
