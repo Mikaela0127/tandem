@@ -273,7 +273,7 @@ const REUSE =
 const REUSING =
   '(?:re-?post(?:s|ing)?|re-?upload(?:s|ing)?|uploading|copying|copies|plagiari[sz](?:m|ing)|stealing|sharing|(?:re-?)?distribut(?:ion|ing)|re-?productions?|re-?printing|publishing|podfics?|podficcing|remix(?:es|ing)?|edits|editing|adaptations?|conversions?|scraping|screenshots|downloads|downloading|printing|binding|selling)';
 const COPYING = `(?!edit|download|print)${REUSING}`;
-const SUCH = '(?:(?:more|further|other|unauthori[sz]ed|machine|ai|google) ){0,2}';
+const SUCH = '(?:(?:more|further|other|unauthori[sz]ed|machine|ai|google) ){1,2}';
 const HEAD_OF_NO = "(?:^|[^\\w '] ?|\\b(?:please|pls|absolutely|strictly|so|and|but) )";
 const REFUSED = "(?:(?:not|isn't|aren't) (?:allowed|permitted|authori[sz]ed|okay|ok|welcome|wanted)|prohibited|forbidden|banned)";
 const PERMITTED = '(?:allowed|permitted|authori[sz]ed)';
@@ -369,9 +369,11 @@ const ENGLISH: Subject[] = [
       rule(`${HEAD_OF_NO}no ${COPYING}\\b${en(8)}[ ,/&+.-]+(?:or|nor|no) translat(?:ions?|ing|e)\\b${NOT_ALL}${NONE_THERE}(?!:| (?:software|was|were|has|have|(?:is|are)(?! ${PERMITTED})|of (?!my|this|these|any|it))\\b)`),
       rule(`${HEAD_OF_NO}no ${COPYING}\\b${en(8)}[ ,/&+-]+translat(?:ions?|ing|e)\\b${NOT_ALL}${NONE_THERE}(?=$|[^\\w :-]| [^\\w:-]| (?:and|or|nor|without|of (?:my|this|these)|please|thanks?|allowed|permitted|at all|whatsoever|anywhere|elsewhere|to|into|on)\\b)`),
       rule("(?:^|[^\\w '] ?)no unauthori[sz]ed translat(?:ions?|ing)\\b"),
-      rule(`\\bplease,? no (?:(?:\\w+(?:,|/| or| and) ?){0,2}\\w+(?:/| or| and) ?)?${SUCH}translat(?:ions?|ing)\\b${NOT_ALL}(?! (?:requests?|questions?|corrections?|complaints?|offers?|comments?|errors?|mistakes?|advice|tips?|notes?|suggestions?|critiques?|criticism|nitpick\\w*|help|is|are|was|were|in (?:the |my )?(?:comments?|reviews?))\\b)`),
+      rule(`\\bplease,? no (?:(?:\\w+(?:,|/| or| and) ?){0,2}\\w+(?:/| or| and) ?)?translat(?:ions?|ing)\\b${NOT_ALL}(?! (?:requests?|questions?|corrections?|complaints?|offers?|comments?|errors?|mistakes?|advice|tips?|notes?|suggestions?|critiques?|criticism|nitpick\\w*|help|is|are|was|were|in (?:the |my |your )?(?:comments?|reviews?))\\b)`),
+      // "Please no more translation jokes" and "Please no hate, Google translation!" speak of something else.
+      rule(`\\bplease,? no (?:(?:\\w+(?:,|/| or| and) ?){0,2}\\w+(?:/| or| and) ?)?${SUCH}translat(?:ions?|ing)\\b(?: (?:of )?(?:any of )?(?:${MY_WORK}|this(?: one)?|these|it|mine)\\b)?${NO_MORE}`),
       // After a comma it can be the next clause: "Please no spoilers, translations are at the end."
-      rule(`\\bplease,? no (?:\\w+(?:,|/| or| and) ?){1,3}${SUCH}translat(?:ions?|ing)\\b${NOT_ALL}(?=$|[^\\w :-]| [^\\w:-]| (?:or|nor|and ${COPYING}|please|at all|whatsoever|${LEAVE})\\b)`),
+      rule(`\\bplease,? no (?:\\w+(?:,|/| or| and) ?){1,3}translat(?:ions?|ing)\\b${NOT_ALL}(?=$|[^\\w :-]| [^\\w:-]| (?:or|nor|and ${COPYING}|please|at all|whatsoever|${LEAVE})\\b)`),
       rule(`${NOT_WHERE}\\btranslat(?:ions?|ing)\\b(?! (?:of )?the (?!work|story|fic|text))${AND_OTHERS}${en(10, PLAIN)}${IS_REFUSED}`, { plain: true }),
       rule(`\\btranslating (?:my|these|any)\\b${en(12)}${IS_REFUSED}`),
       rule(`(?:(?:^|[^\\w '] ?|${MY_WORK} |\\b(?:fics?|works|stor(?:y|ies)|this|mine) )(?:(?:may|must|shall|is|are) )?${NOT_TO_BE}|${MY_WORK} (?:should not|shouldn't) be)\\b${en(12)}[ ,/&+-]+(?<!\\b${HOW_WELL}[ -])translated(?=$|[^\\w ]| (?:or|and|nor|without|into|to|in${NOT_HOW}|by|for|on|anywhere|elsewhere|at all)\\b)`),
