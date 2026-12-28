@@ -364,6 +364,8 @@ const ASKS: Record<string, string[]> = {
     'Ne pas copier ou traduire cet écrit !',
     'Merci de ne pas utiliser ce texte pour entraîner une IA.',
     'La traduction de ce one-shot est interdite.',
+    'Merci de ne pas traduire mes œuvres.',
+    'N’entrez pas mes textes dans ChatGPT.',
   ],
   Spanish: [
     'Por favor, no traducir ni resubir.',
@@ -942,6 +944,9 @@ const ASKS_NOTHING: Record<string, string[]> = {
     'Elle décide de ne pas traduire ce récit.',
     'La traduction de mes textes est-elle interdite ? Non, allez-y !',
     'La traduction en haut-elfique est interdite par le roi.',
+    'La traduction du livre que Hermione ouvre est interdite.',
+    'N’entrez pas dans cette histoire en pensant que l’IA est gentille.',
+    'N’utilisez pas les commentaires de mes fics pour parler d’IA.',
   ],
   Spanish: [
     'Traducción autorizada.',

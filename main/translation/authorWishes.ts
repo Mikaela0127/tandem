@@ -105,8 +105,9 @@ const fold = (text: string) =>
     .replace(/[\u2010-\u2015\u2212]/g, '-')
     .toLowerCase()
     .replace(/ё/g, 'е')
-    // \w knows neither, and upTo passes over nothing else. One sign for one: the places stay right.
-    .replace(/œ/g, 'o')
+    // \w knows neither, and upTo passes over nothing else. One sign for one: the places stay right. With an o,
+    // "œuvre" would be "ouvre", a verb.
+    .replace(/œ/g, 'e')
     .replace(/ß/g, 's');
 
 const SENTENCE_END = /[.!?。…]+['")\]]*(?=[\s\u0080-\uffff]|$)|。/g;
@@ -535,7 +536,7 @@ const fr = (n: number, between?: string) =>
   upTo(n, "mais|sauf|si|car|j'ai|autorisees?|autorise|permise?s?|bienvenues?|ok", FR_HYPHEN, undefined, between);
 const FR_HEAD = "(?:^|[^\\w '] ?|\\b(?:merci(?: d'avance)?(?: beaucoup)? de|priere de|veuillez|svp|s'il (?:vous|te) plait|et|ou) )";
 const FR_AI = '(?<!\\w)(?:ia|i\\.a\\.?|intelligences? artificielles?|chatgpt)(?!\\w)';
-const FR_WORK = '(?:histoires?|fics?|fanfics?|(?:fan)?fictions?|textes?|oe?uvres?|ecrits?|travail|travaux|recits?|chapitres?)';
+const FR_WORK = '(?:histoires?|fics?|fanfics?|(?:fan)?fictions?|textes?|o?euvres?|ecrits?|travail|travaux|recits?|chapitres?)';
 const FR_MY = new RegExp(`\\b(?:mes|mon|ma|ce(?:s|t|tte)?) (?:\\w+ )?${FR_WORK}\\b`);
 const FR_OBJECT = `(?=$|[^\\w ']| (?:(?:mes?|mon|ma|ce(?:s|t|tte)?|la|les?) (?:\\w+ )?${FR_WORK}|l'histoire|ceci|cela|sans|ni|ou|et|svp|merci|s'il)\\b)`;
 const FR_NO =
@@ -608,7 +609,7 @@ const FRENCH: Subject[] = [
   {
     rules: [
       rule(`${FR_HEAD}ne (?:pas|jamais|surtout pas) (?:utiliser|donner|nourrir|alimenter|mettre|entrer|soumettre|copier|partager|entrainer|reposter)\\b${fr(14)}[ '][^ ]{0,2}${FR_AI}`, { before: FR_MY }),
-      rule(`\\b(?:ne (?:donnez|mettez|copiez|partagez|soumettez)|n'(?:utilisez|entrez)) (?:pas|jamais)\\b${fr(14)}[ '][^ ]{0,2}${FR_AI}`, { before: FR_MY }),
+      rule(`\\b(?:ne (?:donnez|mettez|copiez|partagez|soumettez)|n'(?:utilisez|entrez)(?! \\w+ (?:dans|les commentaires)\\b)) (?:pas|jamais)\\b${fr(14)}[ '][^ ]{0,2}${FR_AI}`, { before: FR_MY }),
       rule(`${FR_HEAD}ne (?:pas|jamais|surtout pas) (?:utiliser|nourrir|alimenter|entrainer) [^ ]{0,4} ?${FR_AI} (?:sur|avec|pour (?:traduire|resumer|continuer|lire|analyser)) `, { about: FR_MY }),
       rule(`\\b${FR_NO}\\b${fr(18)}[ '][^ ]{0,2}${FR_AI}`, { before: FR_MY }),
       rule(`\\b${FR_NO}\\b${fr(8)}[ '][^ ]{0,2}${FR_AI}${fr(6)} (?:utilis|entrain|nourr|aliment|exploit|copi|analys|appren)\\w*${fr(3)} (?:mes|mon|ma|ce(?:s|t|tte)?) (?:\\w+ )?${FR_WORK}\\b`),
