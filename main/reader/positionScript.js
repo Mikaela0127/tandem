@@ -359,6 +359,10 @@ export const POSITION_SCRIPT_BODY = `
     function tdmHeightChanged() {
       if (window.innerHeight === tdmHeight) return;
       tdmHeight = window.innerHeight;
+      // At the end of the chapter the page goes with the window, before this event or after it: no move of the reader's.
+      if (tdmHeld && tdmHeld.progress >= 1 && !(tdmReaderMoved && tdmFlinging()) && window.scrollY >= tdmMaxScroll() - 1) {
+        tdmKnownAt = Math.min(window.scrollY, tdmMaxScroll() + tdmSheetRoom);
+      }
       if (tdmHolding || !tdmHeld || tdmHeld.progress <= 0 || tdmHeld.progress >= 1) return;
       // Growing at the end of the chapter scrolls the page too: only a fling of the reader's.
       if (tdmReaderMoved && tdmFlinging()) return;
