@@ -3,11 +3,12 @@ import { getJsonSettings } from '../../storage/jsonSettings';
 import { fetchChapters } from './fetchChapters';
 import { areAll, asReaderSees, bringsMore, fetchWorkQuietly } from './quietWork';
 import { readOnce } from './readOnce';
-import { workPageProblem } from './workPageCheck';
+import { hiddenTags, noteHiddenTags, showsHiddenTags, withStoredTags } from './hiddenTags';
+import { chaptersIn, workPageProblem } from './workPageCheck';
 import { processQueue } from '../../downloads/DownloadManager';
 import getUrl from '../requestManager';
+import { looksSignedIn } from '../account/staleLogin';
 import { rememberDownloadLinks } from '../download/exportWork';
-import { warningStatusOf } from '../../utils/warningStatus';
 import { onlyChapterId } from '../../storage/chapterIds';
 import { keepOnlyChapter } from '../../storage/onlyChapter';
 import { forLog } from '../hideFromLog';
@@ -35,18 +36,7 @@ function parseDate(dateString) {
   }
 }
 
-function parseChapters(chapterText) {
-  if (!chapterText) return { current: 1, total: null };
-
-  const match = chapterText.match(/(\d+)\/(\d+|\?)/);
-  if (match) {
-    return {
-      current: parseInt(match[1], 10),
-      total: match[2] === '?' ? null : parseInt(match[2], 10)
-    };
-  }
-  return { current: 1, total: null };
-}
+const parseChapters = text => chaptersIn(text) ?? { current: 1, total: null };
 
 function extractWorkMetadata(doc) {
   const result = {
@@ -56,8 +46,9 @@ function extractWorkMetadata(doc) {
     language: null,
     tags: [],
     freeforms: [],
+    // Which of them the account hides, as far as this page tells.
+    hides: {},
     published: null,
-    completed: null,
     words: null,
     chapters: null,
     comments: null,
@@ -92,6 +83,8 @@ function extractWorkMetadata(doc) {
     } else if (dtClass === "warning tags") {
       const warningLinks = ddElement.getElementsByTagName("a");
       for (let j = 0; j < warningLinks.length; j++) {
+        result.hides.warnings = showsHiddenTags(warningLinks[j]);
+        if (result.hides.warnings) continue;
         const warningText = getElementText(warningLinks[j]);
         if (warningText) {
           result.warnings.push(warningText);
@@ -109,10 +102,14 @@ function extractWorkMetadata(doc) {
       dtClass === 'character tags' ||
       dtClass === 'freeform tags'
     ) {
-      // The additional tags apart: an account can hide them (quietWork.js).
+      // The additional tags apart: an account can hide them (hiddenTags.js).
       const tags = dtClass === 'freeform tags' ? result.freeforms : result.tags;
       const tagLinks = ddElement.getElementsByTagName('a');
       for (let j = 0; j < tagLinks.length; j++) {
+        if (dtClass === 'freeform tags') {
+          result.hides.freeforms = showsHiddenTags(tagLinks[j]);
+          if (result.hides.freeforms) continue;
+        }
         const tagText = getElementText(tagLinks[j]);
         if (tagText) {
           tags.push(tagText);
@@ -131,7 +128,7 @@ function extractWorkMetadata(doc) {
           if (statClass === 'published') {
             result.published = parseDate(statText);
           } else if (statClass === 'status') {
-            // "Updated" or "Completed": only works with several chapters have it.
+            // "Updated" or "Completed": only works with several chapters have it. The number of chapters says which.
             result.updated = parseDate(statText);
           } else if (statClass === 'words') {
             result.words =
@@ -386,7 +383,14 @@ export async function fetchWorkFromWorkID(workId, workDAO, chapterDAO, force = f
     }
 
     if (isGuests) {
-      ({ metadata, chapters: rawChapters } = asReaderSees({ metadata, posted: page.posted, chapters: rawChapters }, stored));
+      const hides = await hiddenTags(stored.work);
+      ({ metadata, chapters: rawChapters } = asReaderSees({ metadata, posted: page.posted, chapters: rawChapters }, stored, hides));
+    } else {
+      const { hides } = metadata;
+      // Authors are shown those of their own work, whatever they hide.
+      if (looksSignedIn(html) && !html.includes(`href="/works/${workId}/edit"`)) await noteHiddenTags(hides);
+      const isHidden = hides.warnings || hides.freeforms;
+      metadata = withStoredTags(metadata, hides, isHidden ? stored?.work ?? (await workDAO.get(workId)) : null);
     }
 
     const cleanChapters = rawChapters.map((ch, index) => ({
@@ -398,7 +402,6 @@ export async function fetchWorkFromWorkID(workId, workDAO, chapterDAO, force = f
     }));
 
     const chapterInfo = parseChapters(metadata.chapters);
-    const isCompleted = metadata.completed !== null;
 
     const work = new Work({
       id: workId,
@@ -419,8 +422,8 @@ export async function fetchWorkFromWorkID(workId, workDAO, chapterDAO, force = f
       chapterCount: chapterInfo.total || "?",
       rating: metadata.rating || 'Not Rated',
       category: metadata.category || 'None',
-      warningStatus: warningStatusOf(metadata.warnings),
-      isCompleted: isCompleted ? 1 : 0,
+      warningStatus: metadata.warningStatus,
+      isCompleted: chapterInfo.current === chapterInfo.total ? 1 : 0,
     });
 
     const isSaved = await inTurn(async () => {

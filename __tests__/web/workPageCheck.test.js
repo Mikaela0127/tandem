@@ -28,6 +28,7 @@ describe('workPageProblem', () => {
   it('refuses an empty chapter list when several chapters are posted', () => {
     expect(workPageProblem({ title: 'A Work', chapterStat: '5/10', chaptersFound: 0 })).toBe('chapter list missing');
     expect(workPageProblem({ title: 'A Work', chapterStat: '2/?', chaptersFound: 0 })).toBe('chapter list missing');
+    expect(workPageProblem({ title: 'A Work', chapterStat: '1,000/?', chaptersFound: 0 })).toBe('chapter list missing');
   });
 
   it('does not judge the chapter list before it has been fetched', () => {

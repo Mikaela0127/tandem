@@ -1,6 +1,7 @@
 import { looksSignedIn } from '../account/staleLogin';
 import getUrl from '../requestManager';
 import { readIndex } from './fetchChapters';
+import { withoutHiddenTags } from './hiddenTags';
 
 // The library update asks for the page of a work without the reader's session where it can (requestManager.js).
 // Here is which page that is, whether it shows all of the work, and what it shows otherwise than the reader's own.
@@ -86,9 +87,6 @@ export async function fetchWorkQuietly(workId, stored, read, isOvertaken) {
   return showsAll(read(html)) ? { html, isGuests: true, guestIndex } : null;
 }
 
-// What AO3 writes in place of the tags that an account hides.
-const HIDDEN_WARNINGS = 'Show warnings';
-const HIDDEN_FREEFORMS = 'Show additional tags';
 const DAY = 24 * 60 * 60 * 1000;
 
 const ENTITIES = { '&': '&amp;', '<': '&lt;', '>': '&gt;' };
@@ -105,19 +103,17 @@ function inMenu(name) {
 
 /**
  * What a guest's page says of a work, as the reader's own would say it: where the two differ although the work is
- * the same, what is stored stays.
+ * the same, what is stored stays. `hides`: the tags that the account hides (hiddenTags.js).
  */
-export function asReaderSees({ metadata, posted, chapters }, stored) {
+export function asReaderSees({ metadata, posted, chapters }, stored, hides) {
   const { work } = stored;
   const kept = {};
-  if (work?.warnings?.includes(HIDDEN_WARNINGS)) kept.warnings = [HIDDEN_WARNINGS];
-  if (work?.tags?.includes(HIDDEN_FREEFORMS) && metadata.freeforms.length) kept.freeforms = [HIDDEN_FREEFORMS];
   // The day of the last update is that of the account's time zone.
   if (posted === work?.currentChapter && Math.abs(metadata.updated - work.updated) <= DAY) kept.updated = work.updated;
 
   const before = new Map(stored.chapters.map(chapter => [chapter.id, chapter]));
   return {
-    metadata: { ...metadata, ...kept },
+    metadata: { ...withoutHiddenTags(metadata, hides, work), ...kept },
     chapters: chapters.map(chapter => {
       const old = before.get(chapter.id);
       if (!old) return chapter;

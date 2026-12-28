@@ -138,8 +138,9 @@ const indexPage = (it, shown, reader) => layout(reader, `<h2 class="heading">Cha
 
 const tagRow = (type, tags) =>
   `<dt class="${type} tags">Tags:</dt><dd class="${type} tags"><ul class="commas">${tags.map(tag => `<li><a class="tag" href="/tags/x/works">${tag}</a></li>`).join('')}</ul></dd>`;
-const hiddenRow = (type, words) =>
-  `<dt class="${type} tags">Tags:</dt><dd class="${type} tags"><ul class="commas"><li><strong><a data-remote="true" href="/tags/show_hidden">${words}</a></strong></li></ul></dd>`;
+// TagsHelper#show_hidden_tags_link
+const hiddenRow = (type, words, { id }) =>
+  `<dt class="${type} tags">Tags:</dt><dd class="${type} tags"><ul class="commas"><li id="work_${id}_category_${type}s"><strong><a data-remote="true" href="/tags/show_hidden?creation_id=${id}&amp;creation_type=Work&amp;tag_type=${type}s">${words}</a></strong></li></ul></dd>`;
 const stat = (name, text) => `<dt class="${name}">${name}:</dt><dd class="${name}">${text}</dd>`;
 
 // BylineHelper#byline
@@ -171,12 +172,16 @@ function workPage(it, shown, chapter, reader, plain) {
 <a href="/works/${it.id}/chapters/${ch.id}">Chapter ${it.chapters.indexOf(ch) + 1}</a>${ch.title ? `: ${ch.title}` : ''}</h3></div>${ch.summary ? `<div id="summary" class="summary module"><blockquote class="userstuff"><p>${ch.summary}</p></blockquote></div>` : ''}
 <div class="userstuff module" role="article"><h3 class="landmark heading" id="work">Chapter Text</h3><p>${ch.text}</p></div></div>`)
       .join('');
-  return layout(reader, `<div class="work"><ul class="work navigation actions">${menu}${styleLink}</ul>
+  const tags = it.tags ?? ['Fluff'];
+  // TagsHelper#hide_warnings? and #hide_freeform?: an author always sees those of the own work.
+  const hides = reader && !reader.isAuthor ? reader : {};
+  const edit = reader?.isAuthor ? `<li class="edit"><a href="/works/${it.id}/edit">Edit</a></li>` : '';
+  return layout(reader, `<div class="work"><ul class="work navigation actions">${edit}${menu}${styleLink}</ul>
 <dl class="work meta group">
 ${tagRow('rating', [it.adult ? 'Explicit' : 'General Audiences'])}
-${reader?.hidesWarnings ? hiddenRow('warning', 'Show warnings') : tagRow('warning', it.warnings ?? ['No Archive Warnings Apply'])}
+${hides.hidesWarnings ? hiddenRow('warning', 'Show warnings', it) : tagRow('warning', it.warnings ?? ['No Archive Warnings Apply'])}
 ${tagRow('fandom', it.fandoms ?? ['Some Fandom'])}
-${reader?.hidesTags ? hiddenRow('freeform', 'Show additional tags') : tagRow('freeform', it.tags ?? ['Fluff'])}
+${hides.hidesTags && tags.length ? hiddenRow('freeform', 'Show additional tags', it) : tagRow('freeform', tags)}
 <dt class="language">Language:</dt><dd class="language">English</dd>
 <dt class="stats">Stats:</dt><dd class="stats"><dl class="stats">${stat('published', '2026-01-02')}${
   it.planned === 1 ? '' : stat('status', reader?.updated ?? it.updated ?? '2026-05-06')}${

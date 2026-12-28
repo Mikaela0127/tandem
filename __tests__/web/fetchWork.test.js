@@ -15,7 +15,7 @@ const tagRow = (type, label, tags) => tags.length === 0 ? '' : `
 <dt class="${type} tags">${label}:</dt>
 <dd class="${type} tags"><ul class="commas">${tags.map(tag => `<li><a class="tag" href="/tags/x/works">${tag}</a></li>`).join('')}</ul></dd>`;
 
-const page = ({ warnings = [NONE], categories = ['Gen'], status = '' }) => `<html><body>
+const page = ({ warnings = [NONE], categories = ['Gen'], status = '', chapters = '1/1' }) => `<html><body>
 <dl class="work meta group">
 ${tagRow('rating', 'Rating', ['Mature'])}
 ${tagRow('warning', 'Archive Warning', warnings)}
@@ -25,7 +25,7 @@ ${tagRow('fandom', 'Fandom', ['Some Fandom'])}
 <dt class="stats">Stats:</dt><dd class="stats"><dl class="stats">
 <dt class="published">Published:</dt><dd class="published">2026-01-02</dd>${status}
 <dt class="words">Words:</dt><dd class="words">1,234</dd>
-<dt class="chapters">Chapters:</dt><dd class="chapters">1/1</dd>
+<dt class="chapters">Chapters:</dt><dd class="chapters">${chapters}</dd>
 </dl></dd>
 </dl>
 <div id="workskin"><h2 class="title heading">A Title</h2><h3 class="byline heading"><a rel="author" href="/users/a">a</a></h3></div>
@@ -75,5 +75,21 @@ describe('fetchWorkFromWorkID', () => {
     ['no category', [], 'None'],
   ])('stores %s', async (_, categories, category) => {
     expect((await stored({ categories })).category).toBe(category);
+  });
+
+  // AO3 writes "Completed:" for a work of several chapters that has them all; one of a single chapter has no such day.
+  it.each([
+    ['1/1', 1, 1, 1],
+    ['3/3', 3, 3, 1],
+    ['1/?', 1, '?', 0],
+    ['3/5', 3, 5, 0],
+    ['999/1,000', 999, 1000, 0],
+    ['1,234/1,234', 1234, 1234, 1],
+    ['1,234/?', 1234, '?', 0],
+  ])('stores how many chapters there are, and whether these are all: %s', async (chapters, currentChapter, chapterCount, isCompleted) => {
+    const menu = '<select id="selected_id"><option value="71">1. One</option></select>';
+    getUrl.mockResolvedValue(page({ chapters }).replace('<div id="workskin">', `${menu}<div id="workskin">`));
+    await fetchWorkFromWorkID('7', workDAO, chapterDAO, true);
+    expect(workDAO.add.mock.calls[0][0]).toMatchObject({ currentChapter, chapterCount, isCompleted });
   });
 });

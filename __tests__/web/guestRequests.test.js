@@ -186,15 +186,91 @@ describe.each(['android', 'ios'])('on %s', platform => {
     expect(ao3.sinceThen()).toEqual({ asked: [FIRST], visits: 0 });
   });
 
-  test('of a work whose additional tags the account hides, the others are kept up to date', async () => {
-    await start({ work: WORK, account: { hidesTags: true, hidesWarnings: true } });
-    await openWork();
-    ao3.work = { ...WORK, fandoms: ['Some Fandom', 'Another'], tags: ['Fluff', 'Tea'], warnings: ['Major Character Death'] };
-    expect(await update()).toMatchObject({ tags: ['Some Fandom', 'Another', 'Show additional tags'], warnings: ['Show warnings'] });
-    // Without any there are none to hide.
-    ao3.work = { ...ao3.work, tags: [] };
-    expect(await update()).toMatchObject({ tags: ['Some Fandom', 'Another'], warnings: ['Show warnings'] });
-    expect(ao3.sinceThen()).toEqual({ asked: [FIRST, FIRST], visits: 0 });
+  describe('of an account that hides warnings and additional tags', () => {
+    const HIDES = { hidesTags: true, hidesWarnings: true };
+    const DEATH = 'Major Character Death';
+    const NOW = { ...WORK, fandoms: ['Some Fandom', 'Another'], tags: ['Fluff', 'Tea'], warnings: [DEATH] };
+
+    test('none of them is stored, nor what AO3 has in their place, and the other tags are kept up to date', async () => {
+      await start({ work: WORK, account: HIDES });
+      await openWork();
+      expect(await library()).toMatchObject({ tags: ['Some Fandom'], warnings: [], warningStatus: 'No' });
+      ao3.work = NOW;
+      expect(await update()).toMatchObject({ tags: ['Some Fandom', 'Another'], warnings: [], warningStatus: 'No' });
+      expect(ao3.sinceThen()).toEqual({ asked: [FIRST], visits: 0 });
+    });
+
+    test('those that were stored before stay while the work has them', async () => {
+      await start({ work: { ...NOW, fandoms: ['Some Fandom'] } });
+      await openWork();
+      ao3.account = HIDES;
+      ao3.work = NOW;
+      await app.fetchWork('7', app.works, app.chapters, true);
+      const real = { tags: ['Some Fandom', 'Another', 'Fluff', 'Tea'], warnings: [DEATH], warningStatus: 'Yes' };
+      expect(await library()).toMatchObject(real);
+      await update();
+      expect(await library()).toMatchObject(real);
+      ao3.work = { ...NOW, tags: ['Tea', 'Snow'], warnings: ['No Archive Warnings Apply'] };
+      expect(await update()).toMatchObject({ tags: ['Some Fandom', 'Another', 'Tea'], warnings: [], warningStatus: 'No' });
+    });
+
+    // Of each work in a library of before.
+    const WORDS = { tags: ['Some Fandom', 'Show additional tags'], warnings: ['Show warnings'], warningStatus: 'Yes' };
+    test.each([
+      ['a check', () => update()],
+      ['the reader', () => app.fetchWork('7', app.works, app.chapters, true)],
+    ])('the words that were stored as tags go with the next save, by %s', async (_, save) => {
+      await start({ work: WORK, account: HIDES });
+      await openWork();
+      mockPhone.storage.clear();
+      await app.works.add({ ...(await app.works.get('7')), ...WORDS });
+      await save();
+      // The next one finds no such words any more.
+      for (let i = 0; i < 2; i++) {
+        expect(await library()).toMatchObject({ tags: ['Some Fandom'], warnings: [], warningStatus: 'No' });
+        await update();
+      }
+    });
+
+    test('a check brings them once the account shows them again', async () => {
+      await start({ work: NOW, account: HIDES });
+      await openWork();
+      await app.works.add({ ...(await app.works.get('7')), ...WORDS });
+      // What authors see of their own work says nothing about others.
+      ao3.account = { ...HIDES, isAuthor: true };
+      ao3.work = { ...NOW, id: '8' };
+      await app.fetchWork('8', app.works, app.chapters, true);
+      ao3.work = NOW;
+      expect(await update()).toMatchObject({ tags: ['Some Fandom', 'Another'], warnings: [] });
+
+      ao3.account = {};
+      ao3.work = { ...NOW, id: '8' };
+      await app.fetchWork('8', app.works, app.chapters, true);
+      ao3.work = NOW;
+      expect(await update()).toMatchObject({ tags: ['Some Fandom', 'Another', 'Fluff', 'Tea'], warnings: [DEATH], warningStatus: 'Yes' });
+    });
+
+    test('a check does not bring them for a work that was added from a list, before the reader has opened any', async () => {
+      await start({ work: NOW, account: HIDES });
+      const { listOnPage } = require('../../main/web/browse/fetchWorks');
+      const hidden = (type, words) =>
+        `<li class="${type}" id="work_7_category_${type}"><strong><a data-remote="true" href="/tags/show_hidden?creation_id=7&amp;creation_type=Work&amp;tag_type=${type}">${words}</a></strong></li>`;
+      const { works } = listOnPage(`<html><body><div id="main"><ol><li id="work_7" class="work blurb group">
+<h4 class="heading"><a href="/works/7">A Title</a> by <a rel="author" href="/users/someone">someone</a></h4>
+<ul class="tags commas">${hidden('warnings', 'Show warnings')}${hidden('freeforms', 'Show additional tags')}</ul>
+<dl class="stats"><dd class="chapters">2/?</dd></dl></li></ol></div></body></html>`);
+      await app.works.add(works[0]);
+      expect(await update()).toMatchObject({ tags: ['Some Fandom', 'Another'], warnings: [] });
+    });
+
+    // Its lists have the symbol for them all the same.
+    test('the symbol that a list had for the warnings stays', async () => {
+      await start({ work: NOW, account: HIDES });
+      await app.works.add({ id: '7', title: 'A Title', author: 'someone', currentChapter: 2, chapterCount: '?', warningStatus: 'Yes' });
+      await app.fetchWork('7', app.works, app.chapters, true);
+      expect(await library()).toMatchObject({ warnings: [], warningStatus: 'Yes' });
+      expect(await update()).toMatchObject({ warnings: [], warningStatus: 'Yes' });
+    });
   });
 
   // Three dots at its end do not make it a name that the menu has cut.

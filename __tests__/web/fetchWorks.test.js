@@ -9,6 +9,7 @@ import getUrl from '../../main/web/requestManager';
 
 jest.mock('../../main/web/requestManager', () => ({ __esModule: true, default: jest.fn() }));
 jest.mock('../../main/web/pacedFetch', () => ({}));
+jest.mock('../../main/utils/currentSearch', () => ({}));
 jest.mock('../../main/web/userAgent', () => ({}));
 jest.mock('../../main/web/download/exportWork', () => ({ rememberDownloadLinks: () => {} }));
 jest.mock('../../main/downloads/DownloadManager', () => ({}));
@@ -54,6 +55,30 @@ test('AO3 leaves out what is zero', async () => {
   expect(await numbers('<dl class="stats"><dd class="words">900</dd><dd class="chapters">1/?</dd><dd class="hits">0</dd></dl>')).toEqual({
     kudos: 0, bookmarks: 0, hits: 0,
   });
+});
+
+test.each([
+  ['3/10', 3, 10],
+  ['12/?', 12, '?'],
+  ['1,234/1,234', 1234, 1234],
+  ['<a href="/works/7/chapters/9">1,000</a>/?', 1000, '?'],
+])('how many chapters a work in a list has: %s', async (chapters, currentChapter, chapterCount) => {
+  getUrl.mockResolvedValueOnce(page('', `<dl class="stats"><dd class="chapters">${chapters}</dd></dl>`));
+  expect((await fetchFilteredWorks()).works).toMatchObject([{ currentChapter, chapterCount }]);
+});
+
+// What AO3 has in the place of tags that the account hides.
+test('a link that shows hidden tags is none of them', async () => {
+  const hidden = (type, words) =>
+    `<li class="${type}" id="work_7_category_${type}"><strong><a data-remote="true" href="/tags/show_hidden?creation_id=7&amp;creation_type=Work&amp;tag_type=${type}">${words}</a></strong></li>`;
+  const tags = `${hidden('warnings', 'Show warnings')}<li class="characters"><a class="tag" href="/tags/Tom/works">Tom</a></li>${hidden('freeforms', 'Show additional tags')}`;
+  const symbols = '<ul class="required-tags"><li><a><span class="warning-yes warnings" title="Major Character Death"></span></a></li></ul>';
+  const list = inside => getUrl.mockResolvedValueOnce(page('').replace('<ul class="tags commas"></ul>', inside));
+  list(`${symbols}<ul class="tags commas">${tags}</ul>`);
+  expect((await fetchFilteredWorks()).works).toMatchObject([{ tags: ['Winter', 'Tom'], warnings: [], warningStatus: 'Yes' }]);
+  // A tag can have the same name.
+  list('<ul class="tags commas"><li class="freeforms"><a class="tag" href="/tags/Show%20warnings/works">Show warnings</a></li></ul>');
+  expect((await fetchFilteredWorks()).works).toMatchObject([{ tags: ['Winter', 'Show warnings'] }]);
 });
 
 test('a work whose numbers AO3 does not show has none, and a bookmarked series only its own', async () => {
