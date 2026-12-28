@@ -135,6 +135,15 @@ describe('interactive requests', () => {
     expect(err.retryAt).toBe(c.t + DEFAULT_BLOCK_MS);
   });
 
+  it('tell where AO3 had led one before its limit was met', async () => {
+    const pacer = createPacer(clock());
+    const landed = Object.assign(webViewError(429), { response: { status: 429, url: 'made' } });
+    const ask = () => pacer.run(async () => { throw landed; }, { url: 'u' }).catch(e => e);
+    expect(await ask()).toMatchObject({ url: 'u', landedOn: 'made' });
+    // The next one is not sent, so it has been led nowhere.
+    expect((await ask()).landedOn).toBeUndefined();
+  });
+
   it('leave other errors alone', async () => {
     const c = clock();
     const pacer = createPacer(c);

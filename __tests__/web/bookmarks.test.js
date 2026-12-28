@@ -6,6 +6,7 @@ jest.mock('../../main/storage/Credentials', () => ({ getUsername: jest.fn() }));
 jest.mock('../../main/web/requestManager', () => ({ __esModule: true, default: jest.fn() }));
 jest.mock('../../main/web/pacedFetch', () => ({ pacedFetch: jest.fn() }));
 
+import { RateLimitedError } from '../../main/web/ao3Pace';
 import { Ao3Refusal } from '../../main/web/other/ao3Answer';
 import { bookmark, bookmarkFormFields, fetchBookmarks } from '../../main/web/other/bookmarks';
 import { askBookmarkVisibility } from '../../main/web/other/bookmarkVisibility';
@@ -120,6 +121,19 @@ describe("AO3's answer to a bookmark", () => {
     const own = 'https://archiveofourown.org/bookmarks/1234';
     expect(await answered(page(own, otherPage('<div class="flash notice">Bookmark was successfully created.</div>')))).toEqual({ made: true });
     expect(await answered(page(own, 'Bad gateway', 502))).toEqual({ made: true });
+  });
+
+  test("so it does where that page is one too many for AO3's limit, but not where the bookmark is", async () => {
+    const limited = async landedOn => {
+      const error = Object.assign(new RateLimitedError(5000, POSTED), { landedOn });
+      pacedFetch.mockReset();
+      pacedFetch.mockResolvedValueOnce(page(NEW, formPage(ONE_PSEUD))).mockRejectedValueOnce(error);
+      return bookmark({ id: 7 }, {}).then(made => ({ made }), thrown => ({ same: thrown === error }));
+    };
+    expect(await limited('https://archiveofourown.org/bookmarks/1234')).toEqual({ made: true });
+    expect(await limited(POSTED)).toEqual({ same: true });
+    // During a pause nothing is sent.
+    expect(await limited(undefined)).toEqual({ same: true });
   });
 
   test('the form again, with "already bookmarked" above it, is said in words of the app', async () => {

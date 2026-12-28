@@ -146,6 +146,9 @@ export function createPacer({
       const error = new RateLimitedError(at, url);
       // This request's 429 began the pause and onBlocked has told the reader.
       error.startedPause = Boolean(starts && onBlocked);
+      // Where AO3 had led it by then. A redirect counts as a request of its own: AO3 can have done what was asked
+      // for, and have refused only the page that comes after it.
+      error.landedOn = err?.response?.url;
       throw error;
     }
   }

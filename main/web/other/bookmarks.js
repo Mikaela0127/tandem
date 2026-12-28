@@ -2,6 +2,7 @@ import i18n from 'i18next';
 import { ownName } from '../account/ownName';
 import { listOnPage } from '../browse/fetchWorks';
 import getUrl from '../requestManager';
+import { RateLimitedError } from '../ao3Pace';
 import { AO3_USER_AGENT } from '../userAgent';
 import { pacedFetch } from '../pacedFetch';
 import { Ao3Refusal, refusalOn, wordsOf } from './ao3Answer';
@@ -64,6 +65,9 @@ function whyNot(html) {
   return refusalOn(html) ?? new Error(i18n.t(fromAo3 ? 'component_quick_actions_toast_bookmark_failed_sub' : 'ao3_page_unknown'));
 }
 
+// AO3 goes on to the bookmark that it has made.
+const MADE = /\/bookmarks\/\d+(?:[?#]|$)/;
+
 // The reader chooses public or private before this is called
 // (askBookmarkVisibility); a caller that does not say gets a private bookmark.
 export async function bookmark(work, { isPrivate = true } = {}) {
@@ -96,10 +100,12 @@ export async function bookmark(work, { isPrivate = true } = {}) {
         'Referer': url,
         'User-Agent': userAgent,
       }
+    }).catch(error => {
+      if (error instanceof RateLimitedError && MADE.test(error.landedOn ?? '')) return { url: error.landedOn };
+      throw error;
     });
 
-    // AO3 goes on to the bookmark that it has made.
-    if (/\/bookmarks\/\d+(?:[?#]|$)/.test(postResponse.url)) {
+    if (MADE.test(postResponse.url)) {
       console.log('Bookmarked successfully!');
       return true;
     }
