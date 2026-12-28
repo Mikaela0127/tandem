@@ -24,7 +24,7 @@ import { chapterKey as cacheChapterKey, recentOutputRatios } from '../../transla
 import { createReaderSession } from '../../translation/readerSession';
 import { isStopped, loadStopped, onStop, setStopped, stopChapter, stopName } from '../../translation/stoppedChapters';
 import { authorWish } from '../../translation/authorWishes';
-import { noteSwitch, noteWish, saidYes, sayYes, switchedOff, wishToAsk } from '../../translation/wishAnswers';
+import { noteSwitch, noteWish, saidYes, sayYes, switchedOff, switchedTo, wishToAsk } from '../../translation/wishAnswers';
 import { DEFAULT_COST_THRESHOLD, loadReaderPrefs, updateReaderPrefs } from '../../translation/readerPrefs';
 import { pricingFor } from '../../translation/pricing';
 import { batchOverheadTokens, calibratedOutputRatio, estimateChapter, needsApproval } from '../../translation/estimate';
@@ -69,6 +69,17 @@ const ACTION_HIT_SLOP = { top: 12, bottom: 12, left: 6, right: 6 };
 const staysStopped = (p, before) =>
   p.total && !(before && p.approval) ? p.stopped && p.done < p.total : before;
 
+// Whether translation is on in each open reader: that holds for its next chapters, whatever another reader of
+// the work has switched on since. By the navigation of the screen, as this hook is mounted anew for each chapter.
+const shownIn = new WeakMap();
+
+// A storage failure loses only the saved switch.
+const storeSwitch = (workId, on) =>
+  updateReaderPrefs(p => {
+    if (on) p.works[String(workId)] = true;
+    else delete p.works[String(workId)];
+  }).catch(() => {});
+
 // `html` is the chapter as AO3 has it, before the reader's word rules.
 export function useChapterTranslation({ webViewRef, workId, chapterID, chapterKey, html, workTitle, workDAO, isIncognitoMode, theme, t, lineBottom = 16, onOpenMenu, onMenuAction }) {
   const navigation = useNavigation();
@@ -108,6 +119,10 @@ export function useChapterTranslation({ webViewRef, workId, chapterID, chapterKe
   // change, Fast Refresh) find the page still ready and restart the session.
   const readyKeyRef = useRef(null);
   const enabledRef = useRef(false);
+  // How often the reader has turned the switch here.
+  const turnsRef = useRef(0);
+  // A turn that waits to be stored, until it is known whether incognito mode is on.
+  const unstoredRef = useRef(null);
   const prefsRef = useRef({ mode: 'bilingual', style: 'plain', costThreshold: DEFAULT_COST_THRESHOLD });
   const keyRef = useRef(chapterKey);
   keyRef.current = chapterKey;
@@ -128,6 +143,14 @@ export function useChapterTranslation({ webViewRef, workId, chapterID, chapterKe
       webViewRef.current?.injectJavaScript(translationCommandJs({ ...command, key }));
     },
     [webViewRef],
+  );
+  const show = useCallback(
+    on => {
+      enabledRef.current = on;
+      shownIn.set(navigation, { workId, on });
+      setEnabled(on);
+    },
+    [navigation, workId],
   );
   const send = useCallback(command => sendTo(keyRef.current, command), [sendTo]);
   // The page sends its segment list in answer to init; React Native takes one list per
@@ -157,6 +180,12 @@ export function useChapterTranslation({ webViewRef, workId, chapterID, chapterKe
   useEffect(() => {
     if (pageWish) noteWish(workId, pageWish, isIncognitoMode === false);
   }, [workId, pageWish, isIncognitoMode]);
+  useEffect(() => {
+    const unstored = unstoredRef.current;
+    if (!unstored || isIncognitoMode == null) return;
+    unstoredRef.current = null;
+    if (isIncognitoMode === false) storeSwitch(unstored.workId, unstored.on);
+  }, [isIncognitoMode]);
   // The words that the running session has to ask about before it sends anything, until there is a yes. It
   // counts for the work: it can have been said on another page.
   const wishRef = useRef(null);
@@ -216,11 +245,10 @@ export function useChapterTranslation({ webViewRef, workId, chapterID, chapterKe
   // there, this one is off too. Never the other way round, as that would send text that nobody here asked for.
   const followSwitchOff = useCallback(() => {
     if (!enabledRef.current || !switchedOff(workId)) return;
-    enabledRef.current = false;
     startGenRef.current += 1;
-    setEnabled(false);
+    show(false);
     endTranslation();
-  }, [workId, endTranslation]);
+  }, [workId, show, endTranslation]);
 
   const start = useCallback(async () => {
     const gen = ++startGenRef.current;
@@ -300,6 +328,8 @@ export function useChapterTranslation({ webViewRef, workId, chapterID, chapterKe
             const e = estimateChapter({ chars, segments, pricing, limits: rt.limits, overheadTokens, outputRatio });
             const ask = needsApproval(e, prefsRef.current.costThreshold);
             if (ask && key === keyRef.current) {
+              // It can come under a finger, too: in the place of "Continue" or "Retry".
+              sheetOpenedAtRef.current = Date.now();
               setEstimate({ estimate: e, model: rt.config.model, providerName: rt.providerName });
             }
             return !ask;
@@ -337,6 +367,7 @@ export function useChapterTranslation({ webViewRef, workId, chapterID, chapterKe
   // and translation off.
   useEffect(() => {
     let alive = true;
+    const turns = turnsRef.current;
     loadReaderPrefs()
       .then(prefs => {
         if (!alive) return;
@@ -344,17 +375,21 @@ export function useChapterTranslation({ webViewRef, workId, chapterID, chapterKe
         setMode(prefs.mode);
         setStyle(prefs.style);
         followSwitchOff();
-        // Storing that it is off can have failed.
-        const on = prefs.works[String(workId)] === true && !switchedOff(workId);
-        enabledRef.current = on;
-        setEnabled(on);
+        // Turned while this was read: that is newer, and has started what there is to start.
+        if (turns !== turnsRef.current) return;
+        const here = shownIn.get(navigation);
+        // It can be known only since the app was started: from incognito mode, or as storing it failed.
+        const on =
+          !switchedOff(workId) &&
+          (here?.workId === workId ? here.on : switchedTo(workId) ?? prefs.works[String(workId)] === true);
+        show(on);
         if (on && readyKeyRef.current === keyRef.current) start();
       })
       .catch(() => {});
     return () => {
       alive = false;
     };
-  }, [workId, start, followSwitchOff]);
+  }, [workId, navigation, start, show, followSwitchOff]);
 
   // A new chapter: the old session stops, and a start still waiting gives up; the new
   // page reports ready.
@@ -412,17 +447,15 @@ export function useChapterTranslation({ webViewRef, workId, chapterID, chapterKe
 
   const setOn = useCallback(
     async on => {
-      enabledRef.current = on;
+      turnsRef.current += 1;
       noteSwitch(workId, on);
       // A start still waiting gives up, even if the switch is back on before it resumes.
       if (!on) startGenRef.current += 1;
-      setEnabled(on);
+      show(on);
       if (on) setDismissed(null);
-      // A storage failure loses only the saved switch; the session still follows it.
-      await updateReaderPrefs(p => {
-        if (on) p.works[String(workId)] = true;
-        else delete p.works[String(workId)];
-      }).catch(() => {});
+      // In incognito mode the number of the work must not stay behind.
+      unstoredRef.current = incognitoRef.current == null ? { workId, on } : null;
+      if (incognitoRef.current === false) await storeSwitch(workId, on);
       // Switched again while the preference was saved: the later call decides.
       if (enabledRef.current !== on) return;
       if (on) {
@@ -434,7 +467,7 @@ export function useChapterTranslation({ webViewRef, workId, chapterID, chapterKe
         endTranslation();
       }
     },
-    [workId, start, stopSession, endTranslation],
+    [workId, show, start, stopSession, endTranslation],
   );
 
   const onButtonPress = useCallback(async () => {

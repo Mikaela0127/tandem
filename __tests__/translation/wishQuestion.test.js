@@ -35,9 +35,8 @@ jest.mock('@react-native-clipboard/clipboard', () => ({ setString: jest.fn() }))
 const mockToast = jest.fn();
 jest.mock('react-native-toast-message', () => ({ show: (...args) => mockToast(...args) }));
 let mockReader; // whose hook runs
-const mockNavigation = { navigate: () => {} };
 jest.mock('@react-navigation/native', () => ({
-  useNavigation: () => mockNavigation,
+  useNavigation: () => mockReader.navigation,
   useFocusEffect: effect => { mockReader.comesBack = effect; },
 }));
 jest.mock('../../main/reader/translationScript', () => ({ TRANSLATION_SCRIPT_BODY: '', translationCommandJs: command => command }));
@@ -132,7 +131,8 @@ async function startApp() {
 
   const readers = [];
   const reader = () => {
-    const one = {};
+    // The same while the chapters change, also when the page is made anew.
+    const one = { navigation: { navigate: () => {} } };
     let hook;
     let renderer = null;
     let props;
@@ -505,6 +505,18 @@ describe('the question about the cost', () => {
     expect(sent).toEqual([]);
   });
 
+  it('is not answered by a second tap on "Continue"', async () => {
+    work = { ...work, tags: [] };
+    await app.open(11);
+    await app.tap('translation_estimate_not_now');
+    await app.tapTwice('translation_reader_resume', 'translation_estimate_translate');
+    expect(app.question()).toBe('estimate');
+    expect(sent).toEqual([]);
+    await app.tap('translation_estimate_translate');
+    await app.answer();
+    expect(sent).toEqual(all(11));
+  });
+
   it('can still be answered with "Not now"', async () => {
     await app.open(11);
     await app.tap(YES);
@@ -658,7 +670,15 @@ describe('switched off in another reader of the work', () => {
     expect(app.isOn()).toBe(true);
   });
 
-  it('one that is off does not start because the other was switched on', async () => {
+  it.each([
+    ['it is in front again', () => {}],
+    ['the app speaks another language', () => app.speak()],
+    ['its next chapter is opened', () => app.open(13)],
+    ['the page is made anew for its next chapter', async () => {
+      await app.close();
+      await app.open(13);
+    }],
+  ])('one that is off does not start because the other was switched on, also when %s', async (_, happens) => {
     const over = await both();
     await over.tap(NO);
     await app.back();
@@ -667,7 +687,17 @@ describe('switched off in another reader of the work', () => {
     await app.answer();
     sent = [];
     await app.back();
+    await happens();
     expectOff();
+    // Switched on here, it stays on in the chapters that follow.
+    await app.toggle();
+    await app.close();
+    await app.open(14);
+    expect(app.isOn()).toBe(true);
+    // One that is opened now goes by the switch of the work.
+    const next = app.reader();
+    await next.open(12);
+    expect(next.isOn()).toBe(true);
   });
 });
 
@@ -806,6 +836,43 @@ describe('in incognito mode', () => {
     await startApp();
     await app.open(11, incognito);
     await expectAsked();
+  });
+
+  it('the switch holds until the app is ended, and is not stored', async () => {
+    mockStore.set(PREFS, '{}');
+    await app.open(11, { incognito: true });
+    await app.toggle();
+    expect(app.line()).toBe('translation_reader_progress');
+    await app.close();
+    await app.open(12, { incognito: true });
+    expect(app.isOn()).toBe(true);
+    const next = app.reader();
+    await next.open(13, { incognito: true });
+    expect(next.isOn()).toBe(true);
+    expect(mockStore.get(PREFS)).toBe('{}');
+    await startApp();
+    await app.open(11, { incognito: true });
+    expect(app.isOn()).toBe(false);
+  });
+
+  it('nor is it stored that translation was switched off', async () => {
+    const before = mockStore.get(PREFS);
+    await app.open(11, { incognito: true });
+    await app.toggle();
+    const next = app.reader();
+    await next.open(12, { incognito: true });
+    expect(next.isOn()).toBe(false);
+    expect(mockStore.get(PREFS)).toBe(before);
+  });
+
+  it.each([[true, {}], [false, { [WORK]: true }]])('a switch turned before that is known is stored once it is, unless it is on: %s', async (on, works) => {
+    mockStore.set(PREFS, '{}');
+    await app.open(11, { incognito: null });
+    await app.toggle();
+    expect(mockStore.get(PREFS)).toBe('{}');
+    expect(app.isOn()).toBe(true);
+    await app.incognito(on);
+    expect(prefs().works ?? {}).toEqual(works);
   });
 
   it('nothing is stored while it is not known yet whether it is on, and then the words are', async () => {

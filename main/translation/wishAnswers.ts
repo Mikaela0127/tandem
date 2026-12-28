@@ -26,10 +26,13 @@ const without = (prefs: ReaderPrefs, id: number) => prefs.authorWishes.filter(([
 /** Whether the reader has said yes since the app was started. */
 export const saidYes = (workId: number | string): boolean => agreed.has(Number(workId));
 
-/** A reader turns the switch of the work. It stores that itself. */
+/** A reader turns the switch of the work. It stores that itself, but not in incognito mode. */
 export function noteSwitch(workId: number | string, on: boolean): void {
   switched.set(Number(workId), on);
 }
+
+/** How it was turned last since the app was started; undefined when it was not. */
+export const switchedTo = (workId: number | string): boolean | undefined => switched.get(Number(workId));
 
 /** Whether it was turned off, and not on again since, in any reader of the work since the app was started. */
 export const switchedOff = (workId: number | string): boolean => switched.get(Number(workId)) === false;

@@ -36,7 +36,7 @@ jest.mock('react-native-vector-icons/MaterialIcons', () => 'Icon');
 jest.mock('react-native-safe-area-context', () => ({ useSafeAreaInsets: () => ({ top: 0, right: 0, bottom: 0, left: 0 }) }));
 jest.mock('@react-native-clipboard/clipboard', () => ({ setString: jest.fn() }));
 jest.mock('react-native-toast-message', () => ({ show: jest.fn() }));
-const mockNavigation = { navigate: jest.fn() };
+let mockNavigation; // of the reader whose hook runs
 jest.mock('@react-navigation/native', () => ({ useNavigation: () => mockNavigation, useFocusEffect: () => {} }));
 jest.mock('../../main/reader/translationScript', () => ({
   TRANSLATION_SCRIPT_BODY: '',
@@ -72,6 +72,8 @@ const STOPPED = 'translation_reader_stopped';
 let sent; // the paragraphs that were sent, in order
 let waiting; // requests that are out
 let app;
+let later = 0;
+const realNow = Date.now;
 
 async function startApp() {
   await app?.end();
@@ -118,6 +120,7 @@ async function startApp() {
 
   const readers = [];
   const reader = () => {
+    const navigation = { navigate: () => {} };
     let hook;
     let renderer = null;
     let props;
@@ -134,6 +137,7 @@ async function startApp() {
       },
     };
     function Reader(all) {
+      mockNavigation = navigation;
       hook = { ...useChapterTranslation(all), key: all.chapterKey };
       return React.createElement(React.Fragment, null, hook.button, hook.overlay);
     }
@@ -172,6 +176,8 @@ async function startApp() {
         props = undefined;
       },
       async tap(label) {
+        // Not in one go with what came before (SHEET_GUARD_MS).
+        later += 1000;
         const found = labels().find(l => l.label === label);
         if (!found) throw new Error(`${label} is not offered, only ${labels().map(l => l.label)}`);
         await act(async () => found.press());
@@ -262,6 +268,7 @@ beforeEach(async () => {
   mockDb = nodeDb();
   sent = [];
   waiting = [];
+  Date.now = () => realNow() + later;
   await startApp();
   await require('../../main/translation/cache').migrateCache(mockDb);
 });
@@ -269,6 +276,7 @@ beforeEach(async () => {
 afterEach(async () => {
   await app.end();
   app = null;
+  Date.now = realNow;
 });
 
 const ways = [
