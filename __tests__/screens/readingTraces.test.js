@@ -475,6 +475,40 @@ test.each([['on'], ['on since then'], ['not known']])('nor at its end, where the
   await act(async () => tree.unmount());
 });
 
+// Nobody has scrolled in it: it stands at its stored place.
+test('and so does one that was only opened, where incognito mode has been switched on since', async () => {
+  incognito(false);
+  mockDb.raw.exec("INSERT INTO progress_entries (workId, chapterID, progress) VALUES ('7', 71, 0.8)");
+  const reader = await open();
+  await say('webview-ready', 71);
+  await say('restored', 71);
+  // Another reader of this chapter has saved a newer place, which it has at the next opening.
+  await act(async () => new ProgressDAO(await database.open()).set('7', 71, 0.9, null));
+  await goOnInVain();
+  await say('restored', 71);
+  await switchOver(reader, true);
+  await goOnInVain();
+  expect(told.join()).toContain('"progress":0.9');
+  await act(async () => tree.unmount());
+  expect(place()).toMatchObject([{ chapterID: 71, progress: 0.9 }]);
+});
+
+test('and the one before it still does after a look into the next one, which was begun earlier', async () => {
+  incognito(false);
+  mockDb.raw.exec("INSERT INTO progress_entries (workId, chapterID, progress) VALUES ('7', 72, 0.3)");
+  const reader = await open();
+  await moveIn(71);
+  await act(async () => tree.root.findByType(ChapterReader).props.onNextChapter());
+  await say('webview-ready', 72);
+  await say('restored', 72);
+  await switchOver(reader, true);
+  told.length = 0;
+  await act(async () => tree.root.findByType(ChapterReader).props.onPreviousChapter());
+  await say('webview-ready', 71);
+  expect(told.join()).toContain('"progress":0.5');
+  await act(async () => tree.unmount());
+});
+
 test.each([[''], [', also after reading there in incognito mode']])('but one that was stored gives way to a newer one from another reader of the chapter%s', async before => {
   incognito(!!before);
   const reader = await open();

@@ -325,6 +325,8 @@ const ChapterReader = ({
           placedRef.current = chapterKey;
           if (savedProgress > 0 || anchor) {
             pendingPositionRef.current = { key: `${workId}:${chapterID}`, progress: savedProgress, anchor };
+            // For when incognito mode is switched on before anybody moves here. The place left in another chapter stays noted.
+            if (leftAt && (leftAt.current?.key ?? chapterKey) === chapterKey) leftAt.current = pendingPositionRef.current;
             sendWebViewCommand('restorePosition', pendingPositionRef.current);
           } else {
             positionRestoredRef.current = true;
