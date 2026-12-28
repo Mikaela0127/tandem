@@ -1311,5 +1311,7 @@ test('no text holds the reader up', () => {
     authorWish({ page: `<body><div class="notes module"><blockquote class="userstuff">${piece.repeat(5000)}</blockquote></div></body>` });
   }
   for (let i = 0; i < pieces.length; i++) authorWish({ summary: `${pieces[i]}${pieces[(i * 7 + 3) % pieces.length]}${pieces[(i * 5 + 1) % pieces.length]}`.repeat(3000) });
+  // Each of these hyphens may stand in a word for two reasons.
+  authorWish({ summary: `перевод моих ${`${'либо-'.repeat(7)}либо `.repeat(3)}. `.repeat(60) });
   expect(Date.now() - started).toBeLessThan(8000);
 });

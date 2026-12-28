@@ -679,7 +679,8 @@ const GERMAN: Subject[] = [
 // Russian. \b and \w know no Cyrillic.
 
 const RU_LETTERS = 'а-яa-z0-9';
-const RU_HYPHEN = `(?:${near('(?:мо|наш|эт|данн)[а-я]+', RU_LETTERS)}|-(?=(?:либо|прежнему)(?![а-я])))`;
+// "какой-либо", "по-прежнему". Never both ways for one hyphen, or a row of them would take forever.
+const RU_HYPHEN = `(?:-(?=(?:либо|прежнему)(?![а-я]))|(?!-(?:либо|прежнему)(?![а-я]))${near('(?:мо|наш|эт|данн)[а-я]+', RU_LETTERS)})`;
 const ru = (n: number, more = '', between?: string) =>
   upTo(n, `но|а|если|можно|разрешен[аоы]?|копировани[еяю]|публикаци[яию]|размещени[еяю]${more}`, RU_HYPHEN, RU_LETTERS, between);
 const RU_HEAD = '(?:^|[^а-яa-z0-9 ,] ?|, |(?<![а-я])(?:пожалуйста|просьба|прошу|и|но) )';
