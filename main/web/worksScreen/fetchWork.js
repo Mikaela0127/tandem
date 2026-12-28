@@ -253,11 +253,13 @@ function readWorkPage(html) {
   const metadata = extractWorkMetadata(doc);
   const content = extractWorkContent(doc);
   const stats = { title: content.title, chapterStat: metadata.chapters };
+  const { current: posted, total: planned } = parseChapters(metadata.chapters);
   return {
     metadata,
     content,
     menu: extractChapters(doc),
-    posted: parseChapters(metadata.chapters).current,
+    posted,
+    planned,
     stats,
     problem: workPageProblem(stats),
   };

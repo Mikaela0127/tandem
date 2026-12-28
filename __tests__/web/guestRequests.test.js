@@ -105,7 +105,7 @@ const openWhile = (asked, now) => {
 };
 /** The work is in the library as a list showed it: with the number of its chapters, but none of them. */
 const addFromList = (currentChapter, author = 'someone') =>
-  app.works.add({ id: '7', title: 'A Title', author, currentChapter, chapterCount: '?' });
+  app.works.add({ id: '7', title: 'A Title', author, currentChapter, chapterCount: ao3.work.planned ?? '?' });
 /** The library update looks at the work. */
 const update = () => app.fetchWork('7', app.works, app.chapters, true, false, true, { rethrow: true });
 const download = async id => (await app.fetchChapter('7', id, true))?.[0];
@@ -375,6 +375,47 @@ describe.each(['android', 'ios'])('on %s', platform => {
     await update();
     expect(ao3.sinceThen()).toEqual({ asked, visits });
     expect(await library()).toEqual(before);
+  });
+
+  // With "2/2" stored no check would ask for the work again, and that page can be from before its author went on.
+  test.each([
+    ['of several chapters', WORK, 2, [FIRST, AS_READER]],
+    ['of one chapter', { ...ONE, planned: '?' }, 1, [WHOLE, AS_READER]],
+  ])('that a work %s is complete, without a new chapter, the page of the reader tells, once', async (_, open, planned, asked) => {
+    await start({ work: open });
+    await openWork();
+    const before = await library();
+    ao3.olderForGuests = () => ({ ...open, planned });
+    await update();
+    expect(ao3.sinceThen()).toEqual({ asked, visits: 1 });
+    expect(await library()).toEqual(before);
+
+    ao3.olderForGuests = () => null;
+    ao3.work = { ...open, planned };
+    await update();
+    expect(ao3.sinceThen()).toEqual({ asked, visits: 1 });
+    expect(await library()).toMatchObject({ currentChapter: planned, chapterCount: planned });
+  });
+
+  test('it does so for a work from a list, too', async () => {
+    await start({ work: WORK });
+    await addFromList(2);
+    ao3.olderForGuests = () => ({ ...WORK, planned: 2 });
+    expect(await update()).toMatchObject({ currentChapter: 2, chapterCount: '?' });
+    expect(ao3.sinceThen()).toEqual({ asked: [INDEX, FIRST, AS_READER], visits: 1 });
+  });
+
+  // No older page has a chapter that the library lacks, and on iOS a work for members came as the reader's already.
+  test.each([
+    ['with a new last chapter', WORK, { chapters: chapters(71, 72, 73), planned: 3 }, [FIRST], 0],
+    ['for members', { ...WORK, membersOnly: true }, { planned: 2 }, REFUSED, 1],
+  ])('that it is complete costs no further request for a work %s', async (_, open, change, asked, visits) => {
+    await start({ work: open });
+    await openWork();
+    ao3.work = { ...open, ...change };
+    await update();
+    expect(ao3.sinceThen()).toEqual({ asked, visits });
+    expect(await library()).toMatchObject({ currentChapter: change.planned, chapterCount: change.planned });
   });
 
   // The new chapter would be counted, and announced, without being in the list.

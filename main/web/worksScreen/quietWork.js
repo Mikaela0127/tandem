@@ -34,9 +34,9 @@ export function bringsMore(page, now, before) {
 /**
  * The page of a work: { html, isGuests, guestIndex }. `isGuests`: it is one for a guest. `guestIndex`: the chapters,
  * where a guest had to ask for them first. `stored`: { work, chapters } as the library has them. `read` gives what a
- * page of a work says, { problem, posted, menu, content }, or null. `isOvertaken` tells whether the work has been saved
- * since `stored` was read. A guest's page that does not show all is then no reason to ask as the reader, and the answer
- * is null.
+ * page of a work says, { problem, posted, planned, menu, content }, or null. `isOvertaken` tells whether the work has
+ * been saved since `stored` was read. A guest's page that does not show all is then no reason to ask as the reader, and
+ * the answer is null.
  */
 export async function fetchWorkQuietly(workId, stored, read, isOvertaken) {
   const url = `${WORKS}/${workId}?view_adult=true`;
@@ -70,8 +70,13 @@ export async function fetchWorkQuietly(workId, stored, read, isOvertaken) {
   // Besides an older page, a guest can be shown less of a work of the reader's own: not the chapters that are not
   // posted yet, nor who wrote it if it is anonymous. The summary is with the first chapter.
   const isNamed = stored.work && stored.work.author !== ANONYMOUS;
-  const showsAll = page => {
+  // An older page can still call a work complete that goes on by now, and no check would ask for it again
+  // (updateScope.js). Without a new chapter that is for the reader's own page to say, which on iOS this can be.
+  const isOpen = stored.work?.chapterCount !== known;
+  const showsAll = html => {
+    const page = read(html);
     if (!page || page.problem || page.posted < known || (isNamed && !page.content.author)) return false;
+    if (isOpen && page.posted === known && page.planned === known && !looksSignedIn(html)) return false;
     const ids = page.menu.map(({ id }) => id);
     return !ids.length || (ids[0] === first && areAll(ids, page.posted, stored));
   };
@@ -82,9 +87,9 @@ export async function fetchWorkQuietly(workId, stored, read, isOvertaken) {
     return !!first && looksSignedIn(html) && !!page && !page.problem && !page.menu.some(({ id }) => id === first);
   };
   const address = first ? `${WORKS}/${workId}/chapters/${first}?view_adult=true` : `${url}&view_full_work=true`;
-  const html = await ask(address, page => showsAll(read(page)) || isReadersFirst(page) || isOvertaken());
+  const html = await ask(address, page => showsAll(page) || isReadersFirst(page) || isOvertaken());
   if (html !== guestsPage || isReadersFirst(html)) return { html };
-  return showsAll(read(html)) ? { html, isGuests: true, guestIndex } : null;
+  return showsAll(html) ? { html, isGuests: true, guestIndex } : null;
 }
 
 const DAY = 24 * 60 * 60 * 1000;
