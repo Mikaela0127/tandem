@@ -55,6 +55,18 @@ test('kudos that are meant for an account are not sent where the page of the wor
   expect(pacedFetch).not.toHaveBeenCalled();
 });
 
+test('whoever has logged in on this phone leaves them with the name, or none where the login has ended', async () => {
+  getLastLogin.mockResolvedValue('2026-12-27T00:00:00.000Z');
+  fetchKudoAuthenticityToken.mockRejectedValueOnce(new Ao3Refusal('Please log in.'));
+  await expect(sendKudo('7')).rejects.toThrow('Please log in.');
+  expect(pacedFetch).not.toHaveBeenCalled();
+  expect(await answered(workPage(THANKS))).toBe('sent');
+  // Guests may leave some, too.
+  getLastLogin.mockResolvedValue(null);
+  expect(await answered(workPage(THANKS))).toBe('sent');
+  expect(fetchKudoAuthenticityToken.mock.calls).toEqual([true, true, false].map(asMember => ['7', { asMember }]));
+});
+
 test('kudos that were given before are told from new ones', async () => {
   expect(await answered(workPage(ALREADY))).toBe('before');
   expect(await answered(workPage(THANKS))).toBe('sent');

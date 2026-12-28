@@ -43,8 +43,12 @@ test('for an account it takes no token from a page for a guest, whatever the aut
     return fetchKudoAuthenticityToken('7', { asMember: true });
   };
   expect(await ask(page(LOG_OUT))).toBe('made-up-token');
-  await expect(ask(page(LOG_IN))).rejects.toThrow('for a guest');
-  await expect(ask(page(LOG_IN, LOG_OUT))).rejects.toThrow('for a guest');
+  for (const theirs of [page(LOG_IN), page(LOG_IN, LOG_OUT)]) {
+    await expect(ask(theirs)).rejects.toMatchObject({ name: 'Ao3Refusal', message: 'Please log in to AO3 first.' });
+  }
+  expect(log).not.toHaveBeenCalled();
+  // It can be that of a Wi-Fi network.
+  await expect(ask(page(''))).rejects.toMatchObject({ name: 'Error', message: expect.stringContaining('not one for a reader who is logged in') });
   log.mockRestore();
 });
 

@@ -24,8 +24,8 @@ export const isLoggedIn = async () => Boolean(await getLastLogin());
  */
 export default async function sendKudo(workId, { asMember = false } = {}) {
   try {
-    // Get the authenticity token
-    const authenticityToken = await fetchKudoAuthenticityToken(workId, { asMember });
+    // Nor from anyone who has logged in on this phone: once AO3 has ended the login, it would take them without a name.
+    const authenticityToken = await fetchKudoAuthenticityToken(workId, { asMember: asMember || (await isLoggedIn()) });
 
     // Prepare the form data
     const formData = new FormData();
