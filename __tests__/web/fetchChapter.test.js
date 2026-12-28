@@ -242,28 +242,33 @@ describe('the page a chapter is fetched from', () => {
   describe('when all of a work takes too long', () => {
     const LATE = Object.assign(new Error('Request timed out'), { name: 'TimeoutError' });
     const WORK = 'https://archiveofourown.org/works/7';
-    const INDEX = `<html><body><ol class="chapter index group">${[72, 71]
+    const indexOf = ids => `<html><body><ol class="chapter index group">${ids
       .map(id => `<li><a href="/works/7/chapters/${id}">Part</a></li>`)
       .join('')}</ol></body></html>`;
+    let index;
     const asked = () => getUrl.mock.calls.map(([url]) => url.replace(WORK, '').replace('?view_adult=true', ''));
     beforeEach(() => {
       getUrl.mockReset();
       getUrl.mockImplementation(async url => {
         const id = /chapters\/(\d+)/.exec(url)?.[1];
         if (id) return page.replace('Text', `Text of ${id}`);
-        if (url.includes('/navigate')) return INDEX;
+        if (url.includes('/navigate')) return index;
         throw LATE;
       });
     });
 
-    test('its only chapter of then comes by an address of its own, still as a guest', async () => {
+    test.each([
+      ['after', [71, 72]],
+      ['before', [72, 71]],
+    ])('its only chapter of then comes by an address of its own, still as a guest, with a new one %s it', async (_, ids) => {
+      index = indexOf(ids);
       const signal = {};
       expect((await fetchChapter('7', -7, true, signal))[0]).toContain('Text of 71');
       expect(asked()).toEqual(['', '/navigate', '/chapters/71']);
       for (const [, ...given] of getUrl.mock.calls) {
         expect(given).toEqual([true, expect.objectContaining({ signal, guest: expect.anything() })]);
       }
-      expect(getUrl.mock.calls[1][2].guest.isEnough(INDEX)).toBe(true);
+      expect(getUrl.mock.calls[1][2].guest.isEnough(index)).toBe(true);
     });
 
     test('nothing else is asked for where that would not help', async () => {
