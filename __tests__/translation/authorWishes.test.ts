@@ -329,6 +329,8 @@ const ASKS: Record<string, string[]> = {
     'La traduction de la fanfiction est interdite.',
     'Interdit de traduire les textes.',
     'La traduction du contenu est interdite.',
+    'La traduction de ce one shot est interdite.',
+    'La traduction de ces drabbles est interdite.',
   ],
   Spanish: [
     'Por favor, no traducir ni resubir.',
@@ -358,6 +360,8 @@ const ASKS: Record<string, string[]> = {
     'Prohibido copiar o traducir mis historias.',
     'La traducción de las historias está prohibida.',
     'La traducción de los capítulos está prohibida.',
+    'Prohibida la traducción de este one shot.',
+    'La traducción de estos drabbles está prohibida.',
   ],
   Russian: [
     'Пожалуйста, не переводите мои работы.',
@@ -411,6 +415,10 @@ const ASKS: Record<string, string[]> = {
     'Das Übersetzen der Texte ist verboten.',
     'Inhalte dürfen nicht kopiert, verbreitet oder übersetzt werden.',
     'Der OS darf nicht übersetzt werden.',
+    'Diese Fan-Fiction darf nicht übersetzt werden.',
+    'Dieser One Shot darf nicht übersetzt werden.',
+    'Das Übersetzen der hier veröffentlichten Geschichten ist verboten.',
+    'Das Übersetzen von Teilen dieser Geschichte ist verboten.',
   ],
 };
 
@@ -937,6 +945,7 @@ const ASKS_NOTHING: Record<string, string[]> = {
     'Die Übersetzung der Runen ist verboten.',
     'Das Übersetzen von Zaubersprüchen ist verboten.',
     'Das Übersetzen der Runen ist verboten.',
+    'Das Übersetzen der Runen in dieser Geschichte ist verboten.',
   ],
 };
 
@@ -950,6 +959,7 @@ const MISSED = [
   'Interdiction de reposter ou traduire mes textes, ces traductions seront signalées.',
   'Prohibida la copia, traducción o adaptación de mis obras.',
   'Alle Rechte bei mir, darf nicht übersetzt werden.',
+  'Sie darf nicht übersetzt werden.',
 ];
 
 const rows = (table: Record<string, string[]>) =>

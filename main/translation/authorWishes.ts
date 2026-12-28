@@ -522,7 +522,7 @@ const FR_AUTHOR = /^\W*(?:refuse|n'a|ne )|\b(?:je|j|nous|on|mes|mon|ma|nos|notre
 // "Le roi a interdit …" is part of a story, too.
 const FR_FORBIDDEN = '(?<!\\b(?:pas|jamais|plus|a|ont|avait|avaient) )interdite?s?';
 // "La traduction du grimoire est interdite" is part of a story: after "du" and the like the work has to be named.
-const FR_OF_STORY = `(?! (?:(?:du|des|de la|de ce(?:s|t|tte)?)\\b|de l')(?! ?(?:\\w+ ){0,3}?(?:${FR_WORK}|contenus?|os|one-?shots?|series?)\\b))`;
+const FR_OF_STORY = `(?! (?:(?:du|des|de la|de ce(?:s|t|tte)?)\\b|de l')(?! ?(?:\\w+ ){0,3}?(?:${FR_WORK}|contenus?|os|ffs?|one[ -]?shots?|drabbles?|series?)\\b))`;
 const FR_AMID = amid('(?:er|ir|re)', 'traduire', 'et|ou|ni|sans');
 // "… soient copiés, traduits ou repostés", "… que l'on copie, traduise ou reposte"
 const FR_AMID_THOSE = `(?:${amid('\\bsoi(?:en)?t .{0,60}', 'traduite?s?', 'et|ou|ni')}|${amid('\\bque .{0,60}', 'traduise', 'et|ou|ni')})`;
@@ -538,7 +538,7 @@ const ES_OBJECT = `(?=$|[^\\w ']| (?:${ES_MY_WORK}|(?:la|el|l[ao]s|ningun[ao]?)(
 // "La ley prohíbe …" and "En este reino se prohíbe …" tell of the world of a story.
 const ES_FORBIDDEN = "(?<!\\b(?:no|nunca|jamas|tampoco) (?:\\w+ )?)(?:prohib(?:id[oa]s?|o)|(?<=(?:^|[^\\w '] ?|\\b(?:y|tambien) ))se prohiben?)";
 // The same. "Esta" counts only after "de": "La traducción está prohibida" has one, too.
-const ES_OF_STORY = `(?! (?:del|de (?:l[ao]s?|es(?:t?[ae]s?|t?os))|el|l[ao]s?|es[ae]s?|est?os|estas)\\b(?! (?:\\w+ ){0,3}?(?:${ES_WORK}|contenidos?|one-?shots?|series?)\\b))`;
+const ES_OF_STORY = `(?! (?:del|de (?:l[ao]s?|es(?:t?[ae]s?|t?os))|el|l[ao]s?|es[ae]s?|est?os|estas)\\b(?! (?:\\w+ ){0,3}?(?:${ES_WORK}|contenidos?|ffs?|one[ -]?shots?|drabbles?|series?)\\b))`;
 const ES_AMID = amid('[aei]r(?:l[ao]s?)?', 'traducir(?:l[ao]s?)?', 'y|o|u|ni|sin|a otr[oa]s?');
 const ES_AMID_THOSE = `(?:${amid('\\bsean? .{0,60}', 'traducid[ao]s?', 'y|o|u|ni')}|${amid('\\bque .{0,60}', 'traduzcan?', 'y|o|u|ni')})`;
 const ES_NO = 'no (?:les |le )?(?:autorizo|permito|consiento|acepto|quiero que|doy (?:mi )?(?:permiso|autorizacion|consentimiento))';
@@ -549,10 +549,11 @@ const DE_HEAD = "(?:^|[^\\w '] ?|\\bbitte (?:\\w+ ){0,8}?|\\bund )";
 const DE_AI = '(?<!\\w)(?:kis?(?:-\\w+)?|kunstliche[nr]? intelligenz(?:en)?|chatgpt|sprachmodelle?n?)(?!\\w)';
 const DE_MY = /\b(?:mein|diese)\w* (?:\w+ )?(?:geschicht|werk|text|fic|fanfi|arbeit|kapitel|stor)/;
 const DE_AUTHOR = /^\W*(?:erlaube|gestatte|genehmige|mochte|will|wunsche)\b|\b(?:ich|wir|mein\w*|unser\w*|autor\w*|verfasser\w*)\b/;
-const DE_WORK = '(?:geschicht|werk|text|inhalt|arbeit|fanfi|kapitel|stor(?:y|ies)|\\b(?:fics?|ffs?|os|one-?shots?|drabbles?|reihe|serie)\\b)';
+const DE_WORK =
+  '(?:geschicht|werk|text|inhalt|arbeit|fan[ -]?fi|kapitel|stor(?:y|ies)|\\b(?:fics?|fictions?|ffs?|os|one[ -]?shots?|drabbles?|ficlets?|songfics?|crossovers?|reihe|serie)\\b)';
 // "Das Tagebuch darf nicht übersetzt werden" and "Das Übersetzen der Runen ist verboten" are part of a story, too.
 const DE_OWN = new RegExp(`(?:^|[^\\w ',] ?|\\b(?:das|dies(?:es?)?) (?:hier )?)(?:darf|durfen)\\b|\\b(?:mein|unser)|${DE_WORK}`);
-const DE_OF_STORY = `(?! (?:de[rs]|diese[rs]|von)\\b(?! (?:\\w+ )?(?:mein|unser|\\w*${DE_WORK})))`;
+const DE_OF_STORY = `(?! (?:de[rs]|diese[rs]|von)\\b(?! (?:(?!in |im |aus )\\w+ ){0,3}?(?:mein|unser|\\w*${DE_WORK})))`;
 const DE_REFUSED = '(?:nicht (?:erlaubt|gestattet|erwunscht|gewunscht)|(?<!\\b(?:nicht|nie|keineswegs) )(?:verboten|untersagt|unerwunscht))';
 const deAmid = (like: string) => `${amid(`${like}(?:t|en)`, 'ubersetzt', 'und|oder')}(?=.*\\b(?:werden|wird)\\b)`;
 
