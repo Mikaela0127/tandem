@@ -127,6 +127,8 @@ export function useChapterTranslation({ webViewRef, workId, chapterID, firstChap
   // A turn that waits to be stored, until it is known whether incognito mode is on.
   const unstoredRef = useRef(null);
   const prefsRef = useRef({ mode: 'bilingual', style: 'plain', costThreshold: DEFAULT_COST_THRESHOLD });
+  // What the reader has chosen of these since they were asked for: that is newer than what was stored.
+  const chosenRef = useRef({});
   const keyRef = useRef(chapterKey);
   keyRef.current = chapterKey;
   // Each start() takes a number; only the latest may make a session or show an error,
@@ -401,12 +403,14 @@ export function useChapterTranslation({ webViewRef, workId, chapterID, firstChap
   useEffect(() => {
     let alive = true;
     const turns = turnsRef.current;
+    chosenRef.current = {};
     loadReaderPrefs()
       .then(prefs => {
         if (!alive) return;
-        prefsRef.current = { mode: prefs.mode, style: prefs.style, costThreshold: prefs.costThreshold };
-        setMode(prefs.mode);
-        setStyle(prefs.style);
+        const now = { ...prefs, ...chosenRef.current };
+        prefsRef.current = { mode: now.mode, style: now.style, costThreshold: now.costThreshold };
+        setMode(now.mode);
+        setStyle(now.style);
         followSwitchOff();
         // Turned while this was read: that is newer, and has started what there is to start.
         if (turns !== turnsRef.current) return;
@@ -516,17 +520,17 @@ export function useChapterTranslation({ webViewRef, workId, chapterID, firstChap
     setOn(!enabled);
   }, [enabled, navigation, setOn]);
 
+  // `chosen` is { mode } or { style }. Only that is stored, as the other one can be unknown here yet.
   const choose = useCallback(
-    async (nextMode, nextStyle) => {
-      prefsRef.current = { ...prefsRef.current, mode: nextMode, style: nextStyle };
+    async chosen => {
+      chosenRef.current = { ...chosenRef.current, ...chosen };
+      prefsRef.current = { ...prefsRef.current, ...chosen };
+      const { mode: nextMode, style: nextStyle } = prefsRef.current;
       setMode(nextMode);
       setStyle(nextStyle);
       send({ cmd: 'mode', mode: nextMode, style: nextStyle });
       // The page has changed already; a storage failure only loses the saved choice.
-      await updateReaderPrefs(p => {
-        p.mode = nextMode;
-        p.style = nextStyle;
-      }).catch(() => {});
+      await updateReaderPrefs(p => Object.assign(p, chosen)).catch(() => {});
     },
     [send],
   );
@@ -760,9 +764,9 @@ export function useChapterTranslation({ webViewRef, workId, chapterID, firstChap
 
   const menu = (
     <>
-      {MODES.map(m => item(t(`translation_reader_mode_${m}`), () => choose(m, style), mode === m))}
+      {MODES.map(m => item(t(`translation_reader_mode_${m}`), () => choose({ mode: m }), mode === m))}
       <Text style={[styles.sheetSub, { color: theme.secondaryTextColor }]} accessibilityRole="header">{t('translation_reader_style_title')}</Text>
-      {STYLES.map(s => item(t(`translation_reader_style_${s}`), () => choose(mode, s), style === s))}
+      {STYLES.map(s => item(t(`translation_reader_style_${s}`), () => choose({ style: s }), style === s))}
       <View style={[styles.rule, { backgroundColor: theme.borderColor }]} />
       {enabled && !busy && progress?.stale
         ? item(t('translation_reader_update_stale', { n: progress.stale }), act(() => sessionRef.current?.retranslateStale()))

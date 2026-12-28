@@ -629,6 +629,32 @@ describe('a tap before the preferences have been read', () => {
     expect(sessions).toHaveLength(1);
     expect(sessions[0].dispose).toHaveBeenCalledTimes(on ? 0 : 1);
   });
+
+  it.each([['mode', 'translation'], ['style', 'bar']])('counts for the %s, and only for that', async (what, chosen) => {
+    const stored = { ...prefs(true), mode: 'original', style: 'muted' };
+    const reading = deferred();
+    loadReaderPrefs.mockImplementationOnce(() => reading.promise);
+    await mount();
+    await pageReady();
+    await act(async () => pressable(`translation_reader_${what}_${chosen}`).props.onPress());
+    reading.resolve({ ...stored });
+    await flush();
+    const wanted = { mode: 'original', style: 'muted', [what]: chosen };
+    const checked = () =>
+      renderer.root
+        .findAll(n => n.type === 'TouchableOpacity' && n.props.accessibilityState?.checked)
+        .map(n => n.findByType('Text').props.children);
+    // In the menu, on the page and in the store.
+    expect(checked()).toEqual([`translation_reader_mode_${wanted.mode}`, `translation_reader_style_${wanted.style}`]);
+    const commands = webViewRef.current.injectJavaScript.mock.calls.map(([command]) => JSON.parse(command));
+    expect(commands.filter(({ cmd }) => cmd === 'init')).toEqual([expect.objectContaining(wanted)]);
+    updateReaderPrefs.mock.calls.forEach(([change]) => change(stored));
+    expect(stored).toMatchObject(wanted);
+    // When they are read again, another reader can have chosen since.
+    loadReaderPrefs.mockResolvedValue(prefs(true));
+    await rerender({ t: key => t(key) });
+    expect(checked()).toEqual(['translation_reader_mode_bilingual', 'translation_reader_style_plain']);
+  });
 });
 
 describe('storage failures', () => {
