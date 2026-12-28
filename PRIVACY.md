@@ -17,7 +17,7 @@ runs, and the page is a bug.
 | Translated paragraphs, AO3 tags, titles, summaries, chapter titles and comments, usage records (provider, model, characters and tokens of each request, its time, and the work and chapter it was for) and whole-work translation jobs | A second SQLite database (`translations.db`) |
 | Most app and reader settings, the list of your categories, search presets and your last search, word replacer rules, translation settings (the provider, its address, the model, any extra headers and your extra instructions; never the key), the last 500 chapters whose translation you stopped or declined (work, chapter and language), the works you translate although their author asks for no translation or no use of AI, and the sentence with such a request that a chapter you opened, downloaded or translated has shown, for up to 300 other works | The app's key-value store (AsyncStorage) |
 | AO3 tags a provider declined to translate, with that provider, model and a hash of your instructions, kept 30 days so they are not sent again | The app's key-value store (AsyncStorage); part of a backup |
-| The numbers of up to 1,000 works that AO3 shows to logged-in readers only, so that the app asks for them with your session at once | The app's key-value store (AsyncStorage); part of a backup |
+| The numbers of up to 1,000 works that AO3 shows to logged-in readers only, so that the app asks for them with your session at once, and of up to 1,000 works that are not revealed yet, so that it does not ask for them with your session at every check | The app's key-value store (AsyncStorage); part of a backup |
 | Whether your AO3 account hides creators' styles, warnings or additional tags, so that downloads and the library check leave them out too | The app's key-value store (AsyncStorage); part of a backup |
 | The keys of your translation providers | The iOS Keychain or the Android Keystore, for this device only; on iOS they are not synced through iCloud Keychain. On a Mac, the item "Tandem" in the login keychain: it is not synced either, and macOS gives it to no other app without asking you |
 | Your AO3 login: the session, your user name and the time of your last login, and your password only if you ask the app to remember it (then protected by your device's biometrics or passcode) | The iOS Keychain or the Android Keystore; on a Mac, the same item in the login keychain |
@@ -135,9 +135,10 @@ button), as with the original text.
 - **Provider keys:** removing a provider configuration deletes its key.
 - **Glossaries:** each glossary's screen has **Delete the glossary**.
 - **AO3 login:** logging out (More > Account) deletes the session, the cookies, the
-  saved user name and password, and the time of your last login. The list of works that
-  AO3 shows to logged-in readers only stays; it holds nothing but their numbers.
-  So does the note whether that account hides creators' styles, warnings or additional tags.
+  saved user name and password, and the time of your last login. The lists of works that
+  AO3 shows to logged-in readers only, and of works that are not revealed yet, stay; they
+  hold nothing but their numbers, and the next login empties the second one. The note
+  whether that account hides creators' styles, warnings or additional tags stays, too.
 - **Reading history:** **Clear** on the History page empties that list only. Your reading
   positions and the statistics stay. For works that are in neither your library nor your
   kudos history, **Clear unused cache** (More > Data and storage) then removes those too.

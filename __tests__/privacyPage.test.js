@@ -12,6 +12,9 @@ test('links to AO3 open in the app', () => {
 
 test('what a logout leaves behind', () => {
   expect(about('- **AO3 login:**')).toMatch(/creators' styles, warnings or additional tags/);
+  // memberWorks.js keeps two lists.
+  expect(about('- **AO3 login:**')).toMatch(/not revealed yet/);
+  expect(page).toMatch(/\| The numbers of up to 1,000 works .*not revealed yet/);
 });
 
 // linesOfLog.test.js watches over the lines themselves.
