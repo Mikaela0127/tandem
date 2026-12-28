@@ -112,9 +112,10 @@ device and is not sent to any provider.
 glossary index or check an imported glossary for updates, the app downloads it from
 `raw.githubusercontent.com` or `cdn.jsdelivr.net`. Nothing is uploaded.
 
-**Links.** Links you open, such as a provider's key page or the project's pages, open
-in the system's in-app browser or in your default browser, and on a Mac always in the
-latter, under that site's own policies.
+**Links.** Links in a chapter to a work or a person on AO3 open in the app, like any
+other page of AO3 that you open there (see AO3 above). Other links you open, such as a
+provider's key page or the project's pages, open in the system's in-app browser or in
+your default browser, and on a Mac always in the latter, under that site's own policies.
 
 **Notifications** are created on the device; the app uses no push service.
 

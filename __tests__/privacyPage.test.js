@@ -1,0 +1,11 @@
+// What PRIVACY.md says has to stay true when the app changes.
+const fs = require('fs');
+const path = require('path');
+
+const page = fs.readFileSync(path.join(__dirname, '..', 'PRIVACY.md'), 'utf8');
+/** The paragraph, or the entry of a list, that starts so, in one line. */
+const about = start => page.split(/\n\n|\n(?=- )/).find(part => part.trimStart().startsWith(start))?.replace(/\s+/g, ' ');
+
+test('links to AO3 open in the app', () => {
+  expect(about('**Links.**')).toMatch(/AO3 open in the app/);
+});
