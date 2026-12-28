@@ -127,6 +127,8 @@ const ASKS: Record<string, string[]> = {
     'Translations of my Spider-Man fics are not allowed—please respect that.',
     'Please no more unauthorized translations or reposts of my fics.',
     'Translation or re–posting of this work is strictly prohibited.',
+    'Translation of any one-shot is not allowed.',
+    'Translation on third-party sites is not allowed.',
   ],
   'English, AI': [
     'Do not feed this to AI.',
@@ -376,6 +378,11 @@ const ASKS: Record<string, string[]> = {
     'Je ne veux pas voir ce texte dans une IA.',
     'La traduction de cette fan-fiction est interdite.',
     'Merci de ne pas traduire ce mini-récit.',
+    'La traduction et le re-post sont interdits.',
+    'La traduction du one-shot est interdite.',
+    'Toute traduction non-autorisée est interdite.',
+    'La traduction de l’œuvre ci-dessous est interdite.',
+    'La traduction des mini-fics est interdite.',
   ],
   Spanish: [
     'Por favor, no traducir ni resubir.',
@@ -421,6 +428,7 @@ const ASKS: Record<string, string[]> = {
     'Por favor, no uses este fic para entrenar una IA.',
     'No utilices nada de mis historias para alimentar una IA.',
     'La traducción de este mini-fic no está permitida.',
+    'La traducción del one-shot está prohibida.',
   ],
   Russian: [
     'Пожалуйста, не переводите мои работы.',
@@ -448,6 +456,7 @@ const ASKS: Record<string, string[]> = {
     'Запрещаю кому-то ещё переводить мои работы.',
     'Я против того, чтобы мои тексты кто-то скармливал нейросетям.',
     'Перевод моих мини-фиков по-прежнему запрещён.',
+    'Перевод мини-фика запрещён.',
   ],
   German: [
     'Bitte nicht übersetzen.',
@@ -494,6 +503,8 @@ const ASKS: Record<string, string[]> = {
     'Ich möchte nicht, dass eine KI meine Texte liest.',
     'Die Übersetzung dieser Harry-Potter-Geschichte ist nicht erlaubt.',
     'Bitte keine Übersetzungen und keine Reposts!',
+    'Übersetzen und Re-posten nicht erlaubt.',
+    'Die Übersetzung der Fan-Fiction ist nicht gestattet.',
   ],
 };
 
@@ -972,6 +983,7 @@ const ASKS_NOTHING: Record<string, string[]> = {
     'Hermione doit lire et ne pas traduire ce texte.',
     'La traduction de ce mot-clé est interdite.',
     'Ne traduisez pas cette blague—histoire de rire !',
+    'Traduction non-officielle non autorisée par l’auteur.',
   ],
   Spanish: [
     'Traducción autorizada.',

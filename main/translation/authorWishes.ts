@@ -243,9 +243,10 @@ const upTo = (n: number, turns: string, hyphen: string, letters = "\\w'", betwee
   const word = between === PLAIN ? `[${letters}]+(?:${hyphen}[${letters}]+)*` : `[${letters}]+`;
   return `(?:[${between}]+(?!(?:${turns})(?![${letters}]))${word}){0,${n}}`;
 };
-// The hyphen in "this one-shot" and "my Spider-Man fics", with one of `own` a few words before it. Any other may be part of
-// a label, as in "Traducción inglés-español no autorizada".
-const near = (own: string, letters = "\\w'") => `(?<= (?:${own}) (?:[${letters}-]{1,40} ){0,4}[${letters}-]{1,40})-`;
+// The hyphen in "my Spider-Man fics", with one of `own` a few words before it, and the one in "one-shot", "re-post" and the
+// like. Any other may be part of a label, as in "Traducción inglés-español no autorizada".
+const HYPHENED = 'one(?=-shot)|fan(?=-fic)|third(?=-party)|non?(?=-autori)|ci(?=-des)|re|mini|ре|мини|макси|фан(?=-фик)';
+const near = (own: string, letters = "\\w'") => `(?<=(?<![${letters}])(?:${HYPHENED})| (?:${own}) (?:[${letters}-]{1,40} ){0,4}[${letters}-]{1,40})-`;
 const withOthers = (what: string, and: string) => `(?:(?:, (?:${what})\\b){0,4},? ?(?:(?:${and}) |[/&+] ?)(?:${what})\\b)?`;
 
 // "Prohibido copiar, traducir o resubir": after a comma a verb counts in the middle of a list, behind one of its own kind.
@@ -532,7 +533,7 @@ const JAPANESE_AND_KOREAN: Subject[] = [
 // French, Spanish and German, without their accents (see fold).
 
 // "La traduction de mes textes est-elle interdite ?" is a question.
-const FR_HYPHEN = `${near('mes|mon|ma|nos|notre|ce(?:s|t|tte)?|des')}(?!(?:t-)?(?:ils?|elles?)\\b|etre\\b)`;
+const FR_HYPHEN = `${near('mes|mon|ma|nos|notre|ce(?:s|t|tte)?')}(?!(?:t-)?(?:ils?|elles?)\\b|etre\\b)`;
 const fr = (n: number, between?: string) =>
   upTo(n, "mais|sauf|si|car|j'ai|autorisees?|autorise|permise?s?|bienvenues?|ok", FR_HYPHEN, undefined, between);
 const FR_HEAD = "(?:^|[^\\w '] ?|\\b(?:merci(?: d'avance)?(?: beaucoup)? de|priere de|veuillez|svp|s'il (?:vous|te) plait|et|ou) )";
@@ -559,7 +560,7 @@ const FR_AMID =
 // "… soient copiés, traduits ou repostés", "… que l'on copie, traduise ou reposte"
 const FR_AMID_THOSE = `(?:${amid('\\bsoi(?:en)?t .{0,60}', 'traduite?s?', 'et|ou|ni')}|${amid('\\bque .{0,60}', 'traduise', 'et|ou|ni')})`;
 
-const ES_HYPHEN = near('de (?:mis?|nuestr[ao]s?|est[aeo]s?|l[ao]s)');
+const ES_HYPHEN = near('de (?:mis?|nuestr[ao]s?|est[aeo]s?)');
 const es = (n: number, between?: string) =>
   upTo(n, 'pero|salvo|excepto|si|porque|autorizadas?|permitidas?|bienvenidas?', ES_HYPHEN, undefined, between);
 const ES_HEAD = "(?:^|[^\\w '] ?|\\b(?:por favor|favor(?: de)?|porfa|pido|ruego|y) )";
@@ -580,7 +581,7 @@ const ES_AMID_THOSE = `(?:${amid('\\bsean? .{0,60}', 'traducid[ao]s?', 'y|o|u|ni
 const ES_TRANSLATIONS = `\\btraduccion(?:es)?\\b${ES_OF_STORY}${withOthers('(?:la |las )?(?:adaptacion|copia|reproduccion|publicacion|resubida|distribucion|redistribucion|repost)(?:e?s)?', 'y|o|u|ni')}`;
 const ES_NO = 'no (?:les |le )?(?:autorizo|permito|consiento|acepto|quiero que|doy (?:mi )?(?:permiso|autorizacion|consentimiento))';
 
-const DE_HYPHEN = near('(?:mein|unser|dies)\\w*|der');
+const DE_HYPHEN = near('(?:mein|unser|dies)\\w*');
 // "… nicht hochgeladen werden, außer sie werden übersetzt", but "außer auf AO3" only names a place.
 const de = (n: number, between?: string) =>
   upTo(n, 'aber|wenn|sofern|falls|auser(?! (?:auf|hier|de[nm])\\b)|erlaubt|gestattet|willkommen|ok', DE_HYPHEN, undefined, between);
