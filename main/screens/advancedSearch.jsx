@@ -32,7 +32,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { column, IS_TABLET } from '../utils/tablet';
 import { useTextScale } from '../utils/windowSize';
 import { backdropColor, dialogShadow, hairline, radius } from '../utils/tokens';
-import { tagList, withTypedTags } from '../utils/searchForm';
+import { tagList, toSearch, typedName, withTypedTags } from '../utils/searchForm';
 import { conditionsOf, summaryOf } from '../utils/searchConditions';
 import { searchOptions } from '../utils/searchOptions';
 import {
@@ -51,6 +51,8 @@ import { forLog } from '../web/hideFromLog';
 
 // Kept above a field for its label.
 const LABEL_ROOM = 48;
+// A second tap on Search within this time belongs to the first.
+const DOUBLE_TAP_MS = 500;
 // Brings a field to the top of the form (AdvancedSearchScreen); nothing on phones.
 const BringToTop = createContext(undefined);
 
@@ -68,6 +70,8 @@ const AutocompleteInput = ({
   const draft = useDraft();
   const selectedItems = draft.form[field];
   const inputValue = draft.typing[field] ?? '';
+  // AO3 suggests for one name at a time.
+  const { name: typedLast, before: typedBefore } = typedName(inputValue);
   const onItemsChange = items => editDraft({ [field]: items });
   const setInputValue = text => typeTag(field, text);
   const [suggestions, setSuggestions] = useState([]);
@@ -77,7 +81,7 @@ const AutocompleteInput = ({
   const input = useRef(null);
   const bringToTop = useContext(BringToTop);
   // None for a text that is gone, as after a preset was picked.
-  const suggesting = isFocused && !!inputValue && suggestions.length > 0;
+  const suggesting = isFocused && !!typedLast && suggestions.length > 0;
 
   // The keyboard would lie over the suggestions: the form keeps only the field itself
   // above it.
@@ -88,7 +92,7 @@ const AutocompleteInput = ({
   // Only the field in use asks AO3, and an answer counts only while its words are still in the
   // field. What was suggested for the words before stays until it comes.
   useEffect(() => {
-    if (!isFocused || !inputValue) {
+    if (!isFocused || !typedLast) {
       setSuggestions([]);
       setLoading(false);
       return undefined;
@@ -97,7 +101,7 @@ const AutocompleteInput = ({
     const timer = setTimeout(async () => {
       setLoading(true);
       // None after an error: the form works without them.
-      const found = await fetchSuggestions(inputValue).catch(error => {
+      const found = await fetchSuggestions(typedLast).catch(error => {
         if (error instanceof RateLimitedError) noticeUnlessShown(error);
         return [];
       });
@@ -109,16 +113,16 @@ const AutocompleteInput = ({
       live = false;
       clearTimeout(timer);
     };
-  }, [isFocused, inputValue, fetchSuggestions]);
+  }, [isFocused, typedLast, fetchSuggestions]);
 
-  // A tag, or a text as it was typed, which can hold several.
-  const addItem = item => {
-    onItemsChange(tagList([...selectedItems, item]));
+  // Tags, or texts as they were typed, which can hold several.
+  const addItems = (...items) => {
+    onItemsChange(tagList([...selectedItems, ...items]));
     setInputValue('');
   };
 
   const handleSelectSuggestion = item => {
-    addItem(item);
+    addItems(typedBefore, item);
   };
 
   const handleRemoveItem = itemToRemove => {
@@ -126,7 +130,7 @@ const AutocompleteInput = ({
   };
 
   const handleSubmit = () => {
-    if (inputValue.trim()) addItem(inputValue);
+    if (inputValue.trim()) addItems(inputValue);
   };
 
   return (
@@ -497,8 +501,16 @@ const AdvancedSearchScreen = ({ currentTheme, onClose, onSearch, open }) => {
     }
   };
 
+  const searched = useRef({});
   const handleSearch = () => {
-    searchDraft();
+    const asked = JSON.stringify(toSearch(filledIn));
+    const at = Date.now();
+    // Either way, in case the clock was set back.
+    const doubleTap = asked === searched.current.asked && Math.abs(at - searched.current.at) < DOUBLE_TAP_MS;
+    if (!doubleTap) {
+      searched.current = { asked, at };
+      searchDraft();
+    }
     onSearch();
   };
 

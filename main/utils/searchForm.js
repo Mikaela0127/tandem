@@ -52,6 +52,12 @@ export const tagList = list => {
   return [...found.values()];
 };
 
+/** What stands in a tag field: the name being typed, after the last comma, and all `before` it. */
+export const typedName = typed => {
+  const name = typed.split(COMMAS).pop();
+  return { name: name.trimStart(), before: typed.slice(0, typed.length - name.length) };
+};
+
 /** A form with every field, from whatever was stored: also by an earlier version, or by none. */
 export function normalizeForm(stored) {
   const from = stored ?? {};

@@ -564,6 +564,28 @@ describe('the filter form', () => {
     expect(field('Characters').props.value).toBe('');
   });
 
+  test('sends a search once for a double tap, and again for other conditions or a later tap', async () => {
+    // Where the form stays on show.
+    mockBeside = ROOM;
+    await open();
+    await search({ title: 'A' });
+    await press('Work Tags');
+    // Typed and not added yet: the first tap makes a tag of it.
+    await act(async () => field('Characters').props.onChangeText('Klein'));
+    const before = asked();
+    await press('Search');
+    await wait(200);
+    await press('Search');
+    expect(asked()).toBe(before + 1);
+    await act(async () => field('Characters').props.onChangeText('Amon'));
+    await press('Search');
+    expect(asked()).toBe(before + 2);
+    expect(last().filters).toContainEqual(['work_search[character_names]', 'Klein,Amon']);
+    await wait(1000);
+    await press('Search');
+    expect(asked()).toBe(before + 3);
+  });
+
   test('clears the search as well as itself', async () => {
     await open();
     await search({ title: 'A' });

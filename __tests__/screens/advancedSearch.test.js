@@ -225,12 +225,13 @@ test('a request that fails leaves no suggestions, no wheel and no notice', async
   expect(Toast.show).not.toHaveBeenCalled();
 });
 
+const chips = () =>
+  tree.root
+    .findAllByType('TouchableOpacity')
+    .map(({ props }) => props.accessibilityLabel)
+    .filter(label => label?.startsWith('Delete '));
+
 test('names typed with commas between them are a chip each, which go one by one', async () => {
-  const chips = () =>
-    tree.root
-      .findAllByType('TouchableOpacity')
-      .map(({ props }) => props.accessibilityLabel)
-      .filter(label => label?.startsWith('Delete '));
   const enter = () => act(async () => field().props.onSubmitEditing());
   await type('克莱恩，阿蒙、');
   await enter();
@@ -245,4 +246,27 @@ test('names typed with commas between them are a chip each, which go one by one'
   await type('伦纳德、奥黛丽');
   await press('Work Tags');
   await press('Work Tags, 克莱恩 · 罗塞尔 · 伦纳德 · 奥黛丽');
+});
+
+test.each([
+  ['Klein, har', 'har', ['Klein']],
+  ['克莱恩，阿蒙、 har', 'har', ['克莱恩', '阿蒙']],
+])('after a comma, as in "%s", AO3 suggests for the last name, and picking keeps those before it', async (typed, word, before) => {
+  await typeAndWait(typed);
+  expect(asked()).toEqual([word]);
+  await answer(word, 'Harley Quinn');
+  expect(suggested()).toEqual(['Harley Quinn']);
+  await press('Harley Quinn');
+  expect(field().props.value).toBe('');
+  expect(chips()).toEqual([...before, 'Harley Quinn'].map(name => `Delete ${name}`));
+});
+
+test('a comma ends the suggestions for the name before it', async () => {
+  await typeAndWait('har');
+  await answer('har', 'Harley Quinn');
+  await typeAndWait('har，');
+  expect(suggested()).toEqual([]);
+  await typeAndWait('har， ');
+  expect(asked()).toEqual(['har']);
+  expect(wheel()).toBe(false);
 });
