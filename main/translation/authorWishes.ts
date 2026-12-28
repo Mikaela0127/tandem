@@ -273,9 +273,21 @@ const WORK =
   '(?:works?|fics?|fanfics?|fan ?fictions?|stor(?:y|ies)|writings?|texts?|content|series|chapters?|fanworks?|creations?|stuff)';
 const MY_WORK = `\\b(?:my|this|these|our|their|any of the) (?:\\w+ ){0,2}${WORK}\\b`;
 const THE_WORK = `(?:(?:my|our|the|any)(?: of my)? (?:\\w+ ){0,2}${WORK}|mine|this|these|it|them|any of (?:my|this|these|it)|(?:fan)?fics?|works|stories|anything i)`;
-const WITHOUT = `(?:unless|without (?:my|me|(?:\\w+ ){1,3}me|(?:\\w+ ){0,3}${ASKED}))`;
+const WITHOUT = `(?:unless|(?:without|w/o) (?:my|me|(?:\\w+ ){1,3}me|(?:\\w+ ){0,3}${ASKED}))`;
 // After "translate": the work, or nothing of its own. "You may not translate his curses" is part of a story.
 const ALL = `(?=$|[^\\w ]| [^\\w]| (?:${THE_WORK}|${WITHOUT}|or|and|nor|into|anywhere|elsewhere|here|either|please|thanks?|at all|with or without|even (?:if|with) (?:[\\w']+ ){0,5}(?:credit|link|tag|mention|ask|permission)\\w*|(?:for|on|to|in|via|using|with|through) (?:any|other|another|your|ai|google|machine|deepl|chat ?gpt))\\b)`;
+// "You cannot translate this feeling" is no refusal, nor is "None of the runes can be translated". So with "cannot" the work
+// has to be named, or what else is not to be done with it, and nothing may follow that says how or into what.
+const YOU_CANNOT = "(?<!\\b(?:if|when) )\\byou (?:can ?not|can't)";
+const AND = '(?:,? (?:and/or|or|and|nor) | ?[,/&+] ?)';
+const LEAVE = `(?:without|w/o) (?:\\w+ ){0,4}${ASKED}`;
+const MINE = `(?:my|our) (?:\\w+ ){0,2}${WORK}`;
+const THIS_ONE = '(?:this|these) (?:works?|fics?|fanfics?|fan ?fictions?|stor(?:y|ies)|series)';
+// "The title of my fic can't be translated"
+const NOT_OF = '(?<!\\b(?:of|in|into|from|for|to|with|on|by|about|behind) )';
+const PUBLISH = '(?:re-?post|(?:re-?)?(?:upload|publish|distribute)|plagiari[sz]e|podfic)';
+const PUBLISHED = '(?:re-?posted|(?:re-?)?(?:uploaded|published|distributed)|plagiari[sz]ed|copied|stolen|shared|used)';
+const NO_MORE = `${NOT_ALL}(?=$|[^\\w ']| [^\\w]| (?:or|nor|and ${PUBLISH}|anywhere|elsewhere|at all|please|unless|${LEAVE}|(?:into|to|in|on|for|by) (?:any|other|another))\\b)`;
 const TRANSLATOR =
   '(?:google translate|deepl|machine translat\\w+|(?:auto |online )?translators?|translation (?:apps?|software|tools?|sites?|programs?|engines?))';
 // What is not to go through one of these: "this Latin", "this fic's Irish" and "these lines" are phrases of the story.
@@ -328,21 +340,27 @@ const ENGLISH: Subject[] = [
       rule(`${HEAD}${DONT} (?:google |machine )?translate\\b${NOT_ALL}${ALL}`),
       rule(`${INNER}${DONT} (?:google |machine )?translate${NOT_ALL} (?:${THE_WORK}|${WITHOUT})\\b`),
       rule(`${INNER}${DONT} ${REUSE}\\b${en(14)}[ ,/&+-]+(?<!google )translate\\b${NOT_ALL}`),
-      rule(`(?:^|[^\\w '] ?)no (?:(?:machine|ai|google|further|other) )?translat(?:ions?|ing)${NONE_THERE}(?=(?:,? please| (?:(?:is|are) )?(?:allowed|permitted|authori[sz]ed)| without (?:\\w+ ){0,4}${ASKED}| of my| of (?:this|these) (?:works?|fics?|stor)| whatsoever| at all|(?: or| and| nor|,|/| &) ?(?:no )?${REUSING})\\b)`),
+      rule(`(?:^|[^\\w '] ?)no (?:(?:machine|ai|google|further|other) )?translat(?:ions?|ing)${NONE_THERE}(?=(?:,? please|,? (?:thanks|thank you)(?! (?:to|god|goodness|heavens?)\\b)| of any kind(?=$|[^\\w ,]|,? (?:please|thanks?|or|nor|without|(?:(?:is|are) )?${PERMITTED})\\b)| (?:(?:is|are) )?(?:allowed|permitted|authori[sz]ed)| ${LEAVE}| of my| of (?:this|these) (?:works?|fics?|stor)| whatsoever| at all|(?: or| and| nor|,|/| &) ?(?:no )?${REUSING})\\b)`),
       rule(`${HEAD_OF_NO}no ${COPYING}\\b${en(8)}[ ,/&+.-]+(?:or|nor|no) translat(?:ions?|ing|e)\\b${NOT_ALL}${NONE_THERE}(?!:| (?:software|was|were|has|have|(?:is|are)(?! ${PERMITTED})|of (?!my|this|these|any|it))\\b)`),
       rule(`${HEAD_OF_NO}no ${COPYING}\\b${en(8)}[ ,/&+-]+translat(?:ions?|ing|e)\\b${NOT_ALL}${NONE_THERE}(?=$|[^\\w :-]| [^\\w:-]| (?:and|or|nor|without|of (?:my|this|these)|please|thanks?|allowed|permitted|at all|whatsoever|anywhere|elsewhere|to|into|on)\\b)`),
       rule("(?:^|[^\\w '] ?)no unauthori[sz]ed translat(?:ions?|ing)\\b"),
       rule(`\\bplease,? no (?:(?:\\w+(?:,|/| or| and) ?){0,2}\\w+(?:/| or| and) ?)?translat(?:ions?|ing)\\b${NOT_ALL}(?! (?:requests?|questions?|corrections?|complaints?|offers?|comments?|errors?|mistakes?|is|are|was|were)\\b)`),
       // After a comma it can be the next clause: "Please no spoilers, translations are at the end."
-      rule(`\\bplease,? no (?:\\w+(?:,|/| or| and) ?){1,3}translat(?:ions?|ing)\\b${NOT_ALL}(?=$|[^\\w :-]| [^\\w:-]| (?:or|nor|and ${COPYING}|please|at all|whatsoever|without (?:\\w+ ){0,4}${ASKED})\\b)`),
+      rule(`\\bplease,? no (?:\\w+(?:,|/| or| and) ?){1,3}translat(?:ions?|ing)\\b${NOT_ALL}(?=$|[^\\w :-]| [^\\w:-]| (?:or|nor|and ${COPYING}|please|at all|whatsoever|${LEAVE})\\b)`),
       rule(`${NOT_WHERE}\\btranslat(?:ions?|ing)\\b(?! (?:of )?the (?!work|story|fic|text))${AND_OTHERS}${en(10, PLAIN)}${IS_REFUSED}`),
       rule(`\\btranslating (?:my|these|any)\\b${en(12)}${IS_REFUSED}`),
       rule(`(?:(?:^|[^\\w '] ?|${MY_WORK} |\\b(?:fics?|works|stor(?:y|ies)|this|mine) )(?:(?:may|must|shall|is|are) )?${NOT_TO_BE}|${MY_WORK} (?:should not|shouldn't) be)\\b${en(12)}[ ,/&+-]+(?<!\\b${HOW_WELL}[ -])translated(?=$|[^\\w ]| (?:or|and|nor|without|into|to|in${NOT_HOW}|by|for|on|anywhere|elsewhere|at all)\\b)`),
+      rule(`${NOT_OF}\\b${MINE} (?:can ?not|can't) be\\b${en(12)}[ ,/&+-]+(?<!\\b${HOW_WELL}[ -])translated${NO_MORE}`),
+      rule(`${NOT_OF}\\b${THIS_ONE} (?:can ?not|can't) be (?:\\w+${AND}){0,3}(?:${PUBLISHED}${AND}(?:\\w+${AND}){0,3}translated|translated(?:${AND}(?:\\w+${AND}){0,3}${PUBLISHED}| ${LEAVE}))\\b`),
+      rule(`\\b(?:none|no (?:parts?|portions?)) of (?:${MINE}|${THIS_ONE})\\b${en(4)} (?:may|can|shall|should|must|(?:is|are) to) (?:\\w+ )?be\\b${en(12)}[ ,/&+-]+(?<!\\b${HOW_WELL}[ -])translated${NO_MORE}`),
       rule(`\\b(?:can ?not|can't|should not|shouldn't) be ${REUSE}(?:e?d|ed)?\\b${en(10)}[ ,/&+-]+translated\\b`),
       rule(`${NOT}(?: \\w+){0,4} (?:consent|agree(?! with)|allow(?! (?:me|us)\\b)|permit|authori[sz]e|approve(?: of)?|(?:give|grant)(?: \\w+){0,4} (?:permission|consent|authori[sz]ation|rights?))\\b${en(24)}[ ,/&+-]+translat(?:ed|ions?|ing|e)\\b`, {
         about: new RegExp(`${MY_WORK}|\\b(?:author|writer|creator)\\b(?! who\\b)|(?:^|[^\\w '] ?|\\b(?:i|we) (?:\\w+ )?)(?:do not|don'?t|will not|won'?t|cannot|can'?t|never|no longer)\\b`),
       }),
       rule(`${YOU_MAY_NOT}\\b${en(10)}[ ,/&+-]+translate\\b${NOT_ALL}${ALL}`),
+      rule(`${YOU_CANNOT} (?:\\w+${AND}){0,5}translate(?:${AND}\\w+){0,5} (?:${LEAVE}|(?:any of )?(?:${MINE}|${THIS_ONE})${NO_MORE})`),
+      rule(`${YOU_CANNOT} (?:\\w+${AND}){0,3}(?:${PUBLISH}${AND}(?:\\w+${AND}){0,3}translate|translate${AND}(?:\\w+${AND}){0,3}${PUBLISH})(?: (?:this|it|them))?${NO_MORE}`),
+      rule(`${YOU_CANNOT} (?:\\w+${AND}){0,3}(?:${PUBLISH}|copy|steal|take|share|use) (?:any of )?(?:${MINE}|${THIS_ONE})${en(8)}${AND}translate(?: (?:this|it|them))?${NO_MORE}`),
       rule(`\\b(?:permission|consent) (?:is |has )?not (?:been )?(?:granted|given)\\b${en(8)}[ ,/&+-]+translat(?:e|ions?|ing)\\b`),
       rule(`\\bunder no circumstances\\b${en(12)}[ ,/&+-]+translat(?:ed?|ing)\\b`),
       rule(`\\b(?:i would|i'd)(?: \\w+){1,3} (?:you|people|readers|others|everyone) (?:did not|didn't|do not|don't|would not|not)\\b${en(4)}[ ,/&+-]+translate\\b${NOT_ALL}${ALL}`),
@@ -361,9 +379,11 @@ const ENGLISH: Subject[] = [
     rules: [
       rule(`(?:${INNER}${DONT}|${YOU_MAY_NOT}) (?:${REUSE}|enter|insert|submit|give(?! in\\b)|paste|plug|run|send|add|expose|subject|process|hand|throw|dump|translate|store|make|turn)(?= (?:${THE_WORK}|any (?:part|portion)s? of|to|in|into|through|for|or|and|nor|anything|everything)\\b|[,/&])${en(16)}[ ,/&+-]+${TO_AI}`),
       rule(`(?:${INNER}${DONT}|${YOU_MAY_NOT}) use ${AI}${NOT_TO_MAKE}(?:[ ,/]+[\\w'-]+){0,8}? (?:on|with|for|to|\\w+e?|or|and) (?:(?:any|parts?|all) of )?(?:my|this|these) (?:\\w+ )?(?:works?|fics?|fanfics?|fan ?fictions?|stor(?:y|ies)|writings?|texts?|chapters?|series|content)\\b`),
+      rule(`${YOU_CANNOT} (?:\\w+${AND}){0,4}(?:${REUSE}|enter|insert|submit|give|paste|run|send|process|translate) (?:any of )?${MINE}\\b${en(10)}[ ,/&+-]+${TO_AI}`),
+      rule(`${YOU_CANNOT} use ${AI}${NOT_TO_MAKE} (?:on|with|for|to \\w+) (?:any of )?${MINE}\\b`),
       rule(`${INNER}${DONT} (?:train|teach) ${AI} (?:\\w+ ){0,3}(?:on|with|using|from|off) (?:any of )?(?:my|this|these)\\b`),
       rule(`${NOT}(?: \\w+){0,4} ${CONSENT}\\b${en(16)}[ ,/&+-]+${USED}\\b${en(16)} ${TO_AI}`, { about: new RegExp(MY_WORK) }),
-      rule(`${NOT}(?: \\w+){0,4} ${CONSENT}(?: \\w+){0,2} ${AI}(?! to be (?!trained\\b))${en(4)}[ ,/&+-]+${USED}\\b${en(8)}[ ,/&+-]+${MY_WORK}`),
+      rule(`${NOT}(?: \\w+){0,4} ${CONSENT}(?: \\w+){0,2} ${AI}(?! to be (?!trained\\b|used (?:on|with|for) (?:any of )?(?:my|this|these)\\b))${en(4)}[ ,/&+-]+${USED}\\b${en(8)}[ ,/&+-]+${MY_WORK}`),
       rule(`${NOT}(?: \\w+){0,4} ${CONSENT}\\b${en(10)}[ ,/&+-]+${AI}[- ]${AI_USE}\\b`),
       rule(`${NOT}(?: \\w+){0,4} ${CONSENT}(?: \\w+){0,3} (?:use|usage|forms?|kinds?) of ${AI}${NOT_TO_MAKE}${en(6)} (?:on|with|for|to \\w+) (?:any of )?${MY_WORK}`),
       rule(`${NOT}(?: \\w+){0,4} ${CONSENT}(?: \\w+){0,3} (?:any ?one|any ?body|people|others|readers|you)(?: to)? us(?:e|ing) ${AI}${NOT_TO_MAKE}${en(6)} (?:on|with|for|to \\w+) (?:any of )?(?!their\\b)${MY_WORK}`),
