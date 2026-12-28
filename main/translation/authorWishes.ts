@@ -207,7 +207,8 @@ interface Subject {
 }
 
 function askIn(sentence: string, own: string): [number, number] | null {
-  const dashed = sentence.replace(/-/g, (sign, at) => (/[\u2012-\u2015]/.test(own[at]) ? '\u2014' : sign));
+  // "re–posting" and "AI–training" are one word with any dash.
+  const dashed = sentence.replace(/(?<!\b(?:re|a\.?i\.?))-/g, (sign, at) => (/[\u2012-\u2015]/.test(own[at]) ? '\u2014' : sign));
   for (const { rules, not } of SUBJECTS) {
     if (not?.test(sentence)) continue;
     for (const { ask, plain, only, about, before } of rules) {

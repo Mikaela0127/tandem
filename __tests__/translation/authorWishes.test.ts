@@ -126,6 +126,7 @@ const ASKS: Record<string, string[]> = {
     'Translation of this one-shot is not allowed.',
     'Translations of my Spider-Man fics are not allowed—please respect that.',
     'Please no more unauthorized translations or reposts of my fics.',
+    'Translation or re–posting of this work is strictly prohibited.',
   ],
   'English, AI': [
     'Do not feed this to AI.',
@@ -210,6 +211,7 @@ const ASKS: Record<string, string[]> = {
     'This work may not be used for Ai.',
     'No part of this work may be used by Ai.',
     "Please don't use this work with Ai.",
+    'AI–training on my works is not allowed.',
   ],
   Chinese: [
     '请勿翻译。',
