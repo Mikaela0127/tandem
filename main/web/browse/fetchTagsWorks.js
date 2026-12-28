@@ -1,4 +1,4 @@
-import { extractPaginationInfo, listOnPage } from './fetchWorks';
+import { extractPaginationInfo, fetchFilteredWorks, listOnPage } from './fetchWorks';
 import getUrl from '../requestManager';
 import { tagAddress, tagInAddress } from '../other/tagAddress';
 import { forLog } from '../hideFromLog';
@@ -102,12 +102,17 @@ const tagOfPage = doc =>
     doc.getElementById('main')?.getElementsByTagName('h2')[0]?.getElementsByTagName('a')[0]?.getAttribute('href'),
   );
 
+// AO3 has this class on its pages about a tag, a person or a collection, and on no list of works.
+const isAboutTag = doc => doc.getElementsByClassName('profile', false).length > 0;
+
 // AO3 finds a tag also without its capitals and accents, and then drops nothing.
 const plain = name => name.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
 
 /**
  * The works of a main tag. If AO3 has made it a synonym since, its page leads on to that of the new main tag
  * without any condition: that one is asked for once more, with them, and is the tag of the search from then on.
+ * If it is no synonym either, AO3 leads to its page about the tag, which has works too, whatever was asked for: then
+ * it is searched for by its name, as if it had been tapped now (runTagSearch).
  */
 export async function fetchTagWorks(tagName, filters = {}, page = 1) {
   if (!tagName) {
@@ -126,6 +131,10 @@ export async function fetchTagWorks(tagName, filters = {}, page = 1) {
     if (mainTag && plain(mainTag) !== plain(tagName)) {
       moveTag(tagName, mainTag);
       list = await listOf(mainTag);
+    } else if (!mainTag && isAboutTag(list.doc)) {
+      moveTag(tagName, null);
+      const names = [tagName, filters['work_search[freeform_names]']].filter(Boolean).join(',');
+      return fetchFilteredWorks({ ...filters, 'work_search[freeform_names]': names }, page);
     }
     const { works, hasMore, doc } = list;
     const paginationInfo = extractPaginationInfo(doc);

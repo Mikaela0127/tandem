@@ -57,16 +57,19 @@ describe.each([1, 2])('page %i', page => {
 });
 
 // AO3 leads from the works of a synonym to those of its main tag, and drops the whole query on the way.
-describe('the tag of a search that AO3 has made a synonym since', () => {
+describe('the tag of a search that is no main tag any more', () => {
   const CONDITIONS = { title: 'tea', wordCount: '>1' };
   const link = (name, words = name) => `<a class="tag" href="/tags/${name}">${words}</a>`;
+  const work = id =>
+    `<li id="work_${id}" class="work blurb group"><h4 class="heading"><a href="/works/${id}">Tea</a></h4>
+      <h5 class="fandoms heading">${link('Another')}</h5></li>`;
   const worksIn = (tag, id) =>
-    `<html><body><div id="main"><h2 class="heading">1 - 20 of 1,234 Works in ${tag}</h2><ol class="work index group">
-      <li id="work_${id}" class="work blurb group"><h4 class="heading"><a href="/works/${id}">Tea</a></h4>
-        <h5 class="fandoms heading">${link('Another')}</h5></li></ol></div></body></html>`;
-  const search = async (tag, page = 1) => {
-    runSearch({ ...CONDITIONS, canonicalTagName: tag });
-    const { tagName, filters } = toSearch({ ...CONDITIONS, canonicalTagName: tag }, page);
+    `<html><body><div id="main"><h2 class="heading">1 - 20 of 1,234 Works in ${tag}</h2>
+      <ol class="work index group">${work(id)}</ol></div></body></html>`;
+  const search = async (tag, page = 1, more = {}) => {
+    const form = { ...CONDITIONS, ...more, canonicalTagName: tag };
+    runSearch(form);
+    const { tagName, filters } = toSearch(form, page);
     getUrl.mockClear();
     return { filters, found: await fetchTagWorks(tagName, filters, page) };
   };
@@ -91,6 +94,28 @@ describe('the tag of a search that AO3 has made a synonym since', () => {
     await expect(search('Old name')).rejects.toThrow('offline');
     expect(useSearch().form.canonicalTagName).toBe('Main');
     error.mockRestore();
+  });
+
+  // AO3 then leads to its page about the tag, which has works too, whatever was asked for.
+  test.each([1, 3])('is searched for by its name, with every condition, if it is no synonym: page %i', async page => {
+    getUrl.mockResolvedValueOnce(`<html><body><div id="main" class="tags-show region" role="main">
+      <div class="tag home profile"><div class="primary header module"><h2 class="heading">A/B &amp; C</h2></div>
+        <p>This tag belongs to the Additional Tags Category.</p>
+        <p>This tag has not been marked common and can't be filtered on (yet).</p>
+        <div class="work listbox group"><h3 class="heading">Works which have used it as a tag:</h3>
+          <ul class="index group">${work(1)}</ul></div></div></div></body></html>`);
+    getUrl.mockResolvedValueOnce(`<html><body><div id="main"><h2 class="heading">Search Results</h2>
+      <ol class="work index group">${work(2)}</ol></div></body></html>`);
+    const { filters, found } = await search('A/B & C', page, { additionalTags: ['Milk'] });
+    expect(getUrl).toHaveBeenCalledTimes(2);
+    const byName = { ...filters, 'work_search[freeform_names]': 'A/B & C,Milk' };
+    expect(asked()).toEqual({
+      path: 'https://archiveofourown.org/works/search',
+      conditions: conditions(byName, page),
+    });
+    expect(found.works.map(({ id }) => id)).toEqual(['2']);
+    // The next page asks for the same.
+    expect(toSearch(useSearch().form, page)).toEqual({ tagName: null, filters: byName });
   });
 
   test.each([

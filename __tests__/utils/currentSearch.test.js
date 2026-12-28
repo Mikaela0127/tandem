@@ -175,7 +175,7 @@ describe('who changes what', () => {
   });
 });
 
-describe('a tag that AO3 has made a synonym', () => {
+describe('a tag that is no main tag any more', () => {
   test('gives way to its main tag everywhere, without another search', () => {
     const search = load();
     search.runSearch({ title: 'A', canonicalTagName: 'B', typed: 'b' });
@@ -197,6 +197,21 @@ describe('a tag that AO3 has made a synonym', () => {
     jest.runAllTimers();
     expect(search.applied()).toEqual(form({ canonicalTagName: 'B | D' }));
     expect(mockStored.preset).toEqual(search.applied());
+  });
+
+  test('is one of the tags asked for by name if it is no synonym either, and the typed words stay with it', () => {
+    const search = load();
+    search.runSearch({ title: 'A', canonicalTagName: 'B', additionalTags: ['C'], typed: 'b' });
+    search.editDraft({ creator: 'D' });
+    search.moveTag('B', null);
+    const moved = { title: 'A', additionalTags: ['B', 'C'], typed: 'b' };
+    expect(search.applied()).toEqual(form(moved));
+    expect(search.draft().form).toEqual(form({ ...moved, creator: 'D' }));
+    expect(mockStored.preset).toEqual(form(moved));
+    search.remove('title');
+    expect(search.applied().typed).toBe('b');
+    search.remove('additionalTags');
+    expect(search.applied()).toEqual(form({ additionalTags: ['C'] }));
   });
 
   test('says nothing about a search that has come since', () => {

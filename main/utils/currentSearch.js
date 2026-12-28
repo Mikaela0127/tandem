@@ -7,7 +7,7 @@ import i18n from 'i18next';
 import { getTempPreset, setTempPreset } from '../storage/jsonSearches';
 import { RateLimitedError } from '../web/ao3Pace';
 import { checkTagCanonical } from '../web/other/tagUtils';
-import { EMPTY_FORM, normalizeForm, searchesFor, tagForm, typedAfter, withTypedTags } from './searchForm';
+import { EMPTY_FORM, normalizeForm, searchesFor, tagForm, tagList, typedAfter, withTypedTags } from './searchForm';
 import { IS_TABLET } from './tablet';
 
 // How long the reader can take away further conditions before AO3 is asked again.
@@ -126,11 +126,16 @@ export function removeCondition({ remove }) {
 }
 
 /**
- * AO3 has made the tag `from` a synonym of `to`: the search and the form go on with that one. This is no new
- * search, the works are on their way already.
+ * AO3 has made the tag `from` a synonym of `to`: the search and the form go on with that one. Without `to` it is no
+ * main tag any more, and they ask for it by its name. This is no new search, the works are on their way already.
  */
 export function moveTag(from, to) {
-  const moved = form => (form.canonicalTagName === from ? { ...form, canonicalTagName: to } : form);
+  const moved = form => {
+    if (form.canonicalTagName !== from) return form;
+    if (to) return { ...form, canonicalTagName: to };
+    // The first one: the words of the search box go with that (typedAfter).
+    return { ...form, canonicalTagName: null, additionalTags: tagList([from, ...form.additionalTags]) };
+  };
   const form = moved(search.form);
   if (form !== search.form) setTempPreset({ timestamp: Date.now(), preset: form });
   change({ ...search, form }, { ...draft, form: moved(draft.form) });
