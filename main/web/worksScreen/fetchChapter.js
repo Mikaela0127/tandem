@@ -4,11 +4,13 @@ import { readerTheme } from '../../reader/papers';
 import { loadedReaderSettings } from '../../reader/readerSettings';
 import { fontWait, pageTypeCss, typeStyles } from '../../reader/typeCss';
 import { getDownloaded, isDownloaded } from '../../downloads/Downloader';
+import { looksSignedIn } from '../account/staleLogin';
 import getUrl from '../requestManager';
 import { hidesCreatorStyles, noteCreatorStyles } from './creatorStyles';
 import { fetchChapters } from './fetchChapters';
 import { readOnce } from './readOnce';
 import { closeColumns, escapeStyleText, sanitizeStoredHtml, serializeElement } from './serializeHtml';
+import { linkSeriesAsReader } from './seriesLinks';
 
 let DomParser = require('react-native-html-parser').DOMParser;
 
@@ -20,6 +22,7 @@ export async function fetchChapter(workId, chapterId, noWebview = false, signal)
   // With the session AO3 follows the account by itself; a guest has to say it.
   const guestStyle = noWebview && (await hidesCreatorStyles()) ? '&style=disable' : '';
 
+  let guestsPage;
   // Without an id: from the work's own page.
   const load = async id => {
     const url = `https://archiveofourown.org/works/${workId}${id ? `/chapters/${id}` : ''}?view_adult=true`;
@@ -27,7 +30,12 @@ export async function fetchChapter(workId, chapterId, noWebview = false, signal)
     // Without an id a guest is given the whole work (quietWork.js): with a second chapter that is too much.
     const guest = {
       url: `${url}${id ? '' : '&view_full_work=true'}${guestStyle}`,
-      isEnough: html => (!!id || ONE_POSTED.test(html)) && !!read(html)?.getElementById('workskin'),
+      isEnough: html => {
+        const isEnough = (!!id || ONE_POSTED.test(html)) && !!read(html)?.getElementById('workskin');
+        // On iOS it can be the reader's all the same (requestManager.js).
+        if (isEnough && !looksSignedIn(html)) guestsPage = read(html);
+        return isEnough;
+      },
     };
     const html = await getUrl(url, noWebview, { bulk: noWebview, signal, guest });
     if (!noWebview) await noteCreatorStyles(html);
@@ -62,6 +70,8 @@ export async function fetchChapter(workId, chapterId, noWebview = false, signal)
     console.log('No chapter content found');
     return null;
   }
+
+  if (doc === guestsPage) await linkSeriesAsReader(doc, workId, signal);
 
   let cssStyles = '';
 
