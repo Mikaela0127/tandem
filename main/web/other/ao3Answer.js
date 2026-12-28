@@ -35,6 +35,8 @@ function noticesOn(html) {
 
 /** What AO3 has to say against something, at the top of the page it leads to, or ''. */
 export const errorOn = html => noticeIn(noticesOn(html), 'error');
+/** What it has done, as it says in the same place, or ''. */
+export const noticeOn = html => noticeIn(noticesOn(html), 'notice');
 
 /** Why AO3 has not done what only an account can do, or null where its page does not say. */
 export function refusalOn(html) {

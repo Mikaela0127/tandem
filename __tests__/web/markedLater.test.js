@@ -17,11 +17,13 @@ const PAGE = button('/users/logout', 'ANOTHER') + button('/works/7/mark_for_late
 const answer = (notices, link = '<a href="/users/logout">Log Out</a>') =>
   `<body>${link}<div id="main" class="works-show region" role="main">${notices}<div class="flash"></div><div id="workskin">A text.</div></div></body>`;
 const ADDED = '<div class="flash notice">This work was added to your <a href="/users/someone/readings?show=to-read">Marked for Later list</a>.</div>';
-const answered = (html, page = PAGE) => {
+// It leads back to the work, and from there to a chapter.
+const BACK = 'https://archiveofourown.org/works/7/chapters/11';
+const answered = (html, page = PAGE, url = BACK) => {
   pacedFetch.mockReset();
   pacedFetch
     .mockResolvedValueOnce({ ok: true, status: 200, text: async () => page })
-    .mockResolvedValueOnce({ ok: true, status: 200, text: async () => html });
+    .mockResolvedValueOnce({ ok: true, status: 200, url, text: async () => html });
   return markForLater({ id: 7 });
 };
 
@@ -44,6 +46,25 @@ test('is done where AO3 says so, and where it says nothing', async () => {
   expect(await answered(answer(''))).toBe(true);
   // Words of the author, in a box like AO3's own.
   expect(await answered(answer('').replace('A text.', '<div class="flash error">You have been suspended.</div>'))).toBe(true);
+});
+
+test('is done where AO3 says so on another page than that of the work', async () => {
+  expect(await answered(answer(ADDED), PAGE, 'https://archiveofourown.org/')).toBe(true);
+});
+
+// AO3 does nothing for a form that is not of the session, and the page that says so has status 200 like any other.
+test.each([
+  ['that the session has expired', answer('').replace('A text.', '<h2 class="heading">Session Expired</h2>'), 'https://archiveofourown.org/auth_error',
+    'No page of the work after a mark for later'],
+  ['something of a Wi-Fi network, at the address that was asked', '<h1>Welcome to the hotel</h1>', 'https://archiveofourown.org/works/7/mark_for_later',
+    'ao3_page_unknown'],
+  ['something of a Wi-Fi network, at an address of its own', '<h1>Welcome to the hotel</h1>', 'https://hotel.example/?to=https://archiveofourown.org/works/7/mark_for_later',
+    'ao3_page_unknown'],
+])('is not done where another page says %s', async (_name, html, url, says) => {
+  const error = await answered(html, PAGE, url).catch(e => e);
+  expect(error).toBeInstanceOf(Error);
+  expect(error).not.toBeInstanceOf(Ao3Refusal);
+  expect(error.message).toBe(says);
 });
 
 test("what AO3 has refused is not done, and AO3's words say why", async () => {

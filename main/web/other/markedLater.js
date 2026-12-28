@@ -6,7 +6,7 @@ import getUrl from '../requestManager';
 import { AO3_USER_AGENT } from '../userAgent';
 import { isCFChallenge, refusalKind } from '../cloudflare';
 import { pacedFetch } from '../pacedFetch';
-import { Ao3Refusal, refusalOn } from './ao3Answer';
+import { Ao3Refusal, noticeOn, refusalOn } from './ao3Answer';
 import { forLog } from '../hideFromLog';
 
 let DomParser = require('react-native-html-parser').DOMParser;
@@ -29,10 +29,12 @@ function formTo(html, workId, action) {
   return doc?.getElementsByTagName('form')[0] ?? null;
 }
 
+// Cloudflare, or the network that the phone is in, can answer in the place of AO3, with any status.
+const isFromAo3 = html => html.includes('id="main"');
+
 // Why there is no form to send, from the answer that came for the page of the work.
 async function whyNoForm({ ok, status, headers }, html, workId) {
-  // Cloudflare, or the network that the phone is in, can answer in the place of AO3, with any status.
-  const fromAo3 = html.includes('id="main"');
+  const fromAo3 = isFromAo3(html);
   if (!fromAo3) {
     // The body has been read already.
     const kind = await refusalKind({ status, headers, text: async () => html });
@@ -102,8 +104,15 @@ export async function markForLater(work) {
       );
     }
     // A suspended reader is led to a page that says so, and that page is ok as well.
-    const refusal = refusalOn(await response.text());
+    const answer = await response.text();
+    const refusal = refusalOn(answer);
     if (refusal) throw refusal;
+    // AO3 leads back to the work, or says on another page what it has done. A page that came in place of AO3's can have
+    // the address of the request itself.
+    const isBack = response.url?.includes(`/works/${workId}`) && !response.url.includes('/mark_for_later');
+    if (!isBack && !noticeOn(answer)) {
+      throw new Error(isFromAo3(answer) ? 'No page of the work after a mark for later' : i18n.t('ao3_page_unknown'));
+    }
 
     console.log('Marked for later successfully!');
     return true;
