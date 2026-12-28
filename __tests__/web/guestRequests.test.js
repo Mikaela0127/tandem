@@ -478,6 +478,57 @@ describe.each(['android', 'ios'])('on %s', platform => {
     expect(await library()).toEqual(before);
   });
 
+  // At the address of a work AO3 gives such an account all of it, and a long one does not come in time.
+  describe('a very long work for an account that sees whole works', () => {
+    const NOW = { ...WORK, chapters: chapters(71, 72).map(ch => ({ ...ch, title: LONG })) };
+    const names = async () => (await library()).chapters.map(({ name }) => name);
+    const isTooLong = (who, address) => (address.startsWith('/works/7?') ? tooSlow(address) : undefined);
+    const [ALL_NAMES, SECOND_NAME] = [[`1. ${LONG}`, `2. ${LONG}`], `2. ${LONG}`];
+
+    test('for members has its new chapters after a check', async () => {
+      await start({ work: { ...NOW, membersOnly: true }, account: { wholeWork: true } });
+      await openWork();
+      ao3.instead = isTooLong;
+      ao3.work = { ...NOW, membersOnly: true, chapters: [...NOW.chapters, ...chapters(73)] };
+      await update();
+      ao3.sinceThen();
+      // By now it is known that the work is one for members.
+      ao3.work = { ...ao3.work, chapters: [...ao3.work.chapters, ...chapters(74)] };
+      expect(await update()).toMatchObject({ currentChapter: 4 });
+      expect(ao3.sinceThen().asked).toEqual([AS_READER, INDEX_AS_READER, asReader(FIRST)]);
+      expect(await names()).toEqual([...ALL_NAMES, '3. Chapter 3', '4. Chapter 4']);
+    });
+
+    test('has them, too, where the author has put one before the first', async () => {
+      await start({ work: NOW, account: { wholeWork: true } });
+      await openWork();
+      ao3.instead = isTooLong;
+      ao3.work = { ...NOW, chapters: [...chapters(70), ...NOW.chapters] };
+      expect(await update()).toMatchObject({ currentChapter: 3, description: 'What it is about.' });
+      expect(ao3.sinceThen().asked).toEqual([FIRST, AS_READER, INDEX_AS_READER, 'session /works/7/chapters/70?view_adult=true']);
+      expect((await library()).chapters.map(({ id }) => id)).toEqual([70, 71, 72]);
+    });
+
+    test('for members that was added from a list has its chapters after a check', async () => {
+      await start({ work: { ...NOW, membersOnly: true }, account: { wholeWork: true } });
+      await addFromList(2);
+      ao3.instead = isTooLong;
+      expect((await update()).chapters.map(({ id }) => id)).toEqual([71, 72]);
+      expect(ao3.sinceThen().asked).toEqual([INDEX, AS_READER, INDEX_AS_READER, asReader(FIRST)]);
+    });
+
+    test('does not cost more where AO3 answers with an error', async () => {
+      await start({ work: { ...NOW, membersOnly: true }, account: { wholeWork: true } });
+      await openWork();
+      await update();
+      ao3.sinceThen();
+      const error = refused(503, '<h1>Busy</h1>');
+      ao3.instead = () => error;
+      await expect(update()).rejects.toBe(error);
+      expect(ao3.sinceThen().asked).toEqual([AS_READER]);
+    });
+  });
+
   // On iOS a work for members came as the reader's already.
   test.each([
     ['with a new last chapter, by the index, without a visit', WORK, { chapters: chapters(71, 72, 73), planned: 3 }, [FIRST, INDEX_AS_READER], 0],

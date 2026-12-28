@@ -51,6 +51,16 @@ export async function fetchWorkQuietly(workId, stored, read, isOvertaken) {
     return getUrl(url, true, { guest: { url: address, isEnough: keepIfEnough } });
   };
 
+  // The index with the session: no visit.
+  const readersIndex = async () => readIndex(await getUrl(`${WORKS}/${workId}/navigate?view_adult=true`, true), workId);
+  // To an account that sees whole works AO3 gives all of the work at `url`, and a long one does not come in time.
+  const orFirstChapter = async error => {
+    if (error?.name !== 'TimeoutError' || error.request?.url !== url) throw error;
+    const [begins] = await readersIndex();
+    if (!begins) throw error;
+    return getUrl(`${WORKS}/${workId}/chapters/${begins.id}?view_adult=true`, true);
+  };
+
   const known = postedIn(stored);
   let [first] = ownIdsOf(stored);
 
@@ -88,12 +98,12 @@ export async function fetchWorkQuietly(workId, stored, read, isOvertaken) {
     const index = await ask(`${WORKS}/${workId}/navigate?view_adult=true`, page => {
       guestIndex = readIndex(page, workId);
       return guestIndex.length > 0 || isOvertaken();
-    });
+    }).catch(orFirstChapter);
     if (index !== guestsPage) return { html: index };
     if (isOvertaken()) return null;
     first = guestIndex[0].id;
   }
-  html ??= await ask(`${WORKS}/${workId}/chapters/${first}?view_adult=true`, isEnough);
+  html ??= await ask(`${WORKS}/${workId}/chapters/${first}?view_adult=true`, isEnough).catch(orFirstChapter);
   if (html !== guestsPage || isReadersFirst(html)) return { html };
   if (!showsAll(html)) return null;
 
@@ -106,11 +116,10 @@ export async function fetchWorkQuietly(workId, stored, read, isOvertaken) {
     const own = await getUrl(guestsAddress, true);
     if (!isComplete(read(own))) return { html: own };
   }
-  // With a new chapter, more can have come since: the index for the reader tells, without a visit.
+  // With a new chapter, more can have come since: the index for the reader tells.
   const { posted, planned } = read(html);
   if (known > 0 && posted > known && planned === posted && !looksSignedIn(html) && !isOvertaken()) {
-    const index = readIndex(await getUrl(`${WORKS}/${workId}/navigate?view_adult=true`, true), workId);
-    if (index.length !== posted) return { html: await getUrl(guestsAddress, true) };
+    if ((await readersIndex()).length !== posted) return { html: await getUrl(guestsAddress, true) };
   }
   return { html, isGuests: true, guestIndex };
 }
