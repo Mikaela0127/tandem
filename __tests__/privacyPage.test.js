@@ -17,6 +17,14 @@ test('what a logout leaves behind', () => {
   expect(page).toMatch(/\| The numbers of up to 1,000 works .*not revealed yet/);
 });
 
+// readerPrefs.ts, DownloadQueue.js, updater.js
+test('the lists of works in the key-value store', () => {
+  expect(page).toMatch(/\| Most app .*translation you have turned on/);
+  expect(page).toMatch(/\| Most app .*wait to be downloaded or could not be/);
+  expect(page).toMatch(/\| Most app .*did not find all chapters/);
+  expect(about('- **Translations:**')).toMatch(/turned on are kept too/);
+});
+
 // seriesLinks.js, quietWork.js
 test('what is asked for with the session although nobody opened it', () => {
   expect(about('**AO3.**')).toMatch(/the page of its series with your session/);
