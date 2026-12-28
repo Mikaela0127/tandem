@@ -398,7 +398,8 @@ const QuickActionsModal = ({
 
       <CategorySelectionModal
         visible={showCategoryModal}
-        categories={categories}
+        // Not shown before they are loaded, but drawn with the dialog.
+        categories={categories ?? []}
         onSelect={handleCategorySelect}
         onCancel={() => setShowCategoryModal(false)}
         theme={theme}
