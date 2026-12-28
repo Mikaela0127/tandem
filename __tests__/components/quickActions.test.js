@@ -178,3 +178,74 @@ test.each([
   act(() => dialog.unmount());
   console.error.mockRestore();
 });
+
+describe('"Add" that is tapped before the categories are loaded', () => {
+  const isIn = async () => true;
+  const isNotIn = async () => false;
+  let dialog;
+  let dao;
+  let load;
+
+  const show = isOpen => (
+    <QuickActionsModal
+      isOpen={isOpen}
+      onClose={onClose}
+      work={{ id: '7', title: 'A Title' }}
+      theme={{}}
+      libraryDAO={dao}
+      workDAO={{ get: async () => ({ id: '7' }) }}
+    />
+  );
+  // Twice, as nothing happens at first.
+  const tapEarly = async (names, isInLibrary) => {
+    const reads = [];
+    AsyncStorage.getItem = () => new Promise(resolve => { reads.push(() => resolve(JSON.stringify(names))); });
+    load = () => act(async () => reads.forEach(read => read()));
+    dao = { isInLibrary, add: jest.fn(async () => {}), remove: jest.fn() };
+    act(() => { dialog = create(show(true)); });
+    const button = dialog.root
+      .findAllByType('TouchableOpacity')
+      .find(b => b.findAllByProps({ children: 'component_quick_actions_button_library_add' }).length);
+    jest.clearAllMocks();
+    await act(async () => {
+      button.props.onPress();
+      button.props.onPress();
+    });
+    expect(dao.add).not.toHaveBeenCalled();
+  };
+  const chooser = () => dialog.root.findByType('CategorySelectionModal').props;
+  afterEach(() => act(() => dialog.unmount()));
+
+  test('is done as soon as they are', async () => {
+    await tapEarly(['Default'], isNotIn);
+    await load();
+    expect(dao.add.mock.calls).toEqual([['7', 'Default']]);
+    expect(Toast.show.mock.calls).toEqual([[expect.objectContaining({ type: 'success' })]]);
+    expect(onClose).toHaveBeenCalledTimes(1);
+  });
+
+  test('asks for the category if there are several', async () => {
+    await tapEarly(['Default', 'Winter'], isNotIn);
+    expect(chooser().visible).toBe(false);
+    await load();
+    expect(chooser()).toMatchObject({ visible: true, categories: ['Default', 'Winter'] });
+    await act(async () => chooser().onSelect('Winter'));
+    expect(dao.add.mock.calls).toEqual([['7', 'Winter']]);
+  });
+
+  test('leaves a work alone that turns out to be in the library', async () => {
+    await tapEarly(['Default'], isIn);
+    await load();
+    expect(dao.add).not.toHaveBeenCalled();
+    expect(Alert.alert).not.toHaveBeenCalled();
+    expect(onClose).not.toHaveBeenCalled();
+  });
+
+  test.each([[false], [true]])('counts no more once the dialog is closed (it is open again by then: %s)', async isOpenAgain => {
+    await tapEarly(['Default', 'Winter'], isNotIn);
+    await act(async () => dialog.update(show(false)));
+    if (isOpenAgain) await act(async () => dialog.update(show(true)));
+    await load();
+    expect(chooser().visible).toBe(false);
+  });
+});
