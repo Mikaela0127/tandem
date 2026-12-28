@@ -521,9 +521,13 @@ const FR_NO =
 const FR_AUTHOR = /^\W*(?:refuse|n'a|ne )|\b(?:je|j|nous|on|mes|mon|ma|nos|notre|auteure?s?|autrice)\b/;
 // "Le roi a interdit …" is part of a story, too.
 const FR_FORBIDDEN = '(?<!\\b(?:pas|jamais|plus|a|ont|avait|avaient) )interdite?s?';
-// "La traduction du grimoire est interdite" is part of a story: after "du" and the like the work has to be named.
-const FR_OF_STORY = `(?! (?:(?:du|des|de (?:la|ce(?:s|t|tte)?|sa|son|ses|leurs?)|d'une?)\\b|de l')(?! ?(?:\\w+ ){0,3}?(?:${FR_WORK}|contenus?|os|ffs?|one[ -]?shots?|drabbles?|series?)\\b))`;
-const FR_AMID = amid('(?:er|ir|re)', 'traduire', 'et|ou|ni|sans');
+// "La traduction du grimoire est interdite" and "Interdit de lire, traduire ou copier le grimoire" are part of a story:
+// after "du", "le" and the like the work has to be named.
+const FR_NAMED = `(?:\\w+ ){0,3}?(?:${FR_WORK}|contenus?|os|ffs?|one[ -]?shots?|drabbles?|series?)\\b`;
+const FR_OF_STORY = `(?! (?:(?:du|des|de (?:la|ce(?:s|t|tte)?|sa|son|ses|leurs?)|d'une?)\\b|de l')(?! ?${FR_NAMED}))`;
+const FR_AMID =
+  amid('(?:er|ir|re)', 'traduire', 'et|ou|ni|sans') +
+  `(?!(?:(?:,| et| ou| ni)(?: de)? \\w+(?:er|ir|re)\\b){1,5} (?:(?:l[ae]s?|ces?|cet(?:te)?|sa|son|ses|leurs?) |l')(?!${FR_NAMED}|tout\\b|qu[ei]?\\b))`;
 // "… soient copiés, traduits ou repostés", "… que l'on copie, traduise ou reposte"
 const FR_AMID_THOSE = `(?:${amid('\\bsoi(?:en)?t .{0,60}', 'traduite?s?', 'et|ou|ni')}|${amid('\\bque .{0,60}', 'traduise', 'et|ou|ni')})`;
 
@@ -538,8 +542,11 @@ const ES_OBJECT = `(?=$|[^\\w ']| (?:${ES_MY_WORK}|(?:la|el|l[ao]s|ningun[ao]?)(
 // "La ley prohíbe …", "El rey ha prohibido …" and "En este reino se prohíbe …" tell of the world of a story.
 const ES_FORBIDDEN = "(?<!\\b(?:(?:no|nunca|jamas|tampoco)(?: \\w+)?|ha|han|habia|habian) )(?:prohib(?:id[oa]s?|o)|(?<=(?:^|[^\\w '] ?|\\b(?:y|tambien) ))se prohiben?)";
 // The same. "Esta" counts only after "de": "La traducción está prohibida" has one, too.
-const ES_OF_STORY = `(?! (?:del|de (?:l[ao]s?|es(?:t?[ae]s?|t?os)|sus?|un[ao]?s?)|el|l[ao]s?|es[ae]s?|est?os|estas)\\b(?! (?:\\w+ ){0,3}?(?:${ES_WORK}|contenidos?|ffs?|one[ -]?shots?|drabbles?|series?)\\b))`;
-const ES_AMID = amid('[aei]r(?:l[ao]s?)?', 'traducir(?:l[ao]s?)?', 'y|o|u|ni|sin|a otr[oa]s?');
+const ES_NAMED = `(?:\\w+ ){0,3}?(?:${ES_WORK}|contenidos?|ffs?|one[ -]?shots?|drabbles?|series?)\\b`;
+const ES_OF_STORY = `(?! (?:del|de (?:l[ao]s?|es(?:t?[ae]s?|t?os)|sus?|un[ao]?s?)|el|l[ao]s?|es[ae]s?|est?os|estas)\\b(?! ${ES_NAMED}))`;
+const ES_AMID =
+  amid('[aei]r(?:l[ao]s?)?', 'traducir(?:l[ao]s?)?', 'y|o|u|ni|sin|a otr[oa]s?') +
+  `(?!(?:(?:,| y| o| u| ni) \\w+[aei]r(?:l[ao]s?|se)?\\b){1,5} (?:el|l[ao]s?|es[ae]s?|est[aeo]s?|sus?) (?!${ES_NAMED}|que\\b))`;
 const ES_AMID_THOSE = `(?:${amid('\\bsean? .{0,60}', 'traducid[ao]s?', 'y|o|u|ni')}|${amid('\\bque .{0,60}', 'traduzcan?', 'y|o|u|ni')})`;
 const ES_NO = 'no (?:les |le )?(?:autorizo|permito|consiento|acepto|quiero que|doy (?:mi )?(?:permiso|autorizacion|consentimiento))';
 
@@ -642,8 +649,10 @@ const RU_AI =
   '(?<![а-яa-z])(?:ии|ai|нейросет(?:ь|и|ей|ям|ями|ях|ью)|нейронк[а-я]+|искусственн[а-я]+ интеллект[а-я]*|машинн[а-я]+ обучени[а-я]+|chatgpt|чат ?-?gpt|чатгпт)(?![а-яa-z])';
 const RU_MY = /обуч|скарм|корм|загруж|(?<![а-я])мо(?:и|й|ю|я|е|их|его|ей|ими)(?![а-я])|текст|(?<!на )работ/;
 const RU_NO = '(?:(?<!не )(?:запрещаю|запрещен[оыа]?|запрещается|запрещаются|против)|не разреша(?:ю|ется)|не даю (?:разрешения|согласия)(?: на)?)';
-// "Запрещаю копировать, переводить и озвучивать можно"
-const RU_AMID = `${amid('(?:ть|ти|чь)', '(?:переводить|перевести)', 'и|или|без')}(?![^,.!?]*можно)`;
+// "Запрещаю копировать, переводить и озвучивать можно", and "Запрещено читать, переводить и копировать свитки"
+const RU_AMID =
+  amid('(?:ть|ти|чь)', '(?:переводить|перевести)', 'и|или|без') +
+  '(?![^,.!?]*можно)(?!(?:(?:,| и| или) [а-я]+(?:ть|ти|чь)(?![а-я])){1,5} (?!(?:[а-я]{1,3}|(?:где|куда|как|мо|наш|сво|эт|данн|люб|вс|част|глав|работ|фик|фанфик|текст|истори|произведени|материал|контент|полност|цел|чуж|друг|нейро)[а-я]*)(?![а-я]))[а-я])';
 
 const RU_REFUSED =
   '(?:(?:строго|категорически) )?(?:(?<!не )(?:запрещен[ыао]?|запрещается)|не разрешен[ыао]?|не разрешается|не допускается)(?![а-я])';

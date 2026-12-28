@@ -332,6 +332,8 @@ const ASKS: Record<string, string[]> = {
     'La traduction de ce one shot est interdite.',
     'La traduction de ces drabbles est interdite.',
     'La traduction d’une partie de cette histoire est interdite.',
+    'Il est interdit de copier, traduire ou publier ce que j’écris.',
+    'Il est interdit de copier, traduire, modifier ou reposter l’histoire.',
   ],
   Spanish: [
     'Por favor, no traducir ni resubir.',
@@ -364,6 +366,8 @@ const ASKS: Record<string, string[]> = {
     'Prohibida la traducción de este one shot.',
     'La traducción de estos drabbles está prohibida.',
     'Prohibida la traducción de una parte de esta historia.',
+    'Prohibido copiar, traducir o resubir lo que escribo.',
+    'Prohibido copiar, traducir, adaptar o resubir los capítulos.',
   ],
   Russian: [
     'Пожалуйста, не переводите мои работы.',
@@ -385,6 +389,8 @@ const ASKS: Record<string, string[]> = {
     'Перевод моих работ запрещён.',
     'Не использовать мои тексты для обучения Ai.',
     'Запрещаю копировать, переводить и публиковать мои работы.',
+    'Запрещено копировать, переводить, озвучивать и выкладывать где-либо.',
+    'Запрещаю копировать, переводить и публиковать любые мои работы.',
   ],
   German: [
     'Bitte nicht übersetzen.',
@@ -850,6 +856,8 @@ const ASKS_NOTHING: Record<string, string[]> = {
     'La traduction de ces runes est interdite.',
     'La traduction de son journal est interdite.',
     'La traduction d’un sort est interdite.',
+    'Il est interdit de lire, traduire ou copier le grimoire.',
+    'Harry a interdiction de lire, traduire ou montrer ce journal.',
   ],
   Spanish: [
     'Traducción autorizada.',
@@ -894,6 +902,8 @@ const ASKS_NOTHING: Record<string, string[]> = {
     'La traducción de su diario está prohibida.',
     'La traducción de un hechizo está prohibida.',
     'El rey ha prohibido traducir los textos antiguos.',
+    'Está prohibido leer, traducir o copiar el grimorio.',
+    'No está permitido tocar, traducir o llevarse los pergaminos.',
   ],
   Russian: [
     'Разрешение на перевод получено.',
@@ -919,6 +929,8 @@ const ASKS_NOTHING: Record<string, string[]> = {
     'Запрещаю использовать перевод без разрешения.',
     'В мире, где переводы запрещены, двое пишут друг другу.',
     'Запрещаю копировать, переводить и озвучивать можно.',
+    'Запрещено читать, переводить и копировать свитки.',
+    'Не разрешается читать, переводить или выносить древние книги.',
   ],
   German: [
     'Aus dem Englischen übersetzt.',
