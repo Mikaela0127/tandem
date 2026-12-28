@@ -17,6 +17,11 @@ test('what a logout leaves behind', () => {
   expect(page).toMatch(/\| The numbers of up to 1,000 works .*not revealed yet/);
 });
 
+// seriesLinks.js
+test('what is asked for with the session although nobody opened it', () => {
+  expect(about('**AO3.**')).toMatch(/the page of its series with your session/);
+});
+
 // linesOfLog.test.js watches over the lines themselves.
 test('what the log of the device holds', () => {
   expect(about('Logs:')).toMatch(/leave out addresses, searches, titles and names/);
