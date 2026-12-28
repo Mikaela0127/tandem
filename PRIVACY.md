@@ -20,7 +20,7 @@ runs, and the page is a bug.
 | The numbers of up to 1,000 works that AO3 shows to logged-in readers only, so that the app asks for them with your session at once, and of up to 1,000 works that are not revealed yet, so that it does not ask for them with your session at every check | The app's key-value store (AsyncStorage); part of a backup |
 | Whether your AO3 account hides creators' styles, warnings or additional tags, so that downloads and the library check leave them out too | The app's key-value store (AsyncStorage); part of a backup |
 | The keys of your translation providers | The iOS Keychain or the Android Keystore, for this device only; on iOS they are not synced through iCloud Keychain. On a Mac, the item "Tandem" in the login keychain: it is not synced either, and macOS gives it to no other app without asking you |
-| Your AO3 login: the session, your user name and the time of your last login, and your password only if you ask the app to remember it (then protected by your device's biometrics or passcode) | The iOS Keychain or the Android Keystore; on a Mac, the same item in the login keychain |
+| Your AO3 login: the session, your user name and about when AO3 last showed you a page as logged in, and your password only if you ask the app to remember it (then protected by your device's biometrics or passcode) | The iOS Keychain or the Android Keystore; on a Mac, the same item in the login keychain |
 | AO3's session cookies | The system cookie store used by the app's requests |
 | Pictures the app has shown, and the AO3 pages you open while AO3 checks its visitors for bots | The app's cache folder. On iOS and on a Mac those pages hold the session cookie too, so the app deletes them when you leave it (on a Mac, when you hide, minimize or quit it), or at the latest when it next starts |
 
@@ -60,11 +60,12 @@ are logged in they carry your AO3 session. Checks for new chapters, and chapters
 to download or translate them, go out without it where they can: with it, AO3 would list
 the work in your history there as if you had just opened it. They carry the session only
 if AO3 does not show everyone the work, or not all of it, to make sure when a work seems
-to be complete, and while AO3 checks its visitors for bots.
+to be complete, while AO3 checks its visitors for bots, and, on iOS and on a Mac, when AO3
+leads on to another page, as it does from a deleted chapter.
 With the last chapter of a work the app also asks for the page of its series with your
 session: only there does AO3 name the parts that are for logged-in readers. That page does
-not count in your history. AO3's own privacy policy applies. Images and other media that a
-work embeds load from wherever their author hosts them.
+not count in your history. AO3's own privacy policy applies. Images and other media in a
+work, and images in comments and profiles, load from wherever they are hosted.
 
 **The translation provider you choose.** When you translate with an account provider
 (for example Cloudflare, Groq, Microsoft, OpenAI, Anthropic, DeepSeek or a custom
@@ -79,8 +80,8 @@ address you entered), the app sends, directly from your device to that provider:
   for that work alone;
 - a comment, when you tap "Translate this comment" under it: its text, without the
   commenter's name;
-- with a chapter's text, a little context about the work: its title, its rating and its
-  relationship tags;
+- with a chapter's text, a little context: the work's title, rating and relationship tags,
+  and up to two paragraphs that come before that text, with their translations;
 - the glossary entries that occur in that text, and the extra instructions and extra
   headers you entered for that provider;
 - your key for that provider, which is sent only to the address it was saved with.
@@ -139,7 +140,7 @@ button), as with the original text.
 - **Provider keys:** removing a provider configuration deletes its key.
 - **Glossaries:** each glossary's screen has **Delete the glossary**.
 - **AO3 login:** logging out (More > Account) deletes the session, the cookies, the
-  saved user name and password, and the time of your last login. The lists of works that
+  saved user name and password, and the time stored with them. The lists of works that
   AO3 shows to logged-in readers only, and of works that are not revealed yet, stay; they
   hold nothing but their numbers, and the next login empties the second one. The note
   whether that account hides creators' styles, warnings or additional tags stays, too.
@@ -148,15 +149,16 @@ button), as with the original text.
   kudos history, **Clear unused cache** (More > Data and storage) then removes those too.
 - **Downloads and stored works:** More > Data and storage deletes all downloads and
   clears stored works that are in neither your library nor your reading or kudos history.
+  The names of their tags stay in the database, without the works they were on.
 - **Everything:** delete the app, or on Android clear its storage in the system's app
   settings. This removes both databases, the settings, the downloads, the font file and
   ML Kit's language models. On a Mac it removes none of this; see below.
   - On iOS, the system can keep Keychain items after an app is deleted. Tandem deletes
     leftover provider keys the first time it starts after a reinstall. To remove a
     saved AO3 login, log out before deleting the app.
-  - On Android, backup files you created are ordinary files outside the app; delete
-    them like any other file. On iOS the app keeps no backup file of its own: a backup
-    is wherever you saved or sent it from the share sheet.
+  - On Android, backups and works you saved as files (EPUB, PDF and so on) are ordinary
+    files outside the app; delete them like any other file. On iOS the app keeps no backup
+    file of its own: a backup is wherever you saved or sent it from the share sheet.
   - On a Mac, moving the app to the Trash leaves its data. Quit Tandem, then delete the
     folder `~/Library/Containers/io.github.mikaela0127.tandem` in the Finder and, in the
     Keychain Access app, the item "Tandem" in the login keychain, which holds your provider
