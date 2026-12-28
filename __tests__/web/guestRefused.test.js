@@ -30,7 +30,7 @@ jest.mock('../../main/storage/dbPath', () => ({ databasePath: name => `/db/${nam
 jest.mock('../../main/storage/jsonSettings', () => ({ getJsonSettings: async () => ({}) }));
 jest.mock('../../main/storage/onlyChapter', () => ({ keepOnlyChapter: async () => {} }));
 jest.mock('../../main/downloads/DownloadManager', () => ({ processQueue: () => {} }));
-jest.mock('../../main/web/WebviewFetcher', () => ({}));
+jest.mock('../../main/web/WebviewFetcher', () => ({ fetchViaWebView: async url => mockPhone.ao3.webView(url) }));
 jest.mock('../../main/storage/Credentials', () => ({
   getLastLogin: async () => new Date().toISOString(),
   setLastLogin: async () => {},
@@ -124,6 +124,42 @@ describe('a status that can be an outage or a block', () => {
     for (const asked of [BOTH, [FIRST]]) {
       await update();
       expect(ao3.sinceThen().asked).toEqual(asked);
+    }
+  });
+});
+
+// The reader's own pages then come through the WebView for an hour, which has room for the check.
+describe('a status that can be an outage or a block, on a page that the reader has opened,', () => {
+  const page = () => app.fetchWork('7', app.works, app.chapters, true, false, false, { rethrow: true });
+  beforeEach(async () => {
+    await start();
+    await openWork();
+    const seen = await ao3.get('https://archiveofourown.org/works/7?view_adult=true', { credentials: 'include' }).text();
+    ao3.webView = jest.fn(async () => seen);
+    ao3.instead = () => refused(525);
+    await page();
+    ao3.sinceThen();
+    ao3.instead = () => undefined;
+  });
+
+  test('says nothing about guests: what the app asks for by itself leaves no visit', async () => {
+    const now = Date.now();
+    for (const later of [0, HOUR / 2, HOUR - 1, HOUR + 1]) {
+      Date.now.mockReturnValue(now + later);
+      await update();
+      expect(ao3.sinceThen()).toEqual({ asked: [FIRST], visits: 0 });
+    }
+    // The next page of the reader's comes through the WebView all the same.
+    Date.now.mockReturnValue(now);
+    await page();
+    expect(ao3.webView).toHaveBeenCalledTimes(2);
+  });
+
+  test('is a block if guests get it, too: the reader still gets the page', async () => {
+    ao3.instead = who => (who === 'guest' ? refused(525) : undefined);
+    for (const asked of [[FIRST, AS_READER], [FIRST, AS_READER], [AS_READER]]) {
+      await expect(update()).resolves.toMatchObject({ title: 'A Title' });
+      expect(ao3.sinceThen()).toEqual({ asked, visits: 1 });
     }
   });
 });

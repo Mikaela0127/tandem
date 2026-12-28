@@ -806,7 +806,7 @@ describe('the pause and the bot check', () => {
   });
 
   test('while the check is on, requests go out as before', async () => {
-    mockPhone.storage.set('cf_domains', JSON.stringify({ 'archiveofourown.org': Date.now() + HOUR }));
+    mockPhone.storage.set('cf_domains', JSON.stringify({ 'archiveofourown.org': Date.now() + 24 * HOUR }));
     await update();
     expect(ao3.sinceThen()).toEqual({ asked: [AS_READER], visits: 1 });
     mockPhone.storage.set('cf_domains', 'not to be read');

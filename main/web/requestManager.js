@@ -44,6 +44,12 @@ async function isCFMode(domain) {
   return true;
 }
 
+// Whether what turned the mode on was a check. After a status that may have been an outage it is never on for longer
+// than CF_MODE_UNCLEAR; the last hour of the other one counts as such, too.
+async function isCheckCertain(domain) {
+  return (await getCFMap())[domain] - Date.now() > CF_MODE_UNCLEAR;
+}
+
 async function enableCFMode(domain, duration = CF_MODE_DURATION) {
   const map = await getCFMap();
   map[domain] = Date.now() + duration;
@@ -179,7 +185,8 @@ async function guestFirst(url, guest, askAsReader) {
     await noteReadersOf(workId, page.html);
     return page;
   };
-  const isStopped = Date.now() < guestsStoppedUntil || (await isCFMode(AO3_HOST).catch(() => true));
+  // An outage says nothing about guests. If they are stopped after all, that costs one request.
+  const isStopped = Date.now() < guestsStoppedUntil || (await isCheckCertain(AO3_HOST).catch(() => true));
   if (isStopped || (await isForMembers(workId))) return withSession();
 
   const { html, refusal } = await fetchAsGuest(guest.url);
