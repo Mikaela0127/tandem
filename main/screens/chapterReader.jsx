@@ -59,7 +59,8 @@ import {
 import { PAGE_ROOM, typeCssJs } from '../reader/typeCss';
 import { useChapterEnd } from '../reader/useChapterEnd';
 import { usePageType } from '../reader/usePageType';
-import { normalizeAnchor } from '../storage/dao/ProgressDAO';
+import { idNow } from '../storage/chapterIds';
+import { normalizeAnchor, onProgressSaved } from '../storage/dao/ProgressDAO';
 // Tandem: bilingual translation (translation design 8).
 import { applyWordReplaceRules } from '../reader/wordRules';
 import { useChapterTranslation } from './translation/useChapterTranslation';
@@ -67,6 +68,8 @@ import { forLog } from '../web/hideFromLog';
 
 const PROGRESS_SAVE_DEBOUNCE = 1000;
 const TOP = { seg: 0, offset: 0 };
+// In movedInRef in place of a chapter: another reader of it has saved a newer place since.
+const OVERTAKEN = 'overtaken';
 // Between two new web views for a page whose process ends again and again.
 const PAGE_PAUSE = 10000;
 // Height of the bottom bar's first row, and of the second one that phones have.
@@ -167,7 +170,7 @@ const ChapterReader = ({
   // True once this chapter's saved position has been read from the database.
   const positionLoadedRef = useRef(false);
   const currentProgressRef = useRef(0);
-  // The chapter the reader has moved in since it was opened.
+  // The chapter the reader has moved in since it was opened, or OVERTAKEN.
   const movedInRef = useRef(null);
   const chapterKey = `${workId}:${chapterID}`;
   // The chapter that has stood in the window as a whole for a while: it cannot be scrolled.
@@ -229,6 +232,18 @@ const ChapterReader = ({
   }, [htmlContent]);
 
   const focused = useIsFocused();
+  // A link in the text can open another reader of this chapter over this one. What that one saves counts
+  // until somebody moves here again.
+  useEffect(
+    () =>
+      onProgressSaved(save => {
+        if (focused || `${save.workId}:${save.chapterID}` !== `${workId}:${idNow(chapterID)}`) return;
+        // This one's own last place, which was still waiting when it was covered.
+        if (save.progress === currentProgressRef.current) return;
+        movedInRef.current = OVERTAKEN;
+      }),
+    [focused, workId, chapterID],
+  );
   // Again when a page that lay over the reader is gone: incognito mode can be switched there.
   useEffect(() => {
     if (!focused) return;
@@ -669,6 +684,8 @@ const ChapterReader = ({
               if (leftAt) leftAt.current = { key: chapterKey, progress: read, anchor };
               break;
             }
+            // Only the text has changed here, and another reader of the chapter has gone on since.
+            if (data.moved === 'text' && movedInRef.current === OVERTAKEN) break;
             movedInRef.current = chapterKey;
             fitsRef.current = null;
             waitingSaveRef.current = () => progressDAO.set(workId, chapterID, read, anchor);

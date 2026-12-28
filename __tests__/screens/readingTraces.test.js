@@ -221,6 +221,9 @@ const switchOver = async (reader, on) => {
   await reader.again();
 };
 const place = () => everyTable().progress_entries;
+// As a visit to the page of the work stores its chapters.
+const store = async ids =>
+  new ChapterDAO(await database.open()).syncChaptersForWork('7', ids.map((id, i) => ({ id, workId: '7', number: i + 1, name: '', date: 1 })));
 
 test('incognito mode counts from the moment it is switched on, in the middle of a chapter', async () => {
   incognito(false);
@@ -283,6 +286,68 @@ test.each([[true], [false]])('back from a chapter that did not come, the one bef
   if (on) expect(everyTable()).toEqual(before);
 });
 
+// A link in the text leads to the page of the work, and "Continue" there opens the chapter in a second reader.
+describe('a reader that lies under another one of the same chapter', () => {
+  const cover = (reader, covered) => {
+    mockFocused = !covered;
+    return reader.again();
+  };
+  const wait = () => act(async () => { jest.advanceTimersByTime(5000); });
+  const quit = () => act(async () => mockQuit());
+  // What the other one saves.
+  const readToTheEnd = chapterID =>
+    act(async () => new ProgressDAO(await database.open()).set('7', chapterID, 1, { seg: 9, offset: 0.5 }));
+  const END = [{ chapterID: 71, progress: 1, anchor_seg: 9 }];
+  afterEach(() => { mockFocused = true; });
+
+  test.each([
+    ['', 71],
+    // It has another id by then.
+    [', also where it was the only chapter when it was opened', -7],
+  ])('does not write its older place over the newer one%s', async (_name, id) => {
+    incognito(false);
+    await store([id]);
+    const reader = await open([id]);
+    await moveIn(id);
+    await cover(reader, true);
+    await store([71, 72]);
+    await readToTheEnd(71);
+    await quit();
+    expect(place()).toMatchObject(END);
+    // The text is larger now, in a paragraph higher than the window. An iPhone tells so once the page is in front again.
+    const larger = () => say('scroll', id, { progress: 0.48, anchor: { seg: 3, offset: 0.02 }, moved: 'text' });
+    await larger();
+    await wait();
+    expect(place()).toMatchObject(END);
+    await cover(reader, false);
+    await larger();
+    await wait();
+    await quit();
+    expect(place()).toMatchObject(END);
+    // Whoever reads on there is at a new place.
+    await say('scroll', id, { progress: 0.6, anchor: { seg: 4, offset: 0 } });
+    await quit();
+    expect(place()).toMatchObject([{ chapterID: 71, progress: 0.6, anchor_seg: 4 }]);
+    await act(async () => tree.unmount());
+  });
+
+  test('still saves the place that was waiting when it was covered, and goes on from there', async () => {
+    incognito(false);
+    const reader = await open();
+    await moveIn(71);
+    await say('scroll', 71, { progress: 0.9, anchor: { seg: 9, offset: 0 } });
+    await cover(reader, true);
+    await wait();
+    expect(place()).toMatchObject([{ chapterID: 71, progress: 0.9, anchor_offset: 0 }]);
+    // Nor does another chapter of the work change that.
+    await readToTheEnd(72);
+    await say('scroll', 71, { progress: 0.88, anchor: { seg: 9, offset: 0.1 }, moved: 'text' });
+    await wait();
+    expect(place()).toMatchObject([{ chapterID: 72, progress: 1 }, { chapterID: 71, progress: 0.9, anchor_offset: 0.1 }]);
+    await act(async () => tree.unmount());
+  });
+});
+
 // Android stops the app's timers there, and can end it at any moment.
 describe('the app goes to the background', () => {
   const away = state => act(async () => {
@@ -325,9 +390,6 @@ describe('the app goes to the background', () => {
 });
 
 describe('a chapter that is open while its work gets a second one', () => {
-  const store = async ids =>
-    new ChapterDAO(await database.open()).syncChaptersForWork('7', ids.map((id, i) => ({ id, workId: '7', number: i + 1, name: '', date: 1 })));
-
   test('is read on under its new id', async () => {
     incognito(false);
     await store([-7]);
