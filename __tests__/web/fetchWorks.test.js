@@ -6,6 +6,7 @@ import { fetchMarkedLater } from '../../main/web/other/markedLater';
 import { fetchUserWorks } from '../../main/web/user/userWorks';
 import { fetchWorkFromWorkID } from '../../main/web/worksScreen/fetchWork';
 import getUrl from '../../main/web/requestManager';
+import { fourSquareSymbols } from '../../main/utils/fourSquare';
 
 jest.mock('../../main/web/requestManager', () => ({ __esModule: true, default: jest.fn() }));
 jest.mock('../../main/web/pacedFetch', () => ({}));
@@ -79,6 +80,18 @@ test('a link that shows hidden tags is none of them', async () => {
   // A tag can have the same name.
   list('<ul class="tags commas"><li class="freeforms"><a class="tag" href="/tags/Show%20warnings/works">Show warnings</a></li></ul>');
   expect((await fetchFilteredWorks()).works).toMatchObject([{ tags: ['Winter', 'Show warnings'] }]);
+});
+
+// TagsHelper#get_warnings_class: the sign is there for an account that hides the warnings, too.
+test.each([
+  ['warning-yes', 'yes'],
+  ['warning-choosenotto', 'unspecified'],
+  ['warning-no', null],
+])("the square of a work whose warnings are hidden, from AO3's sign: %s", async (sign, square) => {
+  const inside = `<ul class="required-tags"><li><a><span class="${sign} warnings" title="Any"></span></a></li></ul><ul class="tags commas"></ul>`;
+  getUrl.mockResolvedValueOnce(page('').replace('<ul class="tags commas"></ul>', inside));
+  const [work] = (await fetchFilteredWorks()).works;
+  expect([work.warnings, fourSquareSymbols(work).warnings]).toEqual([[], square]);
 });
 
 test('a work whose numbers AO3 does not show has none, and a bookmarked series only its own', async () => {

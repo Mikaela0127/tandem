@@ -93,10 +93,11 @@ export const getMergedIconName = work => {
   else if (cat === 'Other') c = 'other';
   else if (cat === 'Gen') c = 'gen';
 
-  let w = 'none';
-  const warn = (work.warnings || []).join(', ');
+  // Also where the warnings are not known, as for an account that hides them. AO3 does so for a work without any.
+  let w = 'cntua';
+  const warn = [work.warningStatus, ...(work.warnings || [])].join(', ');
   if (work.warningStatus === 'Yes' || warn.includes('WarningGiven')) w = 'warn';
-  else if (warn.includes('Creator Chose')) w = 'cntua';
+  else if (warn.includes('Not To Use Archive Warnings')) w = 'cntua';
   else if (warn.includes('No Archive')) w = 'none';
   else if (warn.includes('External')) w = 'ext';
 

@@ -2,6 +2,7 @@ import i18n from 'i18next';
 import { Work } from '../../storage/models/work';
 import getUrl from '../requestManager';
 import { parseListDate } from '../../utils/dates';
+import { CHOSE_NOT_TO_WARN, NONE_APPLY } from '../../utils/warningStatus';
 import { forLog } from '../hideFromLog';
 import { noteHiddenTags, showsHiddenTags } from '../worksScreen/hiddenTags';
 import { chaptersIn } from '../worksScreen/workPageCheck';
@@ -38,7 +39,8 @@ function extractRequiredTags(workElement) {
             result.rating = title;
         } else if (className.includes("warnings")) {
             result.warnings = title;
-            result.warningStatus = className.includes("warning-yes") ? "Yes" : "No";
+            // An account that hides the warnings has this sign all the same.
+            result.warningStatus = className.includes("warning-yes") ? "Yes" : className.includes("warning-no") ? NONE_APPLY : CHOSE_NOT_TO_WARN;
         } else if (className.includes("category")) {
             result.category = title;
         } else if (className.includes("complete")) {
