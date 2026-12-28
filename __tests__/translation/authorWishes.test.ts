@@ -403,6 +403,8 @@ const ASKS: Record<string, string[]> = {
     'No uses mis historias para entrenar IA.',
     'No utilices mis obras para entrenar una IA.',
     'La traducción de este one-shot está prohibida.',
+    'La traducción no está permitida sin mi permiso.',
+    'Las traducciones de mis fics no están autorizadas en otras plataformas.',
   ],
   Russian: [
     'Пожалуйста, не переводите мои работы.',
@@ -986,6 +988,11 @@ const ASKS_NOTHING: Record<string, string[]> = {
     'La traducción no está terminada.',
     'La traducción de las runas no está permitida.',
     'Traducción inglés-español no autorizada.',
+    'La traducción no está permitida en ese reino.',
+    'En Hogwarts la traducción no está permitida.',
+    'La traducción no está autorizada, pero la autora no contesta desde 2015.',
+    'La traducción aún no está permitida, estoy esperando la respuesta de la autora.',
+    'La traducción de esta historia no está autorizada por la autora.',
   ],
   Russian: [
     'Разрешение на перевод получено.',

@@ -572,6 +572,7 @@ const ES_AMID =
   amid('[aei]r(?:l[ao]s?)?', 'traducir(?:l[ao]s?)?', 'y|o|u|ni|sin|a otr[oa]s?') +
   `(?!(?:(?:,| y| o| u| ni) \\w+[aei]r(?:l[ao]s?|se)?\\b){1,5} (?:el|l[ao]s?|es[ae]s?|est[aeo]s?|sus?) (?!${ES_NAMED}|que\\b))`;
 const ES_AMID_THOSE = `(?:${amid('\\bsean? .{0,60}', 'traducid[ao]s?', 'y|o|u|ni')}|${amid('\\bque .{0,60}', 'traduzcan?', 'y|o|u|ni')})`;
+const ES_TRANSLATIONS = `\\btraduccion(?:es)?\\b${ES_OF_STORY}${withOthers('(?:la |las )?(?:adaptacion|copia|reproduccion|publicacion|resubida|distribucion|redistribucion|repost)(?:e?s)?', 'y|o|u|ni')}`;
 const ES_NO = 'no (?:les |le )?(?:autorizo|permito|consiento|acepto|quiero que|doy (?:mi )?(?:permiso|autorizacion|consentimiento))';
 
 const DE_HYPHEN = near('(?:mein|unser|dies)\\w*|der');
@@ -625,7 +626,10 @@ const SPANISH: Subject[] = [
       rule(`\\bno (?:l[ao]s? )?tradu(?:zcan?|zcais|zcas)${ES_OBJECT}`),
       rule(`\\bno se (?:permiten?|aceptan?|autorizan?|admiten?)\\b${es(6)}(?:[ /]traduc(?:ciones|cion|ir)\\b${ES_OF_STORY}|${ES_AMID})`),
       rule(`\\bno estan? (?:permitid[ao]s?|autorizad[ao]s?|permitido)\\b${es(6)}(?:[ /]traduc(?:ciones|cion|ir)\\b${ES_OF_STORY}|${ES_AMID})`),
-      rule(`\\btraduccion(?:es)?\\b${ES_OF_STORY}${withOthers('(?:la |las )?(?:adaptacion|copia|reproduccion|publicacion|resubida|distribucion|redistribucion|repost)(?:e?s)?', 'y|o|u|ni')}${es(6, PLAIN)} (?:no (?:estan? )?(?:permitidas?|autorizadas?)|${ES_FORBIDDEN})\\b`, { plain: true }),
+      rule(`${ES_TRANSLATIONS}${es(6, PLAIN)} (?:no (?:permitidas?|autorizadas?)|${ES_FORBIDDEN})\\b`, { plain: true }),
+      rule(`${ES_TRANSLATIONS}(?= (?:\\w+ ){1,5}?${ES_MY_WORK}\\b)${es(6, PLAIN)} no estan? (?:permitidas?|autorizadas?)\\b(?! por (?!mi|favor))`, { plain: true }),
+      // "En Hogwarts la traducción no está permitida" is part of a story, "La traducción no está autorizada" a translator's note.
+      rule(`(?<!\\b(?:en|durante|bajo) (?:\\w+,? ){1,4}(?:las? )?)${ES_TRANSLATIONS}${es(6, PLAIN)} (?<!\\b(?:aun|todavia) )no (?:esta permitida|esta autorizada(?= sin\\b)|estan (?:permitidas|autorizadas))(?=$|[^\\w ]| (?:sin|ni|y|o|salvo|excepto|a menos|aunque|bajo|fuera|gracias|por (?:favor|mi|ahora|el momento)|en (?:ningun[ao]?|otr[ao]s?|cualquier|wattpad))\\b)`, { plain: true }),
       rule(`\\b${ES_FORBIDDEN}\\b${es(8)}(?:[ /](?:traduccion(?:es)?\\b${ES_OF_STORY}|traducir${ES_OBJECT})|${ES_AMID})`),
       rule(`\\b${ES_NO}\\b${es(12)}(?:[ /]tradu(?:cciones|ccion|zcan?|cir|cidas?|cidos?)\\b|${ES_AMID}|${ES_AMID_THOSE})`),
     ],
