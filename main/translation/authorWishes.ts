@@ -636,7 +636,8 @@ const SPANISH: Subject[] = [
   },
   {
     rules: [
-      rule(`${ES_HEAD}no (?:usar|utilizar|use[ns]|utilice[ns]|subir|suban|meter|metan|poner|pongan|alimentar|alimenten|dar|den|copiar|introducir|entrenar)\\b${es(14)} ${ES_AI}`, { before: ES_MY }),
+      // "No uses a Peter para entrenar a tu IA" is said to somebody in a story: "uses" needs the work beside it.
+      rule(`${ES_HEAD}no (?:usar|utilizar|usen|utilicen|(?:uses|utilices)(?= (?:\\w+ ){0,3}?${ES_MY_WORK}\\b)|subir|suban|meter|metan|poner|pongan|alimentar|alimenten|dar|den|copiar|introducir|entrenar)\\b${es(14)} ${ES_AI}`, { before: ES_MY }),
       rule(`${ES_HEAD}no (?:usar|utilizar|use[ns]|utilice[ns]|alimentar|alimenten|entrenar|entrenen) (?:a )?(?:las? |una )?${ES_AI} (?:con|en|para (?:traducir|resumir|continuar|leer)) ${ES_MY_WORK}\\b`),
       rule(`\\b${ES_FORBIDDEN}\\b${es(14)} ${ES_AI}`, { before: ES_MY }),
       rule(`\\b${ES_NO}\\b${es(18)} ${ES_AI}`, { before: ES_MY }),
