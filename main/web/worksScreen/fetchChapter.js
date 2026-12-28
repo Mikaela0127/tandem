@@ -6,6 +6,7 @@ import { fontWait, pageTypeCss, typeStyles } from '../../reader/typeCss';
 import { getDownloaded, isDownloaded } from '../../downloads/Downloader';
 import getUrl from '../requestManager';
 import { hidesCreatorStyles, noteCreatorStyles } from './creatorStyles';
+import { fetchChapters } from './fetchChapters';
 import { readOnce } from './readOnce';
 import { closeColumns, escapeStyleText, sanitizeStoredHtml, serializeElement } from './serializeHtml';
 
@@ -35,15 +36,23 @@ export async function fetchChapter(workId, chapterId, noWebview = false, signal)
 
   // A one-shot has no chapter id: fetchWork gives its chapter the negated work id.
   const isOnly = !chapterId || String(chapterId).replace('-', '') === String(workId);
-  let doc = await load(isOnly ? null : chapterId);
+  let doc;
+  let menu;
+  try {
+    doc = await load(isOnly ? null : chapterId);
+    menu = idsInMenu(doc);
+  } catch (error) {
+    // All of a work that has grown since can take longer than ky waits, at each try: its index names the chapters.
+    if (!isOnly || !noWebview || error?.name !== 'TimeoutError') throw error;
+    menu = (await fetchChapters(workId, true, () => true, signal)).map(({ id }) => id);
+  }
 
   // The work can have more chapters by now, and its own page shows the first one, or all of them to an account that
   // sees whole works. If the author has put that one before the only one of then, the chapter is the oldest.
-  const menu = idsInMenu(doc);
   const ids = menu.length ? menu : idsOnPage(doc);
   const isWhole = !menu.length && ids.length > 1;
   const oldest = Math.min(...ids);
-  if (isOnly && ids.length && (isWhole || ids[0] !== oldest)) doc = await load(oldest);
+  if (isOnly && ids.length && (!doc || isWhole || ids[0] !== oldest)) doc = await load(oldest);
   // For a chapter that the author has taken away AO3 leads to the work's own page, too.
   if (!isOnly && (ids.length ? !ids.includes(Number(chapterId)) : isWithoutParts(doc))) return null;
 

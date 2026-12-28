@@ -238,6 +238,46 @@ describe('the page a chapter is fetched from', () => {
     expect((await fetchChapter('7', '71'))[0]).toContain('Text of 71');
   });
 
+  // To download it, a guest asks for all of the work, which can have become very long since.
+  describe('when all of a work takes too long', () => {
+    const LATE = Object.assign(new Error('Request timed out'), { name: 'TimeoutError' });
+    const WORK = 'https://archiveofourown.org/works/7';
+    const INDEX = `<html><body><ol class="chapter index group">${[72, 71]
+      .map(id => `<li><a href="/works/7/chapters/${id}">Part</a></li>`)
+      .join('')}</ol></body></html>`;
+    const asked = () => getUrl.mock.calls.map(([url]) => url.replace(WORK, '').replace('?view_adult=true', ''));
+    beforeEach(() => {
+      getUrl.mockReset();
+      getUrl.mockImplementation(async url => {
+        const id = /chapters\/(\d+)/.exec(url)?.[1];
+        if (id) return page.replace('Text', `Text of ${id}`);
+        if (url.includes('/navigate')) return INDEX;
+        throw LATE;
+      });
+    });
+
+    test('its only chapter of then comes by an address of its own, still as a guest', async () => {
+      const signal = {};
+      expect((await fetchChapter('7', -7, true, signal))[0]).toContain('Text of 71');
+      expect(asked()).toEqual(['', '/navigate', '/chapters/71']);
+      for (const [, ...given] of getUrl.mock.calls) {
+        expect(given).toEqual([true, expect.objectContaining({ signal, guest: expect.anything() })]);
+      }
+      expect(getUrl.mock.calls[1][2].guest.isEnough(INDEX)).toBe(true);
+    });
+
+    test('nothing else is asked for where that would not help', async () => {
+      // The reader waits, and AO3 leads on to the first chapter then.
+      await expect(fetchChapter('7', -7)).rejects.toBe(LATE);
+      const refused = new Error('Request failed with status code 500');
+      for (const [id, error] of [[-7, refused], [71, LATE]]) {
+        getUrl.mockRejectedValue(error);
+        await expect(fetchChapter('7', id, true)).rejects.toBe(error);
+      }
+      expect(asked()).toEqual(['', '', '/chapters/71']);
+    });
+  });
+
   // Without a menu. What an author writes can have AO3's classes, and links to any chapter.
   test('which chapter it shows is told by its own title alone', async () => {
     const link = id => `<a href="/works/7/chapters/${id}">Part</a>`;

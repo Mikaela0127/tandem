@@ -67,8 +67,8 @@ export function readIndex(html, workId) {
 
 // `areAll`: where the work's page has just come as a page for a guest, whether these ids are
 // those of all its chapters. The index, too, is then asked for without the session
-// (requestManager.js), and with it if they are not.
-export async function fetchChapters(workId, noWebview = false, areAll = null) {
+// (requestManager.js), and with it if they are not. `signal`: as for getUrl.
+export async function fetchChapters(workId, noWebview = false, areAll = null, signal) {
   const url = `https://archiveofourown.org/works/${workId}/navigate?view_adult=true`;
 
   console.log('Fetching the index of chapters');
@@ -82,7 +82,7 @@ export async function fetchChapters(workId, noWebview = false, areAll = null) {
   // page), throws. Both used to return [], which the caller reads as "one-shot"
   // and then deletes the work's real chapters. Every work has an index with at
   // least one chapter, a one-shot included.
-  const chapters = read(await getUrl(url, noWebview, { guest }));
+  const chapters = read(await getUrl(url, noWebview, { guest, signal }));
   if (!chapters.length) throw new Error(`No chapter index on the page for work ${workId}`);
 
   console.log(`Found ${chapters.length} chapters`);
