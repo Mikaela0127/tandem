@@ -267,6 +267,63 @@ test('and so does switching it off, which does not move the page', async () => {
   expect(place()).toMatchObject([{ chapterID: 71, progress: 0.9 }]);
 });
 
+// The database gives no answer about the settings, until what this returns is called.
+const lockSettings = () => {
+  jest.spyOn(console, 'error').mockImplementation(() => {});
+  const { executeSql } = mockDb;
+  mockDb.executeSql = async (sql, params) => {
+    if (sql.includes('FROM settings')) throw new Error('database is locked (code 5)');
+    return executeSql(sql, params);
+  };
+  return () => { mockDb.executeSql = executeSql; };
+};
+
+test.each([[true], [false]])('as long as the settings cannot be read nothing is stored, for incognito mode can be on (it is: %s)', async on => {
+  incognito(on);
+  mockDb.raw.exec("INSERT INTO progress_entries (workId, chapterID, progress) VALUES ('7', 71, 0.2)");
+  const before = everyTable();
+  const unlock = lockSettings();
+  await open();
+  // The chapter is at its place all the same.
+  expect(tree.root.findByType('Slider').props.value).toBe(0.2);
+  await moveIn(71);
+  await act(async () => mockQuit());
+  expect(everyTable()).toEqual(before);
+  // They are asked for again, and the page stays where it is.
+  unlock();
+  await act(async () => { jest.advanceTimersByTime(5000); });
+  expect(tree.root.findByType('Slider').props.value).toBe(0.5);
+  await say('scroll', 71, { progress: 0.9, anchor: { seg: 9, offset: 0 } });
+  await act(async () => tree.unmount());
+  if (on) expect(everyTable()).toEqual(before);
+  else expect(everyTable()).toMatchObject({ history: [{ workId: '7' }], last_read: [{ chapterID: 71 }], progress_entries: [{ progress: 0.9 }] });
+});
+
+test('nor is anything once they cannot be read again after a page that lay over the reader', async () => {
+  incognito(false);
+  const reader = await open();
+  await moveIn(71);
+  const unlock = lockSettings();
+  await switchOver(reader, true);
+  await say('scroll', 71, { progress: 0.9, anchor: { seg: 9, offset: 0 } });
+  await act(async () => { jest.advanceTimersByTime(4000); });
+  await act(async () => mockQuit());
+  expect(place()).toMatchObject([{ chapterID: 71, progress: 0.5 }]);
+  unlock();
+  await act(async () => { jest.advanceTimersByTime(1000); });
+  expect(JSON.stringify(tree.toJSON())).toContain('reader_incognito_mode');
+  // What was on stays on.
+  lockSettings();
+  await switchOver(reader, true);
+  expect(JSON.stringify(tree.toJSON())).toContain('reader_incognito_mode');
+  await act(async () => tree.unmount());
+  expect(place()).toMatchObject([{ chapterID: 71, progress: 0.5 }]);
+  // A reader that is closed asks no more.
+  const asked = jest.spyOn(SettingsDAO.prototype, 'getSettings');
+  await act(async () => { jest.advanceTimersByTime(60000); });
+  expect(asked).not.toHaveBeenCalled();
+});
+
 test.each([[true], [false]])('back from a chapter that did not come, the one before stands where it was (incognito: %s)', async on => {
   incognito(on);
   await open();

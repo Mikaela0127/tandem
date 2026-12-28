@@ -67,6 +67,8 @@ import { useChapterTranslation } from './translation/useChapterTranslation';
 import { forLog } from '../web/hideFromLog';
 
 const PROGRESS_SAVE_DEBOUNCE = 1000;
+// Until the settings are asked for again if they could not be read.
+const SETTINGS_PAUSE = 5000;
 const TOP = { seg: 0, offset: 0 };
 // In movedInRef in place of a chapter: another reader of it has saved a newer place since.
 const OVERTAKEN = 'overtaken';
@@ -148,8 +150,9 @@ const ChapterReader = ({
   const [webViewReady, setWebViewReady] = useState(false);
   // How many pages the web view has loaded: it can load the same chapter again.
   const [pageCount, setPageCount] = useState(0);
-  // Null until the settings are read: a chapter opened in incognito mode leaves no trace.
-  const [isIncognitoMode, setIsIncognitoMode] = useState(null);
+  // Undefined until the settings are asked for, and null while they cannot be read. A chapter opened in
+  // incognito mode leaves no trace, so only false lets anything be stored.
+  const [isIncognitoMode, setIsIncognitoMode] = useState();
   const [commentsVisible, setCommentsVisible] = useState(false);
   const [initialProgressLoaded, setInitialProgressLoaded] = useState(false);
   const [initialScrollAttempted, setInitialScrollAttempted] = useState(false);
@@ -246,19 +249,27 @@ const ChapterReader = ({
   );
   // Again when a page that lay over the reader is gone: incognito mode can be switched there.
   useEffect(() => {
-    if (!focused) return;
+    if (!focused) return undefined;
+    let left = false;
+    let wait;
     const loadSettings = async () => {
+      let isOn = null;
       try {
-        const settings = await settingsDAO.getSettings();
-        setIsIncognitoMode(settings.isIncognitoMode);
-        setJsonSettings(await getJsonSettings());
+        isOn = (await settingsDAO.getSettings()).isIncognitoMode;
       } catch (error) {
         console.error('Error loading settings:', forLog(error));
-        setIsIncognitoMode(known => known ?? false);
       }
+      // No answer: what was off can have been switched on since.
+      setIsIncognitoMode(before => isOn ?? (before || null));
+      if (isOn === null && !left) wait = setTimeout(loadSettings, SETTINGS_PAUSE);
+      setJsonSettings(await getJsonSettings());
     };
 
     loadSettings();
+    return () => {
+      left = true;
+      clearTimeout(wait);
+    };
   }, [settingsDAO, focused]);
 
   // Load initial progress when chapterID changes and not in incognito. Once for a chapter: the page
@@ -328,8 +339,8 @@ const ChapterReader = ({
       }
     };
 
-    // Only load initial progress if incognito mode is determined
-    if (typeof isIncognitoMode === 'boolean' && placedRef.current !== chapterKey) {
+    // Only load initial progress once incognito mode was asked for, also where that gave no answer
+    if (isIncognitoMode !== undefined && placedRef.current !== chapterKey) {
       loadInitialProgress();
     }
     return () => {
@@ -496,7 +507,7 @@ const ChapterReader = ({
   const onSliderSlidingComplete = useCallback(
     async (value) => {
       onProgressUpdate?.(value);
-      if (!isIncognitoMode) {
+      if (isIncognitoMode === false) {
         // Save immediately on slider complete. The slider sets a scroll fraction, so
         // any earlier paragraph anchor no longer describes this position.
         anchorRef.current = null;
@@ -603,9 +614,9 @@ const ChapterReader = ({
     if (!hasNextChapter) return;
     // Who goes on from its end has read the chapter, also where nobody has scrolled there: smaller
     // text or a turned device can bring the end into the window.
-    if (!isIncognitoMode && scrollProgress >= READ_AT) {
+    if (isIncognitoMode === false && scrollProgress >= READ_AT) {
       waitingSaveRef.current = () => progressDAO.set(workId, chapterID, scrollProgress, anchorRef.current);
-    } else if (!isIncognitoMode && fitsRef.current === chapterKey) {
+    } else if (isIncognitoMode === false && fitsRef.current === chapterKey) {
       waitingSaveRef.current = () => progressDAO.set(workId, chapterID, 1, anchorRef.current ?? TOP);
     }
     saveNow();
@@ -678,7 +689,7 @@ const ChapterReader = ({
             const read = data.moved === 'text' ? currentProgressRef.current : progress;
             anchorRef.current = anchor;
             currentProgressRef.current = read;
-            if (isIncognitoMode) {
+            if (isIncognitoMode !== false) {
               // The page stays here when the mode is switched off, and a place counts from then on.
               placedRef.current = chapterKey;
               if (leftAt) leftAt.current = { key: chapterKey, progress: read, anchor };
@@ -696,7 +707,7 @@ const ChapterReader = ({
             break;
           }
           case 'fits': {
-            if (data.key !== chapterKey || !positionLoadedRef.current || isIncognitoMode) break;
+            if (data.key !== chapterKey || !positionLoadedRef.current || isIncognitoMode !== false) break;
             fitsRef.current = chapterKey;
             // Only going on tells that it was read, if there is a chapter after it.
             if (hasNextChapter || currentProgressRef.current >= READ_AT) break;
@@ -827,7 +838,7 @@ const ChapterReader = ({
   // chapter that was only opened there is nothing to save, and if its place could not be read, this
   // would write the start of the chapter over it.
   useBeforeQuit(() => {
-    if (isIncognitoMode || movedInRef.current !== chapterKey) return undefined;
+    if (isIncognitoMode !== false || movedInRef.current !== chapterKey) return undefined;
     return progressDAO.set(workId, chapterID, currentProgressRef.current, anchorRef.current);
   });
 

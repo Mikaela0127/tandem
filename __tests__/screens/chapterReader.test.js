@@ -311,6 +311,7 @@ describe('the place in a chapter', () => {
 
     test.each([
       ['in incognito mode', { isIncognitoMode: true }],
+      ['while that can be on', { isIncognitoMode: 'unknown' }],
       // 120 of the page are the room for the bars, with nothing in them.
       ['of a chapter that goes on below the window', { height: 761 }],
     ])('nothing is kept %s', async (_name, props) => {
@@ -485,11 +486,12 @@ describe('a chapter that is opened', () => {
     expect(dao.getPosition).not.toHaveBeenCalled();
   });
 
-  test('is read as always when the settings cannot be', async () => {
+  test('is at its place when the settings cannot be read, but leaves no trace: incognito mode can be on', async () => {
     await open(HALF, { isIncognitoMode: 'unknown' });
     expect(dao.getPosition).toHaveBeenCalledTimes(1);
-    expect(dao.setLastRead.mock.calls).toEqual([['7', 1]]);
-    expect(library.updateReadIndex.mock.calls).toEqual([['7']]);
+    expect(history.add).not.toHaveBeenCalled();
+    expect(library.updateReadIndex).not.toHaveBeenCalled();
+    expect(dao.setLastRead).not.toHaveBeenCalled();
   });
 });
 
@@ -559,8 +561,8 @@ describe('at the end of the Mac app', () => {
     expect(dao.set.mock.calls).toEqual([['7', 1, 0.7, null]]);
   });
 
-  test('nothing is written in incognito mode', async () => {
-    await open(NOTHING, { isIncognitoMode: true });
+  test.each([['in incognito mode', true], ['while that can be on', 'unknown']])('nothing is written %s', async (_name, isIncognitoMode) => {
+    await open(NOTHING, { isIncognitoMode });
     await say('webview-ready');
     await say('scroll', HALF);
     await act(async () => tree.root.findByType('Slider').props.onSlidingComplete(0.75));
