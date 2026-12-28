@@ -483,6 +483,10 @@ const ASKS: Record<string, string[]> = {
     'Bitte keine Reposts oder Übersetzungen!',
     'Meine Geschichten dürfen außerhalb von AO3 nicht übersetzt werden.',
     'Die Übersetzung dieser Fan-Fiction ist verboten.',
+    'Bitte keine Reposts, keine Übersetzung!',
+    'Bitte keine Kopien, Übersetzungen oder Podfics.',
+    'Meine Geschichten dürfen außer auf AO3 nicht hochgeladen oder übersetzt werden.',
+    'Ich möchte nicht, dass eine KI meine Texte liest.',
   ],
 };
 
@@ -1084,6 +1088,10 @@ const ASKS_NOTHING: Record<string, string[]> = {
     'Übersetzung aus dem Englischen - das Kopieren ist verboten.',
     'Übersetzung dieser Geschichte aus dem Englischen–Kopieren verboten.',
     'Übersetzung Deutsch-Englisch nicht gestattet.',
+    'Bitte keine Kritik, Übersetzung: Anna.',
+    'Bitte keine Kritik, Übersetzung, Korrektur und Beta von mir.',
+    'Meine Geschichten dürfen nicht woanders hochgeladen werden, außer sie werden übersetzt.',
+    'Ich will nicht verraten, was die KI in meiner Geschichte alles vergessen ließ.',
   ],
 };
 

@@ -580,8 +580,9 @@ const ES_TRANSLATIONS = `\\btraduccion(?:es)?\\b${ES_OF_STORY}${withOthers('(?:l
 const ES_NO = 'no (?:les |le )?(?:autorizo|permito|consiento|acepto|quiero que|doy (?:mi )?(?:permiso|autorizacion|consentimiento))';
 
 const DE_HYPHEN = near('(?:mein|unser|dies)\\w*|der');
+// "… nicht hochgeladen werden, außer sie werden übersetzt", but "außer auf AO3" only names a place.
 const de = (n: number, between?: string) =>
-  upTo(n, 'aber|wenn|sofern|falls|erlaubt|gestattet|willkommen|ok', DE_HYPHEN, undefined, between);
+  upTo(n, 'aber|wenn|sofern|falls|auser(?! (?:auf|hier|de[nm])\\b)|erlaubt|gestattet|willkommen|ok', DE_HYPHEN, undefined, between);
 const DE_HEAD = "(?:^|[^\\w '] ?|\\bbitte (?:\\w+ ){0,8}?|\\bund )";
 const DE_AI = '(?<!\\w)(?:kis?(?:-\\w+)?|kunstliche[nr]? intelligenz(?:en)?|chatgpt|sprachmodelle?n?)(?!\\w)';
 const DE_MY = /\b(?:mein|diese)\w* (?:\w+ )?(?:geschicht|werk|text|fic|fanfi|arbeit|kapitel|stor)/;
@@ -656,7 +657,8 @@ const GERMAN: Subject[] = [
     rules: [
       rule(`${DE_HEAD}nicht(?: ohne (?:\\w+ ){0,3}(?:erlaubnis|genehmigung|zustimmung))?(?:(?: \\w+)? \\w+en(?:,| und| oder|/)){0,6} ubersetzen\\b`),
       rule(`\\bbitte (?:\\w+ ){0,3}?ubersetz(?:t|e|en sie)\\b${de(6)} nicht\\b`),
-      rule('\\bbitte keine (?:\\w+(?:,| und| oder|/) ?(?:keine )?){0,4}ubersetzung(?:en)?(?=$|[^\\w -])'),
+      // "Bitte keine Kritik, Übersetzung: Anna" goes on with the next thing after the comma.
+      rule('\\bbitte keine (?:\\w+(?:,| und| oder|/) ?(?:keine )?){0,4}(?:ubersetzungen|(?<!, )ubersetzung)(?=$|[^\\w :-]| [^\\w:-]| oder\\b)'),
       rule('(?:^|[^\\w \'] ?|\\bbitte )keine (?:\\w+(?:,| und| oder|/) ?(?:keine )?){0,4}ubersetzung(?:en)?(?= (?:ohne|erlaubt|gestattet|bitte|meiner)\\b|, bitte)'),
       rule(`\\bubersetz(?:ung|ungen|en)\\b${DE_OF_STORY}${withOthers('(?:das |die )?(?:kopieren|kopien?|\\w*verbreit\\w*|hochladen|repost\\w*|vervielfaltig\\w*|veroffentlich\\w*)', 'und|oder')}${de(8, PLAIN)} ${DE_REFUSED}\\b`, { plain: true }),
       rule(`\\b(?:erlaube|gestatte|genehmige|mochte|will|wunsche)\\b${de(3)} keine\\b${de(4)} ubersetzung(?:en)?\\b`, { about: DE_AUTHOR }),
@@ -668,7 +670,7 @@ const GERMAN: Subject[] = [
     rules: [
       rule(`${DE_HEAD}nicht\\b${de(8)} (?:fur|in|zum|zur|mit|an|durch)\\b${de(5)}[ -]${DE_AI}`, { about: /verwend|nutz|train|eingeb|einspeis|futter|hochlad|\bgeben|kopier/ }),
       rule(`\\b(?:durfen|darf|mochte|will|erlaube|gestatte)\\b${de(8)} (?:nicht|keine)\\b${de(14)} ${DE_AI}`, { before: DE_MY }),
-      rule(`\\b(?:mochte|will|erlaube|gestatte)\\b${de(3)} nicht\\b${de(6)} ${DE_AI}${de(8)} (?:ge)?(?:train|futter|verwend|nutz|lern|lies|les)\\w*`, { about: DE_MY }),
+      rule(`\\b(?:mochte|will|erlaube|gestatte)\\b${de(3)} nicht\\b${de(6)} ${DE_AI}${de(8)} (?:ge)?(?:train|futter|verwend|nutz|lern|liest|les)\\w*`, { about: DE_MY }),
       rule(`${DE_AI}${de(8)} ${DE_REFUSED}\\b`, { about: new RegExp(`train|futter|(?<!\\bin )${DE_MY.source}`) }),
     ],
   },
