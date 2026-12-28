@@ -500,6 +500,17 @@ describe('the heart', () => {
     expect((await kudos.getAll()).map(({ workId }) => workId)).toEqual(['900002']);
   });
 
+  test('is full from the start where the history has kudos, and a tap sends nothing', async () => {
+    await kudos.add({ workId: '900002', date: 1 });
+    params.kudoHistoryDAO = kudos;
+    await draw();
+    delete params.kudoHistoryDAO;
+    expect(look()).toEqual(['Liked', true, false, false, ['favorite']]);
+    await act(async () => heart().props.onPress());
+    expect(sendKudo).not.toHaveBeenCalled();
+    expect(Toast.show.mock.calls.map(([{ type }]) => type)).toEqual(['info']);
+  });
+
   test('stays empty where that fails', async () => {
     jest.spyOn(console, 'error').mockImplementation(() => {});
     for (const answer of [async () => false, async () => { throw new Error('offline'); }]) {

@@ -34,9 +34,6 @@ const isNumber = text => /^[\w.]+\.(length|status)$/.test(text);
 const hasOwnErrors = (code, file) => /^main\/storage\//.test(file) && !/react-native-fs|downloads\//.test(code);
 const isError = text => /^(e|err|error|\w+Error)$/.test(text);
 
-// Their lines are still to be done.
-const LEFT = ['main/screens/workScreen.jsx', 'main/web/worksScreen/fetchChapter.js'];
-
 function tellingLines(code, filename) {
   const plugins = /\.tsx?$/.test(filename) ? ['jsx', 'typescript'] : ['jsx'];
   const ast = parseSync(code, { filename: path.join(root, filename), babelrc: false, configFile: false, parserOpts: { plugins } });
@@ -90,7 +87,7 @@ test('finds a line that tells too much', () => {
 });
 
 test('no line of the log tells what the reader looks for or reads', () => {
-  expect(files).toContain(LEFT[0]);
-  const found = files.filter(file => !LEFT.includes(file)).flatMap(file => tellingLines(fs.readFileSync(path.join(root, file), 'utf8'), file));
+  expect(files.length).toBeGreaterThan(200);
+  const found = files.flatMap(file => tellingLines(fs.readFileSync(path.join(root, file), 'utf8'), file));
   expect(found).toEqual([]);
 });

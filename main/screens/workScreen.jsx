@@ -55,6 +55,7 @@ import FourSquare from '../components/common/FourSquare';
 import { exportWork } from '../web/download/exportWork';
 import { RateLimitedError } from '../web/ao3Pace';
 import { noticeUnlessShown, showPauseNotice } from '../web/pauseNotice';
+import { forLog } from '../web/hideFromLog';
 import { backdropColor, dialogShadow, hairline, mono, radius } from '../utils/tokens';
 import { nextUp, READ_AT } from '../utils/readingProgress';
 import { factLines, hasProfile } from '../utils/workFacts';
@@ -668,7 +669,7 @@ const ChapterInfoScreen = ({ route }) => {
   const [isDescriptionExpanded, setIsDescriptionExpanded] = useState(false);
   const [allTagsVisible, setAllTagsVisible] = useState(false);
   const [inLibrary, setInLibrary] = useState(false);
-  const { given: liked, sending: likeLoading, give: handleLike } = useKudos(workId, kudoHistoryDAO, { toast: TOAST_PLACE });
+  const { given: liked, sending: likeLoading, give: handleLike } = useKudos(workId, kudoHistoryDAO, { remembered: true, toast: TOAST_PLACE });
   const [isLoadingContinue, setIsLoadingContinue] = useState(false);
   const [categories, setCategories] = useState([DEFAULT_CATEGORY]);
   const [showCategoryModal, setShowCategoryModal] = useState(false);
@@ -765,7 +766,7 @@ const ChapterInfoScreen = ({ route }) => {
           : t('screen_work_toast_added_to_library');
       showToast(message, 'success');
     } catch (error) {
-      console.error('Error adding to library:', error);
+      console.error('Error adding to library:', forLog(error));
       showToast(t('screen_work_toast_failed_to_add_to_library'));
     }
   };
@@ -931,7 +932,7 @@ const ChapterInfoScreen = ({ route }) => {
         }
       }
     } catch (err) {
-      console.error('Error loading work data:', err);
+      console.error('Error loading work data:', forLog(err));
       if (err instanceof RateLimitedError) noticeUnlessShown(err);
       // The work is there, without the chapter that was asked for.
       else if (shown && (await stillHere())) showToast(t('screen_work_toast_failed_to_load_chapter'));
@@ -947,7 +948,7 @@ const ChapterInfoScreen = ({ route }) => {
         const isInLib = await libraryDAO.isInLibrary(workId);
         setInLibrary(isInLib);
       } catch (error) {
-        console.error('Error checking library status:', error);
+        console.error('Error checking library status:', forLog(error));
       }
     };
     checkLibraryStatus();
@@ -1081,7 +1082,7 @@ const ChapterInfoScreen = ({ route }) => {
           },
         });
       } catch (error) {
-        console.error('Error opening chapter reader:', error);
+        console.error('Error opening chapter reader:', forLog(error));
         if (error instanceof RateLimitedError) noticeUnlessShown(error);
         else showToast(t('screen_work_toast_failed_to_load_chapter'));
       }
@@ -1794,7 +1795,6 @@ const ChapterInfoScreen = ({ route }) => {
 
       const chapter = chapters[currentIndex];
       const chId = chapter.id;
-      console.log(chapter);
 
       const alreadyDownloaded = await isDownloaded(workId, chId);
 
