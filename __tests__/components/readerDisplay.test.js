@@ -306,8 +306,7 @@ describe('font and layout', () => {
   test('at very large text a name stands over its control', () => {
     const rows = () => text().tree.root.findAll(node => node.type === 'View' && [node.props.style].flat(9).some(style => style?.flexDirection === 'column'));
     expect(rows()).toHaveLength(0);
-    mockTextScale = 2;
-    expect(rows()).toHaveLength(3); // size, font, margins
+    for (mockTextScale of [1.6, 2]) expect(rows()).toHaveLength(3); // size, font, margins
   });
 });
 
@@ -369,8 +368,7 @@ describe('the sheet', () => {
       return [title.props.numberOfLines, title.parent.props.style.flat(9).some(style => style?.flexDirection === 'column')];
     };
     expect(heading()).toEqual([undefined, false]);
-    mockTextScale = 2;
-    expect(heading()).toEqual([undefined, true]);
+    for (mockTextScale of [1.6, 2]) expect(heading()).toEqual([undefined, true]);
   });
 });
 

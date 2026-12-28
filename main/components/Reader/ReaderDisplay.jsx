@@ -177,7 +177,7 @@ export function LightSettings({ theme, appTheme }) {
 // A name with its control beside it, which takes the rest of the row or, `atEnd`, stands at its end.
 const Row = ({ label, atEnd = false, onLayout, theme, children }) => {
   const textScale = useTextScale();
-  const stacked = !atEnd && textScale > STACKED;
+  const stacked = !atEnd && textScale >= STACKED;
   return (
     <View style={[styles.row, stacked && styles.stacked]} onLayout={onLayout}>
       <Text
