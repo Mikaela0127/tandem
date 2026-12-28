@@ -37,13 +37,15 @@ export async function fetchChapter(workId, chapterId, noWebview = false, signal)
   const isOnly = !chapterId || String(chapterId).replace('-', '') === String(workId);
   let doc = await load(isOnly ? null : chapterId);
 
-  // The work can have more chapters by now, and its own page shows the first one. If the author has put
-  // that one before the only one of then, the chapter is the oldest.
-  const ids = idsInMenu(doc);
+  // The work can have more chapters by now, and its own page shows the first one, or all of them to an account that
+  // sees whole works. If the author has put that one before the only one of then, the chapter is the oldest.
+  const menu = idsInMenu(doc);
+  const ids = menu.length ? menu : idsOnPage(doc);
+  const isWhole = !menu.length && ids.length > 1;
   const oldest = Math.min(...ids);
-  if (isOnly && ids.length && ids[0] !== oldest) doc = await load(oldest);
-  // For a chapter that the author has taken away AO3 leads to the first one, too.
-  if (!isOnly && ids.length && !ids.includes(Number(chapterId))) return null;
+  if (isOnly && ids.length && (isWhole || ids[0] !== oldest)) doc = await load(oldest);
+  // For a chapter that the author has taken away AO3 leads to the work's own page, too.
+  if (!isOnly && (ids.length ? !ids.includes(Number(chapterId)) : isWithoutParts(doc))) return null;
 
   const chapterDiv = pickChapterBody(doc);
 
@@ -88,6 +90,20 @@ function idsInMenu(doc) {
   const options = doc.getElementById('selected_id')?.getElementsByTagName('option') ?? [];
   return Array.from(options, option => parseInt(option.getAttribute('value'), 10)).filter(id => id > 0);
 }
+
+// The chapters whose text is on the page: the title of each leads to its own address. Only AO3 gives ids, so nothing
+// that an author wrote is taken for one.
+function idsOnPage(doc) {
+  return Array.from(doc.getElementsByClassName('chapter', false))
+    .filter(part => /^chapter-\d+$/.test(part.getAttribute('id')))
+    .map(part => part.getElementsByClassName('title')[0]?.getElementsByTagName('a')[0]?.getAttribute('href'))
+    .map(address => Number(/\/chapters\/(\d+)/.exec(address)?.[1]))
+    .filter(id => id > 0);
+}
+
+// The own page of a work that is to have one chapter gives its text without an id. The heading of the text stands in a
+// part of its own on every page of a chapter.
+const isWithoutParts = doc => doc.getElementById('work')?.parentNode?.getAttribute?.('id') === 'chapters';
 
 const classesIn = css => new Set(Array.from(css.matchAll(/\.(-?[_a-z][\w-]*)/gi), ([, name]) => name));
 

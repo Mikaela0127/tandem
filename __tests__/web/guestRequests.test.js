@@ -514,6 +514,29 @@ describe.each(['android', 'ios'])('on %s', platform => {
       expect(ao3.sinceThen().asked).toEqual([WHOLE, AS_READER, FIRST]);
     });
 
+    // Such an account has no menu of the chapters on the page, but the text of them all.
+    test('that was the only one is not the text of them all for an account that sees whole works', async () => {
+      for (const [now, isAuthor] of [[chapters(71, 72)], [chapters(72, 71)], [[chapters(71)[0], { ...chapters(72)[0], draft: true }], true]]) {
+        await start({ work: { ...WORK, chapters: now }, account: { wholeWork: true, isAuthor } });
+        const read = await app.fetchChapter('7', -7);
+        const askedToRead = ao3.sinceThen().asked;
+        const saved = await app.fetchChapter('7', -7, true);
+        for (const [html] of [read, saved]) {
+          expect(html).toContain(text(71));
+          expect(html).not.toContain(text(72));
+        }
+        expect(askedToRead).toEqual([AS_READER, FIRST.replace('guest', 'session')]);
+        // A guest is shown no draft: to him it is the only one still.
+        expect(ao3.sinceThen().asked).toEqual(isAuthor ? [WHOLE] : [WHOLE, AS_READER, FIRST]);
+      }
+      // While it is the only one, its page is enough.
+      for (const planned of [1, '?']) {
+        await start({ work: { ...ONE, planned }, account: { wholeWork: true } });
+        expect((await app.fetchChapter('7', -7))[0]).toContain(text(71));
+        expect(ao3.sinceThen().asked).toEqual([AS_READER]);
+      }
+    });
+
     // AO3 leads on to the first chapter then, without "view_adult": for adults its notice could come in between. On iOS
     // the cookies of the reader are with the request from there on, "view_adult" too, since a work was opened.
     test('that the author has taken away is not that of another one', async () => {
@@ -525,6 +548,25 @@ describe.each(['android', 'ios'])('on %s', platform => {
           asked: ['guest /works/7/chapters/79?view_adult=true'], visits: platform === 'ios' ? 1 : 0,
         });
       }
+    });
+
+    // Without a menu, the page itself says which chapter it shows, if any.
+    test.each([
+      ['one is left', { ...ONE, planned: '?' }, {}],
+      ['one is left and no more are to come', ONE, {}],
+      ['one is left, for an account that sees whole works', { ...ONE, planned: '?' }, { wholeWork: true }],
+      ['the account sees whole works', WORK, { wholeWork: true }],
+    ])('that the author has taken away is not that of another one where %s', async (_, work, account) => {
+      await start({ work, account });
+      await openWork();
+      expect(await app.fetchChapter('7', 79)).toBeNull();
+      expect(ao3.sinceThen().asked).toEqual(['session /works/7/chapters/79?view_adult=true']);
+      expect(await download(79)).toBeUndefined();
+      expect(ao3.sinceThen().asked).toEqual(['guest /works/7/chapters/79?view_adult=true']);
+      // The one that is there comes by its number.
+      expect((await app.fetchChapter('7', 71))[0]).toContain(text(71));
+      expect(await download(71)).toContain(text(71));
+      expect(ao3.sinceThen().asked).toEqual([FIRST.replace('guest', 'session'), FIRST]);
     });
 
     describe("has the creator's style as the reader has it", () => {

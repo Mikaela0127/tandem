@@ -238,6 +238,19 @@ describe('the page a chapter is fetched from', () => {
     expect((await fetchChapter('7', '71'))[0]).toContain('Text of 71');
   });
 
+  // Without a menu. What an author writes can have AO3's classes, and links to any chapter.
+  test('which chapter it shows is told by its own title alone', async () => {
+    const link = id => `<a href="/works/7/chapters/${id}">Part</a>`;
+    getUrl.mockResolvedValue(
+      '<html><body><div id="workskin"><div id="chapters"><div class="chapter" id="chapter-2">' +
+        `<p class="notice">To accept, visit <a href="/users/me/creatorships">your page</a>.</p>` +
+        `<div class="chapter preface group"><h3 class="title">${link(72)}: ${link(75)}</h3></div>` +
+        `<div class="userstuff module"><div class="chapter"><h3 class="title">${link(79)}</h3></div></div></div></div></div></body></html>`,
+    );
+    for (const id of [75, 79]) expect(await fetchChapter('7', id)).toBeNull();
+    expect((await fetchChapter('7', 72))[0]).toContain('chapters/79');
+  });
+
   test('a real chapter id has its own page', async () => {
     getUrl.mockClear();
     getUrl.mockResolvedValue(page);

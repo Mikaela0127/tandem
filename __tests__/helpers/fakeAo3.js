@@ -165,10 +165,11 @@ function workPage(it, shown, chapter, reader, plain) {
   const posted = shown.filter(({ draft }) => !draft).length;
   // Without a plan for more, the text stands alone; else each chapter has its own part.
   const text = it.planned === 1 && !chapter
-    ? `<div class="userstuff"><p>${shown[0].text}</p></div>`
+    ? `<h3 class="landmark heading" id="work">Work Text:</h3><div class="userstuff"><p>${shown[0].text}</p></div>`
     : (chapter ? [chapter] : shown)
-      .map(ch => `<div class="chapter" id="chapter-${it.chapters.indexOf(ch) + 1}">${ch.summary ? `<div id="summary" class="summary module"><blockquote class="userstuff"><p>${ch.summary}</p></blockquote></div>` : ''}
-<div class="userstuff module" role="article"><p>${ch.text}</p></div></div>`)
+      .map(ch => `<div class="chapter${ch.draft ? ' draft' : ''}" id="chapter-${it.chapters.indexOf(ch) + 1}"><div class="chapter preface group"><h3 class="title">
+<a href="/works/${it.id}/chapters/${ch.id}">Chapter ${it.chapters.indexOf(ch) + 1}</a>${ch.title ? `: ${ch.title}` : ''}</h3></div>${ch.summary ? `<div id="summary" class="summary module"><blockquote class="userstuff"><p>${ch.summary}</p></blockquote></div>` : ''}
+<div class="userstuff module" role="article"><h3 class="landmark heading" id="work">Chapter Text</h3><p>${ch.text}</p></div></div>`)
       .join('');
   return layout(reader, `<div class="work"><ul class="work navigation actions">${menu}${styleLink}</ul>
 <dl class="work meta group">
