@@ -82,6 +82,7 @@ export const ACCEPTED_TOS_KEY = 'accepted_tos';
 export default function WebviewFetcher({ theme, onChallenge }) {
   const { t } = useTranslation();
   const [source, setSource] = useState(null);
+  const [turn, setTurn] = useState(0);
   const [visible, setVisible] = useState(false);
   const [showCFWarning, setShowCFWarning] = useState(false);
   const webViewRef = useRef(null);
@@ -96,6 +97,7 @@ export default function WebviewFetcher({ theme, onChallenge }) {
 
   const loadCurrent = () => {
     setVisible(false);
+    setTurn(count => count + 1);
     setSource({ uri: currentRef.current.url });
   };
 
@@ -252,6 +254,8 @@ export default function WebviewFetcher({ theme, onChallenge }) {
           {...hiddenFromScreenReader(!visible)}
         >
           <WebView
+            // A new one for each request: the last one can still be there, and its page would be taken for the answer.
+            key={turn}
             ref={webViewRef}
             // Like the app's own requests, it says that it is on a Mac.
             contentMode={IS_MAC ? 'desktop' : WEB_CONTENT_MODE}

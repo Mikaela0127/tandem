@@ -29,11 +29,13 @@ jest.mock('../../main/web/pauseNotice', () => ({}));
 
 const mockWebView = { props: null, page: null };
 jest.mock('react-native-webview', () => {
-  const { forwardRef, useImperativeHandle } = require('react');
+  const { forwardRef, useEffect, useImperativeHandle } = require('react');
   return {
     __esModule: true,
     default: forwardRef((props, ref) => {
       mockWebView.props = props;
+      // Its page goes with it.
+      useEffect(() => () => (mockWebView.page = null), []);
       useImperativeHandle(ref, () => ({
         injectJavaScript: script => {
           if (!mockWebView.page) return;
@@ -275,6 +277,21 @@ test('a page that does not come is given up after a minute, each with a time of 
   expect(second).toEqual({ html: undefined, error: undefined });
   await loads(WORK);
   expect(second.html).toBe(WORK.html);
+});
+
+// While the app still reads a page nothing is drawn, and the next request can begin before that.
+test('the page of the request before is not taken for one that does not come', async () => {
+  const first = await ask();
+  const next = await ask();
+  await act(async () => {
+    mockWebView.page = WORK;
+    mockWebView.props.onLoadEnd();
+    jest.advanceTimersByTime(150);
+  });
+  expect(first.html).toBe(WORK.html);
+  await act(async () => jest.advanceTimersByTime(62 * 1000));
+  expect(next.html).toBeUndefined();
+  expect(next.error).toMatchObject({ name: 'RequestTimeoutError' });
 });
 
 test.each([
