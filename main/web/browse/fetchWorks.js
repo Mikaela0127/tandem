@@ -3,6 +3,7 @@ import { Work } from '../../storage/models/work';
 import getUrl from '../requestManager';
 import { parseListDate } from '../../utils/dates';
 import { CHOSE_NOT_TO_WARN, NONE_APPLY } from '../../utils/warningStatus';
+import { looksSignedIn } from '../account/staleLogin';
 import { forLog } from '../hideFromLog';
 import { noteHiddenTags, showsHiddenTags } from '../worksScreen/hiddenTags';
 import { chaptersIn } from '../worksScreen/workPageCheck';
@@ -63,6 +64,8 @@ function categorizeTagsByClass(workElement, hides) {
     freeforms: [],
   };
   const tagItems = Array.from(tagsContainer?.getElementsByTagName('li') ?? []);
+  // Authors are shown those of their own works, whatever they hide.
+  const isOwn = /(?:^|\s)own(?:\s|$)/.test(workElement.getAttribute('class') ?? '');
 
   let fandomAelements = Array.from(fandomContainer?.getElementsByTagName('a') ?? []);
   for (let i = 0; i < fandomAelements.length ; i++) {
@@ -79,12 +82,14 @@ function categorizeTagsByClass(workElement, hides) {
     } else if (tagText) {
       if (className.includes('warnings')) {
         categorized.warnings.push(tagText);
+        if (!isOwn) hides.warnings ??= false;
       } else if (className.includes('relationships')) {
         categorized.relationships.push(tagText);
       } else if (className.includes('characters')) {
         categorized.characters.push(tagText);
       } else if (className.includes('freeforms')) {
         categorized.freeforms.push(tagText);
+        if (!isOwn) hides.freeforms ??= false;
       }
     }
   });
@@ -166,8 +171,10 @@ export function listOnPage(html, kind = 'work blurb') {
   // An empty one ends the list, whatever its links say: the list has become shorter meanwhile.
   const hides = {};
   const works = parseWorkElements(entries, hides);
-  // Before the reader has opened one of them, the library update has nothing else to go by.
-  noteHiddenTags(hides);
+  // Before the reader has opened one of them, the library update has nothing else to go by. That the account hides
+  // nothing, a list for a guest cannot tell, nor one of bookmarks, where "own" is said of the bookmark.
+  const isTold = kind === 'work blurb' && looksSignedIn(html);
+  noteHiddenTags(isTold ? hides : Object.fromEntries(Object.entries(hides).filter(([, isHidden]) => isHidden)));
   return { works, hasMore: entries.length > 0 && hasNext, doc };
 }
 

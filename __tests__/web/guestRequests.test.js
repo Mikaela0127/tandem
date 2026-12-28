@@ -309,6 +309,28 @@ describe.each(['android', 'ios'])('on %s', platform => {
       expect(await update()).toMatchObject({ tags: ['Some Fandom', 'Another', 'Fluff', 'Tea'], warnings: [DEATH], warningStatus: 'Yes' });
     });
 
+    // A guest is shown them whatever the account hides, and authors see those of their own works. Of a bookmark AO3 says
+    // whether it is the reader's own, not whether the work is.
+    test.each([
+      ['a list of works', 'work blurb', true, true],
+      ['a work of the reader', 'own work blurb', true, false],
+      ['a list for a guest', 'work blurb', false, false],
+      ['a list of bookmarks', 'bookmark blurb', true, false],
+    ])('whether %s says that the account shows them again', async (_, kind, isSignedIn, brings) => {
+      await start({ work: NOW, account: HIDES });
+      await openWork();
+      ao3.account = {};
+      const { listOnPage } = require('../../main/web/browse/fetchWorks');
+      listOnPage(`<html><body>${isSignedIn ? '<a href="/users/logout">Log Out</a>' : ''}<div id="main"><ol><li class="${kind} group work-9">
+<h4 class="heading"><a href="/works/9">Another Title</a> by <a rel="author" href="/users/someone">someone</a></h4>
+<ul class="tags commas"><li class="warnings"><strong><a class="tag" href="/tags/x/works">${DEATH}</a></strong></li><li class="freeforms"><a class="tag" href="/tags/x/works">Fluff</a></li></ul>
+<dl class="stats"><dd class="chapters">1/1</dd></dl></li></ol></div></body></html>`, kind.replace('own ', ''));
+      await new Promise(resolve => setImmediate(resolve));
+      expect(await update()).toMatchObject(brings
+        ? { tags: ['Some Fandom', 'Another', 'Fluff', 'Tea'], warnings: [DEATH], warningStatus: 'Yes' }
+        : { tags: ['Some Fandom', 'Another'], warnings: [], warningStatus: 'No' });
+    });
+
     test('a check does not bring them for a work that was added from a list, before the reader has opened any', async () => {
       await start({ work: NOW, account: HIDES });
       const { listOnPage } = require('../../main/web/browse/fetchWorks');
