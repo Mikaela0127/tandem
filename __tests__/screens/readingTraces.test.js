@@ -386,6 +386,26 @@ test.each([[true], [false], ['not known']])('back from a chapter that did not co
   if (on) expect(everyTable()).toEqual(before);
 });
 
+test.each([['on'], ['not known']])('and that place, reached while incognito mode was %s, is not stored after that either', async mode => {
+  incognito(mode === 'on');
+  mockDb.raw.exec("INSERT INTO progress_entries (workId, chapterID, progress) VALUES ('7', 71, 0.2)");
+  const unlock = mode === 'not known' ? lockSettings() : () => {};
+  const reader = await open();
+  await moveIn(71);
+  await goOnInVain();
+  await say('restored', 71);
+  unlock();
+  await switchOver(reader, false);
+  // The text gets larger, in a paragraph higher than the window.
+  await say('scroll', 71, { progress: 0.48, anchor: { seg: 3, offset: 0.02 }, moved: 'text' });
+  await act(async () => { jest.advanceTimersByTime(5000); });
+  await act(async () => mockQuit());
+  expect(place()).toMatchObject([{ chapterID: 71, progress: 0.2 }]);
+  await say('scroll', 71, { progress: 0.9, anchor: { seg: 9, offset: 0 } });
+  await act(async () => tree.unmount());
+  expect(place()).toMatchObject([{ chapterID: 71, progress: 0.9 }]);
+});
+
 test.each([['off'], ['on again'], ['not known']])('and not where it was before incognito mode was switched off (it is %s now)', async now => {
   incognito(true);
   const reader = await open();

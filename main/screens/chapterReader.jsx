@@ -302,6 +302,8 @@ const ChapterReader = ({
         currentProgressRef.current = left.progress;
         anchorRef.current = left.anchor;
         placedRef.current = chapterKey;
+        // This place does not count until somebody moves here again.
+        movedInRef.current = OVERTAKEN;
         pendingPositionRef.current = left;
         sendWebViewCommand('restorePosition', left);
         return;
