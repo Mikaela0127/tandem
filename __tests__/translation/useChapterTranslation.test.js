@@ -27,6 +27,7 @@ jest.mock('react-native-toast-message', () => ({ show: jest.fn() }));
 jest.mock('@react-navigation/native', () => {
   const { useEffect } = require('react');
   return {
+    useIsFocused: () => true,
     useNavigation: () => mockNavigation,
     // Runs on mount like the real one; a test calls mockFocus.current() to come back to
     // the screen.

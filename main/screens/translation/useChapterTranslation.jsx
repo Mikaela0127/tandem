@@ -35,6 +35,7 @@ import { adviceFor } from '../../translation/setup';
 import { glossaryStore, loadGlossary, workContext } from './glossaryShared';
 import { wishBefore } from './wholeWorkJobs';
 import { estimateLines } from './estimateText';
+import { useReadOut } from './useReadOut';
 import { nameCandidates } from '../../translation/glossary/candidates';
 import { providerNeedsGoogleAttribution } from '../../translation/attribution';
 import { useSecondaryClick } from '../../utils/keyCommands';
@@ -692,6 +693,7 @@ export function useChapterTranslation({ webViewRef, workId, chapterID, firstChap
     if (dismissed != null && lineText !== dismissed) setDismissed(null);
   }, [lineText, dismissed]);
   if (dismissible && dismissed === line.text) line = null;
+  useReadOut(line?.action === 'approve' ? line.text : null);
 
   const settled = () => Date.now() - sheetOpenedAtRef.current >= SHEET_GUARD_MS;
   const translateAnyway = () => {
@@ -788,7 +790,10 @@ export function useChapterTranslation({ webViewRef, workId, chapterID, firstChap
   const overlay = (
     <>
       {line && line.action === 'approve' ? (
-        <View style={[styles.line, { bottom: lineBottom }, IS_TABLET && styles.lineTablet, styles.lineColumn, { maxHeight: lineRoom, backgroundColor: theme.cardBackground, borderColor: theme.borderColor }]}>
+        <View
+          style={[styles.line, { bottom: lineBottom }, IS_TABLET && styles.lineTablet, styles.lineColumn, { maxHeight: lineRoom, backgroundColor: theme.cardBackground, borderColor: theme.borderColor }]}
+          accessibilityLiveRegion="polite"
+        >
           <ScrollView style={styles.estimate} bounces={false}>
             <Text style={[styles.estimateText, { color: theme.textColor }]}>{line.text}</Text>
             {line.notes.map(note => (

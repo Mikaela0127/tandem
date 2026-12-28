@@ -30,6 +30,7 @@ import { estimateLines } from './estimateText';
 import { allowanceLines, readAllowance } from './allowanceText';
 import { wholeWorkJobs, wishBefore } from './wholeWorkJobs';
 import { workContext } from './glossaryShared';
+import { useReadOut } from './useReadOut';
 
 // The question about the author's wish comes in the place of a button: a second tap on that one is no answer.
 const TAP_GUARD_MS = 400;
@@ -151,8 +152,10 @@ export function WholeWorkStrip({ workId, state, theme, t }) {
       live = false;
     };
   }, [asks, job, workDAO]);
-  if (!job) return null;
   const question = asks ? wish : null;
+  const asked = question ? t('translation_wish_ask', { words: question.words }) : null;
+  useReadOut(asked);
+  if (!job) return null;
   const total = job.chapters.length;
   const done = Math.min(job.nextIndex, total);
   const target = job.target;
@@ -170,11 +173,7 @@ export function WholeWorkStrip({ workId, state, theme, t }) {
       : job.state === 'paused'
         ? t('whole_work_paused', { done, total })
         : t('whole_work_running', { done, total });
-  const reason = question
-    ? t('translation_wish_ask', { words: question.words })
-    : job.state === 'paused'
-      ? reasonText(job.error, t)
-      : '';
+  const reason = asked ?? (job.state === 'paused' ? reasonText(job.error, t) : '');
   const spent = costText(cost, t);
   const button = (label, onPress, primary) => (
     <TouchableOpacity onPress={onPress} hitSlop={{ top: 8, bottom: 8, left: 6, right: 6 }} accessibilityRole="button">

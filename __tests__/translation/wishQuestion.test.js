@@ -15,11 +15,14 @@ jest.mock('@react-native-async-storage/async-storage', () => ({
     },
   },
 }));
+let mockSystem;
+const mockSay = jest.fn();
 jest.mock('react-native', () => ({
+  AccessibilityInfo: { announceForAccessibilityWithOptions: (...args) => mockSay(...args) },
   Dimensions: { get: () => ({ width: 400, height: 800 }) },
   KeyboardAvoidingView: 'KeyboardAvoidingView',
   Modal: 'Modal',
-  Platform: { OS: 'android', select: o => o.default },
+  Platform: { OS: mockSystem, select: o => o.default },
   Pressable: 'Pressable',
   ScrollView: 'ScrollView',
   StyleSheet: { create: s => s, hairlineWidth: 1 },
@@ -36,6 +39,7 @@ const mockToast = jest.fn();
 jest.mock('react-native-toast-message', () => ({ show: (...args) => mockToast(...args) }));
 let mockReader; // whose hook runs
 jest.mock('@react-navigation/native', () => ({
+  useIsFocused: () => !mockReader.covered,
   useNavigation: () => mockReader.navigation,
   useFocusEffect: effect => { mockReader.comesBack = effect; },
 }));
@@ -176,7 +180,8 @@ async function startApp() {
       await flush();
     };
     Object.assign(one, {
-      async open(chapterID, { incognito = false, notes = null, ...more } = {}) {
+      async open(chapterID, { incognito = false, notes = null, covered = false, ...more } = {}) {
+        one.covered = covered;
         paragraphs = Array.from({ length: PARAGRAPHS }, (_, seg) => ({ seg, text: `${chapterID}/${seg}.`, kind: 'body' }));
         await render({ chapterID, chapterKey: `${WORK}:${chapterID}`, html: pageOf(chapterID, notes), isIncognitoMode: incognito, ...more });
         await act(async () => hook.onPageReady());
@@ -191,6 +196,8 @@ async function startApp() {
       },
       // From another screen that was over it.
       async back() {
+        one.covered = false;
+        await render();
         await act(async () => { one.comesBack(); });
         await flush();
       },
@@ -231,6 +238,8 @@ async function startApp() {
       // The question that stands, about the wish or about the cost.
       question: () => renderer.root.findAll(n => n.type === 'ScrollView' && n.props.bounces === false).flatMap(texts)[0],
       line: () => renderer.root.findAll(n => n.type === 'Text' && n.props.numberOfLines === 2).map(n => n.props.children)[0],
+      // What TalkBack reads when it comes.
+      live: () => renderer.root.findAll(n => n.type === 'View' && n.props.accessibilityLiveRegion === 'polite').flatMap(texts),
       shown: () => [...shown.keys()].sort().join(''),
       starts: () => starts,
       isOn: () => hook.button.props.accessibilityState.selected,
@@ -290,6 +299,8 @@ beforeAll(() => {
 beforeEach(async () => {
   mockStore = new Map([[PREFS, JSON.stringify({ works: { [WORK]: true } })]]);
   mockFull = false;
+  mockSystem = 'android';
+  mockSay.mockClear();
   mockAsksFrom = Infinity;
   mockDb = nodeDb();
   mockToast.mockClear();
@@ -1054,4 +1065,45 @@ it('an engine that cannot read the work says so, and asks nothing', async () => 
   await app.say({ type: 'tr:retry', seg: 0 });
   expect(mockToast).toHaveBeenCalledWith({ type: 'error', text2: 'translation_ask_language' });
   expect(sent).toEqual([]);
+});
+
+describe('whoever does not see the question hears it when it comes', () => {
+  const COST = 'estimate';
+
+  it('from TalkBack, by the question itself', async () => {
+    mockAsksFrom = 1;
+    await app.open(11);
+    expect(app.live()).toContain(ASKS);
+    await app.tap(YES);
+    expect(app.live()).toContain(COST);
+    await app.tap('translation_estimate_translate');
+    // How far it is would be read out all the time.
+    expect(app.line()).toBe('translation_reader_progress');
+    expect(app.live()).toEqual([]);
+    expect(mockSay).not.toHaveBeenCalled();
+  });
+
+  it('from VoiceOver, once', async () => {
+    mockSystem = 'ios';
+    await startApp();
+    mockAsksFrom = 1;
+    await app.open(11);
+    expect(mockSay.mock.calls).toEqual([[ASKS, { queue: true }]]);
+    await app.tap(YES);
+    expect(mockSay.mock.calls.slice(1)).toEqual([[COST, { queue: true }]]);
+    await app.tap('translation_estimate_translate');
+    await app.answer();
+    expect(app.shown()).toBe('012345');
+    expect(mockSay).toHaveBeenCalledTimes(2);
+  });
+
+  it('from VoiceOver, once its page is in front', async () => {
+    mockSystem = 'ios';
+    await startApp();
+    await app.open(11, { covered: true });
+    await expectAsked();
+    expect(mockSay).not.toHaveBeenCalled();
+    await app.back();
+    expect(mockSay.mock.calls).toEqual([[ASKS, { queue: true }]]);
+  });
 });

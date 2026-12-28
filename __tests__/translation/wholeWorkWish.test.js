@@ -8,12 +8,15 @@ jest.mock('@react-native-async-storage/async-storage', () => ({
   __esModule: true,
   default: { getItem: async key => mockStore.get(key) ?? null, setItem: async (key, value) => { mockStore.set(key, value); } },
 }));
+let mockSystem;
+const mockSay = jest.fn();
 jest.mock('react-native', () => ({
+  AccessibilityInfo: { announceForAccessibilityWithOptions: (...args) => mockSay(...args) },
   ActivityIndicator: 'ActivityIndicator',
   AppState: { addEventListener: () => ({ remove: () => {} }) },
   DeviceEventEmitter: { emit: () => {} },
   Dimensions: { get: () => ({ width: 400, height: 800 }) },
-  Platform: { OS: 'android', select: o => o.default },
+  Platform: { OS: mockSystem, select: o => o.default },
   Pressable: 'Pressable',
   ScrollView: 'ScrollView',
   StyleSheet: { create: s => s, hairlineWidth: 1 },
@@ -22,6 +25,8 @@ jest.mock('react-native', () => ({
   View: 'View',
 }));
 jest.mock('react-native-vector-icons/MaterialIcons', () => 'Icon');
+let mockCovered; // the work page, by another one
+jest.mock('@react-navigation/native', () => ({ useIsFocused: () => !mockCovered }));
 // Tells the paragraphs of its page when it is asked to, as translationScript.js does.
 jest.mock('react-native-webview', () => {
   const { forwardRef, useEffect, useImperativeHandle } = require('react');
@@ -181,7 +186,11 @@ async function startApp() {
       await press(label);
     },
     // From another screen that was over the page.
-    back: () => doing(() => state.reload()),
+    async back() {
+      mockCovered = false;
+      await render();
+      await doing(() => state.reload());
+    },
     job: () => wholeWorkJobs.get(7, 'zh-Hans'),
     async end() {
       await act(async () => renderer.unmount());
@@ -206,6 +215,9 @@ beforeEach(async () => {
   incognito = false;
   sent = [];
   meanwhile = null;
+  mockSystem = 'android';
+  mockCovered = false;
+  mockSay.mockClear();
   Date.now = () => realNow() + later;
   await startApp();
 });
@@ -353,6 +365,22 @@ describe('a job', () => {
     expect(app.texts().join()).not.toContain('translation_advice');
     await app.tap('whole_work_resume');
     expect(sent).toEqual(EVERYTHING);
+  });
+
+  // Most often a chapter is open then.
+  it.each([[false], [true]])('has VoiceOver read the question once its page is in front (covered: %s)', async covered => {
+    mockSystem = 'ios';
+    await startApp();
+    work.tags.push(WORDS);
+    mockCovered = covered;
+    await app.startJob();
+    await expectAsked();
+    if (covered) expect(mockSay).not.toHaveBeenCalled();
+    if (covered) await app.back();
+    expect(mockSay.mock.calls).toEqual([[ASKS, { queue: true }]]);
+    await app.tap('translation_wish_yes');
+    expect(sent).toEqual(EVERYTHING);
+    expect(mockSay).toHaveBeenCalledTimes(1);
   });
 
   // In large text the two are wider than a phone, and the row begins outside of the screen.

@@ -37,7 +37,7 @@ jest.mock('react-native-safe-area-context', () => ({ useSafeAreaInsets: () => ({
 jest.mock('@react-native-clipboard/clipboard', () => ({ setString: jest.fn() }));
 jest.mock('react-native-toast-message', () => ({ show: jest.fn() }));
 let mockNavigation; // of the reader whose hook runs
-jest.mock('@react-navigation/native', () => ({ useNavigation: () => mockNavigation, useFocusEffect: () => {} }));
+jest.mock('@react-navigation/native', () => ({ useIsFocused: () => true, useNavigation: () => mockNavigation, useFocusEffect: () => {} }));
 jest.mock('../../main/reader/translationScript', () => ({
   TRANSLATION_SCRIPT_BODY: '',
   translationCommandJs: command => command,

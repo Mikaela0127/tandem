@@ -16,6 +16,7 @@ jest.mock('react-native', () => ({
   View: 'View',
 }));
 jest.mock('react-native-vector-icons/MaterialIcons', () => 'Icon');
+jest.mock('@react-navigation/native', () => ({ useIsFocused: () => true }));
 jest.mock('../../main/translation/keys', () => ({}));
 jest.mock('../../main/app', () => ({ AppContext: require('react').createContext({}) }));
 jest.mock('../../main/components/common/AppModal', () => 'Modal');
