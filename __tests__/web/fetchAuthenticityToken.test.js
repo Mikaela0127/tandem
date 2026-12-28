@@ -53,8 +53,9 @@ describe('without the form for kudos', () => {
   const LOGGED_OUT = '<a href="/users/login">Log In</a>';
   const page = (main, link = LOGGED_IN) => `<body>${link}<div id="main" class="region" role="main">${main}</div></body>`;
   // AO3 leaves it out for the author of a work, and for a reader whom the author has blocked (comments/_commentable).
-  // What stands where the comments would is about these, and may be about something else.
-  const workPage = notice => page(`<div class="flash"></div><div id="workskin"><p class="notice">You are blocked.</p></div>
+  // What stands where the comments would is about these, and may be about something else. A work can be about AO3's own
+  // pages, and look like them.
+  const workPage = notice => page(`<div class="flash"></div><div id="workskin"><p>In id="feedback":</p><p class="notice">You are blocked.</p></div>
     <div id="feedback" class="feedback"><ul class="actions"><li><a href="#main">Top</a></li></ul><div id="kudos_message"></div>
     <h3 class="landmark heading"><a id="comments">Comments</a></h3>${notice && `<p class="notice">\n      ${notice}\n    </p>`}</div>`);
   const outcome = async answer => {
