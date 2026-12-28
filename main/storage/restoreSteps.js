@@ -9,6 +9,7 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import RNFS from 'react-native-fs';
 import { betweenChanges } from '../downloads/DownloadQueue';
 import { DEVICE_ONLY_STORAGE_KEYS } from '../translation/deviceOnlyKeys';
+import { settingsReplaced } from '../translation/wishAnswers';
 import { databasePath } from './dbPath';
 import { forLog } from '../web/hideFromLog';
 import { readBytes } from './fileChunks';
@@ -167,6 +168,8 @@ export async function restoreStorage() {
     );
     if (stale.length) await AsyncStorage.multiRemove(stale);
   });
+  // Android's restart keeps this JS runtime.
+  settingsReplaced();
 }
 
 // Before the first open of library.db. Finishes a restore that was decided, and gives true;

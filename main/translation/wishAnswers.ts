@@ -84,3 +84,10 @@ export async function sayYes(workId: number | string, keep: boolean): Promise<vo
     prefs.authorWishes = without(prefs, id);
   });
 }
+
+/** A backup has replaced the settings: what the reader said before no longer counts. What authors wrote stays known. */
+export function settingsReplaced(): void {
+  agreed.clear();
+  switched.clear();
+  written.clear();
+}
