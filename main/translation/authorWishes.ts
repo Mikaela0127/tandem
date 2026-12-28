@@ -261,9 +261,11 @@ const NOT_TO_BE = `not (?:(?:${PERMITTED} )?to )?be`;
 const NONE_THERE = '(?![^.!?]{0,40}\\b(?:needed|necessary|required|available|provided|given|included|exists?|yet|so far|i know)\\b)';
 const STRICTLY = '(?:(?:is|are) )?(?:(?:also|strictly|expressly|absolutely|explicitly|completely|hereby) )*';
 const MY = "\\b(?:my|mine|this|these|their)\\b";
+// "This may not be perfectly translated, sorry!"
+const HOW_WELL = '(?:well|badly|easily|directly|perfectly|properly|accurately|correctly|exactly|literally|faithfully|precisely)';
 // "Do not translate the Elvish", "… without credit": about a word, or how it is to be done.
 const NOT_ALL =
-  `(?! (?:it |this |that )?(?:well|badly|easily|directly|perfectly|properly|freely|exactly|literally|word for word)\\b)` +
+  `(?! (?:it |this |that )?(?:${HOW_WELL}|freely|word for word)\\b)` +
   `(?! (?:this|that|these|those|any|my) (?:words?|phrases?|names?|terms?|titles?|lines?|parts?|bits?|sentences?|jokes?|puns?|lyrics)\\b)` +
   `(?! (?:(?!with)\\w+ ){0,4}with(?:out)? (?:(?!${ASKED})\\w+ ){0,3}(?:credit|link|tag|mention|telling|letting)(?!.*\\b${ASKED}))`;
 const WORK =
@@ -320,10 +322,12 @@ const ENGLISH: Subject[] = [
       rule(`${HEAD_OF_NO}no ${COPYING}\\b${en(8)}[ ,/&+.-]+(?:or|nor|no) translat(?:ions?|ing|e)\\b${NOT_ALL}${NONE_THERE}(?!:| (?:software|was|were|has|have|(?:is|are)(?! ${PERMITTED})|of (?!my|this|these|any|it))\\b)`),
       rule(`${HEAD_OF_NO}no ${COPYING}\\b${en(8)}[ ,/&+-]+translat(?:ions?|ing|e)\\b${NOT_ALL}${NONE_THERE}(?=$|[^\\w :-]| [^\\w:-]| (?:and|or|nor|without|of (?:my|this|these)|please|thanks?|allowed|permitted|at all|whatsoever|anywhere|elsewhere|to|into|on)\\b)`),
       rule("(?:^|[^\\w '] ?)no unauthori[sz]ed translat(?:ions?|ing)\\b"),
-      rule('\\bplease,? no (?:\\w+(?:,|/| or| and) ?){0,3}translat(?:ions?|ing)\\b'),
+      rule(`\\bplease,? no (?:(?:\\w+(?:,|/| or| and) ?){0,2}\\w+(?:/| or| and) ?)?translat(?:ions?|ing)\\b${NOT_ALL}(?! (?:requests?|questions?|corrections?|complaints?|offers?|comments?|errors?|mistakes?|is|are|was|were)\\b)`),
+      // After a comma it can be the next clause: "Please no spoilers, translations are at the end."
+      rule(`\\bplease,? no (?:\\w+(?:,|/| or| and) ?){1,3}translat(?:ions?|ing)\\b${NOT_ALL}(?=$|[^\\w :-]| [^\\w:-]| (?:or|nor|and ${COPYING}|please|at all|whatsoever|without (?:\\w+ ){0,4}${ASKED})\\b)`),
       rule(`${NOT_WHERE}\\btranslat(?:ions?|ing)\\b(?! (?:of )?the (?!work|story|fic|text))${AND_OTHERS}${en(10, PLAIN)}${IS_REFUSED}`),
       rule(`\\btranslating (?:my|these|any)\\b${en(12)}${IS_REFUSED}`),
-      rule(`(?:(?:^|[^\\w '] ?|${MY_WORK} |\\b(?:fics?|works|stor(?:y|ies)|this|mine) )(?:(?:may|must|shall|is|are) )?${NOT_TO_BE}|${MY_WORK} (?:should not|shouldn't) be)\\b${en(12)}[ ,/&+-]+translated(?=$|[^\\w ]| (?:or|and|nor|without|into|to|in${NOT_HOW}|by|for|on|anywhere|elsewhere|at all)\\b)`),
+      rule(`(?:(?:^|[^\\w '] ?|${MY_WORK} |\\b(?:fics?|works|stor(?:y|ies)|this|mine) )(?:(?:may|must|shall|is|are) )?${NOT_TO_BE}|${MY_WORK} (?:should not|shouldn't) be)\\b${en(12)}[ ,/&+-]+(?<!\\b${HOW_WELL}[ -])translated(?=$|[^\\w ]| (?:or|and|nor|without|into|to|in${NOT_HOW}|by|for|on|anywhere|elsewhere|at all)\\b)`),
       rule(`\\b(?:can ?not|can't|should not|shouldn't) be ${REUSE}(?:e?d|ed)?\\b${en(10)}[ ,/&+-]+translated\\b`),
       rule(`${NOT}(?: \\w+){0,4} (?:consent|agree(?! with)|allow(?! (?:me|us)\\b)|permit|authori[sz]e|approve(?: of)?|(?:give|grant)(?: \\w+){0,4} (?:permission|consent|authori[sz]ation|rights?))\\b${en(24)}[ ,/&+-]+translat(?:ed|ions?|ing|e)\\b`, {
         about: new RegExp(`${MY_WORK}|\\b(?:author|writer|creator)\\b(?! who\\b)|(?:^|[^\\w '] ?|\\b(?:i|we) (?:\\w+ )?)(?:do not|don'?t|will not|won'?t|cannot|can'?t|never|no longer)\\b`),
