@@ -328,9 +328,14 @@ export async function fetchWorkFromWorkID(workId, workDAO, chapterDAO, force = f
         if (!answer || !bringsMore(read(answer.html), stored, before)) return asStored(stored);
       }
     } else {
-      answer = { html: await getUrl(url) };
+      answer = await getUrl(url).then(html => ({ html }), async error => {
+        // To an account that sees whole works AO3 gives all of it here, and a long one does not come in time.
+        if (error?.name !== 'TimeoutError') throw error;
+        const index = await fetchChapters(workId);
+        return { html: await getUrl(`https://archiveofourown.org/works/${workId}/chapters/${index[0].id}?view_adult=true`), index };
+      });
     }
-    const { html, isGuests, guestIndex } = answer;
+    const { html, isGuests, guestIndex, index } = answer;
     rememberDownloadLinks(workId, html);
     const page = read(html);
 
@@ -351,8 +356,9 @@ export async function fetchWorkFromWorkID(workId, workDAO, chapterDAO, force = f
     // A guest who has been at the index already would get the same one again.
     const asGuest = isGuests && !guestIndex;
     const fetchIndex = () => fetchChapters(workId, noWebview, asGuest ? ids => areAll(ids, page.posted, stored) || isOvertaken() : null);
-    let rawChapters = page.menu;
-    if (useIndex) rawChapters = guestIndex?.length >= page.posted ? guestIndex : await fetchIndex();
+    // The names in the menu are cut.
+    let rawChapters = index && page.menu.length ? index : page.menu;
+    if (useIndex && rawChapters !== index) rawChapters = guestIndex?.length >= page.posted ? guestIndex : await fetchIndex();
 
     // Tandem: AO3's whole-work view (an account preference) has no chapter menu, nor has the page of
     // a work of one chapter; the index still lists the chapters. That one chapter is asked for only if

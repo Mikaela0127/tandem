@@ -483,7 +483,7 @@ describe.each(['android', 'ios'])('on %s', platform => {
     const NOW = { ...WORK, chapters: chapters(71, 72).map(ch => ({ ...ch, title: LONG })) };
     const names = async () => (await library()).chapters.map(({ name }) => name);
     const isTooLong = (who, address) => (address.startsWith('/works/7?') ? tooSlow(address) : undefined);
-    const [ALL_NAMES, SECOND_NAME] = [[`1. ${LONG}`, `2. ${LONG}`], `2. ${LONG}`];
+    const ALL_NAMES = [`1. ${LONG}`, `2. ${LONG}`];
 
     test('for members has its new chapters after a check', async () => {
       await start({ work: { ...NOW, membersOnly: true }, account: { wholeWork: true } });
@@ -517,7 +517,35 @@ describe.each(['android', 'ios'])('on %s', platform => {
       expect(ao3.sinceThen().asked).toEqual([INDEX, AS_READER, INDEX_AS_READER, asReader(FIRST)]);
     });
 
-    test('does not cost more where AO3 answers with an error', async () => {
+    test.each([[false], [true]])('can be opened and refreshed, too (with the dates of the chapters: %s)', async showChapterDate => {
+      await start({ work: NOW, account: { wholeWork: true }, settings: { showChapterDate } });
+      ao3.instead = isTooLong;
+      const open = force => app.fetchWork('7', app.works, app.chapters, force);
+      expect(await open(false)).toMatchObject({ title: 'A Title', description: 'What it is about.', currentChapter: 2 });
+      expect(ao3.sinceThen().asked).toEqual([AS_READER, INDEX_AS_READER, asReader(FIRST)]);
+      expect(await names()).toEqual(ALL_NAMES);
+
+      ao3.work = { ...NOW, chapters: [...NOW.chapters, ...chapters(73)] };
+      expect(await open(true)).toMatchObject({ currentChapter: 3 });
+      expect(ao3.sinceThen().asked).toEqual([AS_READER, INDEX_AS_READER, asReader(FIRST)]);
+      expect(await names()).toEqual([...ALL_NAMES, '3. Chapter 3']);
+    });
+
+    // Its page has no menu, whoever asks, and the chapter keeps the name of the work.
+    test('of one chapter that came too late the first time is stored as ever', async () => {
+      await start({ work: ONE });
+      ao3.instead = isTooLong;
+      expect((await app.fetchWork('7', app.works, app.chapters)).chapters).toMatchObject([{ id: -7, name: 'A Title' }]);
+    });
+
+    test('is not asked for in another way where AO3 answers the reader with an error', async () => {
+      await start({ work: NOW, account: { wholeWork: true } });
+      ao3.instead = () => refused(503, '<h1>Busy</h1>');
+      await app.fetchWork('7', app.works, app.chapters).catch(() => {});
+      expect(ao3.sinceThen().asked).toEqual([AS_READER]);
+    });
+
+    test('does not cost a check more where AO3 answers with an error', async () => {
       await start({ work: { ...NOW, membersOnly: true }, account: { wholeWork: true } });
       await openWork();
       await update();
