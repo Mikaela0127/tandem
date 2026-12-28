@@ -1,6 +1,7 @@
 // Which sentences of an author are taken for "please do not translate this" or "do not use AI with this".
 // Precision comes first: a question for a work whose author asks for nothing is worse than a missed one.
 import { authorWish } from '../../main/translation/authorWishes';
+import { toTraditional } from '../../main/translation/opencc';
 import { escapeText, sanitizeStoredHtml } from '../../main/web/worksScreen/serializeHtml';
 
 const ASKS: Record<string, string[]> = {
@@ -219,6 +220,8 @@ const ASKS: Record<string, string[]> = {
     '禁止未经许可翻译',
     '请勿将本文翻译转载',
     '请勿把作品翻译成其他语言',
+    '請勿抄襲、借鑑、翻譯、轉載',
+    '不要把我的小説翻譯成其他語言',
   ],
   Japanese: [
     '無断転載・無断翻訳禁止',
@@ -630,6 +633,15 @@ const ASKS_NOTHING: Record<string, string[]> = {
     '请勿把翻译转载到其他平台',
     '禁止将翻译转载至其他平台',
     '請勿將翻譯搬運到其他網站',
+    '不要翻譯我的話。',
+    '不要翻譯這張紙條。',
+    '請勿翻譯我的日記',
+    '不要翻譯這一頁。',
+    '不要翻譯我的詩。',
+    '不要翻譯這個詞。',
+    '太喜歡了，捨不得翻譯。',
+    '難以鑑別翻譯',
+    '他説別翻譯。',
   ],
   Japanese: [
     '翻訳作品です。無断転載禁止。',
@@ -827,6 +839,13 @@ describe('a sentence of the author', () => {
     expect(authorWish({ tags: ['Fluff', text] })).toBeNull();
     expect(authorWish({ summary: `<p>${escapeText(text)}</p>` })).toBeNull();
     expect(authorWish({ page: chapterPage({ end: module('end notes', `<p>Thanks for reading!<br>${escapeText(text)}</p>`) }) })).toBeNull();
+  });
+
+  test('in traditional Chinese as in simplified', () => {
+    const other = ({ Chinese }: Record<string, string[]>, asks: boolean) =>
+      Chinese.map(toTraditional).filter(text => (authorWish({ tags: [text] }) !== null) !== asks);
+    expect(other(ASKS, true)).toEqual([]);
+    expect(other(ASKS_NOTHING, false)).toEqual([]);
   });
 
   test.each(MISSED)('is missed: %s', text => {
