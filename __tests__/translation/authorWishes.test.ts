@@ -840,6 +840,45 @@ describe('the words that are shown', () => {
     expect(shown).not.toMatch(/[\ud800-\udbff](?![\udc00-\udfff])|(?<![\ud800-\udbff])[\udc00-\udfff]/);
   });
 
+  // A woman with a laptop, a family of four skin tones, a rainbow flag, a red heart, a heart as text, a key,
+  // two exclamation marks, a flag.
+  const EMOJI = [
+    '\u{1f469}\u200d\u{1f4bb}',
+    '\u{1f468}\u{1f3fb}\u200d\u{1f469}\u{1f3fc}\u200d\u{1f467}\u{1f3fd}\u200d\u{1f466}\u{1f3fe}',
+    '\u{1f3f3}\ufe0f\u200d\u{1f308}',
+    '\u2764\ufe0f',
+    '\u2764\ufe0e',
+    '1\ufe0f\u20e3',
+    '\u203c\ufe0f',
+    '\u{1f1eb}\u{1f1f7}',
+  ];
+
+  test.each(EMOJI)('with its emoji as the author wrote them: %s', emoji => {
+    const words = `${emoji} Please ${emoji} do not translate my works ${emoji}`;
+    expect(authorWish({ tags: [words] })).toBe(words);
+    expect(authorWish({ summary: `<p>${emoji}${emoji} Hello ${emoji}! ${words}. Bye ${emoji}</p>` })).toBe(`${words}.`);
+  });
+
+  test.each(EMOJI)('cut before or after an emoji, never in it: %s', emoji => {
+    const whole = new RegExp(`^…(?:${emoji})+x* please do not translate my works x*(?:${emoji})+…$`);
+    for (let n = 0; n < 24; n++) {
+      const x = 'x'.repeat(n);
+      const shown = authorWish({ summary: `${emoji.repeat(150)}${x} please do not translate my works ${x}${emoji.repeat(150)}` })!;
+      expect(shown).toMatch(whole);
+      expect(shown.length).toBeLessThanOrEqual(202);
+    }
+  });
+
+  test('with the joiners of a script that needs them, wherever they stand', () => {
+    expect(authorWish({ tags: ['\u200dDo not trans\u200dlate \u200c my works (\u0645\u06cc\u200c\u062e\u0648\u0627\u0647\u0645)'] })).toBe(
+      'Do not trans\u200dlate \u200c my works (\u0645\u06cc\u200c\u062e\u0648\u0627\u0647\u0645)',
+    );
+  });
+
+  test('without what cannot be seen or would turn the sentence of the app around', () => {
+    expect(authorWish({ tags: ['\u202eDo\u200e not\u200f \u2060trans\u00adla\u200bte\ufeff \u202athis\u202c \u2764\ufe0f'] })).toBe('Do not translate this \u2764\ufe0f');
+  });
+
   test('in the author’s own spelling', () => {
     expect(authorWish({ tags: ['ＤＯ　ＮＯＴ　ＴＲＡＮＳＬＡＴＥ'] })).toBe('ＤＯ ＮＯＴ ＴＲＡＮＳＬＡＴＥ');
     expect(authorWish({ tags: ['Traduccio\u0301n prohibida'] })).toBe('Traducción prohibida');

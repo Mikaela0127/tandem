@@ -83,13 +83,20 @@ function linesOf(html: string | null | undefined, isPage: boolean): string[] {
 // --- Sentences -----------------------------------------------------------------------------------------
 
 const MAX_SHOWN = 200;
-const INVISIBLE = /[\u00ad\u200b-\u200f\u202a-\u202e\u2060\ufe0e\ufe0f\ufeff]/g;
+// Left out of the search, where they would hide a word, and of the words on show: an open sign for the direction
+// of text would turn the app's own sentence around.
+const INVISIBLE = /[\u00ad\u200b\u200e\u200f\u202a-\u202e\u2060\ufeff]/g;
+// Left out of the search only: they hold an emoji together, and the letters of some scripts apart.
+const JOINERS = /[\u200c\u200d\ufe0e\ufe0f]/g;
+// An emoji of more than one character: a flag, or signs with a colour, a style, or others joined to them.
+const EMOJI =
+  /(?:\ud83c[\udde6-\uddff]){2}|(?:[\ud800-\udbff][\udc00-\udfff]|[#*\d\u00a9\u00ae\u203c\u2049\u2122\u2139\u2190-\u2bff\u3030\u303d\u3297\u3299])(?:[\ufe0e\ufe0f\u20e3]|\ud83c[\udffb-\udfff]|\udb40[\udc20-\udc7f]|\u200d(?:[\ud800-\udbff][\udc00-\udfff]|[\u2190-\u2bff]))*/g;
 const QUOTED = /"[^"]*"|“[^”]*”|„[^“”]*[“”]|«[^»]*»|「[^」]*」|『[^』]*』|《[^》]*》|‘(?:[^’]|’(?=\w))*’/g;
 // In place of what was quoted: no word, no space, and none of the marks a sentence ends with.
 const GONE = '\ufffc';
 
 // As the rules below are written: small letters without accents, one kind of quotes, dashes and spaces. Each
-// character stays one, so that a place found here is the same place in the author's words.
+// character stays one, so that a place found here is the same place in the line that is searched.
 const fold = (text: string) =>
   text
     .replace(/[\uff01-\uff5e]/g, c => String.fromCharCode(c.charCodeAt(0) - 0xfee0))
@@ -125,14 +132,35 @@ function sentencesOf(text: string): [number, number][] {
 }
 
 function wishIn(raw: string): string | null {
-  const line = raw.normalize('NFC').replace(INVISIBLE, '').replace(/\s+/g, ' ');
+  const written = raw.normalize('NFC').replace(INVISIBLE, '');
+  const line = written.replace(JOINERS, '').replace(/\s+/g, ' ');
   if (!SUBJECT.test(fold(line))) return null;
   const text = fold(line.replace(QUOTED, quoted => GONE.repeat(quoted.length)));
   for (const [from, to] of sentencesOf(text)) {
     const at = askIn(text.slice(from, to));
-    if (at) return shorten(line.slice(from, to), at);
+    if (at) {
+      const words = written.replace(/\s+/g, ' ');
+      const [start, end, wish, wishEnd] = placesIn(words, [from, to, from + at[0], from + at[0] + at[1]]);
+      return shorten(words.slice(start, end), [wish - start, wishEnd - wish]);
+    }
   }
   return null;
+}
+
+// Where these places of the line that was searched are in the words that still have their joiners. Two spaces
+// with nothing but joiners between them are one there.
+function placesIn(words: string, places: number[]): number[] {
+  if (words.search(JOINERS) < 0) return places;
+  const at: number[] = [];
+  let last = '';
+  for (let i = 0; i < words.length; i++) {
+    const c = words[i];
+    if (c === '\u200c' || c === '\u200d' || c === '\ufe0e' || c === '\ufe0f' || (c === ' ' && last === ' ')) continue;
+    at.push(i);
+    last = c;
+  }
+  at.push(words.length);
+  return places.map(place => at[place]);
 }
 
 // The words around the wish, cut between words, never inside an emoji.
@@ -148,8 +176,12 @@ function shorten(sentence: string, [from, length]: [number, number]): string {
     const last = sentence.lastIndexOf(' ', b);
     if (last > Math.max(from + length, b - 20)) b = last;
   }
-  if (/[\udc00-\udfff]/.test(sentence[a])) a += 1;
-  if (/[\ud800-\udbff]/.test(sentence[b - 1])) b -= 1;
+  for (const m of sentence.matchAll(EMOJI)) {
+    const first = m.index ?? 0;
+    const next = first + m[0].length;
+    if (first < a && a < next) a = next;
+    if (first < b && b < next) b = first;
+  }
   return `${a > start ? '…' : ''}${sentence.slice(a, b).trim()}${b < end ? '…' : ''}`;
 }
 
