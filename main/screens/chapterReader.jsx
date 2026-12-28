@@ -286,9 +286,9 @@ const ChapterReader = ({
       currentProgressRef.current = 0;
       movedInRef.current = null;
 
-      if (isIncognitoMode) {
-        // It is the open chapter again, after the next one did not come.
-        const left = leftAt?.current?.key === chapterKey ? leftAt.current : null;
+      // It is the open chapter again, after the next one did not come, and its place was not stored.
+      const left = isIncognitoMode !== false && leftAt?.current?.key === chapterKey ? leftAt.current : null;
+      if (isIncognitoMode || left) {
         setInitialProgressLoaded(true);
         setScrollProgress(left?.progress ?? 0);
         positionLoadedRef.current = true;

@@ -324,11 +324,8 @@ test('nor is anything once they cannot be read again after a page that lay over 
   expect(asked).not.toHaveBeenCalled();
 });
 
-test.each([[true], [false]])('back from a chapter that did not come, the one before stands where it was (incognito: %s)', async on => {
-  incognito(on);
-  await open();
-  await moveIn(71);
-  const before = everyTable();
+// The next chapter does not come, and the reader goes back from the page that says so.
+const goOnInVain = async () => {
   jest.spyOn(console, 'error').mockImplementation(() => {});
   mockFetch.mockRejectedValueOnce(new Error('Network Error'));
   await act(async () => tree.root.findByType(ChapterReader).props.onNextChapter());
@@ -338,9 +335,29 @@ test.each([[true], [false]])('back from a chapter that did not come, the one bef
   await act(async () => back.props.onPress());
   await say('webview-ready', 71);
   expect(told.join()).toContain('restorePosition');
+};
+
+test.each([[true], [false], ['not known']])('back from a chapter that did not come, the one before stands where it was (incognito: %s)', async on => {
+  incognito(on === true);
+  if (on === 'not known') lockSettings();
+  await open();
+  await moveIn(71);
+  const before = everyTable();
+  await goOnInVain();
   expect(told.join()).toContain('"progress":0.5');
   await act(async () => tree.unmount());
   if (on) expect(everyTable()).toEqual(before);
+});
+
+test('and not where it was before incognito mode was switched off', async () => {
+  incognito(true);
+  const reader = await open();
+  await moveIn(71);
+  await switchOver(reader, false);
+  await say('scroll', 71, { progress: 0.9, anchor: { seg: 9, offset: 0 } });
+  await goOnInVain();
+  expect(told.join()).toContain('"progress":0.9');
+  await act(async () => tree.unmount());
 });
 
 // A link in the text leads to the page of the work, and "Continue" there opens the chapter in a second reader.
