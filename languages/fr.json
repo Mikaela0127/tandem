@@ -526,6 +526,7 @@
   "screen_work_toast_kudo_sent": "\"Kudo\" envoyé avec succès !",
   "screen_work_toast_failed_to_send_kudo": "Impossible d'envoyer un \"Kudo\". Merci de réessayer.",
   "screen_work_toast_kudo_before": "Vous avez déjà laissé un \"Kudo\" sur cette œuvre.",
+  "screen_work_toast_kudo_refused": "AO3 ne vous permet pas de laisser un \"Kudo\" sur cette œuvre.",
   "screen_work_toast_added_to_bookmarks": "Ajouté aux marque-pages",
   "screen_work_toast_marked_for_later": "Marquée pour plus tard",
   "screen_work_toast_failed_to_load_chapter": "Impossible de charger le chapitre",

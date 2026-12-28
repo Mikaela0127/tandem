@@ -1,7 +1,9 @@
 import ky from 'ky';
+import i18n from 'i18next';
 import getUrl from '../requestManager';
 import { ao3Pacer, RateLimitedError } from '../ao3Pace';
 import { forLog, hideFromLog } from '../hideFromLog';
+import { Ao3Refusal, errorOn, wordsOf } from '../other/ao3Answer';
 import { noticeUnlessShown, showPauseNotice } from '../pauseNotice';
 import { AO3_USER_AGENT } from '../userAgent';
 
@@ -30,6 +32,35 @@ export async function fetchLoginAuthenticityToken() {
   }
 }
 
+// The page for logging in. The small form on every page of a guest has another id.
+const LOGIN_PAGE = /<div id="loginform"/;
+// What AO3 says, where the comments would stand, to a reader whom the author has blocked. To others it can say there
+// that the work takes no comments.
+const BLOCKED = /<p class="notice">[^<]*\bblocked\b[^<]*<\/p>/;
+
+// Why AO3's page has no form for kudos. Guests may leave some, too: that nobody is logged in is the reason only where
+// AO3 asks for the login itself.
+function whyNoForm(html) {
+  if (LOGIN_PAGE.test(html)) return new Ao3Refusal(i18n.t('ao3_log_in_first'));
+  const words = errorOn(html);
+  if (words) return new Ao3Refusal(words);
+  // The form has its place at the end of a work's page. AO3 takes ids out of what authors write: the last one is its own.
+  const end = html.lastIndexOf('id="feedback"');
+  if (end < 0) return new Error('Kudo form not found on the page');
+  const blocked = BLOCKED.exec(html.slice(end));
+  if (blocked) return new Ao3Refusal(wordsOf(new DomParser().parseFromString(blocked[0], 'text/html').documentElement));
+  // It is mostly the reader's own work. The page does not say so.
+  return new Ao3Refusal(i18n.t('screen_work_toast_kudo_refused'));
+}
+
+// Whether AO3 has no such work any more. The network that the phone is in can answer with the same status, and of a page
+// in the WebView nothing but the status is known.
+async function isGone(response) {
+  if (response?.status !== 404) return false;
+  const html = await response.text?.().catch(() => '');
+  return Boolean(html?.includes('id="main"'));
+}
+
 export async function fetchKudoAuthenticityToken(workId) {
   try {
     let html = await getUrl(`https://archiveofourown.org/works/${workId}?view_adult=true`);
@@ -39,7 +70,7 @@ export async function fetchKudoAuthenticityToken(workId) {
     const kudoForm = doc.getElementById("new_kudo");
 
     if (!kudoForm) {
-      throw new Error("Kudo form not found on the page");
+      throw whyNoForm(html);
     }
 
     // Find the authenticity token input within the form
@@ -52,7 +83,10 @@ export async function fetchKudoAuthenticityToken(workId) {
     return tokenInput.getAttribute('value');
 
   } catch (e) {
-    console.error("An error occurred while running fetchKudoAuthenticityToken", forLog(e));
-    throw e; // Re-throw to allow caller to handle
+    const error = (await isGone(e?.response)) ? new Ao3Refusal(i18n.t('screen_work_not_found')) : e;
+    if (!(error instanceof Ao3Refusal)) {
+      console.error("An error occurred while running fetchKudoAuthenticityToken", forLog(error));
+    }
+    throw error; // Re-throw to allow caller to handle
   }
 }

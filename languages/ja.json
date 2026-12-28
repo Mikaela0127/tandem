@@ -486,6 +486,7 @@
   "screen_work_toast_kudo_sent": "Kudosを送りました！",
   "screen_work_toast_failed_to_send_kudo": "Kudosの送信に失敗しました。もう一度お試しください。",
   "screen_work_toast_kudo_before": "この作品にはすでにKudosを送っています。",
+  "screen_work_toast_kudo_refused": "AO3の規則により、この作品にはKudosを送れません。",
   "screen_work_toast_added_to_bookmarks": "ブックマークに追加しました",
   "screen_work_toast_marked_for_later": "後で読むに追加しました",
   "screen_work_toast_failed_to_load_chapter": "章の読み込みに失敗しました",

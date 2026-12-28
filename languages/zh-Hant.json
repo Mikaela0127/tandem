@@ -484,6 +484,7 @@
   "screen_work_toast_kudo_sent": "按讚成功!",
   "screen_work_toast_failed_to_send_kudo": "按讚失敗, 請重試.",
   "screen_work_toast_kudo_before": "你已經按讚過這部作品了。",
+  "screen_work_toast_kudo_refused": "AO3 不允許你給這部作品按讚。",
   "screen_work_toast_added_to_bookmarks": "已新增到書籤",
   "screen_work_toast_marked_for_later": "已標記為稍後閱讀",
   "screen_work_toast_failed_to_load_chapter": "載入章節失敗",

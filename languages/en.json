@@ -528,6 +528,7 @@
   "screen_work_toast_kudo_sent": "Kudo sent successfully!",
   "screen_work_toast_failed_to_send_kudo": "Failed to send kudo. Please try again.",
   "screen_work_toast_kudo_before": "You have already left kudos on this work.",
+  "screen_work_toast_kudo_refused": "AO3 does not let you leave kudos on this work.",
   "screen_work_toast_added_to_bookmarks": "Added to bookmarks",
   "screen_work_toast_marked_for_later": "Marked for Later",
   "screen_work_toast_failed_to_load_chapter": "Failed to load chapter",
