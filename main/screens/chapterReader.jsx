@@ -288,8 +288,7 @@ const ChapterReader = ({
       movedInRef.current = null;
 
       // It is the open chapter again, after the next one did not come. What is stored can be an older place.
-      const noted = leftAt?.current?.key === chapterKey ? leftAt.current : null;
-      const last = isIncognitoMode !== false || noted?.unsaved ? noted : null;
+      const last = isIncognitoMode !== false && leftAt?.current?.key === chapterKey ? leftAt.current : null;
       // One that was read to its end is read anew where the reader goes on to it again.
       const left = fromStart && last?.progress >= READ_AT ? null : last;
       if (isIncognitoMode || left) {
@@ -325,8 +324,6 @@ const ChapterReader = ({
           placedRef.current = chapterKey;
           if (savedProgress > 0 || anchor) {
             pendingPositionRef.current = { key: `${workId}:${chapterID}`, progress: savedProgress, anchor };
-            // For when incognito mode is switched on before anybody moves here. The place left in another chapter stays noted.
-            if (leftAt && (leftAt.current?.key ?? chapterKey) === chapterKey) leftAt.current = pendingPositionRef.current;
             sendWebViewCommand('restorePosition', pendingPositionRef.current);
           } else {
             positionRestoredRef.current = true;
@@ -697,12 +694,7 @@ const ChapterReader = ({
             const read = data.moved === 'text' ? currentProgressRef.current : progress;
             anchorRef.current = anchor;
             currentProgressRef.current = read;
-            if (leftAt) {
-              const before = leftAt.current;
-              // The same letter in new text: still a place that was not stored.
-              const unsaved = isIncognitoMode !== false || (data.moved === 'text' && before?.key === chapterKey && before.unsaved === true);
-              leftAt.current = { key: chapterKey, progress: read, anchor, unsaved };
-            }
+            if (leftAt) leftAt.current = { key: chapterKey, progress: read, anchor };
             if (isIncognitoMode !== false) {
               // The page stays here when the mode is switched off, and a place counts from then on.
               placedRef.current = chapterKey;
