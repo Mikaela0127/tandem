@@ -4,6 +4,7 @@ import { checkTagCanonical } from '../../main/web/other/tagUtils';
 import getUrl from '../../main/web/requestManager';
 
 jest.mock('../../main/web/requestManager', () => ({ __esModule: true, default: jest.fn() }));
+jest.mock('i18next', () => ({ t: key => key }));
 
 beforeEach(() => {
   getUrl.mockReset();
@@ -73,4 +74,14 @@ test.each(NAMES)('finds the main tag of a synonym, by its whole name: %s', async
 test('a tag that is neither has no main tag, whatever is said in the summary of a work', async () => {
   getUrl.mockResolvedValue(neither('Tea AU', 'Tea is only a synonym of <a href="/tags/Trouble" rel="nofollow">trouble</a>.'));
   expect(await checkTagCanonical('Tea AU')).toMatchObject({ isCanonical: false, canonicalFor: null, exists: true });
+});
+
+// Taken for a tag that is neither, a synonym would be searched for by its own wording.
+test.each([
+  ['a page of the network', '<html><body><h1>Welcome to our Wi-Fi</h1></body></html>'],
+  ['a text without any markup', 'Blocked'],
+  ['an empty answer', ''],
+])('%s says nothing about a tag', async (_name, answer) => {
+  getUrl.mockResolvedValue(answer);
+  await expect(checkTagCanonical('Tea')).rejects.toThrow('ao3_page_unknown');
 });
