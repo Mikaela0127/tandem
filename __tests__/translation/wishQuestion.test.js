@@ -681,6 +681,18 @@ describe('switched off in another reader of the work', () => {
     expectOff();
   });
 
+  it('what is about to begin below does not begin, also while it is covered', async () => {
+    work = { ...work, tags: [] };
+    let found;
+    require('../../main/screens/translation/wholeWorkJobs').attachWholeWorkHost({ lookInto: () => new Promise(resolve => { found = resolve; }) });
+    await app.open(11, { firstChapterID: 10, lastChapterID: 15 });
+    require('../../main/translation/wishAnswers').noteSwitch(WORK, false);
+    found();
+    await app.back();
+    expect(app.starts()).toBe(0);
+    expectOff();
+  });
+
   it('what is being translated of another work goes on', async () => {
     await app.open(11);
     await app.tap(YES);
