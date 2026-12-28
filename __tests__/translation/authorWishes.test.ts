@@ -117,6 +117,8 @@ const ASKS: Record<string, string[]> = {
     'No translations without the author’s consent.',
     "No part of this work may be translated without the author's written permission.",
     "You cannot translate this work without the author's permission.",
+    'No translations, even with credit.',
+    'No translations with or without credit.',
   ],
   'English, AI': [
     'Do not feed this to AI.',
@@ -602,6 +604,7 @@ const ASKS_NOTHING: Record<string, string[]> = {
     'No translation, thanks for reading!',
     'No translation, thank you Google.',
     'There is Irish in this one. No translations, thanks for bearing with me.',
+    'No translation, even with a good dictionary, does it justice.',
   ],
   'English, AI': [
     'No AI was used to write this.',
