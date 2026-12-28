@@ -6,6 +6,7 @@ import {
   MAX_FILL_TRIES,
   MAX_FILLS_PER_RUN,
   noteFillTry,
+  postedBefore,
   worksToCheck,
   worksToFill,
 } from '../../main/web/updateScope';
@@ -28,6 +29,19 @@ test('a pause ends the run, a gone work is skipped, anything else counts as AO3 
   expect(failureKind({ status: 410 }, isPause)).toBe('work');
   expect(failureKind({ response: { status: 503 } }, isPause)).toBe('ao3');
   expect(failureKind(new Error('Network request failed'), isPause)).toBe('ao3');
+});
+
+test.each([
+  ['a few new ones', 3, 5, 3],
+  ['a great many new ones', 5, 900, 5],
+  ['one that has passed a thousand since', 990, 1005, 990],
+  ['one that was read without its thousands', 234, 1236, 1234],
+  ['one with several thousands', 234, 2236, 2234],
+  ['such a one that has lost a chapter since', 234, 1233, 1234],
+  ['one that is read as it is', 1234, 1236, 1234],
+  ['one of which nothing is known', 0, 1236, Infinity],
+])('how many chapters a work had when it was saved: %s', (_, saved, posted, before) => {
+  expect(postedBefore(saved, posted)).toBe(before);
 });
 
 describe('complete works with chapters missing', () => {

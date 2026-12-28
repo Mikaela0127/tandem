@@ -101,6 +101,8 @@ const ao3Has = (posted, listed = posted) =>
   });
 
 const all = sql => db.raw.prepare(sql).all().map(row => ({ ...row }));
+// The queue takes a chapter once, however often it is given.
+const queued = () => [...new Set(addToDownloadQueue.mock.calls.flat(2).map(({ workId, chapterId }) => `${workId}/${chapterId}`))];
 const shown = () => notifee.displayNotification.mock.calls.map(([n]) => n.id);
 
 let db;
@@ -174,6 +176,59 @@ it('announces only the chapters posted since the work was saved', async () => {
   expect(addToDownloadQueue.mock.calls).toEqual([
     [[{ workId: '7', chapterId: 73 }, { workId: '7', chapterId: 74 }]],
   ]);
+});
+
+describe('a new chapter that the reader\'s own opening of the work has stored first', () => {
+  const open = async posted => {
+    await new ChapterDAO(db).syncChaptersForWork('7', chapters(posted));
+    await new WorkDAO(db).add(work(posted, 9));
+  };
+  beforeEach(() => open(3));
+
+  it.each([['while the check waited for AO3', '7'], ['while it was at another work', '6']])('is fetched like any other, %s', async (_, asked) => {
+    await new WorkDAO(db).add({ ...work(3, 9), id: '6' });
+    await new LibraryDAO(db).add('6', 'Mine');
+    fetchWorkFromWorkID.mockImplementation(async id => {
+      if (id === asked) await open(5);
+      return id === '7' ? { ...work(5, 9), chapters: chapters(5) } : null;
+    });
+    await run();
+    expect(all('SELECT chapterNumber FROM updates').map(u => u.chapterNumber)).toEqual([4, 5]);
+    expect(queued()).toEqual(['7/73', '7/74']);
+    addToDownloadQueue.mockClear();
+    await run();
+    expect(queued()).toEqual([]);
+  });
+
+  it('is not when the setting is off', async () => {
+    mockSettings = { downloadOnUpdate: false };
+    fetchWorkFromWorkID.mockImplementation(async () => {
+      await open(5);
+      return { ...work(5, 9), chapters: chapters(5) };
+    });
+    await run();
+    expect(addToDownloadQueue).not.toHaveBeenCalled();
+  });
+
+  it('is not an old one that has another number, because the author has put one before it', async () => {
+    const now = [chapters(1)[0], { ...chapters(1)[0], id: 99 }, ...chapters(3).slice(1)].map((ch, i) => ({ ...ch, number: i + 1 }));
+    fetchWorkFromWorkID.mockImplementation(async (id, workDAO, chapterDAO, force, downloadOnUpdate) => {
+      await chapterDAO.syncChaptersForWork(id, now, downloadOnUpdate);
+      return { ...work(4, 9), chapters: now };
+    });
+    await run();
+    expect(queued()).toEqual(['7/99']);
+  });
+});
+
+// Up to 0.1.8 "1,234/1,234" was read as 234 of 1.
+it.each([[0], [1000]])('announces only what is new of a work whose number was read without its thousands, %i chapters stored', async stored => {
+  await new WorkDAO(db).add(work(234, 1));
+  await new ChapterDAO(db).syncChaptersForWork('7', chapters(stored && 1234));
+  ao3Has(1236);
+  await run();
+  expect(all('SELECT chapterNumber FROM updates').map(u => u.chapterNumber)).toEqual([1235, 1236]);
+  expect(queued()).toEqual(['7/1304', '7/1305']);
 });
 
 it.each([
@@ -356,7 +411,7 @@ describe('the bookmarks that are put into the library', () => {
     listed = 13;
     await run();
     expect(all('SELECT chapterNumber FROM updates').map(u => u.chapterNumber)).toEqual([13]);
-    expect(addToDownloadQueue.mock.calls).toEqual([[{ workId: '8', chapterId: 82 }]]);
+    expect(queued()).toEqual(['8/82']);
   });
 });
 

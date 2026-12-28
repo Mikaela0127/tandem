@@ -38,6 +38,15 @@ export function worksToFill(works, libraryIds, storedChapters, tries, now = Date
     .slice(0, MAX_FILLS_PER_RUN);
 }
 
+// The chapters that a work had when it was saved, of which AO3 has `posted` by now. Up to 0.1.8 a number
+// was stored without its thousands: "1,234" as 234.
+export function postedBefore(saved, posted) {
+  // Up to 0.1.7 a bookmark was stored with 0. No work on AO3 has none: how many it had is not known.
+  const known = Number(saved) || Infinity;
+  if (posted < 1000 || known >= 1000) return known;
+  return known + Math.round((posted - known) / 1000) * 1000;
+}
+
 // Counts a check that left `stored` of `posted` chapters, so that a work AO3 keeps
 // answering the same way for is not asked about for ever. Returns the new tries.
 export function noteFillTry(tries, workId, posted, stored, now = Date.now()) {

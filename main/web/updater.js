@@ -20,7 +20,7 @@ import { fetchBookmarks } from './other/bookmarks';
 import { LibraryDAO } from '../storage/dao/LibraryDAO';
 import { getUsername } from '../storage/Credentials';
 import { DEFAULT_CATEGORY, loadCategories } from '../storage/categories';
-import { failureKind, isAboutWork, noteFillTry, worksToCheck, worksToFill } from './updateScope';
+import { failureKind, isAboutWork, noteFillTry, postedBefore, worksToCheck, worksToFill } from './updateScope';
 import { RateLimitedError } from './ao3Pace';
 import { finishInterruptedLogout } from './account/logout';
 import { notify } from '../utils/notify';
@@ -299,8 +299,6 @@ const runUpdate = async (useCompactNotification, settings) => {
       const filling = toFill.has(uwork);
       // Added from a list, which has no chapters: those it counted are not new either.
       const onlyLater = filling || !storedChapters.get(String(uwork.id));
-      // Up to 0.1.7 a bookmark was stored with 0. No work on AO3 has none: how many it had is not known.
-      const known = Number(uwork.currentChapter) || Infinity;
       const noteFailedFill = () =>
         noteTry(uwork.id, uwork.currentChapter, storedChapters.get(String(uwork.id)) || 0);
       await notify({
@@ -321,6 +319,7 @@ const runUpdate = async (useCompactNotification, settings) => {
 
       try {
         await randomDelay(500, 1500);
+        const numbers = new Map((await chapterDAO.getChaptersForWork(uwork.id)).map(ch => [ch.id, ch.number]));
         const updatedWork = await updateWork(
           uwork.id,
           workDAO,
@@ -337,9 +336,13 @@ const runUpdate = async (useCompactNotification, settings) => {
         }
         failuresInARow = 0;
         if (filling) await noteTry(uwork.id, updatedWork.currentChapter, updatedWork.chapters.length);
-        if (onlyLater) {
-          const posted = updatedWork.chapters.filter(ch => ch.number > known);
-          if (settings.downloadOnUpdate && posted.length > 0) {
+        const known = postedBefore(uwork.currentChapter, updatedWork.currentChapter);
+        if (settings.downloadOnUpdate) {
+          // The fetch queues only what it is the first to store: not a chapter that came as the reader opened the work
+          // since the check began. The queue takes none twice. An old chapter can have a later number by now, because
+          // the author has put a new one before it.
+          const posted = updatedWork.chapters.filter(ch => ch.number > known && !(numbers.get(ch.id) <= known));
+          if (posted.length > 0) {
             await addToDownloadQueue(posted.map(ch => ({ workId: ch.workId, chapterId: ch.id })));
             processQueue();
           }
