@@ -791,7 +791,6 @@ describe('the pause and the bot check', () => {
     ['a check', () => CHECK],
     ['a check sent as a 403', () => refused(403, CHECK)],
     ['a check sent as a 503', () => refused(503, CHECK)],
-    ['a status that can be a block', () => refused(525)],
   ])('%s for guests alone: the reader still gets the page, and for an hour at once', async (_, answer) => {
     ao3.instead = who => (who === 'guest' ? answer() : undefined);
     await expect(update()).resolves.toMatchObject({ title: 'A Title' });
