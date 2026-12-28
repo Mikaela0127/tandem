@@ -24,7 +24,7 @@ import { chapterKey as cacheChapterKey, recentOutputRatios } from '../../transla
 import { createReaderSession } from '../../translation/readerSession';
 import { isStopped, loadStopped, onStop, setStopped, stopChapter, stopName } from '../../translation/stoppedChapters';
 import { authorWish } from '../../translation/authorWishes';
-import { noteSwitch, noteWish, saidYes, sayYes, switchedOff, switchedTo, wishToAsk } from '../../translation/wishAnswers';
+import { noteSwitch, noteWish, onSwitchedOff, saidYes, sayYes, switchedOff, switchedTo, wishToAsk } from '../../translation/wishAnswers';
 import { DEFAULT_COST_THRESHOLD, loadReaderPrefs, updateReaderPrefs } from '../../translation/readerPrefs';
 import { pricingFor } from '../../translation/pricing';
 import { batchOverheadTokens, calibratedOutputRatio, estimateChapter, needsApproval } from '../../translation/estimate';
@@ -249,6 +249,17 @@ export function useChapterTranslation({ webViewRef, workId, chapterID, chapterKe
     show(false);
     endTranslation();
   }, [workId, show, endTranslation]);
+  // While this one is covered it goes on translating: that ends at once. All else waits until it is in front,
+  // as translation can be on again by then.
+  useEffect(
+    () =>
+      onSwitchedOff(id => {
+        if (id !== Number(workId) || !enabledRef.current) return;
+        startGenRef.current += 1;
+        stopSession();
+      }),
+    [workId, stopSession],
+  );
 
   const start = useCallback(async () => {
     const gen = ++startGenRef.current;

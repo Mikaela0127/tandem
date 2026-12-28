@@ -638,16 +638,53 @@ describe('switched off in another reader of the work', () => {
     expectOff();
   });
 
-  it('what was being translated below goes no further', async () => {
+  // One paragraph of the chapter below is on its way.
+  it.each([
+    ['with the answer', async over => {
+      work = { ...work, tags: [] };
+      await app.open(11);
+      await over.open(12, { notes: NOTES });
+      await over.tap(NO);
+    }],
+    ['with the switch', async over => {
+      await app.open(11);
+      await app.tap(YES);
+      await over.open(12);
+      await over.toggle();
+    }],
+  ])('what was being translated below goes no further, also while it is covered: %s', async (_, switchOff) => {
+    await switchOff(app.reader());
+    sent = [];
+    await app.answer();
+    expect(sent).toEqual([]);
+    await app.back();
+    expectOff();
+  });
+
+  it('what is being translated of another work goes on', async () => {
+    await app.open(11);
+    await app.tap(YES);
+    require('../../main/translation/wishAnswers').noteSwitch(WORK + 1, false);
+    await app.answer();
+    expect(sent).toEqual(all(11));
+  });
+
+  it('switched on again above, the rest goes out once the one below is in front', async () => {
     await app.open(11);
     await app.tap(YES);
     const over = app.reader();
     await over.open(12);
     await over.toggle();
-    await app.back();
+    await app.answer();
+    await over.toggle();
+    await over.close();
     sent = [];
     await app.answer();
-    expectOff();
+    expect(sent.filter(text => text.startsWith('11'))).toEqual([]);
+    await app.back();
+    await app.answer();
+    expect(sent.filter(text => text.startsWith('11'))).toEqual(all(11, 1));
+    expect(app.shown()).toBe('012345');
   });
 
   it('the one below stays as it is when it is on again above', async () => {

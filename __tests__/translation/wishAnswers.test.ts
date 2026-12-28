@@ -153,3 +153,14 @@ test('the switch of a work, as it was turned last in any reader since the app wa
   startApp();
   expect(answers.switchedOff(7)).toBe(false);
 });
+
+test('an open reader is told of each work that is switched off', () => {
+  const told: number[] = [];
+  const close = answers.onSwitchedOff(id => told.push(id));
+  answers.noteSwitch(7, true);
+  answers.noteSwitch('7', false);
+  answers.noteSwitch(8, false);
+  close();
+  answers.noteSwitch(9, false);
+  expect(told).toEqual([7, 8]);
+});
