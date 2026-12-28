@@ -973,6 +973,35 @@ describe('what another page has shown since the chapter was opened', () => {
     expect(app.line()).toBeUndefined();
   });
 
+  it('does not hold up a chapter that is being sent', async () => {
+    await app.open(11);
+    await lookAtIt();
+    await app.answer();
+    expect(sent).toEqual(all(11, 1));
+    expect(app.question()).toBeUndefined();
+    expect(app.shown()).toBe('012345');
+  });
+
+  // Two paragraphs are there and the third is out.
+  it.each([
+    ['one of the two again', 1, () => app.say({ type: 'tr:stale', seg: 0 }), [0, 3, 4, 5]],
+    ['one that waits for its turn', 1, () => app.say({ type: 'tr:stale', seg: 4 }), [3, 4, 5]],
+    ['what is out of date', 0, () => app.menu('translation_reader_update_stale'), [0, 1, 3, 4, 5]],
+  ])('holds up a chapter that is being sent once the reader asks for %s', async (_, version, ask, expected) => {
+    await translated(11, 2, version);
+    await app.open(11);
+    await lookAtIt();
+    await ask();
+    await app.answer();
+    await expectAsked();
+    expect(app.shown()).toBe('012');
+    await app.tap(YES);
+    await app.answer();
+    expect(sent.sort()).toEqual(expected.map(seg => `11/${seg}.`));
+    expect(app.shown()).toBe('012345');
+    expect(app.line()).toBeUndefined();
+  });
+
   it.each([
     ['here', async () => {
       // Another page was over it once more.

@@ -369,6 +369,8 @@ export function useChapterTranslation({ webViewRef, workId, chapterID, firstChap
             }
             return !ask;
           },
+          // Another page can show the words while this chapter is being sent. Once the question stands, the rest waits.
+          hold: () => wishRef.current != null && !saidYes(workId),
         },
       );
       if (stoppedRef.current || markedRef.current) sessionRef.current.stop();

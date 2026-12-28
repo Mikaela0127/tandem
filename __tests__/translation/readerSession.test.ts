@@ -1700,6 +1700,37 @@ describe('approval gate (design 10)', () => {
     expect(a.asks).toHaveLength(2);
   });
 
+  test('hold keeps back what was approved, also what the scheduler has not sent yet; ask() goes on', async () => {
+    let hold = false;
+    const out: (() => void)[] = [];
+    const scheduler = createScheduler({ limits: { concurrency: 1, rpm: Infinity } });
+    const t = await setup(
+      req => new Promise(resolve => out.push(() => resolve(translateAll(req)))),
+      { concurrency: 1, batchSegments: 1, batchChars: 2500 },
+      { scheduler, hold: () => hold },
+    );
+    await t.session.onSegments(segsOf(4));
+    await settle();
+    hold = true;
+    out.shift()!();
+    await settle();
+    // What was out is shown.
+    expect(t.last()).toMatchObject({ total: 4, done: 1 });
+    t.session.ask();
+    await settle();
+    expect(t.requests).toHaveLength(1);
+    hold = false;
+    t.session.ask();
+    await settle();
+    while (out.length) {
+      out.shift()!();
+      await settle();
+    }
+    expect(t.requests.map(r => r.segments[0].text)).toEqual(segsOf(4).map(s => s.text));
+    expect(t.last()).toMatchObject({ done: 4, running: false });
+    scheduler.dispose();
+  });
+
   test('once approved, stop and resume, retry and paragraph retranslation do not ask; the chapter does', async () => {
     let refuse = true;
     const a = asker();
