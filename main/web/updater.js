@@ -426,7 +426,7 @@ const runUpdate = async (useCompactNotification, settings) => {
     // the next one they are old.
     const storedNow = errorWork.length > 0 ? await chapterDAO.countByLibraryWork() : new Map();
     for (const uwork of errorWork) {
-      if (!(storedNow.get(String(uwork.id)) > numbersBefore.get(uwork.id).size)) continue;
+      if (!(storedNow.get(String(uwork.id)) > uwork.currentChapter)) continue;
       try {
         const chapters = await chapterDAO.getChaptersForWork(uwork.id);
         await tellOfNew(uwork, { ...(await workDAO.get(uwork.id)), chapters });

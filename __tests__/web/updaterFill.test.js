@@ -217,6 +217,18 @@ describe('a new chapter that the reader\'s own opening of the work has stored fi
     expect(queued()).toEqual([]);
   });
 
+  // By a save that came to no end, or just as the check began.
+  it('is announced and fetched also if it was stored before the check looked, which then fails for the work', async () => {
+    await new ChapterDAO(db).syncChaptersForWork('7', chapters(5));
+    fetchWorkFromWorkID.mockImplementation(async () => {
+      await open(5);
+      return null;
+    });
+    await run();
+    expect(all('SELECT chapterNumber FROM updates').map(u => u.chapterNumber)).toEqual([4, 5]);
+    expect(queued()).toEqual(['7/73', '7/74']);
+  });
+
   it('does not keep the check from its end when it cannot be noted, because the phone is full', async () => {
     jest.spyOn(UpdateDAO.prototype, 'add').mockRejectedValue(new Error('database or disk is full'));
     fetchWorkFromWorkID.mockImplementation(async id => {
