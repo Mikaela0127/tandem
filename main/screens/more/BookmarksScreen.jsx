@@ -55,7 +55,7 @@ export default function BookmarksScreen({ route }) {
 
   useEffect(() => {
     loadInitialBookmarks();
-  }, [loadInitialBookmarks]);
+  }, []);
 
   const loadInitialBookmarks = async () => {
     let usrname = username;

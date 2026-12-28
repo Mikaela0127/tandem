@@ -56,6 +56,16 @@ test.each(LISTS)('%s: Retry shows the list once it loads', async (_name, Screen,
   quiet.mockRestore();
 });
 
+test.each(LISTS)('%s: drawn anew, for another theme say, the list is not read anew', async (_name, Screen, fetchList) => {
+  fetchList.mockReset();
+  fetchList.mockResolvedValue({ works: [{ id: '7' }], hasMore: false });
+  let tree;
+  await act(async () => { tree = create(<Screen route={{ params: { currentTheme: {} } }} />); });
+  await act(async () => tree.update(<Screen route={{ params: { currentTheme: { textColor: 'red' } } }} />));
+  expect(fetchList).toHaveBeenCalledTimes(1);
+  act(() => tree.unmount());
+});
+
 test.each(LISTS)('%s: one request that fails takes nothing away, and the next page can be asked for again', async (_name, Screen, fetchList) => {
   const quiet = jest.spyOn(console, 'error').mockImplementation(() => {});
   fetchList.mockReset();
