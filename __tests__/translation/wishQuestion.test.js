@@ -836,6 +836,27 @@ describe('the yes', () => {
     expect(app.shown()).toBe('012345');
   });
 
+  it('is not for a "Continue" that waits below if the chapter has been stopped above since', async () => {
+    const { setStopped, stopName } = require('../../main/translation/stoppedChapters');
+    await setStopped(stopName(WORK, 11, 'zh-Hans'), true, true);
+    await app.open(11);
+    await app.tap('translation_reader_resume');
+    await expectAsked();
+    const over = app.reader();
+    await over.open(11);
+    await over.tap('translation_reader_resume');
+    await over.tap(YES);
+    await over.tap('translation_reader_stop');
+    await over.close();
+    sent = [];
+    await app.back();
+    await app.answer();
+    expect(sent).toEqual([]);
+    expect(app.question()).toBeUndefined();
+    expect(app.line()).toBe('translation_reader_stopped');
+    expect(JSON.parse(mockStore.get('TranslationStopped'))).toEqual(['7:11:zh-Hans']);
+  });
+
   it('counts there also for what is asked for before it is in front', async () => {
     await translated(11);
     await app.open(11);

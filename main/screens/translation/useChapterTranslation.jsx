@@ -170,7 +170,8 @@ export function useChapterTranslation({ webViewRef, workId, chapterID, firstChap
   // What the list of stopped chapters says of it, in the language of the running session.
   const markedRef = useRef(false);
   const nameRef = useRef(null);
-  useEffect(() => onStop(() => nameRef.current, () => sessionRef.current?.stop()), []);
+  // A stop also ends what waits here for the yes about the author's wish.
+  useEffect(() => onStop(() => nameRef.current, () => { heldRef.current = new Map(); sessionRef.current?.stop(); }), []);
   const stop = () => stopChapter(nameRef.current, incognitoRef.current === false);
   // Translation was switched on in this chapter, and no session has been made since.
   const switchedOnRef = useRef(false);
