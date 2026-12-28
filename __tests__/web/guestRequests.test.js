@@ -251,6 +251,17 @@ describe.each(['android', 'ios'])('on %s', platform => {
       expect(await update()).toMatchObject({ tags: ['Some Fandom', 'Another', 'Tea'], warnings: [], warningStatus: 'No' });
     });
 
+    // Which of the stored tags are additional ones, only the others tell.
+    test('the additional ones stay where no other tag is as it was', async () => {
+      await start({ work: { ...NOW, fandoms: ['Some Fandom'] } });
+      await openWork();
+      ao3.account = HIDES;
+      ao3.work = { ...NOW, fandoms: ['A New Name'] };
+      await app.fetchWork('7', app.works, app.chapters, true);
+      await update();
+      expect((await library()).tags).toEqual(['A New Name', 'Fluff', 'Tea']);
+    });
+
     // On iOS the page that a guest is led on to is the reader's own.
     test('those that were stored before stay for a work for members, too', async () => {
       await start({ work: { ...NOW, membersOnly: true } });

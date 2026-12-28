@@ -17,9 +17,10 @@ export function withStoredTags(metadata, hides, work) {
   const kept = {};
   if (hides.warnings) kept.warnings = warnings.filter(name => name !== WORDS.warnings);
   if (hides.freeforms) {
-    // AO3 has the additional tags after all others.
+    // AO3 has the additional tags after all others. One of the others that is gone by now can stay among them until a check
+    // gets the page for a guest.
     const last = Math.max(-1, ...metadata.tags.map(name => tags.lastIndexOf(name)));
-    kept.freeforms = last < 0 || tags.includes(WORDS.freeforms) ? [] : tags.slice(last + 1);
+    kept.freeforms = tags.includes(WORDS.freeforms) ? [] : tags.slice(last + 1);
   }
   return withStatus({ ...metadata, ...kept }, hides, work);
 }
