@@ -478,17 +478,55 @@ describe.each(['android', 'ios'])('on %s', platform => {
     expect(await library()).toEqual(before);
   });
 
-  // No older page has a chapter that the library lacks, and on iOS a work for members came as the reader's already.
+  // On iOS a work for members came as the reader's already.
   test.each([
-    ['with a new last chapter', WORK, { chapters: chapters(71, 72, 73), planned: 3 }, [FIRST], 0],
-    ['for members', { ...WORK, membersOnly: true }, { planned: 2 }, REFUSED, 1],
-  ])('that it is complete costs no further request for a work %s', async (_, open, change, asked, visits) => {
+    ['with a new last chapter, by the index, without a visit', WORK, { chapters: chapters(71, 72, 73), planned: 3 }, [FIRST, INDEX_AS_READER], 0],
+    ['for members, at once', { ...WORK, membersOnly: true }, { planned: 2 }, REFUSED, 1],
+  ])('that it is complete is known for a work %s', async (_, open, change, asked, visits) => {
     await start({ work: open });
     await openWork();
     ao3.work = { ...open, ...change };
     await update();
     expect(ao3.sinceThen()).toEqual({ asked, visits });
     expect(await library()).toMatchObject({ currentChapter: change.planned, chapterCount: change.planned });
+  });
+
+  // The older page can have a chapter that the library lacks, and be from before the ones after it.
+  describe('a work that a page for guests calls complete, with a new chapter,', () => {
+    const OLDER = { ...WORK, chapters: chapters(71, 72, 73), planned: 3 };
+    beforeEach(async () => {
+      await start({ work: WORK });
+      await openWork();
+      ao3.olderForGuests = address => (address.includes('/navigate') ? null : OLDER);
+    });
+
+    test.each([
+      ['has got more since', chapters(71, 72, 73, 74), 4],
+      ['has lost one again', chapters(71, 72), 3],
+    ])('is stored as the page of the reader has it where it %s', async (_, now, planned) => {
+      ao3.work = { ...WORK, chapters: now, planned };
+      expect(await update()).toMatchObject({ currentChapter: now.length, chapterCount: planned });
+      expect(ao3.sinceThen()).toEqual({ asked: [FIRST, INDEX_AS_READER, asReader(FIRST)], visits: 1 });
+      expect((await library()).chapters.map(({ id }) => id)).toEqual(now.map(({ id }) => id));
+    });
+
+    test('is asked for again by the next check if the index does not come', async () => {
+      const before = await library();
+      ao3.work = { ...WORK, chapters: chapters(71, 72, 73, 74), planned: 4 };
+      ao3.instead = (who, address) => (address.includes('/navigate') ? tooSlow(address) : undefined);
+      await expect(update()).rejects.toMatchObject({ name: 'TimeoutError' });
+      expect(ao3.sinceThen()).toEqual({ asked: [FIRST, INDEX_AS_READER], visits: 0 });
+      expect(await library()).toEqual(before);
+      ao3.instead = () => undefined;
+      expect(await update()).toMatchObject({ currentChapter: 4, chapterCount: 4 });
+    });
+
+    test('is not stored while AO3 shows the reader nothing of it', async () => {
+      const before = await library();
+      ao3.work = { ...OLDER, unrevealed: true };
+      await expect(update()).resolves.toBeNull();
+      expect(await library()).toEqual(before);
+    });
   });
 
   // The new chapter would be counted, and announced, without being in the list.

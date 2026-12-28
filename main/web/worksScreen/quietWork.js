@@ -106,6 +106,12 @@ export async function fetchWorkQuietly(workId, stored, read, isOvertaken) {
     const own = await getUrl(guestsAddress, true);
     if (!isComplete(read(own))) return { html: own };
   }
+  // With a new chapter, more can have come since: the index for the reader tells, without a visit.
+  const { posted, planned } = read(html);
+  if (known > 0 && posted > known && planned === posted && !looksSignedIn(html) && !isOvertaken()) {
+    const index = readIndex(await getUrl(`${WORKS}/${workId}/navigate?view_adult=true`, true), workId);
+    if (index.length !== posted) return { html: await getUrl(guestsAddress, true) };
+  }
   return { html, isGuests: true, guestIndex };
 }
 
