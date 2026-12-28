@@ -519,7 +519,8 @@ const FR_NO =
   "(?:n'autorise|n'accepte|ne (?:permets|consens|veux|souhaite)|(?<!ne )(?:refuse(?! d[e'])|m'oppose)|(?<!n')interdis)";
 // "Il refuse que ses poèmes soient traduits" is part of a story.
 const FR_AUTHOR = /^\W*(?:refuse|n'a|ne )|\b(?:je|j|nous|on|mes|mon|ma|nos|notre|auteure?s?|autrice)\b/;
-const FR_FORBIDDEN = '(?<!\\b(?:pas|jamais|plus) )interdite?s?';
+// "Le roi a interdit …" is part of a story, too.
+const FR_FORBIDDEN = '(?<!\\b(?:pas|jamais|plus|a|ont|avait|avaient) )interdite?s?';
 // "La traduction du grimoire est interdite" is part of a story: after "du" and the like the work has to be named.
 const FR_OF_STORY = `(?! (?:(?:du|des|de la|de ce(?:s|t|tte)?)\\b|de l')(?! ?(?:\\w+ ){0,3}?(?:${FR_WORK}|contenus?|os|one-?shots?|series?)\\b))`;
 const FR_AMID = amid('(?:er|ir|re)', 'traduire', 'et|ou|ni|sans');

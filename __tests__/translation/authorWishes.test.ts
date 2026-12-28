@@ -319,6 +319,7 @@ const ASKS: Record<string, string[]> = {
     'Je refuse que mes textes soient copiés, traduits ou repostés.',
     'La traduction de l’histoire est interdite.',
     'La traduction de la fanfiction est interdite.',
+    'Interdit de traduire les textes.',
   ],
   Spanish: [
     'Por favor, no traducir ni resubir.',
@@ -815,6 +816,7 @@ const ASKS_NOTHING: Record<string, string[]> = {
     'La traduction du grimoire est interdite.',
     'La traduction des runes est interdite depuis mille ans.',
     'La traduction de cette langue est interdite depuis la guerre.',
+    'Le roi a interdit de traduire les textes anciens.',
   ],
   Spanish: [
     'Traducción autorizada.',
