@@ -67,6 +67,8 @@ const QuickActionsModal = ({
         setInLibrary(before => before ?? false);
       }
     };
+    // A work that was not there may be by now: "Add" waits for the answer again.
+    if (isOpen) setInLibrary(before => before || null);
     checkLibraryStatus();
   }, [libraryDAO, work, isOpen]);
 

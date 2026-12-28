@@ -191,6 +191,34 @@ test('knows of a work that was added on its own page since the card was drawn', 
   act(() => dialog.unmount());
 });
 
+test.each([
+  ['is there by now', async () => true, 0],
+  ['is still not there', async () => false, 1],
+  ['cannot be looked for', async () => { throw new Error('database is locked (code 5)'); }, 1],
+])('"Add" waits for the library again when the dialog of a work that was not there opens: it %s', async (_name, look, times) => {
+  jest.spyOn(console, 'error').mockImplementation(() => {});
+  AsyncStorage.getItem = async () => JSON.stringify(['Default']);
+  let answer;
+  const dao = {
+    isInLibrary: () => new Promise((resolve, reject) => { answer = reply => reply().then(resolve, reject); }),
+    add: jest.fn(async () => {}),
+  };
+  const props = { onClose, work: { id: '7', title: 'A Title' }, theme: {}, libraryDAO: dao, workDAO: { get: async () => ({ id: '7' }) } };
+  let dialog;
+  await act(async () => { dialog = create(<QuickActionsModal {...props} isOpen={false} />); });
+  await act(async () => answer(async () => false));
+  await act(async () => dialog.update(<QuickActionsModal {...props} isOpen />));
+  const button = dialog.root
+    .findAllByType('TouchableOpacity')
+    .find(b => b.findAllByProps({ children: 'component_quick_actions_button_library_add' }).length);
+  await act(async () => button.props.onPress());
+  expect(dao.add).not.toHaveBeenCalled();
+  await act(async () => answer(look));
+  expect(dao.add).toHaveBeenCalledTimes(times);
+  act(() => dialog.unmount());
+  console.error.mockRestore();
+});
+
 describe('"Add" that is tapped before the categories are loaded', () => {
   const isIn = async () => true;
   const isNotIn = async () => false;
