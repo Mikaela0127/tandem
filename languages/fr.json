@@ -963,7 +963,7 @@
   "translation_estimate_ask": "Traduire le reste de ce chapitre ?",
   "translation_estimate_translate": "Traduire",
   "translation_estimate_not_now": "Pas maintenant",
-  "translation_wish_ask": "L'auteur ne souhaite pas que cette œuvre soit traduite, ou utilisée avec une IA : « {{words}} »",
+  "translation_wish_ask": "L'auteur demande de ne pas traduire cette œuvre, ou de ne pas l'utiliser avec une IA : « {{words}} »",
   "translation_wish_yes": "Traduire quand même",
   "translation_wish_no": "Ne pas traduire",
   "translation_cost_title": "Coût",

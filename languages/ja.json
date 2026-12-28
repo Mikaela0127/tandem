@@ -733,7 +733,7 @@
   "translation_estimate_ask": "この章の残りを翻訳しますか？",
   "translation_estimate_translate": "翻訳する",
   "translation_estimate_not_now": "今はしない",
-  "translation_wish_ask": "作者はこの作品の翻訳、またはAIでの利用を望んでいません：「{{words}}」",
+  "translation_wish_ask": "作者は、翻訳しないこと、またはAIで利用しないことを求めています：「{{words}}」",
   "translation_wish_yes": "それでも翻訳する",
   "translation_wish_no": "翻訳しない",
   "translation_cost_title": "費用",

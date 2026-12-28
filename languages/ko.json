@@ -733,7 +733,7 @@
   "translation_estimate_ask": "이 챕터의 나머지 부분을 번역하시겠습니까?",
   "translation_estimate_translate": "번역",
   "translation_estimate_not_now": "나중에",
-  "translation_wish_ask": "작가가 이 작품의 번역 또는 AI 이용을 원하지 않습니다: “{{words}}”",
+  "translation_wish_ask": "작가가 번역하지 말 것, 또는 AI에 이용하지 말 것을 요청했습니다: “{{words}}”",
   "translation_wish_yes": "그래도 번역",
   "translation_wish_no": "번역 안 함",
   "translation_cost_title": "비용",

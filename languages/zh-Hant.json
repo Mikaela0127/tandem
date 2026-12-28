@@ -723,7 +723,7 @@
   "translation_estimate_ask": "翻譯本章剩下的部分？",
   "translation_estimate_translate": "翻譯",
   "translation_estimate_not_now": "暫不",
-  "translation_wish_ask": "作者不希望這部作品被翻譯，或用於 AI：「{{words}}」",
+  "translation_wish_ask": "作者希望不要翻譯這部作品，或不要把它用於 AI：「{{words}}」",
   "translation_wish_yes": "仍然翻譯",
   "translation_wish_no": "不翻譯",
   "translation_cost_title": "費用",

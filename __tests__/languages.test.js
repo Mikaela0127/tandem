@@ -21,6 +21,16 @@ const trees = files.map(file => [
   }),
 ]);
 
+// Some authors refuse only the use of AI, and welcome translations in the same line.
+test("the question about the author's wish is true for one who refuses only AI, too", () => {
+  const onlyTranslation =
+    /not want this work translated|pas que cette œuvre soit traduite|翻訳、またはAIでの利用を望んでいません|번역 또는 AI 이용을 원하지 않습니다|不希望这部作品被翻译|不希望這部作品被翻譯/;
+  for (const language of LANGUAGES) {
+    expect(strings[language].translation_wish_ask).toMatch(/(AI|IA).*\{\{words\}\}/);
+    expect(strings[language].translation_wish_ask).not.toMatch(onlyTranslation);
+  }
+});
+
 const isTranslate = callee => callee.name === 't' || callee.property?.name === 't';
 
 test('every string asked for exists', () => {
