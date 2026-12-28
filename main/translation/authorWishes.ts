@@ -263,18 +263,18 @@ const STRICTLY = '(?:(?:is|are) )?(?:(?:also|strictly|expressly|absolutely|expli
 const MY = "\\b(?:my|mine|this|these|their)\\b";
 // "This may not be perfectly translated, sorry!"
 const HOW_WELL = '(?:well|badly|easily|directly|perfectly|properly|accurately|correctly|exactly|literally|faithfully|precisely)';
-// "Do not translate the Elvish", "… without credit": about a word, or how it is to be done.
+// "Do not translate the Elvish", "… without credit": about a word, or how it is to be done. Not so "… even with credit".
 const NOT_ALL =
   `(?! (?:it |this |that )?(?:${HOW_WELL}|freely|word for word)\\b)` +
   `(?! (?:this|that|these|those|any|my) (?:words?|phrases?|names?|terms?|titles?|lines?|parts?|bits?|sentences?|jokes?|puns?|lyrics)\\b)` +
-  `(?! (?:(?!with)\\w+ ){0,4}with(?:out)? (?:(?!${ASKED})\\w+ ){0,3}(?:credit|link|tag|mention|telling|letting)(?!.*\\b${ASKED}))`;
+  `(?! (?:(?!with|even\\b)\\w+ ){0,4}with(?:out)? (?!or )(?:(?!${ASKED})\\w+ ){0,3}(?:credit|link|tag|mention|telling|letting)(?!.*\\b${ASKED}))`;
 const WORK =
   '(?:works?|fics?|fanfics?|fan ?fictions?|stor(?:y|ies)|writings?|texts?|content|series|chapters?|fanworks?|creations?|stuff)';
 const MY_WORK = `\\b(?:my|this|these|our|their|any of the) (?:\\w+ ){0,2}${WORK}\\b`;
 const THE_WORK = `(?:(?:my|our|the|any)(?: of my)? (?:\\w+ ){0,2}${WORK}|mine|this|these|it|them|any of (?:my|this|these|it)|(?:fan)?fics?|works|stories|anything i)`;
 const WITHOUT = `(?:unless|without (?:my|me|(?:\\w+ ){1,3}me|(?:\\w+ ){0,3}${ASKED}))`;
 // After "translate": the work, or nothing of its own. "You may not translate his curses" is part of a story.
-const ALL = `(?=$|[^\\w ]| [^\\w]| (?:${THE_WORK}|${WITHOUT}|or|and|nor|into|anywhere|elsewhere|here|either|please|thanks?|at all|(?:for|on|to|in|via|using|with|through) (?:any|other|another|your|ai|google|machine|deepl|chat ?gpt))\\b)`;
+const ALL = `(?=$|[^\\w ]| [^\\w]| (?:${THE_WORK}|${WITHOUT}|or|and|nor|into|anywhere|elsewhere|here|either|please|thanks?|at all|with or without|even (?:if|with) (?:[\\w']+ ){0,5}(?:credit|link|tag|mention|ask|permission)\\w*|(?:for|on|to|in|via|using|with|through) (?:any|other|another|your|ai|google|machine|deepl|chat ?gpt))\\b)`;
 const TRANSLATOR =
   '(?:google translate|deepl|machine translat\\w+|(?:auto |online )?translators?|translation (?:apps?|software|tools?|sites?|programs?|engines?))';
 // What is not to go through one of these: "this Latin", "this fic's Irish" and "these lines" are phrases of the story.
@@ -382,7 +382,7 @@ const ENGLISH: Subject[] = [
 // stand for its traditional form too. None may be put into a [class].
 
 const PAIRS =
-  '请請谢謝绝絕严嚴许許权權开開个個区區类類识識鉴鑒别別处處称稱监監软軟断斷无無经經译譯机機汉漢转轉载載运運传傳创創编編写寫盗盜袭襲复複业業发發图圖录錄声聲贩販卖賣续續养養喂餵输輸进進丢丟训訓练練学學习習数數据據资資语語这這该該网網将將为為给給来來让讓对對与與并並随隨径徑欢歡赛賽动動征徵总總结結扩擴们們内內说說统統暂暫愿願绘繪于於制製布佈参參准準台臺时時没沒爱愛';
+  '请請谢謝绝絕严嚴许許权權开開个個区區类類识識鉴鑒别別处處称稱监監软軟断斷无無经經译譯机機汉漢转轉载載运運传傳创創编編写寫盗盜袭襲复複业業发發图圖录錄声聲贩販卖賣续續养養喂餵输輸进進丢丟训訓练練学學习習数數据據资資语語这這该該网網将將为為给給来來让讓对對与與并並随隨径徑欢歡赛賽动動征徵总總结結扩擴们們内內说說统統暂暫愿願绘繪获獲于於制製布佈参參准準台臺时時没沒爱愛';
 const zh = (pattern: string) =>
   pattern.replace(/[\u4e00-\u9fff]/g, c => {
     const at = PAIRS.indexOf(c);
@@ -407,11 +407,16 @@ const ZH_OBJECT = zh(
   '(?=$|[^\\w:\\u3400-\\u9fff]|或|和|与|及|以及|并|到|成|至|为|我(?!的(?:话|信|诗|歌|日记))|本|此|这(?!一?(?:封|句|段|页|首|张|行|个词|个字|本))|该|全文|文章|他人|任何|二|转|搬|改|等|行为|的行|用途|数据|模型)',
 );
 
+// "禁止未经授权翻译", directly after the refusal. Anywhere else ("未经授权翻译，请勿转载") it is the label of a translation.
+const ZH_UNASKED = zh('(?:任何|一切|所有)?(?:未经|未获|未|无)(?:作者|本人|我){0,2}');
+
 const CHINESE: Subject[] = [
   {
-    not: new RegExp(zh('原作|原文|原po|太太|(?<!不)授权翻译|欢迎翻译|(?<!不)可以?翻译|随意翻译|翻译随意|(?:他|她|它)说')),
+    not: new RegExp(
+      `${zh('原作|原文|原po|太太|(?<!不|(?:禁止?|勿|绝|不得|不要|不允许|不准|不许|不接受)')}${ZH_UNASKED}${zh(')(?:授权|许可)翻译|欢迎翻译|(?<!不|许)可以?翻译|随意翻译|翻译随意|(?:他|她|它)说')}`,
+    ),
     rules: [
-      rule(`${ZH_NO}([^。!?;:]{0,30}?)${zh('(?<!我的|(?<!文)本|此|这篇|该|拙|原|个人|中文|自己的?|上传|发布|盗用|使用|复制|抄袭|引用)')}${ZH_TRANSLATE}${ZH_OBJECT}`, { only: ZH_LIST }),
+      rule(`${ZH_NO}(?:${ZH_UNASKED}${zh('(?:授权|许可|允许|同意)(?!转载翻译)')})?([^。!?;:]{0,30}?)${zh('(?<!我的|(?<!文)本|此|这篇|该|拙|原|个人|中文|自己的?|上传|发布|盗用|使用|复制|抄袭|引用)')}${ZH_TRANSLATE}${ZH_OBJECT}`, { only: ZH_LIST }),
       rule(`${zh('(?<!不|自|监|囚|软|拘)禁(?:二|机)?(?:译|翻译|翻)')}(?=$|[^\\w\\u3400-\\u9fff]|禁)`),
       rule(`${ZH_TRANSLATE}([^。!?;:]{0,20}?)${ZH_ALL}${ZH_NO}${ZH_STOP}`, { only: ZH_LIST }),
       // Leave to translate can be refused, but "禁止转载，翻译授权图见评论" is the label of a translation.
