@@ -585,8 +585,10 @@ export function useChapterTranslation({ webViewRef, workId, chapterID, firstChap
     // request, so retry here. resume() also lifts the stop on the provider's shared
     // queue, which a new session from start() would be refused by.
     if (session !== sessionRef.current) return;
-    if (session.progress().error) resume();
+    // First what waits for a yes that another page has got: a resume() can be in it, and a second one would go
+    // on with a stopped chapter.
     if (wishRef.current && saidYes(workId)) goOn();
+    if (session.progress().error) resume();
   }, [start, followSwitchOff, reloadGlossary, resume, goOn, workId]);
 
   useFocusEffect(

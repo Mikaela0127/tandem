@@ -973,7 +973,18 @@ describe('what another page has shown since the chapter was opened', () => {
     expect(app.line()).toBeUndefined();
   });
 
-  it('the yes is for no more than what was going on: the rest of a stopped chapter stays', async () => {
+  it.each([
+    ['here', async () => {
+      // Another page was over it once more.
+      await app.back();
+      await expectAsked();
+      await app.tap(YES);
+    }],
+    ['on another page', async () => {
+      await require('../../main/translation/wishAnswers').sayYes(WORK, true);
+      await app.back();
+    }],
+  ])('a yes %s is for no more than what was going on: the rest of a stopped chapter stays', async (_, sayYes) => {
     await translated(11, 2);
     const { setStopped, stopName } = require('../../main/translation/stoppedChapters');
     await setStopped(stopName(WORK, 11, 'zh-Hans'), true, true);
@@ -981,10 +992,8 @@ describe('what another page has shown since the chapter was opened', () => {
     await app.say({ type: 'tr:stale', seg: 1 });
     await app.refuse('payment');
     await lookAtIt();
-    // Another page was over it once more.
-    await app.back();
     await expectAsked();
-    await app.tap(YES);
+    await sayYes();
     await app.answer();
     expect(sent).toEqual(['11/1.']);
     expect(app.line()).toBe('translation_reader_stopped');
