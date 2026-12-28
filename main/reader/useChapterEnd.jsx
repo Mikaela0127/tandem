@@ -47,7 +47,7 @@ export function useChapterEnd({
       given: t('reader_kudos_given'),
       share: t('reader_share'),
     },
-    kudos: given ? 'given' : sending ? 'sending' : 'kudos',
+    kudos: sending ? 'sending' : given ? 'given' : 'kudos',
   });
   useEffect(() => {
     if (page > 0) webViewRef.current?.injectJavaScript(look);

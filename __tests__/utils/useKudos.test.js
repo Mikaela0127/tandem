@@ -6,7 +6,7 @@ import { KudoHistoryDAO } from '../../main/storage/dao/KudosHistoryDAO';
 import { useKudos } from '../../main/utils/useKudos';
 import { RateLimitedError } from '../../main/web/ao3Pace';
 import { Ao3Refusal } from '../../main/web/other/ao3Answer';
-import sendKudo from '../../main/web/other/kudoRequest';
+import sendKudo, { isLoggedIn } from '../../main/web/other/kudoRequest';
 import { showPauseNotice } from '../../main/web/pauseNotice';
 import { phoneDb } from '../helpers/phoneDb';
 
@@ -15,7 +15,7 @@ global.IS_REACT_ACT_ENVIRONMENT = true;
 jest.mock('react-native-toast-message', () => ({ show: jest.fn() }));
 jest.mock('react-i18next', () => ({ useTranslation: () => ({ t: require('../helpers/english').t }) }));
 jest.mock('i18next', () => ({ t: require('../helpers/english').t }));
-jest.mock('../../main/web/other/kudoRequest', () => jest.fn());
+jest.mock('../../main/web/other/kudoRequest', () => ({ __esModule: true, default: jest.fn(), isLoggedIn: jest.fn() }));
 
 let db;
 let kudos;
@@ -56,6 +56,8 @@ beforeEach(() => {
   db.raw.exec('CREATE TABLE kudo_history (workId TEXT PRIMARY KEY, date INTEGER NOT NULL)');
   kudos = new KudoHistoryDAO(db);
   opened = [];
+  sendKudo.mockReset();
+  isLoggedIn.mockResolvedValue(false);
 });
 afterEach(() => {
   global.IS_REACT_ACT_ENVIRONMENT = true;
@@ -140,14 +142,63 @@ test('the history fills it from the start only where that is asked for', async (
   expect([reader, workPage, another].map(page => page.look())).toEqual([GIVEN, EMPTY, EMPTY]);
 });
 
-test('a heart that is full sends nothing more', async () => {
-  await kudos.add({ workId: '7', date: 1000 });
-  const page = open('7', { remembered: true });
-  await settled();
-  await page.tap();
-  expect(sendKudo).not.toHaveBeenCalled();
-  expect(said()).toEqual([['info', 'You have already left kudos on this work.']]);
-  expect(kept()).toEqual([['7', 1000]]);
+// The history does not say whose kudos it holds. AO3 counts those of a reader by the account, and those of guests by
+// their network.
+describe('a heart that the history has filled', () => {
+  const BEFORE = ['info', 'You have already left kudos on this work.'];
+  const full = async () => {
+    await kudos.add({ workId: '7', date: 1000 });
+    const page = open('7', { remembered: true });
+    await settled();
+    return page;
+  };
+
+  test('sends nothing more while nobody is logged in, or where that cannot be told', async () => {
+    const page = await full();
+    await page.tap();
+    isLoggedIn.mockRejectedValueOnce(new Error('no keychain'));
+    await page.tap();
+    expect(sendKudo).not.toHaveBeenCalled();
+    expect(said()).toEqual([BEFORE, BEFORE]);
+    expect([page.look(), kept()]).toEqual([GIVEN, [['7', 1000]]]);
+  });
+
+  test.each([
+    ['has left none', 'sent', ['success', 'Success', 'Kudo sent successfully!'], 5000],
+    ['has left some', 'before', BEFORE, 1000],
+  ])('asks AO3 once for the account that is logged in when it is tapped, which %s', async (_name, answer, notice, day) => {
+    const page = await full();
+    isLoggedIn.mockResolvedValue(true);
+    const ao3 = later();
+    // Two quick taps.
+    await act(async () => { page.heart.give(); page.heart.give(); });
+    expect(page.look()).toEqual([true, true]);
+    await ao3.arrives(answer);
+    expect(sendKudo.mock.calls).toEqual([['7', { asMember: true }]]);
+    expect(said()).toEqual([notice]);
+    expect([page.look(), kept()]).toEqual([GIVEN, [['7', day]]]);
+    // Now it is certain.
+    await page.tap();
+    expect(sendKudo).toHaveBeenCalledTimes(1);
+    expect(said()).toEqual([notice, BEFORE]);
+  });
+
+  test.each([
+    ['there is no connection', async () => { throw new Error('offline'); }, BEFORE],
+    ['another page came', async () => false, BEFORE],
+    ['AO3 refuses', async () => { throw new Ao3Refusal('Sorry, you have been blocked.'); }, ['error', 'Error', 'Sorry, you have been blocked.']],
+  ])('stays full where %s, and the next tap asks again', async (_name, answer, notice) => {
+    const page = await full();
+    isLoggedIn.mockResolvedValue(true);
+    sendKudo.mockImplementationOnce(answer);
+    await page.tap();
+    expect(said()).toEqual([notice]);
+    expect([page.look(), kept()]).toEqual([GIVEN, [['7', 1000]]]);
+    sendKudo.mockResolvedValueOnce('sent');
+    await page.tap();
+    expect(sendKudo).toHaveBeenCalledTimes(2);
+    expect(kept()).toEqual([['7', 5000]]);
+  });
 });
 
 test('two pages of one work share it: only one sends, and both fill', async () => {

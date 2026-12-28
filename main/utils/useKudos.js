@@ -4,7 +4,7 @@ import Toast from 'react-native-toast-message';
 import { useTranslation } from 'react-i18next';
 import { RateLimitedError } from '../web/ao3Pace';
 import { Ao3Refusal } from '../web/other/ao3Answer';
-import sendKudo from '../web/other/kudoRequest';
+import sendKudo, { isLoggedIn } from '../web/other/kudoRequest';
 import { noticeUnlessShown } from '../web/pauseNotice';
 import { forLog } from '../web/hideFromLog';
 
@@ -39,13 +39,16 @@ async function keep(workId, answer, kudoHistoryDAO) {
 /**
  * The heart of a work: whether kudos are given or on their way, and how to give them.
  * @param {object} [options]
- * @param {boolean} [options.remembered] - It is full from the start if the history has kudos for the work.
+ * @param {boolean} [options.remembered] - It is full from the start if the history has kudos for the work. Whether the
+ *   account that is logged in has left them, a tap asks AO3.
  * @param {object} [options.toast] - Where the notices stand on this page, for Toast.show.
  */
 export function useKudos(workId, kudoHistoryDAO, { remembered = false, toast } = {}) {
   const { t } = useTranslation();
   const id = String(workId);
   const [given, setGiven] = useState(false);
+  // The history does not say whose they were: they can be from before the login, or from another account.
+  const [inHistory, setInHistory] = useState(false);
   const [sending, setSending] = useState(() => underWay.has(id));
 
   useEffect(() => {
@@ -64,23 +67,30 @@ export function useKudos(workId, kudoHistoryDAO, { remembered = false, toast } =
 
   useEffect(() => {
     if (!remembered) return;
-    kudoHistoryDAO?.get(workId).then(entry => entry && setGiven(true), () => {});
+    kudoHistoryDAO?.get(workId).then(entry => entry && setInHistory(true), () => {});
   }, [workId, kudoHistoryDAO, remembered]);
 
   const give = useCallback(async () => {
     const tellBefore = () => Toast.show({ type: 'info', text1: t('screen_work_toast_kudo_before'), ...toast });
     const tellFailed = message => Toast.show({ type: 'error', text1: t('general_error'), text2: message, ...toast });
+    // A heart that is full has not failed.
+    const tellNoAnswer = () => (inHistory ? tellBefore() : tellFailed(t('screen_work_toast_failed_to_send_kudo')));
     if (underWay.has(id)) return;
     if (given) {
       tellBefore();
       return;
     }
     underWay.add(id);
-    tellHearts(id, 'sending');
     try {
-      const answer = await inTime(sendKudo(workId));
+      // For a guest AO3 cannot tell: it goes by the network.
+      if (inHistory && !(await isLoggedIn())) {
+        tellBefore();
+        return;
+      }
+      tellHearts(id, 'sending');
+      const answer = await inTime(inHistory ? sendKudo(workId, { asMember: true }) : sendKudo(workId));
       if (!answer) {
-        tellFailed(t('screen_work_toast_failed_to_send_kudo'));
+        tellNoAnswer();
         return;
       }
       await keep(workId, answer, kudoHistoryDAO);
@@ -95,12 +105,13 @@ export function useKudos(workId, kudoHistoryDAO, { remembered = false, toast } =
         noticeUnlessShown(error);
         return;
       }
-      tellFailed(error instanceof Ao3Refusal ? error.message : t('screen_work_toast_failed_to_send_kudo'));
+      if (error instanceof Ao3Refusal) tellFailed(error.message);
+      else tellNoAnswer();
     } finally {
       underWay.delete(id);
       tellHearts(id, 'answered');
     }
-  }, [id, workId, given, kudoHistoryDAO, t, toast]);
+  }, [id, workId, given, inHistory, kudoHistoryDAO, t, toast]);
 
-  return { given, sending, give };
+  return { given: given || inHistory, sending, give };
 }

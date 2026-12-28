@@ -6,6 +6,7 @@ import { forLog, hideFromLog } from '../hideFromLog';
 import { Ao3Refusal, errorOn, wordsOf } from '../other/ao3Answer';
 import { noticeUnlessShown, showPauseNotice } from '../pauseNotice';
 import { AO3_USER_AGENT } from '../userAgent';
+import { looksSignedIn } from './staleLogin';
 
 let DomParser = require('react-native-html-parser').DOMParser;
 
@@ -61,9 +62,15 @@ async function isGone(response) {
   return Boolean(html?.includes('id="main"'));
 }
 
-export async function fetchKudoAuthenticityToken(workId) {
+/**
+ * @param {object} [options]
+ * @param {boolean} [options.asMember] - Only from a page for a reader who is logged in. Any other is an error.
+ */
+export async function fetchKudoAuthenticityToken(workId, { asMember = false } = {}) {
   try {
     let html = await getUrl(`https://archiveofourown.org/works/${workId}?view_adult=true`);
+    // The session can have run out without the phone's knowing. What tells stands above all that an author can write.
+    if (asMember && !looksSignedIn(html.split('id="main"', 1)[0])) throw new Error('The page of the work is one for a guest');
     html = html.replace("<br \\>", '');
 
     const doc = new DomParser().parseFromString(html, "text/html");

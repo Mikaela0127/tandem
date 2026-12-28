@@ -1,5 +1,5 @@
 import { fetchKudoAuthenticityToken } from '../account/fetchAuthenticityToken';
-import { getCredsToken } from '../../storage/Credentials';
+import { getCredsToken, getLastLogin } from '../../storage/Credentials';
 import { AO3_USER_AGENT } from '../userAgent';
 import { pacedFetch } from '../pacedFetch';
 import { Ao3Refusal, errorOn, noticeIn } from './ao3Answer';
@@ -12,14 +12,20 @@ const atKudos = html => {
   return start < 0 ? '' : html.slice(start);
 };
 
+// AO3 counts the kudos of a reader who is logged in by the account, and those of guests by their network (kudo.rb).
+export const isLoggedIn = async () => Boolean(await getLastLogin());
+
 /**
+ * @param {object} [options]
+ * @param {boolean} [options.asMember] - Send nothing unless AO3 shows the work to a reader who is logged in. In another
+ *   network it would count the kudos of a guest a second time, and nobody can take them back.
  * @returns {Promise<'sent'|'before'|false>} `'before'` if this reader has left kudos on the work already, false if
  *   the answer is no page of the work. AO3's other refusals are thrown (Ao3Refusal).
  */
-export default async function sendKudo(workId) {
+export default async function sendKudo(workId, { asMember = false } = {}) {
   try {
     // Get the authenticity token
-    const authenticityToken = await fetchKudoAuthenticityToken(workId);
+    const authenticityToken = await fetchKudoAuthenticityToken(workId, { asMember });
 
     // Prepare the form data
     const formData = new FormData();

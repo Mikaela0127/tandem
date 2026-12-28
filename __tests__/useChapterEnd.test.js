@@ -5,7 +5,7 @@ import { Platform, Share } from 'react-native';
 import { act, create } from 'react-test-renderer';
 import Toast from 'react-native-toast-message';
 import { useChapterEnd } from '../main/reader/useChapterEnd';
-import sendKudo from '../main/web/other/kudoRequest';
+import sendKudo, { isLoggedIn } from '../main/web/other/kudoRequest';
 
 global.IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -22,7 +22,7 @@ jest.mock('react-i18next', () => {
   const { t } = jest.requireActual('./helpers/english');
   return { useTranslation: () => ({ t }) };
 });
-jest.mock('../main/web/other/kudoRequest', () => jest.fn());
+jest.mock('../main/web/other/kudoRequest', () => ({ __esModule: true, default: jest.fn(), isLoggedIn: jest.fn(async () => false) }));
 
 const PLACE = { left: 0.25, width: 0.2, bottom: 100, height: 44 };
 const works = { get: jest.fn() };
@@ -103,6 +103,18 @@ describe('the heart', () => {
     }
     await tap('kudos');
     expect(sendKudo).not.toHaveBeenCalled();
+  });
+
+  test('is busy also when it is full and AO3 is asked about the account that is logged in', async () => {
+    let arrives;
+    sendKudo.mockReturnValueOnce(new Promise(resolve => { arrives = resolve; }));
+    isLoggedIn.mockResolvedValueOnce(true);
+    await kudos.add({ workId: '7', date: 1 });
+    await open();
+    await tap('kudos');
+    expect(heart()).toEqual(['Sending...', false, true]);
+    await act(async () => arrives('before'));
+    expect(heart()).toEqual(['Kudos given', true, false]);
   });
 });
 

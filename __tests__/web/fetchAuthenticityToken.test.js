@@ -31,6 +31,23 @@ test('asks for the page of a work with its form for kudos also where the work is
   expect(getUrl.mock.calls).toEqual([['https://archiveofourown.org/works/7?view_adult=true']]);
 });
 
+// The kudos of a guest count for the network, so AO3 would take them a second time in another one.
+test('for an account it takes no token from a page for a guest, whatever the author has written', async () => {
+  const log = jest.spyOn(console, 'error').mockImplementation(() => {});
+  const page = (link, text = '') => `<html><body>${link}<div id="main" class="region" role="main">
+    <div id="workskin">${text}</div><form id="new_kudo"><input value="made-up-token"/></form></div></body></html>`;
+  const LOG_OUT = '<a href="/users/logout">Log Out</a>';
+  const LOG_IN = '<a href="/users/login">Log In</a>';
+  const ask = html => {
+    getUrl.mockResolvedValueOnce(html);
+    return fetchKudoAuthenticityToken('7', { asMember: true });
+  };
+  expect(await ask(page(LOG_OUT))).toBe('made-up-token');
+  await expect(ask(page(LOG_IN))).rejects.toThrow('for a guest');
+  await expect(ask(page(LOG_IN, LOG_OUT))).rejects.toThrow('for a guest');
+  log.mockRestore();
+});
+
 describe('without the form for kudos', () => {
   const LOGGED_IN = '<a href="/users/logout">Log Out</a>';
   const LOGGED_OUT = '<a href="/users/login">Log In</a>';

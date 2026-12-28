@@ -1,13 +1,14 @@
 // What a kudo is sent with, and what AO3 answers. No request goes to AO3.
 import { Ao3Refusal } from '../../main/web/other/ao3Answer';
-import sendKudo from '../../main/web/other/kudoRequest';
-import { getCredsToken } from '../../main/storage/Credentials';
+import sendKudo, { isLoggedIn } from '../../main/web/other/kudoRequest';
+import { getCredsToken, getLastLogin } from '../../main/storage/Credentials';
+import { fetchKudoAuthenticityToken } from '../../main/web/account/fetchAuthenticityToken';
 import { pacedFetch } from '../../main/web/pacedFetch';
 
 jest.mock('../../main/web/pacedFetch', () => ({ pacedFetch: jest.fn() }));
 jest.mock('../../main/web/userAgent', () => ({ AO3_USER_AGENT: 'test' }));
-jest.mock('../../main/web/account/fetchAuthenticityToken', () => ({ fetchKudoAuthenticityToken: async () => 'form token' }));
-jest.mock('../../main/storage/Credentials', () => ({ getCredsToken: jest.fn() }));
+jest.mock('../../main/web/account/fetchAuthenticityToken', () => ({ fetchKudoAuthenticityToken: jest.fn(async () => 'form token') }));
+jest.mock('../../main/storage/Credentials', () => ({ getCredsToken: jest.fn(), getLastLogin: jest.fn() }));
 
 // The page of a work as AO3 sends it after kudos: its notice stands under the text, at the kudos.
 const workPage = (notice, text = 'A text.') => `<!DOCTYPE html><body class="logged-in"><div id="main" class="chapters-show region" role="main">
@@ -42,6 +43,16 @@ test('with a login the session goes along', async () => {
 
 test('without one the cookies that the system adds are the only ones', async () => {
   expect(await headers(null)).not.toHaveProperty('Cookie');
+});
+
+test('kudos that are meant for an account are not sent where the page of the work is for a guest', async () => {
+  expect(await isLoggedIn()).toBe(false);
+  getLastLogin.mockResolvedValue('2026-12-27T00:00:00.000Z');
+  expect(await isLoggedIn()).toBe(true);
+  fetchKudoAuthenticityToken.mockRejectedValueOnce(new Error('for a guest'));
+  await expect(sendKudo('7', { asMember: true })).rejects.toThrow('for a guest');
+  expect(fetchKudoAuthenticityToken.mock.calls).toEqual([['7', { asMember: true }]]);
+  expect(pacedFetch).not.toHaveBeenCalled();
 });
 
 test('kudos that were given before are told from new ones', async () => {
