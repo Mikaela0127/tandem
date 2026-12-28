@@ -4,8 +4,10 @@ import { looksSignedOut } from '../account/staleLogin';
 import { listOnPage } from '../browse/fetchWorks';
 import getUrl from '../requestManager';
 import { AO3_USER_AGENT } from '../userAgent';
+import { isCFChallenge, refusalKind } from '../cloudflare';
 import { pacedFetch } from '../pacedFetch';
 import { Ao3Refusal, refusalOn } from './ao3Answer';
+import { forLog } from '../hideFromLog';
 
 let DomParser = require('react-native-html-parser').DOMParser;
 
@@ -27,6 +29,29 @@ function formTo(html, workId, action) {
   return doc?.getElementsByTagName('form')[0] ?? null;
 }
 
+// Why there is no form to send, from the answer that came for the page of the work.
+async function whyNoForm({ ok, status, headers }, html, workId) {
+  // Cloudflare, or the network that the phone is in, can answer in the place of AO3, with any status.
+  const fromAo3 = html.includes('id="main"');
+  if (!fromAo3) {
+    // The body has been read already.
+    const kind = await refusalKind({ status, headers, text: async () => html });
+    if (kind === 'cloudflare' || isCFChallenge(html)) return new Ao3Refusal(i18n.t('ao3_block_title'));
+  }
+  // Before the look at the login: a page that tells of an error can seem signed out to everybody.
+  if (fromAo3 && status === 404) return new Ao3Refusal(i18n.t('screen_work_not_found'));
+  if (!ok) return new Error(`No page of the work, status: ${status}`);
+  if (!fromAo3) return new Error(i18n.t('ao3_page_unknown'));
+
+  const refusal = refusalOn(html);
+  if (refusal) return refusal;
+  // A work that is marked has "Mark as Read" in its place (_work_header_navigation.html.erb).
+  if (formTo(html, workId, 'mark_as_read')) {
+    return new Ao3Refusal(i18n.t('component_quick_actions_toast_mark_later_exists'));
+  }
+  return new Error('Mark for later form not found');
+}
+
 export async function markForLater(work) {
   try {
     const workId = work.id;
@@ -42,15 +67,7 @@ export async function markForLater(work) {
     const html = await pageResponse.text();
 
     const form = formTo(html, workId, 'mark_for_later');
-    if (!form) {
-      const refusal = refusalOn(html);
-      if (refusal) throw refusal;
-      // A work that is marked has "Mark as Read" in its place (_work_header_navigation.html.erb).
-      if (formTo(html, workId, 'mark_as_read')) {
-        throw new Ao3Refusal(i18n.t('component_quick_actions_toast_mark_later_exists'));
-      }
-      throw new Error('Mark for later form not found');
-    }
+    if (!form) throw await whyNoForm(pageResponse, html, workId);
 
     const action = form.getAttribute('action');
 
@@ -92,7 +109,7 @@ export async function markForLater(work) {
     return true;
 
   } catch (error) {
-    if (!(error instanceof Ao3Refusal)) console.error('Error marking for later:', error);
+    if (!(error instanceof Ao3Refusal)) console.error('Error marking for later:', forLog(error));
     throw error;
   }
 }

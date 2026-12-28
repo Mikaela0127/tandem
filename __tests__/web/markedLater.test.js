@@ -93,3 +93,41 @@ describe('a page of the work without the form', () => {
     expect(await without(answer('') + rest)).toEqual({ refused: false, says: 'Mark for later form not found' });
   });
 });
+
+describe('an answer that is not the page of the work', () => {
+  const instead = async (status, html, headers = {}) => {
+    pacedFetch.mockReset();
+    pacedFetch.mockResolvedValue({ ok: status < 400, status, headers: new Headers(headers), text: async () => html });
+    const error = await markForLater({ id: 7 }).catch(e => e);
+    expect(pacedFetch).toHaveBeenCalledTimes(1);
+    return { refused: error instanceof Ao3Refusal, says: error.message };
+  };
+  const SIGNED_OUT = '<a href="/users/login">Log In</a>';
+  const CHECK = '<title>Just a moment...</title><script>window._cf_chl_opt = {};</script>';
+  const BLOCK = '<title>Attention Required! | Cloudflare</title><div id="cf-error-details"></div>';
+
+  test.each([['', undefined], [', to one who is not logged in', SIGNED_OUT]])('a work that is gone is called so%s', async (_who, link) => {
+    expect(await instead(404, answer('', link))).toEqual({ refused: true, says: 'screen_work_not_found' });
+    expect(console.error).not.toHaveBeenCalled();
+  });
+
+  test.each([
+    ['403', 403, CHECK],
+    ['503', 503, CHECK],
+    ['200', 200, CHECK],
+    ['403 that blocks', 403, BLOCK],
+    ['403 with its header alone', 403, '', { 'cf-mitigated': 'challenge' }],
+  ])('a bot check is called so: %s', async (_name, status, html, headers = {}) => {
+    expect(await instead(status, html, headers)).toEqual({ refused: true, says: 'ao3_block_title' });
+  });
+
+  test('a page of a Wi-Fi network is no missing work', async () => {
+    expect(await instead(200, '<form action="/portal">Welcome</form>')).toEqual({ refused: false, says: 'ao3_page_unknown' });
+    expect(await instead(404, '<h1>Not Found</h1>')).toEqual({ refused: false, says: 'No page of the work, status: 404' });
+  });
+
+  // Its page looks signed out to everybody, and the login would not help.
+  test.each([500, 502, 503])('a fault of AO3 is no reason to log in: %s', async status => {
+    expect(await instead(status, answer('', SIGNED_OUT))).toEqual({ refused: false, says: `No page of the work, status: ${status}` });
+  });
+});
