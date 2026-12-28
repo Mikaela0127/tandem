@@ -1,7 +1,7 @@
 // Tag suggestions: an answer is kept for a while, so the same word is not asked twice.
 import { fetchAutocompleteSuggestions, fetchFandomSuggestions } from '../../main/web/browse/autoComplete';
+import { PATIENCE_MS } from '../../main/web/pacedFetch';
 
-jest.mock('../../main/web/ao3Pace', () => ({ ao3Pacer: { run: ask => ask() } }));
 jest.mock('../../main/web/pauseNotice', () => ({ showPauseNotice: jest.fn() }));
 jest.mock('../../main/web/userAgent', () => ({ AO3_USER_AGENT: 'test' }));
 
@@ -40,6 +40,17 @@ test('a failure is not kept', async () => {
   fetch.mockResolvedValueOnce({ ok: false, status: 500 });
   await expect(fetchFandomSuggestions('spring')).rejects.toThrow('500');
   expect(await fetchFandomSuggestions('spring')).toHaveLength(1);
+});
+
+// As on Android, which ends no request by itself: the wheel beside the field would turn for ever.
+test('an answer that does not come is given up, and the word can be asked for again', async () => {
+  fetch.mockImplementationOnce(() => new Promise(() => {}));
+  const failed = jest.fn();
+  fetchFandomSuggestions('summer').catch(failed);
+  await jest.advanceTimersByTimeAsync(PATIENCE_MS);
+  expect(failed).toHaveBeenCalledWith(expect.objectContaining({ name: 'RequestTimeoutError' }));
+  expect(fetch.mock.calls[0][1].signal.aborted).toBe(true);
+  expect(await fetchFandomSuggestions('summer')).toHaveLength(1);
 });
 
 test('one letter is not asked at all', async () => {
