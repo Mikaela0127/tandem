@@ -50,7 +50,7 @@ const QuickActionsModal = ({
   const { t } = useTranslation();
   const dialogInsets = useDialogInsets();
 
-  // Again each time it opens: they may have been changed since.
+  // Both again each time it opens: they may have changed since.
   useEffect(() => {
     loadCategories().then(setCategories);
     if (isOpen) setShowCategoryModal(false);
@@ -68,7 +68,7 @@ const QuickActionsModal = ({
       }
     };
     checkLibraryStatus();
-  }, [libraryDAO, work]);
+  }, [libraryDAO, work, isOpen]);
 
   const showCategorySelection = async (action = 'add') => {
     if (action === 'remove') {

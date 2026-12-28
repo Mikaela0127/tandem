@@ -179,6 +179,18 @@ test.each([
   console.error.mockRestore();
 });
 
+// The dialog belongs to a card of a list, which stays below the page of the work.
+test('knows of a work that was added on its own page since the card was drawn', async () => {
+  let isIn = false;
+  const props = { onClose, work: { id: '7', title: 'A Title' }, theme: {}, libraryDAO: { isInLibrary: async () => isIn } };
+  let dialog;
+  await act(async () => { dialog = create(<QuickActionsModal {...props} isOpen={false} />); });
+  isIn = true;
+  await act(async () => dialog.update(<QuickActionsModal {...props} isOpen />));
+  expect(dialog.root.findAllByProps({ children: 'component_quick_actions_button_library_remove' }).length).toBeGreaterThan(0);
+  act(() => dialog.unmount());
+});
+
 describe('"Add" that is tapped before the categories are loaded', () => {
   const isIn = async () => true;
   const isNotIn = async () => false;
