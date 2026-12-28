@@ -363,12 +363,14 @@ test.each([[true], [false], ['not known']])('back from a chapter that did not co
   if (on) expect(everyTable()).toEqual(before);
 });
 
-test('and not where it was before incognito mode was switched off', async () => {
+test.each([['off'], ['on again'], ['not known']])('and not where it was before incognito mode was switched off (it is %s now)', async now => {
   incognito(true);
   const reader = await open();
   await moveIn(71);
   await switchOver(reader, false);
   await say('scroll', 71, { progress: 0.9, anchor: { seg: 9, offset: 0 } });
+  if (now === 'not known') lockSettings();
+  if (now !== 'off') await switchOver(reader, now === 'on again');
   await goOnInVain();
   expect(told.join()).toContain('"progress":0.9');
   await act(async () => tree.unmount());

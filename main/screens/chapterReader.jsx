@@ -286,7 +286,7 @@ const ChapterReader = ({
       currentProgressRef.current = 0;
       movedInRef.current = null;
 
-      // It is the open chapter again, after the next one did not come, and its place was not stored.
+      // It is the open chapter again, after the next one did not come. What is stored can be an older place.
       const left = isIncognitoMode !== false && leftAt?.current?.key === chapterKey ? leftAt.current : null;
       if (isIncognitoMode || left) {
         setInitialProgressLoaded(true);
@@ -689,10 +689,10 @@ const ChapterReader = ({
             const read = data.moved === 'text' ? currentProgressRef.current : progress;
             anchorRef.current = anchor;
             currentProgressRef.current = read;
+            if (leftAt) leftAt.current = { key: chapterKey, progress: read, anchor };
             if (isIncognitoMode !== false) {
               // The page stays here when the mode is switched off, and a place counts from then on.
               placedRef.current = chapterKey;
-              if (leftAt) leftAt.current = { key: chapterKey, progress: read, anchor };
               break;
             }
             // Only the text has changed here, and another reader of the chapter has gone on since.
