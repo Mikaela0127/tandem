@@ -1,7 +1,7 @@
 import { Work } from '../../storage/models/work';
 import { getJsonSettings } from '../../storage/jsonSettings';
 import { fetchChapters } from './fetchChapters';
-import { areAll, asReaderSees, bringsMore, fetchWorkQuietly } from './quietWork';
+import { areAll, asReaderSees, bringsMore, fetchWorkQuietly, withStoredNames } from './quietWork';
 import { readOnce } from './readOnce';
 import { hiddenTags, noteHiddenTags, showsHiddenTags, withoutHiddenTags, withStoredTags } from './hiddenTags';
 import { chaptersIn, workPageProblem } from './workPageCheck';
@@ -384,9 +384,8 @@ export async function fetchWorkFromWorkID(workId, workDAO, chapterDAO, force = f
       ];
     }
 
-    if (isGuests) {
-      ({ metadata, chapters: rawChapters } = asReaderSees({ metadata, posted: page.posted, chapters: rawChapters }, stored));
-    }
+    if (stored) rawChapters = withStoredNames(rawChapters, stored);
+    if (isGuests) metadata = asReaderSees(metadata, page.posted, stored);
     // On iOS a guest can have been led on to the reader's own page (requestManager.js).
     const isReadersPage = looksSignedIn(html);
     if (isGuests && !isReadersPage) {

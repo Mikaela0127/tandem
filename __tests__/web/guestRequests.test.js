@@ -466,6 +466,18 @@ describe.each(['android', 'ios'])('on %s', platform => {
     expect(await library()).toMatchObject({ chapterCount: 2, chapters: before.chapters });
   });
 
+  // The menu on the page of a chapter has such names cut, for that account, too.
+  test("the reader's page in a check keeps the names of the chapters for an account that sees whole works", async () => {
+    const open = { ...WORK, chapters: chapters(71, 72).map(ch => ({ ...ch, title: LONG })) };
+    await start({ work: open, account: { wholeWork: true } });
+    await openWork();
+    const before = await library();
+    ao3.olderForGuests = () => ({ ...open, planned: 2 });
+    await update();
+    expect(ao3.sinceThen()).toEqual({ asked: [FIRST, asReader(FIRST)], visits: 1 });
+    expect(await library()).toEqual(before);
+  });
+
   // No older page has a chapter that the library lacks, and on iOS a work for members came as the reader's already.
   test.each([
     ['with a new last chapter', WORK, { chapters: chapters(71, 72, 73), planned: 3 }, [FIRST], 0],

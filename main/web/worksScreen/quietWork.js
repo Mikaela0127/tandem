@@ -127,22 +127,23 @@ function inMenu(name) {
  * What a guest's page says of a work, as the reader's own would say it: where the two differ although the work is
  * the same, what is stored stays. Not so its tags: of those an account can hide some (hiddenTags.js).
  */
-export function asReaderSees({ metadata, posted, chapters }, stored) {
-  const { work } = stored;
-  const kept = {};
+export function asReaderSees(metadata, posted, { work }) {
   // The day of the last update is that of the account's time zone.
-  if (posted === work?.currentChapter && Math.abs(metadata.updated - work.updated) <= DAY) kept.updated = work.updated;
+  const isSame = posted === work?.currentChapter && Math.abs(metadata.updated - work.updated) <= DAY;
+  return isSame ? { ...metadata, updated: work.updated } : metadata;
+}
 
+/**
+ * The chapters as the page of a check has them, whoever it is for. Its menu gives less of a name than the index, and no
+ * dates: what is stored of a chapter that is called the same stays. An account that sees whole works has no menu when
+ * it opens a work: what is stored for it came from the index.
+ */
+export function withStoredNames(chapters, stored) {
   const before = new Map(stored.chapters.map(chapter => [chapter.id, chapter]));
-  return {
-    metadata: { ...metadata, ...kept },
-    chapters: chapters.map(chapter => {
-      const old = before.get(chapter.id);
-      if (!old) return chapter;
-      // The menu gives less of a name than the index, and no dates. An account that sees whole works has no menu: what
-      // is stored for it came from the index.
-      const isSame = !chapter.date && inMenu(old.name ?? '') === chapter.name;
-      return { ...chapter, name: isSame ? old.name : chapter.name, date: chapter.date ?? old.date };
-    }),
-  };
+  return chapters.map(chapter => {
+    const old = before.get(chapter.id);
+    if (!old) return chapter;
+    const isSame = !chapter.date && inMenu(old.name ?? '') === chapter.name;
+    return { ...chapter, name: isSame ? old.name : chapter.name, date: chapter.date ?? old.date };
+  });
 }
