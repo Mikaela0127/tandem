@@ -234,6 +234,12 @@ const upTo = (n: number, turns: string, letters = "\\w'", between = ' ,/&+.;:()|
 const PLAIN = ' ';
 const withOthers = (what: string, and: string) => `(?:(?:, (?:${what})\\b){0,4},? ?(?:(?:${and}) |[/&+] ?)(?:${what})\\b)?`;
 
+// "Prohibido copiar, traducir o resubir": after a comma a verb counts in the middle of a list, behind one of its own kind.
+// "Ich will nicht zu viel verraten, übersetzt und gepostet von mir" goes on with something else there, and so does a noun
+// ("No acepto peticiones, traducciones en curso").
+const amid = (like: string, word: string, and: string) =>
+  `, ?${word}(?<=${like}, ?${word})(?=[,/]| (?:${and}) |[.!)]*$)`;
+
 // English
 
 const EN_TURNS =
@@ -412,7 +418,7 @@ const ENGLISH: Subject[] = [
 // stand for its traditional form too. None may be put into a [class].
 
 const PAIRS =
-  '请請谢謝绝絕严嚴许許权權开開个個区區类類识識鉴鑒别別处處称稱监監软軟断斷无無经經译譯机機汉漢转轉载載运運传傳创創编編写寫盗盜袭襲复複业業发發图圖录錄声聲贩販卖賣续續养養喂餵输輸进進丢丟训訓练練学學习習数數据據资資语語这這该該网網将將为為给給来來让讓对對与與并並随隨径徑欢歡赛賽动動征徵总總结結扩擴们們内內说說统統暂暫愿願绘繪获獲于於制製布佈参參准準台臺时時没沒爱愛话話诗詩记記页頁张張词詞舍捨';
+  '请請谢謝绝絕严嚴许許权權开開个個区區类類识識鉴鑒别別处處称稱监監软軟断斷无無经經译譯机機汉漢转轉载載运運传傳创創编編写寫盗盜袭襲复複业業发發图圖录錄声聲贩販卖賣续續养養喂餵输輸进進丢丟训訓练練学學习習数數据據资資语語这這该該网網将將为為给給来來让讓对對与與并並随隨径徑欢歡赛賽动動征徵总總结結扩擴们們内內说說统統暂暫愿願绘繪获獲于於制製布佈参參准準台臺时時没沒爱愛话話诗詩记記页頁张張词詞舍捨贴貼贝貝窃竊';
 const zh = (pattern: string) =>
   pattern.replace(/[\u4e00-\u9fff]/g, c => {
     const at = PAIRS.indexOf(c);
@@ -439,6 +445,9 @@ const ZH_OBJECT = zh(
 
 // "禁止未经授权翻译", directly after the refusal. Anywhere else ("未经授权翻译，请勿转载") it is the label of a translation.
 const ZH_UNASKED = zh('(?:任何|一切|所有)?(?:未经|未获|未|无)(?:作者|本人|我){0,2}');
+// "请勿转发、翻译" is a list, "请勿转发翻译" and "请勿转发，翻译和校对都是我" are about a translation that exists.
+const ZH_PASS_ON = zh('(?:转发|转贴|分享|拷贝|盗取|剽窃)');
+const ZH_LIST_AFTER_NO = new RegExp(`${ZH_PASS_ON}|${ZH_LIST.source}`, 'g');
 
 const CHINESE: Subject[] = [
   {
@@ -446,7 +455,7 @@ const CHINESE: Subject[] = [
       `${zh('原作|原文|原po|太太|(?<!不|(?:禁止?|勿|绝|不得|不要|不允许|不准|不许|不接受)')}${ZH_UNASKED}${zh(')(?:授权|许可)翻译|欢迎翻译|(?<!不|许)可以?翻译|随意翻译|翻译随意|(?:他|她|它)(?:说|説)')}`,
     ),
     rules: [
-      rule(`${ZH_NO}(?:${ZH_UNASKED}${zh('(?:授权|许可|允许|同意)(?!转载翻译)')})?([^。!?;:]{0,30}?)${zh('(?<!我的|(?<!文)本|此|这篇|该|拙|原|个人|中文|自己的?|把|将|上传|发布|盗用|使用|复制|抄袭|引用)')}${ZH_TRANSLATE}${ZH_OBJECT}`, { only: ZH_LIST }),
+      rule(`${ZH_NO}(?:${ZH_UNASKED}${zh('(?:授权|许可|允许|同意)(?!转载翻译)')})?([^。!?;:]{0,30}?)${zh('(?<!我的|(?<!文)本|此|这篇|该|拙|原|个人|中文|自己的?|把|将|上传|发布|盗用|使用|复制|抄袭|引用)')}(?<!${ZH_PASS_ON}[ ,]?)${ZH_TRANSLATE}${ZH_OBJECT}`, { only: ZH_LIST_AFTER_NO }),
       rule(`${zh('(?<!不|自|监|囚|软|拘)禁(?:二|机)?(?:译|翻译|翻)')}(?=$|[^\\w\\u3400-\\u9fff]|禁)`),
       rule(`${ZH_TRANSLATE}([^。!?;:]{0,20}?)${ZH_ALL}${ZH_NO}${ZH_STOP}`, { only: ZH_LIST }),
       // Leave to translate can be refused, but "禁止转载，翻译授权图见评论" is the label of a translation.
@@ -511,6 +520,9 @@ const FR_NO =
 // "Il refuse que ses poèmes soient traduits" is part of a story.
 const FR_AUTHOR = /^\W*(?:refuse|n'a|ne )|\b(?:je|j|nous|on|mes|mon|ma|nos|notre|auteure?s?|autrice)\b/;
 const FR_FORBIDDEN = '(?<!\\b(?:pas|jamais|plus) )interdite?s?';
+const FR_AMID = amid('(?:er|ir|re)', 'traduire', 'et|ou|ni|sans');
+// "… soient copiés, traduits ou repostés", "… que l'on copie, traduise ou reposte"
+const FR_AMID_THOSE = `(?:${amid('\\bsoi(?:en)?t .{0,60}', 'traduite?s?', 'et|ou|ni')}|${amid('\\bque .{0,60}', 'traduise', 'et|ou|ni')})`;
 
 const es = (n: number, between?: string) =>
   upTo(n, 'pero|salvo|excepto|si|porque|autorizadas?|permitidas?|bienvenidas?', undefined, between);
@@ -520,7 +532,10 @@ const ES_WORK = '(?:historias?|obras?|fics?|fanfics?|textos?|trabajos?|escritos?
 const ES_MY_WORK = `(?:mis?|est[aeo]s?) (?:\\w+ )?${ES_WORK}`;
 const ES_MY = new RegExp(`\\b${ES_MY_WORK}\\b|\\bentrena|\\balimenta`);
 const ES_OBJECT = `(?=$|[^\\w ']| (?:${ES_MY_WORK}|(?:la|el|l[ao]s|ningun[ao]?)(?: de mis)? (?:\\w+ )?${ES_WORK}|esto|sin|ni|o|y|nada|a otr[oa]s?|por favor|gracias)\\b)`;
-const ES_FORBIDDEN = '(?<!\\b(?:no|nunca|jamas|tampoco) (?:\\w+ )?)prohib(?:id[oa]s?|o|en)';
+// "La ley prohíbe …" and "En este reino se prohíbe …" tell of the world of a story.
+const ES_FORBIDDEN = "(?<!\\b(?:no|nunca|jamas|tampoco) (?:\\w+ )?)(?:prohib(?:id[oa]s?|o)|(?<=(?:^|[^\\w '] ?|\\b(?:y|tambien) ))se prohiben?)";
+const ES_AMID = amid('[aei]r(?:l[ao]s?)?', 'traducir(?:l[ao]s?)?', 'y|o|u|ni|sin|a otr[oa]s?');
+const ES_AMID_THOSE = `(?:${amid('\\bsean? .{0,60}', 'traducid[ao]s?', 'y|o|u|ni')}|${amid('\\bque .{0,60}', 'traduzcan?', 'y|o|u|ni')})`;
 const ES_NO = 'no (?:les |le )?(?:autorizo|permito|consiento|acepto|quiero que|doy (?:mi )?(?:permiso|autorizacion|consentimiento))';
 
 const de = (n: number, between?: string) =>
@@ -530,19 +545,20 @@ const DE_AI = '(?<!\\w)(?:kis?(?:-\\w+)?|kunstliche[nr]? intelligenz(?:en)?|chat
 const DE_MY = /\b(?:mein|diese)\w* (?:\w+ )?(?:geschicht|werk|text|fic|fanfi|arbeit|kapitel|stor)/;
 const DE_AUTHOR = /^\W*(?:erlaube|gestatte|genehmige|mochte|will|wunsche)\b|\b(?:ich|wir|mein\w*|unser\w*|autor\w*|verfasser\w*)\b/;
 const DE_REFUSED = '(?:nicht (?:erlaubt|gestattet|erwunscht|gewunscht)|(?<!\\b(?:nicht|nie|keineswegs) )(?:verboten|untersagt|unerwunscht))';
+const deAmid = (like: string) => `${amid(`${like}(?:t|en)`, 'ubersetzt', 'und|oder')}(?=.*\\b(?:werden|wird)\\b)`;
 
 const FRENCH: Subject[] = [
   {
     not: /\b(?:cette|ces|ma|mes|notre|nos|sa|ses|la presente|de la) traductions?(?! de (?:mes|cette|ce|mon|ma|toute))|\bauteure? originale?\b|\bj'ai (?:choisi|decide|prefere)|\btraduite? (?:de|du)\b|\b(?:copi|(?:re)?post|(?:re)?publi|partag|utilis|vol|diffus)er (?:la|les|une) traductions?\b|\bque (?:la|les) traductions? soi|\b(?:monde|pays|ville|royaume|planete|univers|epoque) ou\b/,
     rules: [
-      rule(`${FR_HEAD}ne (?:pas|jamais|surtout pas)(?:(?: \\w+er\\b(?: (?:mes|cette?|ces|mon|ma|les?|la) \\w+)?)?(?: ni| et| ou|,|/)(?: de)?(?: ne pas)?){0,5} traduire${FR_OBJECT}`),
+      rule(`${FR_HEAD}ne (?:pas|jamais|surtout pas)(?:(?: (?:\\w+er|reproduire|(?:re)?prendre|(?:re)?vendre|transcrire|convertir)\\b(?: (?:mes|cette?|ces|mon|ma|les?|la) \\w+)?)?(?: ni| et| ou|,|/)(?: de)?(?: ne pas)?){0,5} traduire${FR_OBJECT}`),
       rule(`\\bne (?:l[ae]s? )?traduisez (?:pas|jamais)${FR_OBJECT}`),
       rule(`\\btraductions?\\b${withOthers('(?:la |les |toute )?(?:reproduction|(?:re)?publication|copie|adaptation|diffusion|distribution|utilisation|modification|(?:re-?)?post)s?', 'et|ou|ni')}${fr(8, PLAIN)} (?:${FR_FORBIDDEN}|non autorisees?|pas autorisees?|prohibees?)\\b(?! aux | a etre)`),
       rule('\\bpas de (?:\\w+(?:,| ni| ou| et)(?: de)? ){0,3}traductions?(?=,? (?:sans|svp|s\'il|merci|ni)\\b)'),
-      rule(`\\b${FR_NO}\\b${fr(10)} tradu(?:ctions?|ites?|its?|isiez|ise)\\b`, { about: FR_AUTHOR }),
-      rule(`\\bne donne (?:pas|aucune)\\b${fr(5)}[ '](?:autorisation|permission|accord)\\b${fr(5)}[ ']tradu(?:ire|ctions?)\\b`, { about: FR_AUTHOR }),
-      rule(`\\bn'autorise personne a\\b${fr(6)} traduire\\b`, { about: FR_AUTHOR }),
-      rule(`\\b(?:${FR_FORBIDDEN}|interdiction(?: formelle| stricte| absolue)?|defense) de\\b${fr(6)} traduire${FR_OBJECT}`),
+      rule(`\\b${FR_NO}\\b${fr(10)}(?:[ /]tradu(?:ctions?|ites?|its?|isiez|ise)\\b|${FR_AMID_THOSE})`, { about: FR_AUTHOR }),
+      rule(`\\bne donne (?:pas|aucune)\\b${fr(5)}[ '](?:autorisation|permission|accord)\\b${fr(5)}(?:[ '/]tradu(?:ire|ctions?)\\b|${FR_AMID})`, { about: FR_AUTHOR }),
+      rule(`\\bn'autorise personne a\\b${fr(6)}(?:[ /]traduire\\b|${FR_AMID})`, { about: FR_AUTHOR }),
+      rule(`\\b(?:${FR_FORBIDDEN}|interdiction(?: formelle| stricte| absolue)?|defense) de\\b${fr(6)}(?:[ /]traduire${FR_OBJECT}|${FR_AMID})`),
     ],
   },
   {
@@ -564,11 +580,11 @@ const SPANISH: Subject[] = [
     rules: [
       rule(`${ES_HEAD}no(?:(?: \\w+[aei]r(?:l[ao]s?)?\\b(?: (?:mis?|esta?s?|l[ao]s?|el) \\w+)?)?(?:,| y| ni| o|/)(?: no)?){0,6} traducir(?:l[ao]s?)?${ES_OBJECT}`),
       rule(`\\bno (?:l[ao]s? )?tradu(?:zcan?|zcais|zcas)${ES_OBJECT}`),
-      rule(`\\bno se (?:permiten?|aceptan?|autorizan?|admiten?)\\b${es(6)} traduc(?:ciones|cion|ir)\\b`),
-      rule(`\\bno estan? (?:permitid[ao]s?|autorizad[ao]s?|permitido)\\b${es(6)} traduc(?:ciones|cion|ir)\\b`),
+      rule(`\\bno se (?:permiten?|aceptan?|autorizan?|admiten?)\\b${es(6)}(?:[ /]traduc(?:ciones|cion|ir)\\b|${ES_AMID})`),
+      rule(`\\bno estan? (?:permitid[ao]s?|autorizad[ao]s?|permitido)\\b${es(6)}(?:[ /]traduc(?:ciones|cion|ir)\\b|${ES_AMID})`),
       rule(`\\btraduccion(?:es)?\\b${withOthers('(?:la |las )?(?:adaptacion|copia|reproduccion|publicacion|resubida|distribucion|redistribucion|repost)(?:e?s)?', 'y|o|u|ni')}${es(6, PLAIN)} (?:no (?:permitidas?|autorizadas?)|${ES_FORBIDDEN})\\b`),
-      rule(`\\b${ES_FORBIDDEN}\\b${es(8)} (?:traduccion(?:es)?\\b|traducir${ES_OBJECT})`),
-      rule(`\\b${ES_NO}\\b${es(12)} tradu(?:cciones|ccion|zcan?|cir|cidas?|cidos?)\\b`),
+      rule(`\\b${ES_FORBIDDEN}\\b${es(8)}(?:[ /](?:traduccion(?:es)?\\b|traducir${ES_OBJECT})|${ES_AMID})`),
+      rule(`\\b${ES_NO}\\b${es(12)}(?:[ /]tradu(?:cciones|ccion|zcan?|cir|cidas?|cidos?)\\b|${ES_AMID}|${ES_AMID_THOSE})`),
     ],
   },
   {
@@ -591,8 +607,8 @@ const GERMAN: Subject[] = [
       rule('(?:^|[^\\w \'] ?|\\bbitte )keine (?:\\w+(?:,| und| oder|/) ?(?:keine )?){0,4}ubersetzung(?:en)?(?= (?:ohne|erlaubt|gestattet|bitte|meiner)\\b|, bitte)'),
       rule(`\\bubersetz(?:ung|ungen|en)\\b${withOthers('(?:das |die )?(?:kopieren|kopien?|\\w*verbreit\\w*|hochladen|repost\\w*|vervielfaltig\\w*|veroffentlich\\w*)', 'und|oder')}${de(8, PLAIN)} ${DE_REFUSED}\\b`),
       rule(`\\b(?:erlaube|gestatte|genehmige|mochte|will|wunsche)\\b${de(3)} keine\\b${de(4)} ubersetzung(?:en)?\\b`, { about: DE_AUTHOR }),
-      rule(`\\b(?:erlaube|gestatte|genehmige|mochte|will|wunsche)\\b${de(3)} nicht\\b${de(10)} ubersetzt\\b`, { about: DE_AUTHOR }),
-      rule(`\\b(?:durfen|darf)\\b${de(6)} nicht\\b${de(8)} ubersetzt\\b`),
+      rule(`\\b(?:erlaube|gestatte|genehmige|mochte|will|wunsche)\\b${de(3)} nicht\\b${de(10)}(?:[ /]ubersetzt\\b|${deAmid('\\bdass .{0,80}')})`, { about: DE_AUTHOR }),
+      rule(`\\b(?:durfen|darf)\\b${de(6)} nicht\\b${de(8)}(?:[ /]ubersetzt\\b|${deAmid('')})`),
     ],
   },
   {
@@ -616,6 +632,8 @@ const RU_AI =
   '(?<![а-яa-z])(?:ии|ai|нейросет(?:ь|и|ей|ям|ями|ях|ью)|нейронк[а-я]+|искусственн[а-я]+ интеллект[а-я]*|машинн[а-я]+ обучени[а-я]+|chatgpt|чат ?-?gpt|чатгпт)(?![а-яa-z])';
 const RU_MY = /обуч|скарм|корм|загруж|(?<![а-я])мо(?:и|й|ю|я|е|их|его|ей|ими)(?![а-я])|текст|(?<!на )работ/;
 const RU_NO = '(?:(?<!не )(?:запрещаю|запрещен[оыа]?|запрещается|запрещаются|против)|не разреша(?:ю|ется)|не даю (?:разрешения|согласия)(?: на)?)';
+// "Запрещаю копировать, переводить и озвучивать можно"
+const RU_AMID = `${amid('(?:ть|ти|чь)', '(?:переводить|перевести)', 'и|или|без')}(?![^,.!?]*можно)`;
 
 const RU_REFUSED =
   '(?:(?:строго|категорически) )?(?:(?<!не )(?:запрещен[ыао]?|запрещается)|не разрешен[ыао]?|не разрешается|не допускается)(?![а-я])';
@@ -627,7 +645,7 @@ const RUSSIAN: Subject[] = [
       rule(`${RU_HEAD}не(?:(?: [а-я]+(?:ть|ти|те)(?![а-я])(?: (?:и|или) [а-я]+(?:ть|ти|те)(?![а-я]))?)?(?:,| и| или|/)(?: не)?){0,5} (?:переводить|переводите|переведите)${RU_OBJECT}`),
       rule(`(?<![а-я])(?:перевод|переводы)(?![а-я])(?! (?:денег|часов|времени|стрелок))(?:(?: ?[/&+] ?| (?:и|или) )(?:копировани|публикаци|размещени|распространени|перепечатк|использовани|репост)[а-я]*){0,3}${ru(10, '', PLAIN)} ${RU_REFUSED}(?! [а-я]+ть(?![а-я]))`),
       rule(`(?<![а-я])переводить(?![а-я])${ru(10)} ${RU_REFUSED}`),
-      rule(`(?<![а-я])${RU_NO}(?![а-я])${ru(10)} (?:переводить|перевести)${RU_OBJECT}`),
+      rule(`(?<![а-я])${RU_NO}(?![а-я])${ru(10)}(?:[ /](?:переводить|перевести)${RU_OBJECT}|${RU_AMID})`),
       rule(`(?<![а-я])${RU_NO}(?![а-я])${ru(6, '|[а-я]+(?:ть|ти|чь)(?:ся)?')} (?:перевод|переводы|переводов)(?![а-я])`),
     ],
   },

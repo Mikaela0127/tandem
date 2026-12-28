@@ -246,6 +246,8 @@ const ASKS: Record<string, string[]> = {
     '請勿抄襲、借鑑、翻譯、轉載',
     '不要把我的小説翻譯成其他語言',
     '请勿投喂Ai',
+    '请勿转发、翻译',
+    '請勿剽竊、翻譯本文',
   ],
   Japanese: [
     '無断転載・無断翻訳禁止',
@@ -312,6 +314,9 @@ const ASKS: Record<string, string[]> = {
     'Ne donnez pas mes histoires à une IA.',
     'L’auteur n’autorise pas la traduction.',
     'Je n’autorise pas les traductions de mes fics.',
+    'Il est interdit de copier, traduire ou reposter mes histoires.',
+    'Merci de ne pas reproduire, traduire ou reposter mes histoires.',
+    'Je refuse que mes textes soient copiés, traduits ou repostés.',
   ],
   Spanish: [
     'Por favor, no traducir ni resubir.',
@@ -330,6 +335,10 @@ const ASKS: Record<string, string[]> = {
     'No permito que la IA use mis textos.',
     'Por favor, no alimentar a la IA con mis textos.',
     'No permito que hagan traducciones de mis historias.',
+    'Prohibido copiar, traducir o resubir mis historias.',
+    'Se prohíbe la traducción de esta obra.',
+    'No está permitido copiar, traducir ni resubir mis fics.',
+    'No permito que mis obras sean copiadas, traducidas o resubidas.',
   ],
   Russian: [
     'Пожалуйста, не переводите мои работы.',
@@ -350,6 +359,7 @@ const ASKS: Record<string, string[]> = {
     'Я против использования моих работ для обучения нейросетей.',
     'Перевод моих работ запрещён.',
     'Не использовать мои тексты для обучения Ai.',
+    'Запрещаю копировать, переводить и публиковать мои работы.',
   ],
   German: [
     'Bitte nicht übersetzen.',
@@ -371,6 +381,9 @@ const ASKS: Record<string, string[]> = {
     'Bitte meine Texte nicht zum Trainieren von KIs verwenden.',
     'KI ist für meine Texte nicht erlaubt.',
     'Keine Übersetzungen meiner Geschichten, bitte.',
+    'Meine Geschichten dürfen nicht kopiert, übersetzt oder woanders hochgeladen werden.',
+    'Ich möchte nicht, dass meine Geschichten kopiert, übersetzt oder woanders hochgeladen werden.',
+    'Meine Texte dürfen nicht kopiert/übersetzt werden.',
   ],
 };
 
@@ -695,6 +708,12 @@ const ASKS_NOTHING: Record<string, string[]> = {
     '太喜歡了，捨不得翻譯。',
     '難以鑑別翻譯',
     '他説別翻譯。',
+    '请勿转发翻译',
+    '禁止盗取翻译',
+    '请勿剽窃翻译',
+    '请勿分享翻译到其他平台',
+    '请勿转发，翻译和校对都是我一个人',
+    '个人翻译，转发禁止',
   ],
   Japanese: [
     '翻訳作品です。無断転載禁止。',
@@ -776,6 +795,9 @@ const ASKS_NOTHING: Record<string, string[]> = {
     'Je n’autorise pas la publication de mes traductions.',
     'Je refuse que mes traductions soient repostées.',
     'Je n’autorise pas la copie de ces traductions.',
+    'Je ne veux pas de critiques, traduction et relecture par moi.',
+    'Je ne veux pas de commentaires haineux, traduit et relu par moi.',
+    'Merci de ne pas attendre, traduire et relire prend du temps.',
   ],
   Spanish: [
     'Traducción autorizada.',
@@ -803,6 +825,14 @@ const ASKS_NOTHING: Record<string, string[]> = {
     'Prohibido resubir mis traducciones.',
     'Prohibido copiar estas traducciones.',
     'No autorizo la publicación de mis traducciones en otros sitios.',
+    'Prohibida la reproducción, traducción de X.',
+    'Prohibida la copia, traducción y adaptación por Ana.',
+    'No acepto peticiones, traducciones en curso.',
+    'No acepto quejas, editado, traducido y corregido por mí.',
+    'La ley prohíbe la traducción de textos sagrados.',
+    'Las leyes prohíben la traducción de los libros.',
+    'En este reino se prohíbe la traducción de los textos sagrados.',
+    'No se prohíbe la traducción de mis historias.',
   ],
   Russian: [
     'Разрешение на перевод получено.',
@@ -827,6 +857,7 @@ const ASKS_NOTHING: Record<string, string[]> = {
     'Переводчице запрещено переводить письмо.',
     'Запрещаю использовать перевод без разрешения.',
     'В мире, где переводы запрещены, двое пишут друг другу.',
+    'Запрещаю копировать, переводить и озвучивать можно.',
   ],
   German: [
     'Aus dem Englischen übersetzt.',
@@ -852,6 +883,8 @@ const ASKS_NOTHING: Record<string, string[]> = {
     'Übersetzung erlaubt, bitte nicht kopieren.',
     'Bitte nicht wundern, die Übersetzung ist holprig.',
     'Eine KI darf nicht lieben.',
+    'Ich will keine Kritik, Übersetzung ist schwer.',
+    'Ich will nicht zu viel verraten, übersetzt und hochgeladen wird jeden Montag.',
   ],
 };
 
@@ -863,6 +896,7 @@ const MISSED = [
   'Please do not submit this work to Ai.',
   'Not For Ai',
   'Interdiction de reposter ou traduire mes textes, ces traductions seront signalées.',
+  'Prohibida la copia, traducción o adaptación de mis obras.',
 ];
 
 const rows = (table: Record<string, string[]>) =>
