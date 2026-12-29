@@ -30,7 +30,9 @@ test('the lists of works in the key-value store', () => {
 test('what is asked for with the session although nobody opened it', () => {
   expect(about('**AO3.**')).toMatch(/the page of its series with your session/);
   // With a new chapter it is the list of chapters, without one the work.
-  expect(about('**AO3.**')).toMatch(/to make sure when a work seems to be complete, and/);
+  expect(about('**AO3.**')).toMatch(/to make sure when a work seems to be complete, while/);
+  // The systems of iOS and the Mac put the cookies on what a redirect asks for.
+  expect(about('**AO3.**')).toMatch(/on iOS and on a Mac, when AO3 leads on to another page/);
 });
 
 // linesOfLog.test.js watches over the lines themselves.
