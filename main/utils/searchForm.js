@@ -58,6 +58,16 @@ export const typedName = typed => {
   return { name: name.trimStart(), before: typed.slice(0, typed.length - name.length) };
 };
 
+// Keyboards put in curly signs by themselves, and most titles and names have a straight apostrophe.
+const straight = words => words.replace(/[‘’]/g, "'");
+
+// Nothing but the reader's typing gives a tag without an id of AO3's to these fields. To the two for additional tags the
+// tags of a work come in the same way, and they have AO3's own names.
+const TYPED_IN = TAGS.filter(field => !/additionalTags/i.test(field));
+// Typed tags were stored with the sign of the keyboard once. It mostly finds nothing, or excludes nothing without a word:
+// AO3 looks for the name as it is given. The few tags that have the curly sign themselves are found by picking AO3's suggestion.
+const asTypedNow = item => (String(item?.id).startsWith('custom-') ? straight(text(item.name)) : item);
+
 /** A form with every field, from whatever was stored: also by an earlier version, or by none. */
 export function normalizeForm(stored) {
   const from = stored ?? {};
@@ -65,6 +75,7 @@ export function normalizeForm(stored) {
     ...each(TEXTS, field => text(from[field])),
     ...each(CHOICES, field => (Array.isArray(from[field]) ? from[field].filter(Boolean) : [])),
     ...each(TAGS, field => tagList(from[field])),
+    ...each(TYPED_IN, field => tagList(Array.isArray(from[field]) ? from[field].map(asTypedNow) : [])),
     // One list for all kinds of tags, before each kind had its own.
     excludedAdditionalTags: tagList(from.excludedAdditionalTags || from.excludedTags),
     singleChapter: !!from.singleChapter,
@@ -107,9 +118,6 @@ export function typedAfter(before, after) {
   const kept = [after.canonicalTagName, after.anyField, ...after.additionalTags.map(tag => tag.name)];
   return searchesFor(after) && (!brought || kept.includes(brought)) ? typed : '';
 }
-
-// Keyboards put in curly signs by themselves, and most titles and names have a straight apostrophe.
-const straight = words => words.replace(/[‘’]/g, "'");
 
 /** The tags of a text as it was typed. A tag that was chosen has AO3's own name, which can have either sign. */
 export const typedTags = words => tagList([straight(words ?? '')]);

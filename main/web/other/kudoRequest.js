@@ -54,6 +54,8 @@ export default async function sendKudo(workId, { asMember = false } = {}) {
     }).catch(evenAtLimit(url => isPageOf(workId, url)));
 
     if (!response.ok) {
+      // The error is that of the page after the kudos: AO3 leads there once it has them.
+      if (isPageOf(workId, response.url)) return 'given';
       throw new Error(
         `Failed to send kudos: ${response.status} ${response.statusText}`,
       );

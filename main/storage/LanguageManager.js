@@ -122,11 +122,12 @@ i18n.use(initReactI18next).init({
   },
 });
 
-getSavedLanguage().then(savedLang => {
-  if (savedLang !== i18n.language) {
-    i18n.changeLanguage(savedLang);
-  }
-});
+// Also after a restore, whose backup can bring another one: Android's restart keeps this module.
+export const showSavedLanguage = async () => {
+  const savedLang = await getSavedLanguage();
+  if (savedLang !== i18n.language) await i18n.changeLanguage(savedLang);
+};
+showSavedLanguage();
 
 export const changeLanguage = async lng => {
   await AsyncStorage.setItem('app_language', lng);

@@ -2,6 +2,7 @@
 // chosen reaches the open page, what stands around it, and the next chapter.
 import React from 'react';
 import { Platform } from 'react-native';
+import Toast from 'react-native-toast-message';
 import { act, create } from 'react-test-renderer';
 import { DEFAULTS, loadReaderSettings, patchReaderSettings } from '../../main/reader/readerSettings';
 import { ReaderWrapper } from '../../main/screens/readerScreen';
@@ -217,6 +218,17 @@ test('a link tapped in the chapter opens in the browser, and a page that is not 
   expect(mockOpen).toHaveBeenCalledTimes(1);
   await from('about:blank');
   expect(mockOpen).toHaveBeenCalledTimes(2);
+});
+
+test('a link that no app opens is told in the language of the app, without its address', async () => {
+  const show = jest.spyOn(Toast, 'show');
+  mockOpen.mockRejectedValueOnce(new Error('No Activity found to handle Intent { dat=https://e.example/a flg=0x10 }'));
+  await say({ type: 'link', url: 'https://e.example/a' });
+  expect(show.mock.calls.map(([toast]) => toast)).toEqual([{
+    type: 'error',
+    text1: 'reader_error_opening_link',
+    text2: 'translation_advice_unknown\nNo Activity found to handle Intent { dat=… flg=0x10 }',
+  }]);
 });
 
 describe('a link to AO3 in the chapter', () => {

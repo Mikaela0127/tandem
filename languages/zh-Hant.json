@@ -1126,6 +1126,7 @@
   "keys_page_up": "向上翻頁",
   "whole_work_reason_changed": "這項翻譯所用的服務或模型已更改或刪除。點「繼續」改用當前的服務。",
   "ao3_page_unknown": "收到的頁面不是 AO3 的。有些 Wi-Fi 要先登入才能上網，登入前會顯示自己的頁面。",
+  "ao3_no_answer": "AO3 沒有回應。請檢查網路後再試。",
   "ao3_log_in_first": "請先登入 AO3。",
   "screen_storage_msg_clear_unused_cache": "將從此裝置移除文庫、閱讀歷史和按讚歷史中都沒有的已快取作品。這些作品的閱讀進度會一併刪除，也不再計入統計。",
   "screen_work_msg_delete_all": "將從此裝置移除這部作品所有已下載的章節。閱讀進度會保留。",

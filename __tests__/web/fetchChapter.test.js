@@ -272,14 +272,12 @@ describe('the page a chapter is fetched from', () => {
     });
 
     test('nothing else is asked for where that would not help', async () => {
-      // The reader waits, and AO3 leads on to the first chapter then.
-      await expect(fetchChapter('7', -7)).rejects.toBe(LATE);
       const refused = new Error('Request failed with status code 500');
       for (const [id, error] of [[-7, refused], [71, LATE]]) {
         getUrl.mockRejectedValue(error);
         await expect(fetchChapter('7', id, true)).rejects.toBe(error);
       }
-      expect(asked()).toEqual(['', '', '/chapters/71']);
+      expect(asked()).toEqual(['', '/chapters/71']);
     });
   });
 
@@ -294,6 +292,25 @@ describe('the page a chapter is fetched from', () => {
     );
     for (const id of [75, 79]) expect(await fetchChapter('7', id)).toBeNull();
     expect((await fetchChapter('7', 72))[0]).toContain('chapters/79');
+  });
+
+  // Until the reader has signed in to it. AO3's own pages say whether somebody is logged in.
+  test('the page of a Wi-Fi network is not AO3 saying that there is no text', async () => {
+    const PORTAL = '<html><body><div id="main"><h1>Welcome</h1><form action="/accept"></form></div></body></html>';
+    for (const html of [PORTAL, '']) {
+      getUrl.mockReset();
+      getUrl.mockResolvedValue(html);
+      for (const id of [71, -7]) {
+        for (const noWebview of [false, true]) {
+          await expect(fetchChapter('7', id, noWebview)).rejects.toMatchObject({ name: 'NotFromAo3Error' });
+        }
+      }
+      expect(getUrl).toHaveBeenCalledTimes(4);
+    }
+    for (const link of ['<a href="/users/login">Log In</a>', '<a rel="nofollow" href="/users/logout">Log Out</a>']) {
+      getUrl.mockResolvedValue(`<html><body>${link}<div id="main"><p class="notice">Not revealed yet</p></div></body></html>`);
+      expect(await fetchChapter('7', 71, true)).toBeNull();
+    }
   });
 
   test('a real chapter id has its own page', async () => {

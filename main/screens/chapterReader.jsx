@@ -24,6 +24,7 @@ import { ReaderDisplay, ReaderSheet } from '../components/Reader/ReaderDisplay';
 import ReaderPanel, { PanelHeader } from '../components/Reader/ReaderPanel';
 import { getJsonSettings } from '../storage/jsonSettings';
 import Toast from 'react-native-toast-message';
+import { errorText } from '../utils/errorText';
 import { hairline, mono } from '../utils/tokens';
 import { focusScreenReader, hiddenFromScreenReader, useScreenReader } from '../utils/accessibility';
 import { useBack } from '../utils/useBack';
@@ -46,6 +47,7 @@ import {
   SWIPE_THRESHOLD,
   tapAction,
 } from '../reader/gestureScript';
+import { STORED } from '../reader/leftPlaces';
 import { macClickScript } from '../reader/macClickScript';
 import { positionScript } from '../reader/positionScript';
 import { pageThemeJs } from '../reader/pageTheme';
@@ -70,6 +72,8 @@ const PROGRESS_SAVE_DEBOUNCE = 1000;
 // Until the settings are asked for again if they could not be read.
 const SETTINGS_PAUSE = 5000;
 const TOP = { seg: 0, offset: 0 };
+// Of a chapter that is read anew.
+const START = { progress: 0, anchor: null };
 // In movedInRef in place of a chapter: another reader of it has saved a newer place since, or the page got
 // to where it is in incognito mode.
 const OVERTAKEN = 'overtaken';
@@ -119,8 +123,8 @@ const ChapterReader = ({
                          onProgressUpdate,
                          // Sees to a link on AO3 that the app has a page for; false for every other one.
                          openInApp,
-                         // The place in the chapter left last, only for as long as the reader is open.
-                         leftAt,
+                         // Where the chapters of this reader were left: see useLeftPlaces.
+                         leftPlaces,
                          progressDAO,
                          historyDAO,
                          settingsDAO,
@@ -176,19 +180,74 @@ const ChapterReader = ({
   const currentProgressRef = useRef(0);
   // The chapter the reader has moved in since it was opened, or OVERTAKEN.
   const movedInRef = useRef(null);
+  // The anchor to store with a chapter that counts as read, though nobody has moved there: not that of a
+  // place that does not count.
+  const countedAnchor = () => (movedInRef.current === OVERTAKEN ? null : anchorRef.current);
   const chapterKey = `${workId}:${chapterID}`;
   // The chapter that has stood in the window as a whole for a while: it cannot be scrolled.
   const fitsRef = useRef(null);
   // A new place is saved once the page has rested for a second, and at once when its chapter is left.
   const waitingSaveRef = useRef(null);
   const saveTimerRef = useRef(null);
+  // The last one that has begun: the Mac app waits for it when it is quit.
+  const begunSaveRef = useRef();
   const saveNow = useCallback(() => {
     clearTimeout(saveTimerRef.current);
     const save = waitingSaveRef.current;
     waitingSaveRef.current = null;
-    save?.();
+    if (save) begunSaveRef.current = save();
+    return begunSaveRef.current;
   }, []);
   useEffect(() => saveNow, [chapterKey, saveNow]);
+  // Stores a place of this reader's own: see useLeftPlaces.
+  const write = useCallback(
+    place => {
+      const set = () => progressDAO.set(workId, chapterID, place.progress, place.anchor);
+      return leftPlaces ? leftPlaces.save(place, set) : set();
+    },
+    [workId, chapterID, progressDAO, leftPlaces],
+  );
+  const askMode = useCallback(async () => {
+    try {
+      return (await settingsDAO.getSettings()).isIncognitoMode;
+    } catch (error) {
+      console.error('Error loading settings:', forLog(error));
+      return null;
+    }
+  }, [settingsDAO]);
+  // What the settings say of incognito mode. It can be switched beside a page that lies over the reader: nothing from
+  // then on, and a promise from the moment the reader is in front again until they have answered.
+  const modeRef = useRef();
+  // Whether that is off: true, or a promise where it is not known.
+  const isOff = useCallback(
+    () => modeRef.current === false || Promise.resolve(modeRef.current ?? askMode()).then(isOn => isOn === false),
+    [askMode],
+  );
+  // Somebody has moved here. That does not count if incognito mode turns out to be on.
+  const countMove = useCallback(
+    off => {
+      movedInRef.current = chapterKey;
+      if (off === true) return;
+      off.then(counts => {
+        if (!counts && movedInRef.current === chapterKey) movedInRef.current = OVERTAKEN;
+      });
+    },
+    [chapterKey],
+  );
+  // Without the wait, for a place that is the newest from now on.
+  const saveAtOnce = useCallback(
+    (place, off = isOff()) => {
+      const save = () => {
+        leftPlaces?.set(chapterID, place);
+        return write(place);
+      };
+      // What waits is from before, and may be all that is stored.
+      if (off !== true) saveNow();
+      waitingSaveRef.current = off === true ? save : async () => ((await off) ? save() : undefined);
+      saveNow();
+    },
+    [chapterID, leftPlaces, write, isOff, saveNow],
+  );
   // And when the app goes away: Android stops its timers then, and can end it.
   useEffect(() => {
     const appState = AppState.addEventListener('change', state => {
@@ -242,11 +301,11 @@ const ChapterReader = ({
     () =>
       onProgressSaved(save => {
         if (focused || `${save.workId}:${save.chapterID}` !== `${workId}:${idNow(chapterID)}`) return;
-        // This one's own last place, which was still waiting when it was covered.
-        if (save.progress === currentProgressRef.current) return;
+        // This one's own, which was still waiting when it was covered. There can be a later one by now.
+        if (save.progress === currentProgressRef.current || leftPlaces?.isOwn(save)) return;
         movedInRef.current = OVERTAKEN;
       }),
-    [focused, workId, chapterID],
+    [focused, workId, chapterID, leftPlaces],
   );
   // Again when a page that lay over the reader is gone: incognito mode can be switched there.
   useEffect(() => {
@@ -254,12 +313,10 @@ const ChapterReader = ({
     let left = false;
     let wait;
     const loadSettings = async () => {
-      let isOn = null;
-      try {
-        isOn = (await settingsDAO.getSettings()).isIncognitoMode;
-      } catch (error) {
-        console.error('Error loading settings:', forLog(error));
-      }
+      const asked = askMode();
+      modeRef.current = asked;
+      const isOn = await asked;
+      if (!left) modeRef.current = isOn;
       // No answer: what was off can have been switched on since.
       setIsIncognitoMode(before => isOn ?? (before || null));
       if (isOn === null && !left) wait = setTimeout(loadSettings, SETTINGS_PAUSE);
@@ -269,15 +326,24 @@ const ChapterReader = ({
     loadSettings();
     return () => {
       left = true;
+      modeRef.current = undefined;
       clearTimeout(wait);
     };
-  }, [settingsDAO, focused]);
+  }, [askMode, focused]);
 
   // Load initial progress when chapterID changes and not in incognito. Once for a chapter: the page
   // stays where it is when incognito mode is switched, unless nothing was read in that mode yet.
   const placedRef = useRef(null);
   useEffect(() => {
     let cancelled = false;
+    const goTo = ({ progress, anchor }) => {
+      if (progress > 0 || anchor) {
+        pendingPositionRef.current = { key: chapterKey, progress, anchor };
+        sendWebViewCommand('restorePosition', pendingPositionRef.current);
+      } else {
+        positionRestoredRef.current = true;
+      }
+    };
     const loadInitialProgress = async () => {
       placedRef.current = null;
       anchorRef.current = null;
@@ -287,25 +353,31 @@ const ChapterReader = ({
       currentProgressRef.current = 0;
       movedInRef.current = null;
 
-      // It is the open chapter again, after the next one did not come. What is stored can be an older place.
-      const last = isIncognitoMode !== false && leftAt?.current?.key === chapterKey ? leftAt.current : null;
-      // One that was read to its end is read anew where the reader goes on to it again.
-      const left = fromStart && last?.progress >= READ_AT ? null : last;
-      if (isIncognitoMode || left) {
+      const last = leftPlaces?.get(chapterID);
+      // One that was read to its end is read anew where the reader goes on to it again. The end stays noted, and
+      // saved, until the reader moves: a chapter that is only opened again stays read.
+      const isAnew = ({ progress }) => last?.anew || (fromStart === true && progress >= READ_AT);
+      // It was open here before. What is stored can be an older place.
+      if (last && !last.stored) {
+        const anew = isAnew(last);
+        const place = anew ? START : last;
+        leftPlaces.set(chapterID, { ...last, anew });
         setInitialProgressLoaded(true);
-        setScrollProgress(left?.progress ?? 0);
+        setScrollProgress(place.progress);
         positionLoadedRef.current = true;
-        if (!left) {
-          positionRestoredRef.current = true;
-          return;
-        }
-        currentProgressRef.current = left.progress;
-        anchorRef.current = left.anchor;
+        currentProgressRef.current = place.progress;
+        anchorRef.current = place.anchor;
         placedRef.current = chapterKey;
         // This place does not count until somebody moves here again.
         movedInRef.current = OVERTAKEN;
-        pendingPositionRef.current = left;
-        sendWebViewCommand('restorePosition', left);
+        goTo(place);
+        return;
+      }
+      if (isIncognitoMode && !last) {
+        setInitialProgressLoaded(true);
+        setScrollProgress(0);
+        positionLoadedRef.current = true;
+        positionRestoredRef.current = true;
         return;
       }
 
@@ -314,20 +386,15 @@ const ChapterReader = ({
           const saved = await progressDAO.getPosition(workId, chapterID);
           // A late answer for a chapter the reader has already left is dropped.
           if (cancelled) return;
-          // The end stays saved until the reader moves: a chapter that is only opened again stays read.
-          const again = fromStart && saved.progress >= READ_AT;
-          const { progress: savedProgress, anchor } = again ? { progress: 0, anchor: null } : saved;
-          setScrollProgress(savedProgress);
-          currentProgressRef.current = savedProgress;
-          anchorRef.current = anchor;
+          const anew = isAnew(saved);
+          const place = anew ? START : saved;
+          leftPlaces?.set(chapterID, { ...STORED, anew });
+          setScrollProgress(place.progress);
+          currentProgressRef.current = place.progress;
+          anchorRef.current = place.anchor;
           positionLoadedRef.current = true;
           placedRef.current = chapterKey;
-          if (savedProgress > 0 || anchor) {
-            pendingPositionRef.current = { key: `${workId}:${chapterID}`, progress: savedProgress, anchor };
-            sendWebViewCommand('restorePosition', pendingPositionRef.current);
-          } else {
-            positionRestoredRef.current = true;
-          }
+          goTo(place);
         } catch (error) {
           if (cancelled) return;
           console.error('Error loading saved progress:', forLog(error));
@@ -517,15 +584,15 @@ const ChapterReader = ({
         // any earlier paragraph anchor no longer describes this position.
         anchorRef.current = null;
         currentProgressRef.current = value;
-        movedInRef.current = chapterKey;
+        const off = isOff();
+        countMove(off);
         // The reader chose a place; a restore still waiting must not move them back.
         pendingPositionRef.current = null;
         positionRestoredRef.current = true;
-        waitingSaveRef.current = () => progressDAO.set(workId, chapterID, value, null);
-        saveNow();
+        saveAtOnce({ progress: value, anchor: null }, off);
       }
     },
-    [onProgressUpdate, isIncognitoMode, workId, chapterID, chapterKey, progressDAO, saveNow]
+    [onProgressUpdate, isIncognitoMode, isOff, countMove, saveAtOnce]
   );
 
   // The other links leave the reader for the in-app browser, and only as http(s).
@@ -544,10 +611,11 @@ const ChapterReader = ({
         preferredBarTintColor: currentTheme.backgroundColor,
         preferredControlTintColor: currentTheme.primaryColor,
       }).catch((e) => {
+        const { text, detail } = errorText(e, t);
         Toast.show({
           type: "error",
           text1: t('reader_error_opening_link'),
-          text2: e.message
+          text2: [text, detail].filter(Boolean).join('\n'),
         });
       });
     },
@@ -618,15 +686,19 @@ const ChapterReader = ({
   const handleForwardButton = useCallback(async () => {
     if (!hasNextChapter) return;
     // Who goes on from its end has read the chapter, also where nobody has scrolled there: smaller
-    // text or a turned device can bring the end into the window.
-    if (isIncognitoMode === false && scrollProgress >= READ_AT) {
-      waitingSaveRef.current = () => progressDAO.set(workId, chapterID, scrollProgress, anchorRef.current);
+    // text or a turned device can bring the end into the window. Not an end that does not count.
+    const counts = movedInRef.current !== OVERTAKEN || currentProgressRef.current < READ_AT;
+    const anchor = countedAnchor();
+    if (isIncognitoMode === false && scrollProgress >= READ_AT && counts) {
+      saveAtOnce({ progress: scrollProgress, anchor });
+      // It is not begun anew where the next one does not come.
+      onProgressUpdate?.(scrollProgress);
     } else if (isIncognitoMode === false && fitsRef.current === chapterKey) {
-      waitingSaveRef.current = () => progressDAO.set(workId, chapterID, 1, anchorRef.current ?? TOP);
+      saveAtOnce({ progress: 1, anchor: anchor ?? TOP });
     }
     saveNow();
     onNextChapter?.();
-  }, [hasNextChapter, onNextChapter, isIncognitoMode, scrollProgress, workId, chapterID, chapterKey, progressDAO, saveNow]);
+  }, [hasNextChapter, onNextChapter, onProgressUpdate, isIncognitoMode, scrollProgress, chapterKey, saveAtOnce, saveNow]);
 
   const handleBackButton = useCallback(async () => {
     if (!hasPreviousChapter) return;
@@ -694,7 +766,12 @@ const ChapterReader = ({
             const read = data.moved === 'text' ? currentProgressRef.current : progress;
             anchorRef.current = anchor;
             currentProgressRef.current = read;
-            if (leftAt) leftAt.current = { key: chapterKey, progress: read, anchor };
+            const place = { progress: read, anchor };
+            // In new text it is no newer than what another reader of the chapter has saved.
+            if (data.moved !== 'text' || movedInRef.current !== OVERTAKEN || !leftPlaces?.get(chapterID)?.stored) {
+              leftPlaces?.set(chapterID, place);
+            }
+            fitsRef.current = null;
             if (isIncognitoMode !== false) {
               // The page stays here when the mode is switched off, and a place counts from then on.
               placedRef.current = chapterKey;
@@ -703,13 +780,23 @@ const ChapterReader = ({
             }
             // Only the text has changed here, at a place that does not count.
             if (data.moved === 'text' && movedInRef.current === OVERTAKEN) break;
-            movedInRef.current = chapterKey;
-            fitsRef.current = null;
-            waitingSaveRef.current = () => {
+            // In new text it is known of the place as well as it was before.
+            const off = data.moved === 'text' ? waitingSaveRef.current?.off ?? true : isOff();
+            countMove(off);
+            // Nobody has moved since the place was stored: it is only measured anew.
+            const sameLetter = data.moved === 'text' && waitingSaveRef.current?.sameLetter !== false;
+            // What waits is from before, and may be all that is stored.
+            if (data.moved !== 'text' && off !== true) saveNow();
+            waitingSaveRef.current = async () => {
+              if (off !== true && !(await off)) return;
+              // Incognito mode can be on by now: a page that lies over the reader has the switch beside it.
+              if (sameLetter && (await settingsDAO.getSettings()).isIncognitoMode !== false) return;
+              if (sameLetter && anchorRef.current !== anchor) return;
               // Another reader of this chapter can have saved a newer place since.
               if (data.moved === 'text' && movedInRef.current === OVERTAKEN) return;
-              progressDAO.set(workId, chapterID, read, anchor);
+              await write(place);
             };
+            Object.assign(waitingSaveRef.current, { sameLetter, off });
             clearTimeout(saveTimerRef.current);
             // The page goes on for a moment when the app goes away in the middle of a scroll.
             if (AppState.currentState === 'background') saveNow();
@@ -717,13 +804,23 @@ const ChapterReader = ({
             break;
           }
           case 'fits': {
-            if (data.key !== chapterKey || !positionLoadedRef.current || isIncognitoMode !== false) break;
+            if (data.key !== chapterKey) break;
+            // In larger text, for one. Nobody need have moved.
+            if (data.fits === false) {
+              fitsRef.current = null;
+              break;
+            }
+            if (!positionLoadedRef.current) break;
+            // The page tells it once for a text size. Incognito mode can be switched off before the reader goes on.
             fitsRef.current = chapterKey;
             // Only going on tells that it was read, if there is a chapter after it.
-            if (hasNextChapter || currentProgressRef.current >= READ_AT) break;
-            currentProgressRef.current = 1;
-            waitingSaveRef.current = () => progressDAO.set(workId, chapterID, 1, anchorRef.current ?? TOP);
-            saveNow();
+            if (isIncognitoMode !== false || hasNextChapter || currentProgressRef.current >= READ_AT) break;
+            const off = isOff();
+            const anchor = countedAnchor() ?? TOP;
+            if (off === true) currentProgressRef.current = 1;
+            // Another chapter can be open by then.
+            else off.then(counts => { if (counts && placedRef.current === chapterKey) currentProgressRef.current = 1; });
+            saveAtOnce({ progress: 1, anchor }, off);
             break;
           }
           case 'tap': {
@@ -791,7 +888,7 @@ const ChapterReader = ({
     },
     [
       onProgressUpdate,
-      leftAt,
+      leftPlaces,
       openLink,
       toggleBars,
       sides,
@@ -800,10 +897,13 @@ const ChapterReader = ({
       handleForwardButton,
       handleBackButton,
       isIncognitoMode,
-      workId,
       chapterID,
       chapterKey,
-      progressDAO,
+      settingsDAO,
+      write,
+      saveAtOnce,
+      isOff,
+      countMove,
       saveNow,
       sendWebViewCommand,
       translation,
@@ -848,7 +948,12 @@ const ChapterReader = ({
   // chapter that was only opened there is nothing to save, and if its place could not be read, this
   // would write the start of the chapter over it.
   useBeforeQuit(() => {
-    if (isIncognitoMode !== false || movedInRef.current !== chapterKey) return undefined;
+    // What still waits is from before incognito mode was switched on.
+    if (isIncognitoMode !== false) return saveNow();
+    if (movedInRef.current !== chapterKey) return undefined;
+    // Under another page nobody moves, and incognito mode can be on by now. What is only measured anew would
+    // have to ask, and come after the newer place that a reader over this one saves now.
+    if (modeRef.current !== false) return waitingSaveRef.current?.sameLetter ? begunSaveRef.current : saveNow();
     return progressDAO.set(workId, chapterID, currentProgressRef.current, anchorRef.current);
   });
 
@@ -921,15 +1026,25 @@ const ChapterReader = ({
     window.addEventListener('scroll', handleScroll, { passive: true });
     tdmOnSettled = handleScroll;
     // A chapter whose text fits in the window need not be scrolled: told once it has stood there for a
-    // while, with its translation if one is on its way.
-    const tdmFits = setInterval(function () {
-      if (document.hidden || document.readyState !== 'complete' || tdmMaxScroll() > tdmRoom) return;
-      if (document.querySelector('.tdm-st-waiting')) return;
-      clearInterval(tdmFits);
+    // while, with its translation if one is on its way. And when it has become longer than the window.
+    let tdmFits;
+    const tdmTellFits = function (fits) {
+      if (fits === tdmFits) return;
+      tdmFits = fits;
       if (window.ReactNativeWebView) {
-        window.ReactNativeWebView.postMessage(JSON.stringify({ type: 'fits', key: TDM_CHAPTER_KEY }));
+        window.ReactNativeWebView.postMessage(JSON.stringify({ type: 'fits', key: TDM_CHAPTER_KEY, fits: fits }));
       }
+    };
+    const tdmIsLonger = function () { return tdmMaxScroll() > tdmRoom; };
+    setInterval(function () {
+      if (document.hidden || document.readyState !== 'complete') return;
+      if (tdmIsLonger()) tdmTellFits(false);
+      else if (!document.querySelector('.tdm-st-waiting')) tdmTellFits(true);
     }, 5000);
+    // At once where the web view tells of it: the reader can go on within those seconds.
+    if (window.ResizeObserver) {
+      new window.ResizeObserver(function () { if (tdmFits && tdmIsLonger()) tdmTellFits(false); }).observe(document.body);
+    }
 
     ${gestureJs}
     ${gestureScript}

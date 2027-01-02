@@ -118,6 +118,63 @@ describe('the tag of a search that is no main tag any more', () => {
     expect(toSearch(useSearch().form, page)).toEqual({ tagName: null, filters: byName });
   });
 
+  // AO3 answers with its page for what is not there, as it does to a tap on such a tag (runTagSearch).
+  const gone = (body = '<div id="main" class="system errors error-404 region" role="main"><h2>Error 404</h2></div>') =>
+    Object.assign(new Error('Request failed with status code 404'), {
+      response: { status: 404, text: async () => `<html><body>${body}</body></html>` },
+    });
+  const results = `<html><body><div id="main"><h2 class="heading">Search Results</h2>
+    <ol class="work index group">${work(2)}</ol></div></body></html>`;
+
+  describe('because AO3 has no such tag any more', () => {
+    beforeEach(() => jest.spyOn(console, 'error').mockImplementation(() => {}));
+    afterEach(() => console.error.mockRestore());
+
+    test.each([1, 3])('is searched for by its name, with every condition: page %i', async page => {
+      getUrl.mockRejectedValueOnce(gone()).mockResolvedValueOnce(results);
+      const { filters, found } = await search('A/B & C', page, { additionalTags: ['Milk'] });
+      expect(getUrl).toHaveBeenCalledTimes(2);
+      const byName = { ...filters, 'work_search[freeform_names]': 'A/B & C,Milk' };
+      expect(asked()).toEqual({ path: 'https://archiveofourown.org/works/search', conditions: conditions(byName, page) });
+      expect(found.works.map(({ id }) => id)).toEqual(['2']);
+      // The next page, and the next start of a tablet, ask for the same.
+      expect(toSearch(useSearch().form, page)).toEqual({ tagName: null, filters: byName });
+    });
+
+    test('is asked for by its name by "Retry" when that search does not come', async () => {
+      getUrl.mockRejectedValueOnce(gone()).mockRejectedValueOnce(new Error('offline'));
+      await expect(search('Tea')).rejects.toThrow('offline');
+      expect(useSearch().form).toMatchObject({ ...CONDITIONS, canonicalTagName: null, additionalTags: [{ name: 'Tea' }] });
+    });
+
+    // Of a page in the WebView, while AO3 checks for bots, only the status is known.
+    test('is known to be gone by the status alone where there is nothing else', async () => {
+      getUrl.mockRejectedValueOnce(Object.assign(new Error('404'), { response: { status: 404 } })).mockResolvedValueOnce(results);
+      expect((await search('Tea')).found.works).toHaveLength(1);
+    });
+
+    test('changes nothing in a search that the reader has started meanwhile', async () => {
+      let fail;
+      getUrl.mockImplementationOnce(() => new Promise((_resolve, reject) => { fail = reject; })).mockResolvedValueOnce(results);
+      const late = search('Tea');
+      runSearch({ canonicalTagName: 'Milk' });
+      fail(gone());
+      await late;
+      expect(useSearch().form).toMatchObject({ canonicalTagName: 'Milk', additionalTags: [] });
+    });
+
+    test.each([
+      ['a page that is not from AO3', gone('<h1>Not found</h1>')],
+      ['a fault of AO3', Object.assign(new Error('502'), { response: { status: 502, text: async () => '<div id="main">' } })],
+      ['no connection', new TypeError('Network request failed')],
+    ])('is not taken to be gone: %s', async (_name, error) => {
+      getUrl.mockRejectedValueOnce(error);
+      await expect(search('Tea')).rejects.toBe(error);
+      expect(getUrl).toHaveBeenCalledTimes(1);
+      expect(useSearch().form.canonicalTagName).toBe('Tea');
+    });
+  });
+
   test.each([
     ['its own name', 'A/B & C. #D?', link('A*s*B%20*a*%20C*d*%20*h*D*q*', 'A/B &amp; C. #D?')],
     ['typed without its capitals and accents', 'pokemon', link('Pok%C3%A9mon', 'Pokémon')],

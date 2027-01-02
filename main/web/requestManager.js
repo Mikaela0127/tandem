@@ -170,7 +170,7 @@ let timesUnclear = 0;
 // Whether there is a session to leave out: the time of the last login is stored for as
 // long as a login lasts. While one is under way, or when the keychain cannot be read, the
 // answer is no, and a request goes out with the cookies that there are.
-const isLoggedIn = async () => loginStamp() !== null && Boolean(await getLastLogin());
+export const isLoggedIn = async () => loginStamp() !== null && Boolean(await getLastLogin());
 
 // AO3 counts every page of a work that it gives to a logged-in reader as a visit in the
 // reader's history, with its time (otwarchive, Reading.update_or_create). What the app

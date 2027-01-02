@@ -55,6 +55,16 @@ describe('fetchChapters', () => {
     await expect(fetchChapters('7')).rejects.toThrow('No chapter index');
   });
 
+  // As one that a Wi-Fi network shows until the reader has signed in to it.
+  it('says whether that page was one of AO3', async () => {
+    const nameOf = async html => {
+      getUrl.mockResolvedValue(html);
+      return fetchChapters('7').catch(({ name }) => name);
+    };
+    expect(await nameOf('<html><body><h1>Welcome</h1></body></html>')).toBe('NotFromAo3Error');
+    expect(await nameOf('<html><body><a href="/users/login">Log In</a></body></html>')).toBe('Error');
+  });
+
   it('lists the single chapter of a one-shot', async () => {
     getUrl.mockResolvedValue(`<html><body><ol class="chapter index group">
 <li><a href="/works/7/chapters/11">1. Chapter 1</a> <span class="datetime">(2026-01-02)</span></li>

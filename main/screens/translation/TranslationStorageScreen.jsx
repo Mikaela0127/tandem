@@ -15,7 +15,7 @@ import { translationCache } from '../../translation/cacheDb';
 import { formatBytes } from '../../translation/usage';
 import { listJobs } from '../../translation/wholeWork/jobStore';
 import { Button, Header, Message, SectionTitle, styles } from './common';
-import { forgetTagTranslations } from './tagTranslation';
+import { countDeclinedTags, forgetTagTranslations } from './tagTranslation';
 import { forgetResultTranslations } from './resultTranslation';
 import { wholeWorkJobs } from './wholeWorkJobs';
 
@@ -41,6 +41,7 @@ export default function TranslationStorageScreen() {
   const [works, setWorks] = useState(null); // null while loading
   const [tags, setTags] = useState(NO_TAGS); // stored AO3 tag translations
   const [results, setResults] = useState(NO_RESULTS); // stored titles and summaries of listed works
+  const [declined, setDeclined] = useState(0); // tags a provider declined: kept too, though not translated
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const loadId = useRef(0);
@@ -52,18 +53,21 @@ export default function TranslationStorageScreen() {
       const rows = await storageByWork(db);
       const tagRows = await tagStorage(db);
       const resultRows = await resultStorage(db);
+      const declinedTags = await countDeclinedTags();
       const out = [];
       for (const row of rows) out.push({ ...row, title: await libraryTitle(workDAO, row.workId) });
       if (id !== loadId.current) return;
       setWorks(out);
       setTags(tagRows);
       setResults(resultRows);
+      setDeclined(declinedTags);
       setError('');
     } catch {
       if (id !== loadId.current) return;
       setWorks([]);
       setTags(NO_TAGS);
       setResults(NO_RESULTS);
+      setDeclined(0);
       setError(t('translation_advice_unknown'));
     }
   }, [t, workDAO]);
@@ -117,8 +121,8 @@ export default function TranslationStorageScreen() {
             // As for one work: no job may go on writing, or show done, after this.
             for (const job of await listJobs(db)) await wholeWorkJobs.cancel(job.workId, job.target);
             await deleteAllTranslations(db);
-            forgetTagTranslations();
             forgetResultTranslations();
+            await forgetTagTranslations();
           }),
       },
     ]);
@@ -144,11 +148,13 @@ export default function TranslationStorageScreen() {
         {works == null ? <ActivityIndicator color={theme.primaryColor} style={local.spinner} /> : null}
         {works && !stored && !error ? <Message theme={theme}>{t('translation_storage_empty')}</Message> : null}
 
-        {stored ? (
+        {stored || declined > 0 ? (
           <View style={[styles.section, { borderBottomColor: theme.borderColor }]}>
-            <SectionTitle theme={theme} icon="storage">
-              {t('translation_storage_total', { size: formatBytes(totalBytes) })}
-            </SectionTitle>
+            {stored ? (
+              <SectionTitle theme={theme} icon="storage">
+                {t('translation_storage_total', { size: formatBytes(totalBytes) })}
+              </SectionTitle>
+            ) : null}
             {list.length ? (
               <Text style={[styles.small, local.summary, secondary]}>
                 {t('translation_storage_paragraphs', { paragraphs: totalSegments })}
@@ -170,6 +176,16 @@ export default function TranslationStorageScreen() {
                   <Text style={[local.title, { color: theme.textColor }]}>{t('translation_storage_results')}</Text>
                   <Text style={[styles.small, local.detail, secondary]}>
                     {formatBytes(results.bytes)} · {t('translation_storage_result_count', { texts: results.texts })}
+                  </Text>
+                </View>
+              </View>
+            ) : null}
+            {declined > 0 ? (
+              <View style={[styles.card, { backgroundColor: theme.cardBackground, borderColor: theme.borderColor }]}>
+                <View style={local.workText}>
+                  <Text style={[local.title, { color: theme.textColor }]}>{t('translation_reader_declined')}</Text>
+                  <Text style={[styles.small, local.detail, secondary]}>
+                    {t('translation_storage_tag_count', { tags: declined })}
                   </Text>
                 </View>
               </View>
@@ -204,7 +220,7 @@ export default function TranslationStorageScreen() {
           </View>
         ) : null}
 
-        {stored ? (
+        {stored || declined > 0 ? (
           <Button
             theme={theme}
             kind="secondary"

@@ -1,3 +1,4 @@
+import { isFromAo3, NotFromAo3Error } from '../pageOfAo3';
 import getUrl from '../requestManager';
 import { readOnce } from './readOnce';
 
@@ -82,8 +83,12 @@ export async function fetchChapters(workId, noWebview = false, areAll = null, si
   // page), throws. Both used to return [], which the caller reads as "one-shot"
   // and then deletes the work's real chapters. Every work has an index with at
   // least one chapter, a one-shot included.
-  const chapters = read(await getUrl(url, noWebview, { guest, signal }));
-  if (!chapters.length) throw new Error(`No chapter index on the page for work ${workId}`);
+  const html = await getUrl(url, noWebview, { guest, signal });
+  const chapters = read(html);
+  if (!chapters.length) {
+    const message = `No chapter index on the page for work ${workId}`;
+    throw isFromAo3(html) ? new Error(message) : new NotFromAo3Error(message);
+  }
 
   console.log(`Found ${chapters.length} chapters`);
   return chapters;

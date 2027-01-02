@@ -9,6 +9,7 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import RNFS from 'react-native-fs';
 import { betweenChanges } from '../downloads/DownloadQueue';
 import { DEVICE_ONLY_STORAGE_KEYS } from '../translation/deviceOnlyKeys';
+import { betweenPrefsChanges } from '../translation/readerPrefs';
 import { settingsReplaced } from '../translation/wishAnswers';
 import { databasePath } from './dbPath';
 import { forLog } from '../web/hideFromLog';
@@ -160,14 +161,15 @@ export async function restoreStorage() {
   const { stagedStorage } = restorePaths();
   if (!(await RNFS.exists(stagedStorage))) return;
   const pairs = JSON.parse(await RNFS.readFile(stagedStorage, 'utf8'));
-  await betweenChanges(async () => {
+  const replace = async () => {
     if (pairs.length) await AsyncStorage.multiSet(pairs);
     const restored = new Set(pairs.map(([key]) => key));
     const stale = (await AsyncStorage.getAllKeys()).filter(
       key => !restored.has(key) && !isDeviceOnlyKey(key),
     );
     if (stale.length) await AsyncStorage.multiRemove(stale);
-  });
+  };
+  await betweenChanges(() => betweenPrefsChanges(replace));
   // Android's restart keeps this JS runtime.
   settingsReplaced();
 }

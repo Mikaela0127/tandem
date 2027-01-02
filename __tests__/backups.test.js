@@ -135,6 +135,7 @@ import { Platform } from 'react-native';
 import { addToDownloadQueue, getDownloadQueue } from '../main/downloads/DownloadQueue';
 import { database } from '../main/storage/DatabaseManager';
 import { backupNeedsSaveDialog, deleteOldTemporaryBackups, endRestoreHold, exportBackup, importBackup } from '../main/storage/Backups';
+import { loadReaderPrefs, updateReaderPrefs } from '../main/translation/readerPrefs';
 import { noteSwitch, noteWish, saidYes, sayYes, switchedTo, wishToAsk } from '../main/translation/wishAnswers';
 
 const ANDROID_DB_PATH = '/data/user/0/app.example/databases/library.db';
@@ -412,6 +413,36 @@ describe('importBackup', () => {
     });
     await Promise.all([addToDownloadQueue({ workId: '1', chapterId: 12 }), importBackup(PICKED)]);
     expect(await getDownloadQueue()).toEqual(restored);
+  });
+
+  test.each(['before', 'after'])('a change of the translation settings that was asked for just %s a restore does not put the old ones back', async when => {
+    await AsyncStorage.setItem('TranslationReaderPrefs', JSON.stringify({ style: 'bar', works: { 5: true } }));
+    await putZip(zip => {
+      goodBackup(zip);
+      zip.file('async-storage.json', JSON.stringify({ TranslationReaderPrefs: { style: 'muted', works: { 6: true } } }));
+    });
+    // The phone takes its time: the restore would write in between.
+    const write = AsyncStorage.setItem.getMockImplementation();
+    AsyncStorage.setItem.mockImplementationOnce(async (...given) => {
+      const calls = AsyncStorage.multiSet.mock.calls.length;
+      for (let i = 0; i < 2000 && AsyncStorage.multiSet.mock.calls.length === calls; i++) await new Promise(setImmediate);
+      return write(...given);
+    });
+    const change = () => updateReaderPrefs(prefs => { prefs.translateTags = true; });
+    const early = when === 'before' ? change() : null;
+    const restore = importBackup(PICKED);
+    await Promise.all([early ?? change(), restore]);
+    const { style, works } = await loadReaderPrefs();
+    expect({ style, works }).toEqual({ style: 'muted', works: { 6: true } });
+  });
+
+  test('a change of the translation settings that fails does not hold up a restore', async () => {
+    await putZip(goodBackup);
+    AsyncStorage.setItem.mockImplementationOnce(async () => { throw new Error('disk full'); });
+    const change = updateReaderPrefs(prefs => { prefs.translateTags = true; }).catch(error => error.message);
+    await importBackup(PICKED);
+    expect(await change).toBe('disk full');
+    expect((await storageState()).Settings).toBe('new');
   });
 
   // Android's restart keeps this JS runtime, and with it what was said before.

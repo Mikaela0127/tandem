@@ -28,7 +28,7 @@ const SideMenu = ({
   theme,
   setTheme,
   isIncognitoMode,
-  toggleIncognitoMode,
+  setIsIncognitoMode,
   viewMode,
   setViewMode,
   currentTheme,
@@ -86,7 +86,7 @@ const SideMenu = ({
                 theme={theme}
                 setTheme={setTheme}
                 isIncognitoMode={isIncognitoMode}
-                toggleIncognitoMode={toggleIncognitoMode}
+                setIsIncognitoMode={setIsIncognitoMode}
                 viewMode={viewMode}
                 setViewMode={setViewMode}
                 currentTheme={currentTheme}

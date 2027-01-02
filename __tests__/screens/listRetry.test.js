@@ -56,6 +56,19 @@ test.each(LISTS)('%s: Retry shows the list once it loads', async (_name, Screen,
   quiet.mockRestore();
 });
 
+test.each(LISTS)('%s: an error of the network is told in the language of the app, without the address', async (_name, Screen, fetchList) => {
+  const quiet = jest.spyOn(console, 'error').mockImplementation(() => {});
+  const late = 'Request timed out: GET https://archiveofourown.org/users/someone/works?page=1';
+  fetchList.mockRejectedValueOnce(Object.assign(new Error(late), { name: 'TimeoutError' }));
+  let tree;
+  await act(async () => { tree = create(<Screen route={{ params: { currentTheme: {} } }} />); });
+  const texts = JSON.stringify(tree.toJSON());
+  expect(texts).toContain('ao3_no_answer');
+  expect(texts).not.toMatch(/timed out|someone/);
+  act(() => tree.unmount());
+  quiet.mockRestore();
+});
+
 test.each(LISTS)('%s: drawn anew, for another theme say, the list is not read anew', async (_name, Screen, fetchList) => {
   fetchList.mockReset();
   fetchList.mockResolvedValue({ works: [{ id: '7' }], hasMore: false });

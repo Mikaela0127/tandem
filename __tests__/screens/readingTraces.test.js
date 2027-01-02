@@ -347,6 +347,28 @@ test.each([['on'], ['not known']])('a place that was reached while incognito mod
   expect(place()).toMatchObject([{ chapterID: 71, progress: 1 }]);
 });
 
+test.each([['on'], ['not known']])('a place from just before is stored when the Mac app is quit within a second, though incognito mode is %s by then', async mode => {
+  incognito(false);
+  const reader = await open();
+  await moveIn(71);
+  await say('scroll', 71, { progress: 0.9, anchor: { seg: 9, offset: 0 } });
+  if (mode === 'not known') lockSettings();
+  await switchOver(reader, true);
+  expect(place()).toMatchObject([{ chapterID: 71, progress: 0.5 }]);
+  // It may not be the place any more by then.
+  await say('scroll', 71, { progress: 0.95, anchor: { seg: 10, offset: 0 } });
+  // The app waits for what this returns.
+  let quitting;
+  await act(async () => { quitting = mockQuit(); await quitting; });
+  expect(quitting).toBeInstanceOf(Promise);
+  expect(place()).toMatchObject([{ chapterID: 71, progress: 0.9 }]);
+  const save = jest.spyOn(ProgressDAO.prototype, 'set');
+  await act(async () => { jest.advanceTimersByTime(5000); });
+  await act(async () => mockQuit());
+  await act(async () => tree.unmount());
+  expect(save).not.toHaveBeenCalled();
+});
+
 // There is nowhere to scroll in it: going on tells that it was read.
 test.each([['off', 1], ['on', 0], ['not known', 0]])('a chapter that fits in the window is noted as read by whoever goes on while incognito mode is %s', async (mode, times) => {
   incognito(false);
@@ -361,11 +383,50 @@ test.each([['off', 1], ['on', 0], ['not known', 0]])('a chapter that fits in the
   expect(place()).toHaveLength(times);
 });
 
+test.each([['on'], ['not known']])('so is one that was opened while incognito mode was %s, by whoever goes on once that is off', async mode => {
+  incognito(mode === 'on');
+  const unlock = mode === 'not known' ? lockSettings() : () => {};
+  const reader = await open();
+  await say('webview-ready', 71);
+  await say('fits', 71);
+  unlock();
+  await switchOver(reader, false);
+  await act(async () => { jest.advanceTimersByTime(5000); });
+  await act(async () => mockQuit());
+  expect(place()).toEqual([]);
+  await say('swipeEnd', 71, { next: true, distance: 200 });
+  expect(tree.root.findByType(ChapterReader).props.chapterID).toBe(72);
+  await act(async () => tree.unmount());
+  expect(place()).toMatchObject([{ chapterID: 71, progress: 1 }]);
+});
+
+test('but not one that could be scrolled after that, as its text got larger', async () => {
+  incognito(true);
+  const reader = await open();
+  await say('webview-ready', 71);
+  await say('fits', 71);
+  await say('scroll', 71, { progress: 0.4, anchor: { seg: 3, offset: 0 } });
+  await switchOver(reader, false);
+  await say('swipeEnd', 71, { next: true, distance: 200 });
+  await act(async () => tree.unmount());
+  expect(place()).toEqual([]);
+});
+
+test('nor is the last chapter noted in incognito mode, where nobody can go on', async () => {
+  incognito(true);
+  await open([71]);
+  await say('webview-ready', 71);
+  await say('fits', 71);
+  await act(async () => mockQuit());
+  await act(async () => tree.unmount());
+  expect(place()).toEqual([]);
+});
+
 // The next chapter does not come, and the reader goes back from the page that says so.
-const goOnInVain = async (from = 71) => {
+const goOnInVain = async (from = 71, goOn = () => act(async () => tree.root.findByType(ChapterReader).props.onNextChapter())) => {
   jest.spyOn(console, 'error').mockImplementation(() => {});
   mockFetch.mockRejectedValueOnce(new Error('Network Error'));
-  await act(async () => tree.root.findByType(ChapterReader).props.onNextChapter());
+  await goOn();
   expect(tree.root.findAllByType('WebView')).toEqual([]);
   told.length = 0;
   const back = tree.root.findAllByType('TouchableOpacity').find(it => it.findAllByProps({ children: 'general_back' }).length);
@@ -406,6 +467,37 @@ test.each([['on'], ['not known']])('and that place, reached while incognito mode
   expect(place()).toMatchObject([{ chapterID: 71, progress: 0.9 }]);
 });
 
+test.each([
+  ['on', ''],
+  ['not known', ''],
+  ['on', ', and the text has got larger since'],
+])('also where it was read to while incognito mode was %s, which is off by now%s', async (mode, larger) => {
+  incognito(mode === 'on');
+  mockDb.raw.exec("INSERT INTO progress_entries (workId, chapterID, progress) VALUES ('7', 71, 0.1)");
+  const unlock = mode === 'not known' ? lockSettings() : () => {};
+  const reader = await open();
+  await moveIn(71);
+  unlock();
+  await switchOver(reader, false);
+  if (larger) await say('scroll', 71, { progress: 0.48, anchor: { seg: 3, offset: 0.02 }, moved: 'text' });
+  // Also a second time.
+  for (let i = 0; i < 2; i++) {
+    await goOnInVain();
+    expect(told.join()).toContain('"progress":0.5');
+    await say('restored', 71);
+  }
+  // Or after a look into the next chapter.
+  await act(async () => tree.root.findByType(ChapterReader).props.onNextChapter());
+  await say('webview-ready', 72);
+  told.length = 0;
+  await act(async () => tree.root.findByType(ChapterReader).props.onPreviousChapter());
+  await say('webview-ready', 71);
+  expect(told.join()).toContain('"progress":0.5');
+  await act(async () => mockQuit());
+  await act(async () => tree.unmount());
+  expect(place()).toMatchObject([{ chapterID: 71, progress: 0.1 }]);
+});
+
 test.each([['off'], ['on again'], ['not known']])('and not where it was before incognito mode was switched off (it is %s now)', async now => {
   incognito(true);
   const reader = await open();
@@ -442,6 +534,290 @@ test.each([['on'], ['on since then'], ['not known']])('nor at its end, where the
   await goOnInVain(73);
   expect(told.join()).toContain('"progress":1');
   await act(async () => tree.unmount());
+});
+
+// It was read to its end earlier; this time it stood at its start.
+test.each([
+  ['in incognito mode, which is off since then', true],
+  ['before, and incognito mode is on since then', false],
+])('nor after a look into the next one from there (read to its end %s)', async (_name, on) => {
+  const turn = way => act(async () => tree.root.findByType(ChapterReader).props[way]());
+  incognito(on);
+  if (!on) mockDb.raw.exec("INSERT INTO progress_entries (workId, chapterID, progress) VALUES ('7', 72, 1)");
+  const reader = await open();
+  await follow(71, 72);
+  await say('webview-ready', 72);
+  await say('restored', 72);
+  if (on) await say('scroll', 72, { progress: 1, anchor: { seg: 9, offset: 0 } });
+  await follow(72, 71);
+  await switchOver(reader, !on);
+  await turn('onNextChapter');
+  await turn('onNextChapter');
+  told.length = 0;
+  await turn('onPreviousChapter');
+  await say('webview-ready', 72);
+  expect(told.join()).toContain('tdmGestures');
+  expect(told.join()).not.toContain('restorePosition');
+  await act(async () => tree.unmount());
+});
+
+// Nobody has scrolled in it: it stands at its stored place.
+test('and so does one that was only opened, where incognito mode has been switched on since', async () => {
+  incognito(false);
+  mockDb.raw.exec("INSERT INTO progress_entries (workId, chapterID, progress) VALUES ('7', 71, 0.8)");
+  const reader = await open();
+  await say('webview-ready', 71);
+  await say('restored', 71);
+  // Another reader of this chapter has saved a newer place, which it has at the next opening.
+  await act(async () => new ProgressDAO(await database.open()).set('7', 71, 0.9, null));
+  await goOnInVain();
+  await say('restored', 71);
+  await switchOver(reader, true);
+  await goOnInVain();
+  expect(told.join()).toContain('"progress":0.9');
+  await act(async () => tree.unmount());
+  expect(place()).toMatchObject([{ chapterID: 71, progress: 0.9 }]);
+});
+
+test('and the one before it still does after a look into the next one, which was begun earlier', async () => {
+  incognito(false);
+  mockDb.raw.exec("INSERT INTO progress_entries (workId, chapterID, progress) VALUES ('7', 72, 0.3)");
+  const reader = await open();
+  await moveIn(71);
+  await act(async () => tree.root.findByType(ChapterReader).props.onNextChapter());
+  await say('webview-ready', 72);
+  await say('restored', 72);
+  await switchOver(reader, true);
+  told.length = 0;
+  await act(async () => tree.root.findByType(ChapterReader).props.onPreviousChapter());
+  await say('webview-ready', 71);
+  expect(told.join()).toContain('"progress":0.5');
+  await act(async () => tree.unmount());
+});
+
+test.each([[''], [', also after reading there in incognito mode']])('but one that was stored gives way to a newer one from another reader of the chapter%s', async before => {
+  incognito(!!before);
+  const reader = await open();
+  await moveIn(71);
+  if (before) {
+    await switchOver(reader, false);
+    await say('scroll', 71, { progress: 0.6, anchor: { seg: 4, offset: 0 } });
+    await act(async () => { jest.advanceTimersByTime(5000); });
+  }
+  await act(async () => new ProgressDAO(await database.open()).set('7', 71, 0.9, null));
+  await goOnInVain();
+  expect(told.join()).toContain('"progress":0.9');
+  await act(async () => tree.unmount());
+});
+
+// Smaller text brings its end into the window, and the reader goes on from there.
+test.each([
+  ['read to in incognito mode, which is off by then', true],
+  ['stored, and incognito mode is on since then', false],
+])('nor where it was %s, once its end was stored', async (_name, on) => {
+  incognito(on);
+  if (!on) mockDb.raw.exec("INSERT INTO progress_entries (workId, chapterID, progress) VALUES ('7', 72, 0.9)");
+  const reader = await open();
+  await follow(71, 72);
+  await say('webview-ready', 72);
+  await say('restored', 72);
+  if (on) {
+    await say('scroll', 72, { progress: 0.9, anchor: { seg: 9, offset: 0 } });
+    await switchOver(reader, false);
+  }
+  await say('scroll', 72, { progress: 1, anchor: { seg: 8, offset: 0 }, moved: false });
+  await say('swipeEnd', 72, { next: true, distance: 200 });
+  expect(place()).toMatchObject([{ chapterID: 72, progress: 1 }]);
+  await follow(73, 71);
+  if (!on) await switchOver(reader, true);
+  told.length = 0;
+  await act(async () => tree.root.findByType(ChapterReader).props.onNextChapter());
+  await say('webview-ready', 72);
+  expect(told.join()).toContain('tdmGestures');
+  expect(told.join()).not.toContain('restorePosition');
+  await act(async () => tree.unmount());
+});
+
+const turnTo = async (way, id) => {
+  await act(async () => tree.root.findByType(ChapterReader).props[way === 'next' ? 'onNextChapter' : 'onPreviousChapter']());
+  told.length = 0;
+  await say('webview-ready', id);
+};
+
+// The save waits for a second, and the database can take its time.
+test.each([['waits', false], ['is on its way', true]])('a place from incognito mode is not given up for the one before it, whose save still %s', async (_name, begun) => {
+  incognito(false);
+  const reader = await open();
+  await say('webview-ready', 71);
+  const { executeSql } = mockDb;
+  let done = () => {};
+  mockDb.executeSql = (sql, params) =>
+    sql.includes('INTO progress_entries') ? new Promise(resolve => { done = () => resolve(executeSql(sql, params)); }) : executeSql(sql, params);
+  await say('scroll', 71, { progress: 0.9, anchor: { seg: 9, offset: 0 } });
+  if (begun) await act(async () => { jest.advanceTimersByTime(1000); });
+  await switchOver(reader, true);
+  await say('scroll', 71, { progress: 0.5, anchor: { seg: 3, offset: 0 } });
+  await act(async () => { jest.advanceTimersByTime(1000); });
+  await act(async () => done());
+  mockDb.executeSql = executeSql;
+  expect(place()).toMatchObject([{ chapterID: 71, progress: 0.9 }]);
+  await turnTo('next', 72);
+  await turnTo('previous', 71);
+  expect(told.join()).toContain('"progress":0.5');
+  await act(async () => tree.unmount());
+  expect(place()).toMatchObject([{ chapterID: 71, progress: 0.9 }]);
+});
+
+// A save that is on its way: what this returns lets it arrive.
+const holdSaves = () => {
+  const { executeSql } = mockDb;
+  let done = () => {};
+  mockDb.executeSql = (sql, params) =>
+    sql.includes('INTO progress_entries') ? new Promise(resolve => { done = () => resolve(executeSql(sql, params)); }) : executeSql(sql, params);
+  return () => {
+    mockDb.executeSql = executeSql;
+    return act(async () => done());
+  };
+};
+const slideTo = value => act(async () => tree.root.findByType('Slider').props.onSlidingComplete(value));
+
+// The slider tells no paragraph.
+test('nor for one that the slider has chosen before, whose save arrives late', async () => {
+  incognito(false);
+  const reader = await open();
+  await say('webview-ready', 71);
+  const arrive = holdSaves();
+  await slideTo(0.9);
+  await switchOver(reader, true);
+  await say('scroll', 71, { progress: 0.5, anchor: { seg: 3, offset: 0 } });
+  await arrive();
+  expect(place()).toMatchObject([{ chapterID: 71, progress: 0.9 }]);
+  await turnTo('next', 72);
+  await turnTo('previous', 71);
+  expect(told.join()).toContain('"progress":0.5');
+  await act(async () => tree.unmount());
+  expect(place()).toMatchObject([{ chapterID: 71, progress: 0.9 }]);
+});
+
+// The page is gone before it can tell where that is.
+test.each([[false, 0.4], [true, 0.7]])('but for one that the slider has chosen after it, and for the one that another reader saves then (%s)', async (another, progress) => {
+  incognito(true);
+  const reader = await open();
+  await moveIn(71);
+  await switchOver(reader, false);
+  await slideTo(0.4);
+  if (another) await act(async () => new ProgressDAO(await database.open()).set('7', 71, 0.7, null));
+  await turnTo('next', 72);
+  await turnTo('previous', 71);
+  expect(told.join()).toContain(`"progress":${progress}`);
+  await act(async () => tree.unmount());
+  expect(place()).toMatchObject([{ chapterID: 71, progress }]);
+});
+
+// Each chapter has its own place, not only the one that was left last.
+test.each([
+  ['in incognito mode', true, true, 0.5],
+  ['in incognito mode, which is off since then', true, false, 0.5],
+  ['before incognito mode was switched on', false, true, 0.8],
+])('a chapter keeps its place where the reader has moved in the next one %s', async (_name, on, now, progress) => {
+  incognito(on);
+  mockDb.raw.exec("INSERT INTO progress_entries (workId, chapterID, progress) VALUES ('7', 71, 0.8)");
+  const reader = await open();
+  if (on) await moveIn(71);
+  await turnTo('next', 72);
+  await moveIn(72);
+  if (now !== on) await switchOver(reader, now);
+  const before = everyTable();
+  await turnTo('previous', 71);
+  expect(told.join()).toContain(`"progress":${progress}`);
+  await turnTo('next', 72);
+  expect(told.join()).toContain('"progress":0.5');
+  await act(async () => mockQuit());
+  await act(async () => tree.unmount());
+  expect(everyTable().progress_entries).toEqual(before.progress_entries);
+});
+
+test.each([[false], [true]])('a read chapter that was begun anew is at its start after a look into the next one (incognito: %s)', async on => {
+  incognito(false);
+  mockDb.raw.exec("INSERT INTO progress_entries (workId, chapterID, progress) VALUES ('7', 72, 1)");
+  const reader = await open();
+  await turnTo('next', 72);
+  expect(told.join()).not.toContain('restorePosition');
+  if (on) await switchOver(reader, true);
+  await turnTo('next', 73);
+  await turnTo('previous', 72);
+  expect(told.join()).toContain('tdmGestures');
+  expect(told.join()).not.toContain('restorePosition');
+  // The list leads to where it was read to. It counts as read all the time.
+  await follow(72, 71);
+  await follow(71, 72);
+  told.length = 0;
+  await say('webview-ready', 72);
+  expect(told.join()).toContain('"progress":1');
+  expect(place()).toMatchObject([{ chapterID: 72, progress: 1 }]);
+  // Once somebody has moved there, that is the place.
+  await follow(72, 71);
+  await turnTo('next', 72);
+  await moveIn(72);
+  await turnTo('next', 73);
+  await turnTo('previous', 72);
+  expect(told.join()).toContain('"progress":0.5');
+  await act(async () => tree.unmount());
+});
+
+test('one read to its end in incognito mode begins at its start where the reader goes on to it with that mode off, not at its older stored place', async () => {
+  incognito(true);
+  mockDb.raw.exec("INSERT INTO progress_entries (workId, chapterID, progress) VALUES ('7', 72, 0.3)");
+  const reader = await open();
+  await follow(71, 72);
+  await say('webview-ready', 72);
+  await say('scroll', 72, { progress: 1, anchor: { seg: 9, offset: 0 } });
+  await follow(72, 71);
+  await switchOver(reader, false);
+  await turnTo('next', 72);
+  expect(told.join()).toContain('tdmGestures');
+  expect(told.join()).not.toContain('restorePosition');
+  await act(async () => tree.unmount());
+  expect(place()).toMatchObject([{ chapterID: 72, progress: 0.3 }]);
+});
+
+test.each([
+  ['another reader has read on in it', false, 0.9],
+  ['the phone is full and has not stored it', true, 0.5],
+])('a chapter that was left opens at its newest place where %s', async (_name, full, progress) => {
+  incognito(false);
+  const reader = await open();
+  await say('webview-ready', 71);
+  await say('scroll', 71, { progress: 0.5, anchor: { seg: 3, offset: 0 } });
+  // Left at once: this saves the place, or tries to.
+  const save = jest.spyOn(ProgressDAO.prototype, 'set');
+  if (full) save.mockImplementation(async () => {});
+  await turnTo('next', 72);
+  expect(save).toHaveBeenCalledWith('7', 71, 0.5, { seg: 3, offset: 0 });
+  save.mockRestore();
+  if (!full) {
+    mockFocused = false;
+    await reader.again();
+    await act(async () => new ProgressDAO(await database.open()).set('7', 71, 0.9, null));
+    mockFocused = true;
+    await reader.again();
+  }
+  await turnTo('previous', 71);
+  expect(told.join()).toContain(`"progress":${progress}`);
+  await act(async () => tree.unmount());
+});
+
+test('a chapter whose end smaller text has brought into the window stays there when the next one does not come', async () => {
+  incognito(false);
+  mockDb.raw.exec("INSERT INTO progress_entries (workId, chapterID, progress) VALUES ('7', 72, 0.9)");
+  await open();
+  await turnTo('next', 72);
+  await say('restored', 72);
+  await say('scroll', 72, { progress: 1, anchor: { seg: 8, offset: 0 }, moved: false });
+  await goOnInVain(72, () => say('swipeEnd', 72, { next: true, distance: 200 }));
+  expect(told.join()).toContain('"progress":1');
+  await act(async () => tree.unmount());
+  expect(place()).toMatchObject([{ chapterID: 72, progress: 1 }]);
 });
 
 // A link in the text leads to the page of the work, and "Continue" there opens the chapter in a second reader.
@@ -523,6 +899,31 @@ describe('a reader that lies under another one of the same chapter', () => {
     expect(place()).toMatchObject(END);
   });
 
+  // The switch stands beside the page that lies over it, where the size of the text can be changed, too.
+  test('stores nothing when the text gets larger while incognito mode is on, of which it does not know yet', async () => {
+    incognito(false);
+    const reader = await open();
+    await moveIn(71);
+    await say('scroll', 71, { progress: 0.9, anchor: { seg: 9, offset: 0 } });
+    await cover(reader, true);
+    await say('scroll', 71, { progress: 0.88, anchor: { seg: 9, offset: 0.1 }, moved: 'text' });
+    incognito(true);
+    await wait();
+    // Somebody had moved there just before.
+    expect(place()).toMatchObject([{ chapterID: 71, progress: 0.9, anchor_offset: 0.1 }]);
+    const before = everyTable();
+    const save = jest.spyOn(ProgressDAO.prototype, 'set');
+    for (const offset of [0.2, 0.3]) await say('scroll', 71, { progress: 0.87, anchor: { seg: 9, offset }, moved: 'text' });
+    await wait();
+    expect(save).not.toHaveBeenCalled();
+    expect(everyTable()).toEqual(before);
+    incognito(false);
+    await say('scroll', 71, { progress: 0.86, anchor: { seg: 9, offset: 0.4 }, moved: 'text' });
+    await wait();
+    expect(place()).toMatchObject([{ chapterID: 71, progress: 0.9, anchor_offset: 0.4 }]);
+    await act(async () => tree.unmount());
+  });
+
   test('is not one that is in front, whose own save is done late', async () => {
     incognito(false);
     await open();
@@ -534,6 +935,276 @@ describe('a reader that lies under another one of the same chapter', () => {
     await say('scroll', 71, { progress: 0.9, anchor: { seg: 9, offset: 0 } });
     await act(async () => done());
     expect(place()).toMatchObject([{ chapterID: 71, progress: 0.5 }]);
+    await quit();
+    expect(place()).toMatchObject([{ chapterID: 71, progress: 0.9 }]);
+    await act(async () => tree.unmount());
+  });
+});
+
+// Its end was reached in incognito mode, which is off by now, and nobody has moved there again.
+describe('the end of a chapter that does not count', () => {
+  const goOn = id => say('swipeEnd', id, { next: true, distance: 200 });
+
+  test.each([
+    ['a look back by "Previous"', async reader => {
+      await turnTo('next', 72);
+      await switchOver(reader, false);
+      await turnTo('previous', 71);
+    }],
+    ['a link back to it', async reader => {
+      await turnTo('next', 72);
+      await switchOver(reader, false);
+      await follow(72, 71);
+      await say('webview-ready', 71);
+    }],
+    ['no step at all', reader => switchOver(reader, false)],
+  ])('is not stored by going on from there, after %s', async (_name, way) => {
+    incognito(true);
+    mockDb.raw.exec("INSERT INTO progress_entries (workId, chapterID, progress) VALUES ('7', 71, 0.3)");
+    const stored = place();
+    const reader = await open();
+    await say('webview-ready', 71);
+    await say('restored', 71);
+    await say('scroll', 71, { progress: 1, anchor: { seg: 9, offset: 0 } });
+    await way(reader);
+    await say('restored', 71);
+    await say('scroll', 71, { progress: 1, anchor: { seg: 9, offset: 0 }, moved: false });
+    await goOn(71);
+    expect(tree.root.findByType(ChapterReader).props.chapterID).toBe(72);
+    expect(place()).toEqual(stored);
+    // It is, once somebody has moved there.
+    await turnTo('previous', 71);
+    await say('restored', 71);
+    await say('scroll', 71, { progress: 0.99, anchor: { seg: 8, offset: 0 } });
+    await goOn(71);
+    await act(async () => tree.unmount());
+    expect(place()).toMatchObject([{ chapterID: 71, progress: 0.99, anchor_seg: 8 }]);
+  });
+
+  // By a link in the text, and "Continue" on the page of the work.
+  test('is not stored over the newer place of another reader of the chapter either', async () => {
+    incognito(false);
+    const reader = await open();
+    await say('webview-ready', 71);
+    await say('scroll', 71, { progress: 1, anchor: { seg: 9, offset: 0 } });
+    await act(async () => { jest.advanceTimersByTime(5000); });
+    mockFocused = false;
+    await reader.again();
+    await act(async () => new ProgressDAO(await database.open()).set('7', 71, 0.4, { seg: 2, offset: 0 }));
+    mockFocused = true;
+    await reader.again();
+    await goOn(71);
+    expect(tree.root.findByType(ChapterReader).props.chapterID).toBe(72);
+    expect(place()).toMatchObject([{ chapterID: 71, progress: 0.4, anchor_seg: 2 }]);
+    await turnTo('previous', 71);
+    expect(told.join()).toContain('"progress":0.4');
+    await act(async () => tree.unmount());
+  });
+
+  // Smaller text has brought all of it into the window since, or its end.
+  test.each([
+    ['by staying in the last chapter', [71], () => say('fits', 71), 0],
+    ['by going on from one that fits', [71, 72], async () => { await say('fits', 71); await goOn(71); }, 0],
+    ['by going on from the end that came into sight', [71, 72], async () => {
+      await say('scroll', 71, { progress: 1, anchor: { seg: 3, offset: 0 }, moved: false });
+      await goOn(71);
+    }, null],
+  ])('leaves no place from incognito mode behind where the chapter is read %s', async (_name, ids, read, seg) => {
+    incognito(true);
+    mockDb.raw.exec("INSERT INTO progress_entries (workId, chapterID, progress) VALUES ('7', 71, 0.3)");
+    const reader = await open(ids);
+    await moveIn(71);
+    await switchOver(reader, false);
+    await read();
+    await act(async () => tree.unmount());
+    expect(place()).toMatchObject([{ chapterID: 71, progress: 1, anchor_seg: seg }]);
+  });
+});
+
+// The switch stands beside a page that lies over the reader, and the database takes its time with the settings.
+describe('a reader that does not know yet whether incognito mode has been switched', () => {
+  const END = { progress: 1, anchor: { seg: 9, offset: 0 } };
+  const wait = ms => act(async () => { jest.advanceTimersByTime(ms); });
+  const quit = () => act(async () => { await mockQuit(); });
+  const cover = async reader => {
+    mockFocused = false;
+    await reader.again();
+  };
+  const uncover = async reader => {
+    mockFocused = true;
+    await reader.again();
+  };
+  // The settings are read at once, and the answer comes when what this returns is called.
+  const holdSettings = () => {
+    const { executeSql } = mockDb;
+    const answers = [];
+    mockDb.executeSql = async (sql, params) => {
+      const answer = await executeSql(sql, params);
+      if (sql.includes('FROM settings')) await new Promise(resolve => { answers.push(resolve); });
+      return answer;
+    };
+    return () => {
+      mockDb.executeSql = executeSql;
+      return act(async () => answers.forEach(resolve => resolve()));
+    };
+  };
+  const begin = async (ids, on) => {
+    incognito(false);
+    const reader = await open(ids);
+    await moveIn(71);
+    await cover(reader);
+    incognito(on);
+    const answer = holdSettings();
+    await uncover(reader);
+    return { reader, answer };
+  };
+  afterEach(() => { mockFocused = true; });
+
+  const WAYS = {
+    'a scroll': () => say('scroll', 71, { progress: 0.9, anchor: { seg: 9, offset: 0 } }),
+    'the slider': () => slideTo(0.9),
+    'going on from the end': async () => {
+      await say('scroll', 71, END);
+      await say('swipeEnd', 71, { next: true, distance: 200 });
+    },
+    'going on from a chapter that fits': async () => {
+      await say('fits', 71);
+      await say('swipeEnd', 71, { next: true, distance: 200 });
+    },
+  };
+  const KEPT = { 'a scroll': 0.9, 'the slider': 0.9, 'going on from the end': 1, 'going on from a chapter that fits': 1 };
+
+  describe.each(Object.keys(WAYS))('%s', way => {
+    test.each([
+      ['when the answer comes before the save', async answer => { await answer(); await wait(5000); }],
+      ['when it comes after that', async answer => { await wait(5000); await answer(); }],
+      ['when the chapter is left at once', async answer => { await act(async () => tree.unmount()); await answer(); }],
+      ['when the Mac app is quit', async answer => {
+        let quitting;
+        await act(async () => { quitting = mockQuit(); });
+        await answer();
+        await quitting;
+      }],
+    ])('is stored with the mode off and not with it on: %s', async (_name, then) => {
+      for (const on of [true, false]) {
+        mockDb.raw.exec('DELETE FROM progress_entries');
+        const { answer } = await begin([71, 72, 73], on);
+        await WAYS[way]();
+        await then(answer);
+        expect(place()).toMatchObject([{ chapterID: 71, progress: on ? 0.5 : KEPT[way] }]);
+        await wait(5000);
+        await act(async () => tree.unmount());
+        expect(place()).toMatchObject([{ chapterID: 71, progress: on ? 0.5 : KEPT[way] }]);
+      }
+    });
+  });
+
+  test('nor is such a place stored later, once the mode is off again', async () => {
+    const { reader, answer } = await begin([71, 72], true);
+    await WAYS['a scroll']();
+    // The text gets larger within that second, too.
+    await say('scroll', 71, { progress: 0.88, anchor: { seg: 9, offset: 0.1 }, moved: 'text' });
+    await answer();
+    await wait(5000);
+    await switchOver(reader, false);
+    await say('scroll', 71, { progress: 0.87, anchor: { seg: 9, offset: 0.2 }, moved: 'text' });
+    await wait(5000);
+    await quit();
+    await act(async () => tree.unmount());
+    expect(place()).toMatchObject([{ chapterID: 71, progress: 0.5 }]);
+  });
+
+  test('a place from before that still waits is stored, though another one follows it in the meantime', async () => {
+    incognito(false);
+    const reader = await open();
+    await moveIn(71);
+    await say('scroll', 71, { progress: 0.7, anchor: { seg: 5, offset: 0 } });
+    await cover(reader);
+    incognito(true);
+    const answer = holdSettings();
+    await uncover(reader);
+    await WAYS['a scroll']();
+    await answer();
+    await wait(5000);
+    await act(async () => tree.unmount());
+    expect(place()).toMatchObject([{ chapterID: 71, progress: 0.7 }]);
+  });
+
+  test('the last place of a scroll is stored when the app is quit at once, though the one before it still waited when the reader was covered', async () => {
+    incognito(false);
+    const reader = await open();
+    await moveIn(71);
+    await say('scroll', 71, { progress: 0.7, anchor: { seg: 7, offset: 0 } });
+    await cover(reader);
+    await say('scroll', 71, { progress: 0.9, anchor: { seg: 9, offset: 0 } });
+    await quit();
+    expect(place()).toMatchObject([{ chapterID: 71, progress: 0.9, anchor_seg: 9 }]);
+    await act(async () => tree.unmount());
+  });
+
+  test.each([[true, 0], [false, 1]])('the last chapter that fits is not noted as read while the reader is covered and the mode is on (%s)', async (on, times) => {
+    incognito(false);
+    const reader = await open([71]);
+    await say('webview-ready', 71);
+    await cover(reader);
+    incognito(on);
+    await say('fits', 71);
+    await quit();
+    await act(async () => tree.unmount());
+    expect(place()).toHaveLength(times);
+  });
+
+  test('and one that is stays read, in larger text again', async () => {
+    const { answer } = await begin([71], false);
+    await say('fits', 71);
+    await answer();
+    await say('scroll', 71, { progress: 0.48, anchor: { seg: 3, offset: 0.2 }, moved: 'text' });
+    await wait(5000);
+    await act(async () => tree.unmount());
+    expect(place()).toMatchObject([{ chapterID: 71, progress: 1 }]);
+  });
+
+  test.each([[true], [false]])('a letter measured anew under another page is not stored for the app that is quit then (incognito: %s)', async on => {
+    incognito(false);
+    const reader = await open();
+    await moveIn(71);
+    await cover(reader);
+    incognito(on);
+    await say('scroll', 71, { progress: 0.48, anchor: { seg: 3, offset: 0.2 }, moved: 'text' });
+    await quit();
+    expect(place()).toMatchObject([{ chapterID: 71, progress: 0.5, anchor_offset: 0 }]);
+    await wait(5000);
+    await quit();
+    await act(async () => tree.unmount());
+    expect(place()).toMatchObject([{ chapterID: 71, progress: 0.5, anchor_offset: on ? 0 : 0.2 }]);
+  });
+
+  test('nor does one come after the place that another reader of the chapter saves as the app is quit', async () => {
+    incognito(false);
+    const reader = await open();
+    await moveIn(71);
+    await cover(reader);
+    await say('scroll', 71, { progress: 0.48, anchor: { seg: 3, offset: 0.2 }, moved: 'text' });
+    const other = new ProgressDAO(await database.open());
+    // Each answer of the database comes by itself: the one about the settings before the one about that place.
+    const { executeSql } = mockDb;
+    mockDb.executeSql = async (sql, params) => {
+      const answer = await executeSql(sql, params);
+      if (sql.includes('INTO progress_entries')) for (let i = 0; i < 50; i++) await null;
+      return answer;
+    };
+    await act(async () => { await Promise.all([mockQuit(), other.set('7', 71, 0.9, { seg: 9, offset: 0 })]); });
+    expect(place()).toMatchObject([{ chapterID: 71, progress: 0.9 }]);
+    await act(async () => tree.unmount());
+  });
+
+  test('but the one that was waiting when it was covered is stored when the app is quit', async () => {
+    incognito(false);
+    const reader = await open();
+    await moveIn(71);
+    await say('scroll', 71, { progress: 0.9, anchor: { seg: 9, offset: 0 } });
+    await cover(reader);
+    incognito(true);
     await quit();
     expect(place()).toMatchObject([{ chapterID: 71, progress: 0.9 }]);
     await act(async () => tree.unmount());

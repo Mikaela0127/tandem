@@ -175,7 +175,15 @@ test('a file that cannot be saved is a failure', async () => {
   await choose('EPUB');
   await formatsHaveClosed();
   expect(Toast.show.mock.calls).toEqual([
-    [{ type: 'error', text1: 'screen_work_toast_download_failed', text2: 'No space' }],
+    [{ type: 'error', text1: 'screen_work_toast_download_failed', text2: 'translation_advice_unknown\nNo space' }],
+  ]);
+});
+
+test('without a connection the message says so in the language of the app', async () => {
+  exportWork.mockRejectedValue(new Error('Unable to resolve host "archiveofourown.org": No address associated with hostname'));
+  await choose('EPUB');
+  expect(Toast.show.mock.calls).toEqual([
+    [{ type: 'error', text1: 'screen_work_toast_download_failed', text2: 'ao3_no_answer' }],
   ]);
 });
 

@@ -29,6 +29,7 @@ jest.mock('@react-native-async-storage/async-storage', () =>
   require('@react-native-async-storage/async-storage/jest/async-storage-mock'),
 );
 jest.mock('../../main/storage/dbPath', () => ({ databasePath: name => `/db/${name}` }));
+jest.mock('../../main/storage/Credentials', () => ({ getUsername: async () => null }));
 jest.mock('../../main/storage/jsonSettings', () => ({ getJsonSettings: async () => mockSettings }));
 jest.mock('../../main/web/download/exportWork', () => ({ rememberDownloadLinks: jest.fn() }));
 jest.mock('../../main/web/requestManager', () => ({ __esModule: true, default: jest.fn() }));

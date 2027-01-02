@@ -268,3 +268,16 @@ test('categories read earlier do not replace those read later', async () => {
   expect(chip('Winter')).toBeDefined();
   expect(shown()).toEqual([8]);
 });
+
+test('a library that cannot be read says so in the language of the app, with the error under it', async () => {
+  jest.spyOn(console, 'error').mockImplementation(() => {});
+  await open(works(2));
+  const words = 'database disk image is malformed (code 11 SQLITE_CORRUPT)';
+  library.getTotalCount = async () => { throw new Error(words); };
+  await act(async () => mockFocus.leave());
+  await act(() => library.remove(2));
+  await act(async () => mockFocus.back());
+  await settle(500);
+  console.error.mockRestore();
+  expect(texts()).toEqual(['screen_library_loading_failed', 'translation_advice_unknown', words, 'general_retry']);
+});

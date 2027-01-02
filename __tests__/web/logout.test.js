@@ -287,7 +287,8 @@ describe('endLocalSession', () => {
     Keychain.resetGenericPassword.mockClear();
     await endLocalSession();
     const services = Keychain.resetGenericPassword.mock.calls.map(([o]) => o.service);
-    expect(services).toEqual(['creds_token', 'creds_timestamp']);
+    // The app counts as logged in by the time, and may end in between.
+    expect(services).toEqual(['creds_timestamp', 'creds_token']);
   });
 });
 

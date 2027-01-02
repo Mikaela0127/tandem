@@ -86,6 +86,20 @@ test('a failed load says so, and Retry loads the comments', async () => {
   expect(shows(footer(), 'component_comments_end')).toBe(true);
 });
 
+test('a failed load is told in the language of the app, without the address', async () => {
+  const url = 'https://archiveofourown.org/comments/show_comments?chapter_id=5&page=1';
+  const slow = Object.assign(new Error(`Request timed out: GET ${url}`), { name: 'TimeoutError' });
+  const refused = Object.assign(new Error(`Request failed with status code 502 Bad Gateway: GET ${url}`), { response: { status: 502 } });
+  fetchComments.mockRejectedValueOnce(slow).mockRejectedValueOnce(refused).mockRejectedValueOnce(new Error('No comment thread'));
+  const message = () => tree.root.findAllByType('Text').map(text => text.props.children).slice(-3);
+  await open();
+  expect(message()).toEqual(['component_comments_error', 'ao3_no_answer', 'general_retry']);
+  await act(async () => retryIn(tree.root).props.onPress());
+  expect(message()).toEqual(['component_comments_error', 'screen_work_toast_download_failed_sub', 'general_retry']);
+  await act(async () => retryIn(tree.root).props.onPress());
+  expect(message()).toEqual(['translation_advice_unknown', 'No comment thread', 'general_retry']);
+});
+
 test('a further page that fails keeps the comments, and Retry asks for that page', async () => {
   fetchComments
     .mockImplementationOnce(page(['1'], false))

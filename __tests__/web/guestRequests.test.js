@@ -37,6 +37,7 @@ jest.mock('../../main/storage/Credentials', () => ({
   getLastLogin: async () => mockPhone.lastLogin,
   setLastLogin: async () => { mockPhone.lastLogin = 'renewed'; },
   hasSavedPassword: async () => false,
+  getUsername: async () => mockPhone.username,
 }));
 jest.mock('../../main/web/account/login', () => ({ isLoginInProgress: () => false, loginStamp: () => mockPhone.loginStamp }));
 jest.mock('../../main/web/account/logout', () => ({
@@ -69,6 +70,7 @@ async function start(state) {
     settings: state.settings ?? {},
     lastLogin: ao3.account ? loggedInAgo(HOUR) : null,
     loginStamp: 0,
+    username: ao3.account ? 'reader' : null,
     isEnded: false,
     webView: url => { throw new Error(`No WebView for ${url}`); },
   });
@@ -177,6 +179,18 @@ describe.each(['android', 'ios'])('on %s', platform => {
     expect((await library()).chapters.map(({ id }) => id)).toEqual([71, 72, 73]);
   });
 
+  // The stored one that a guest's page lacks can only be gone if the reader's lacks it, too. What is new its id tells
+  // (updateScope.js).
+  test('a chapter in the place of one that was taken away comes with its id, by the page of the reader, once', async () => {
+    await start({ work: WORK });
+    await openWork();
+    ao3.work = { ...WORK, chapters: chapters(71, 73) };
+    expect(await update()).toMatchObject({ currentChapter: 2, chapters: [{ id: 71 }, { id: 73 }] });
+    expect(ao3.sinceThen()).toEqual({ asked: [FIRST, AS_READER], visits: 1 });
+    await update();
+    expect(ao3.sinceThen()).toEqual({ asked: [FIRST], visits: 0 });
+  });
+
   test('the second chapter of a work is, too', async () => {
     await start({ work: { ...ONE, planned: '?' } });
     await openWork();
@@ -271,6 +285,29 @@ describe.each(['android', 'ios'])('on %s', platform => {
         await update();
         expect(await library()).toMatchObject({ tags: ['Some Fandom', 'Another', 'Fluff', 'Tea'], warnings: [DEATH], warningStatus: 'Yes' });
       }
+    });
+
+    // AO3 shows authors the tags of their own work, whatever they hide. Its page for a guest tells by the name.
+    test.each([
+      ['the work of the reader', 'Someone', true],
+      ['a work of somebody else', 'some', false],
+      ['a work while no name is known', null, false],
+    ])('whether a check brings the new ones of %s', async (_, username, brings) => {
+      await start({ work: WORK, account: { ...HIDES, isAuthor: brings } });
+      mockPhone.storage.set('HidesTags', JSON.stringify({ warnings: true, freeforms: true }));
+      mockPhone.username = username;
+      await openWork();
+      const before = await library();
+      ao3.work = NOW;
+      const checked = await update();
+      // For newChapters, too: the list of an own work has drafts.
+      expect(checked.isReaders).toBe(brings);
+      expect(checked).toMatchObject(brings
+        ? { tags: ['Some Fandom', 'Another', 'Fluff', 'Tea'], warnings: [DEATH], warningStatus: 'Yes' }
+        : { tags: ['Some Fandom', 'Another'], warnings: before.warnings, warningStatus: 'No' });
+      expect(ao3.sinceThen()).toEqual({ asked: [FIRST], visits: 0 });
+      // It stays known what the account hides of others.
+      expect(JSON.parse(mockPhone.storage.get('HidesTags'))).toEqual({ warnings: true, freeforms: true });
     });
 
     // Of each work in a library of before.
@@ -478,6 +515,56 @@ describe.each(['android', 'ios'])('on %s', platform => {
     expect(await library()).toMatchObject({ currentChapter: planned, chapterCount: planned });
   });
 
+  // AO3 has the summary with the first chapter only, and that of a chapter is none of the work.
+  test.each([['?'], [3]])('its summary stays where that page is no longer the first one (planned: %s)', async planned => {
+    const own = ch => ({ ...ch, summary: `Of chapter ${ch.id}` });
+    await start({ work: WORK });
+    await openWork();
+    const { description, descriptionHTML } = await library();
+    expect(description).toBe('What it is about.');
+    ao3.olderForGuests = () => ({ ...WORK, planned: 2 });
+    ao3.work = { ...WORK, chapters: chapters(70, 71, 72).map(own), planned };
+    expect(await update()).toMatchObject({ currentChapter: 3, chapterCount: planned });
+    expect(ao3.sinceThen()).toEqual({ asked: [FIRST, asReader(FIRST)], visits: 1 });
+    expect(await library()).toMatchObject({ description, descriptionHTML });
+
+    ao3.olderForGuests = () => null;
+    ao3.work = { ...ao3.work, summary: 'What it is about by now.' };
+    await update();
+    expect(ao3.sinceThen()).toEqual({ asked: ['guest /works/7/chapters/70?view_adult=true'], visits: 0 });
+    expect(await library()).toMatchObject({ description: 'What it is about by now.' });
+  });
+
+  // Work#first_chapter counts a draft, too, and the menu, if there is one, does not name it.
+  describe.each([['with', ch => ({ ...ch, summary: `Of chapter ${ch.id}` })], ['without', ch => ch]])('with a draft before its first chapter, each %s a summary of its own', (_, each) => {
+    const withDraft = (...ids) => ({ ...WORK, chapters: [{ ...each(chapters(73)[0]), draft: true }, ...chapters(...ids).map(each)] });
+
+    test.each([[[71, 72]], [[71]]])('it keeps the summary, whoever asks (chapters: %j)', async ids => {
+      await start({ work: { ...WORK, chapters: chapters(...ids).map(each) } });
+      await openWork();
+      const { description, descriptionHTML } = await library();
+      expect(description).toBe('What it is about.');
+      ao3.work = withDraft(...ids);
+      await update();
+      expect(await library()).toMatchObject({ description, descriptionHTML });
+      await app.fetchWork('7', app.works, app.chapters, true);
+      expect(await library()).toMatchObject({ description, descriptionHTML });
+      ao3.account = { wholeWork: true };
+      await app.fetchWork('7', app.works, app.chapters, true);
+      expect(await library()).toMatchObject({ description, descriptionHTML });
+      // Posted, the draft is the first chapter, and the summary is with it.
+      ao3.work = { ...WORK, chapters: chapters(73, ...ids).map(each), summary: 'What it is about by now.' };
+      await update();
+      expect(await library()).toMatchObject({ description: 'What it is about by now.' });
+    });
+
+    test('it has none when it is opened for the first time, rather than that of a chapter', async () => {
+      await start({ work: withDraft(71, 72) });
+      await openWork();
+      expect(await library()).toMatchObject({ title: 'A Title', description: '', descriptionHTML: '' });
+    });
+  });
+
   test('it does so for a work from a list, too', async () => {
     await start({ work: WORK });
     await addFromList(2);
@@ -601,6 +688,57 @@ describe.each(['android', 'ios'])('on %s', platform => {
       expect(await open(true)).toMatchObject({ currentChapter: 3 });
       expect(ao3.sinceThen().asked).toEqual([AS_READER, INDEX_AS_READER, asReader(FIRST)]);
       expect(await names()).toEqual([...ALL_NAMES, '3. Chapter 3']);
+    });
+
+    // From that chapter AO3 leads to the address of the work, on iOS with the cookies of the reader.
+    test('has its new chapters after a check, too, where the author has taken the first one away', async () => {
+      await start({ work: NOW, account: { wholeWork: true } });
+      await openWork();
+      const isGone = address => platform === 'ios' && address.includes('/chapters/71');
+      ao3.instead = (who, address) => (isGone(address) ? tooSlow(address) : isTooLong(who, address));
+      ao3.work = { ...NOW, chapters: [NOW.chapters[1], ...chapters(73)] };
+      expect(await update()).toMatchObject({ currentChapter: 2, description: 'What it is about.' });
+      expect((await library()).chapters.map(({ id }) => id)).toEqual([72, 73]);
+      const begins = 'session /works/7/chapters/72?view_adult=true';
+      expect(ao3.sinceThen()).toEqual({
+        asked: platform === 'ios' ? [FIRST, INDEX_AS_READER, begins] : [FIRST, AS_READER, INDEX_AS_READER, begins],
+        visits: 1,
+      });
+      await update();
+      expect(ao3.sinceThen()).toEqual({ asked: [begins.replace('session', 'guest')], visits: 0 });
+    });
+
+    // The index tells that the chapter is there, and then it is not asked for a second time.
+    test('costs a check the index alone where AO3 is slow, and only on iOS', async () => {
+      await start({ work: NOW, account: { wholeWork: true } });
+      await openWork();
+      const before = await library();
+      ao3.instead = (who, address) => (address.includes('/navigate') ? undefined : tooSlow(address));
+      await expect(update()).rejects.toMatchObject({ name: 'TimeoutError' });
+      expect(ao3.sinceThen()).toEqual({ asked: platform === 'ios' ? [FIRST, INDEX_AS_READER] : [FIRST], visits: 0 });
+      ao3.instead = (who, address) => tooSlow(address);
+      await expect(update()).rejects.toMatchObject({ name: 'TimeoutError' });
+      expect(ao3.sinceThen().asked).toEqual(platform === 'ios' ? [FIRST, INDEX_AS_READER] : [FIRST]);
+      expect(await library()).toEqual(before);
+    });
+
+    // Stored while it was the only one, and without the id that it has by now.
+    test.each([
+      ['after', chapters(71, 72)],
+      ['before', chapters(72, 71)],
+    ])('opens at the chapter that was the only one, with a new one %s it', async (_, now) => {
+      await start({ work: { ...ONE, planned: '?' }, account: { wholeWork: true } });
+      await openWork();
+      ao3.work = { ...WORK, chapters: now };
+      ao3.instead = isTooLong;
+      const [html] = await app.fetchChapter('7', -7);
+      expect(html).toContain(text(71));
+      expect(html).not.toContain(text(72));
+      expect(ao3.sinceThen()).toEqual({ asked: [AS_READER, INDEX_AS_READER, asReader(FIRST)], visits: 1 });
+      // Another chapter has an address of its own, and there is no other way to it.
+      ao3.instead = (who, address) => tooSlow(address);
+      await expect(app.fetchChapter('7', 72)).rejects.toMatchObject({ name: 'TimeoutError' });
+      expect(ao3.sinceThen().asked).toEqual(['session /works/7/chapters/72?view_adult=true']);
     });
 
     // Its page has no menu, whoever asks, and the chapter keeps the name of the work.
@@ -938,6 +1076,53 @@ describe.each(['android', 'ios'])('on %s', platform => {
           asked: ['guest /works/7/chapters/79?view_adult=true'], visits: platform === 'ios' ? 1 : 0,
         });
       }
+    });
+
+    // AO3 leads to all of the work then, which can be too long to come in time. That alone would be no reason to give up.
+    describe('that does not come in time, for an account that sees whole works,', () => {
+      const late = id => (who, address) => (address.includes(`/chapters/${id}?`) && !(who === 'guest' && platform === 'android') ? tooSlow(address) : undefined);
+      const session = id => `session /works/7/chapters/${id}?view_adult=true`;
+      const guest = id => `guest /works/7/chapters/${id}?view_adult=true`;
+
+      test('is none any more where the index lacks it', async () => {
+        await start({ work: { ...WORK, membersOnly: true }, account: { wholeWork: true } });
+        ao3.instead = late(79);
+        expect(await download(79)).toBeUndefined();
+        expect(ao3.sinceThen()).toEqual({
+          asked: platform === 'ios' ? [guest(79), INDEX_AS_READER] : [guest(79), session(79), INDEX_AS_READER], visits: 0,
+        });
+        // For everybody: on Android a guest is led to the first chapter.
+        await start({ work: WORK, account: { wholeWork: true } });
+        ao3.instead = late(79);
+        expect(await download(79)).toBeUndefined();
+        expect(ao3.sinceThen().asked).toEqual(platform === 'ios' ? [guest(79), INDEX_AS_READER] : [guest(79)]);
+      });
+
+      // The index that AO3 keeps for guests can be older than the chapter.
+      test('is tried again where the index has it', async () => {
+        await start({ work: { ...WORK, membersOnly: true }, account: { wholeWork: true } });
+        ao3.olderForGuests = address => (address.includes('/navigate') ? { ...WORK, chapters: chapters(71) } : null);
+        ao3.instead = late(72);
+        for (let i = 0; i < 2; i++) await expect(download(72)).rejects.toMatchObject({ name: 'TimeoutError' });
+        expect(ao3.sinceThen().asked.slice(-2)).toEqual([platform === 'ios' ? guest(72) : session(72), INDEX_AS_READER]);
+      });
+
+      test('costs no index without an account, for which AO3 has no such page', async () => {
+        await start({ work: WORK, account: null });
+        ao3.instead = (who, address) => tooSlow(address);
+        await expect(download(72)).rejects.toMatchObject({ name: 'TimeoutError' });
+        expect(ao3.sinceThen().asked).toEqual([session(72)]);
+      });
+
+      test('costs no index where the address leads to no long page, nor where the reader waits for it', async () => {
+        await start({ work: WORK, account: { wholeWork: true } });
+        ao3.instead = (who, address) => tooSlow(address);
+        await expect(app.fetchChapter('7', 72)).rejects.toMatchObject({ name: 'TimeoutError' });
+        expect(ao3.sinceThen().asked).toEqual([session(72)]);
+        if (platform === 'ios') return;
+        await expect(download(72)).rejects.toMatchObject({ name: 'TimeoutError' });
+        expect(ao3.sinceThen().asked).toEqual([guest(72)]);
+      });
     });
 
     // Without a menu, the page itself says which chapter it shows, if any.

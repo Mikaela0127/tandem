@@ -16,7 +16,13 @@ jest.mock('react-native', () => ({
   ScrollView: 'ScrollView',
   StyleSheet: { create: s => s, hairlineWidth: 1 },
   Text: 'Text',
+  TouchableOpacity: 'TouchableOpacity',
   View: 'View',
+}));
+jest.mock('react-native-vector-icons/MaterialIcons', () => 'Icon');
+jest.mock('react-native-safe-area-context', () => ({
+  SafeAreaListener: 'SafeAreaListener',
+  initialWindowMetrics: { insets: { top: 20, left: 0, right: 0, bottom: 0 } },
 }));
 jest.mock('../../main/components/common/AppModal', () => 'Modal');
 jest.mock('@react-native-async-storage/async-storage', () => ({ setItem: jest.fn(async () => {}) }));
@@ -44,6 +50,8 @@ jest.mock('react-native-webview', () => {
           const window = {
             ReactNativeWebView: { postMessage: data => mockWebView.props.onMessage({ nativeEvent: { data } }) },
             ...(challenge ? { _cf_chl_opt: {} } : {}),
+            // Android's web view from 109 on; no other tells it.
+            performance: { getEntriesByType: () => [mockWebView.tellsStatus ? { responseStatus: mockWebView.page.status } : {}] },
           };
           const document = {
             URL: url,
@@ -75,6 +83,7 @@ beforeEach(async () => {
   onChallenge.mockClear();
   mockWebView.props = null;
   mockWebView.page = null;
+  mockWebView.tellsStatus = false;
   await act(async () => {
     tree = create(<WebviewFetcher theme={{}} onChallenge={onChallenge} />);
   });
@@ -239,6 +248,63 @@ test('Back is for the notice before a check while that is open', async () => {
   expect(outcome.error).toBeDefined();
 });
 
+// An iPhone, an iPad and a Mac have no Back.
+describe('the button that closes a check', () => {
+  const button = () => tree.root.findAll(node => node.props.accessibilityLabel === 'general_close')[0];
+
+  test('is there while the check is shown, not while a page loads unseen nor behind the notice', async () => {
+    const outcome = await ask({ cfWarning: true });
+    expect(button()).toBeUndefined();
+    await loads(CHALLENGE);
+    expect(button()).toBeUndefined();
+    await closeNotice();
+    expect(button().props).toMatchObject({ accessibilityRole: 'button' });
+    await loads(WORK);
+    expect(outcome.html).toBe(WORK.html);
+    expect(button()).toBeUndefined();
+  });
+
+  test('does what Back does on Android, and the web view stays the same for the check', async () => {
+    const outcome = await ask();
+    await loads(CHALLENGE);
+    expect(mockWebView.page).toBe(CHALLENGE);
+    const next = await ask();
+    await act(async () => button().props.onPress());
+    expect(outcome.html).toBeUndefined();
+    expect(outcome.error.message).toBe('ao3_block_title');
+    expect(checkShown()).toBe(false);
+    await act(async () => jest.advanceTimersByTime(200));
+    await loads(WORK);
+    expect(next.html).toBe(WORK.html);
+  });
+
+  test('tapped twice, it ends no other request', async () => {
+    const outcome = await ask();
+    await loads(CHALLENGE);
+    const next = await ask();
+    const { onPress } = button().props;
+    await act(async () => {
+      onPress();
+      onPress();
+      jest.advanceTimersByTime(200);
+      onPress();
+    });
+    expect(outcome.error).toBeDefined();
+    expect(next).toEqual({ html: undefined, error: undefined });
+    await loads(WORK);
+    expect(next.html).toBe(WORK.html);
+  });
+
+  test('stands clear of the camera, also when the phone is turned', async () => {
+    await ask();
+    await loads(CHALLENGE);
+    const bar = () => Object.assign({}, ...button().parent.props.style);
+    expect(bar()).toMatchObject({ paddingTop: 20, paddingRight: 0 });
+    await act(async () => tree.root.findByType('SafeAreaListener').props.onChange({ insets: { top: 0, left: 59, right: 59, bottom: 21 } }));
+    expect(bar()).toMatchObject({ paddingTop: 0, paddingRight: 59 });
+  });
+});
+
 // The page covers the app then, and answers no tap: on an iPhone there would be no way back.
 describe.each(['onRenderProcessGone', 'onContentProcessDidTerminate'])('a page whose process the system has ended (%s)', event => {
   const ends = () => act(async () => mockWebView.props[event]({ nativeEvent: {} }));
@@ -377,4 +443,70 @@ test.each(['cdn-cgi/challenge-platform', 'challenges.cloudflare.com'])('a check 
   await ask();
   await loads({ status: 503, html: '', script: src });
   expect(checkShown()).toBe(true);
+});
+
+describe("on Android, a check that is passed before the load of its page has ended", () => {
+  const ends = () => act(async () => mockWebView.props.onLoadEnd());
+  beforeEach(() => (mockWebView.tellsStatus = true));
+
+  test.each([403, 503])("AO3's own %i page after it is an error, when the end of the check's load is told late", async status => {
+    const outcome = await ask();
+    await loads(CHALLENGE);
+    const busy = { status, html: '<html>AO3 is overloaded</html>' };
+    await comes({ ...busy, readyState: 'loading' });
+    await ends(); // that of the check
+    await act(async () => { mockWebView.page = busy; });
+    await ends();
+    expect(outcome.html).toBeUndefined();
+    expect(outcome.error).toMatchObject({ name: 'WebViewFetchError', status, response: { status } });
+  });
+
+  test('the page after it is returned, although the status of the check was the last one told', async () => {
+    const outcome = await ask();
+    await comes(CHALLENGE);
+    await act(async () => { mockWebView.page = WORK; });
+    await ends();
+    expect(outcome.html).toBe(WORK.html);
+  });
+});
+
+test('what the web view of a request tells when the next one has begun is not for that', async () => {
+  const outcome = await ask();
+  const { onMessage, onLoadEnd, onHttpError, onError, onRenderProcessGone } = mockWebView.props;
+  await loads(WORK);
+  expect(outcome.html).toBe(WORK.html);
+  const next = await ask();
+  await act(async () => jest.advanceTimersByTime(200));
+  await act(async () => {
+    onMessage({ nativeEvent: { data: JSON.stringify({ type: 'success', body: WORK.html }) } });
+    onMessage({ nativeEvent: { data: JSON.stringify({ type: 'challenge' }) } });
+    onHttpError({ nativeEvent: { statusCode: 404, description: 'x', url: URL_ } });
+    onLoadEnd();
+    onError({ nativeEvent: { code: -1, description: 'offline', url: URL_ } });
+    onRenderProcessGone();
+  });
+  expect(next).toEqual({ html: undefined, error: undefined });
+  expect(checkShown()).toBe(false);
+  const other = { status: 200, html: '<html>another work</html>' };
+  await loads(other);
+  expect(next.html).toBe(other.html);
+});
+
+// Android's web view shows a page of its own then, and tells at once that its load has ended.
+describe.each([403, 503])('a %i without a body', status => {
+  const empty = { status, html: '<html>HTTP ERROR</html>', url: 'chrome-error://chromewebdata/', readyState: 'loading' };
+
+  test('ends the request with its status, and not after a minute', async () => {
+    const outcome = await ask();
+    await loads(empty);
+    expect(outcome.error).toMatchObject({ name: 'WebViewFetchError', status });
+  });
+
+  test('also after a check', async () => {
+    const outcome = await ask();
+    await loads(CHALLENGE);
+    await loads(empty);
+    expect(outcome.error).toMatchObject({ name: 'WebViewFetchError', status });
+    expect(checkShown()).toBe(false);
+  });
 });

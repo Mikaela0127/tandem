@@ -1,9 +1,13 @@
 import { fetchLoginAuthenticityToken } from './fetchAuthenticityToken';
 import Toast from 'react-native-toast-message';
 import {
+  cookiesWith,
   deleteCredsPasswd,
   deleteCredsToken,
+  getCredsToken,
+  getLastLogin,
   hasStoredPassword,
+  readyCookies,
   runAll,
   setCredsToken,
   setLastLogin,
@@ -14,8 +18,8 @@ import { AO3_USER_AGENT } from '../userAgent';
 import { pacedFetch } from '../pacedFetch';
 import { RateLimitedError } from '../ao3Pace';
 import { noticeUnlessShown } from '../pauseNotice';
-import { cancelCookieSweep, forgetLogout, logoutStamp, resumeCookieSweep } from './logout';
-import { looksSignedIn, looksSignedOut } from './staleLogin';
+import { cancelCookieSweep, endLocalSession, forgetLogout, logoutStamp, resumeCookieSweep } from './logout';
+import { looksSignedIn, saysLoggedOut } from './staleLogin';
 import { forLog } from '../hideFromLog';
 import { forgetUnrevealed } from '../memberWorks';
 
@@ -66,15 +70,20 @@ export const loginStamp = () => (loginsInProgress > 0 ? null : loginsStarted);
  * take this login for the old one. If that cannot be prevented, the login has failed, and nobody is signed in.
  */
 export async function keepLogin(sessionToken) {
-  await setCredsToken(sessionToken);
+  loginsInProgress += 1;
   try {
-    await forgetLogout();
-  } catch (error) {
-    await deleteCredsToken().catch(() => {});
-    throw error;
+    await setCredsToken(sessionToken);
+    try {
+      await forgetLogout();
+    } catch (error) {
+      await deleteCredsToken().catch(() => {});
+      throw error;
+    }
+    // AO3 may show this account a work that it has hidden from the last one.
+    await forgetUnrevealed();
+  } finally {
+    loginsInProgress -= 1;
   }
-  // AO3 may show this account a work that it has hidden from the last one.
-  await forgetUnrevealed();
 }
 
 // AO3 takes an e-mail address, too, but its pages go by the name: it leads to that of the reader then.
@@ -162,34 +171,70 @@ export default async function login(username, password) {
     throw error;
   } finally {
     // AO3 shows its form to nobody who is signed in: with its cookies left, every further try would fail.
-    if (stranded) await deleteCredsToken().catch(() => {});
+    if (stranded) await endLocalSession().catch(() => {});
     if (!session) resumeCookieSweep();
     loginsInProgress -= 1;
   }
 }
 
-/**
- * Whether AO3 still takes this phone's session, read from its front page: a signed-in page
- * has the link to log out, a signed-out one the link to log in. Null when the page shows
- * neither (a Cloudflare check, an error page), so nothing is known. Without a token the page
- * is asked for with the stored cookies alone.
- */
-export async function validateCookie(sessionToken) {
+// AO3's front page for the cookies of this phone, or for `cookies` alone: none of the phone's goes out then, and none
+// that AO3 sets is kept.
+async function frontPage(cookies) {
   const response = await pacedFetch('https://archiveofourown.org/', {
     method: 'GET',
-    credentials: 'include',
+    credentials: cookies ? 'omit' : 'include',
     headers: {
       'Accept': 'text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8',
       'Accept-Language': 'en-US,en;q=0.5',
       'Accept-Encoding': 'gzip, deflate',
       'User-Agent': AO3_USER_AGENT,
-      // Without user_credentials AO3 answers with a cached signed-out page, or ends the session.
-      ...(sessionToken && { 'Cookie': `user_credentials=1; _otwarchive_session=${sessionToken}` }),
+      ...(cookies && { Cookie: cookies }),
     },
   });
   // AO3's error pages are the same for everyone.
-  if (response.status >= 400) return null;
-  const html = await response.text();
-  if (looksSignedIn(html)) return true;
-  return looksSignedOut(html) ? false : null;
+  return response.status >= 400 ? null : response.text();
+}
+
+/**
+ * Whether AO3 still takes this phone's session, read from its front page: a signed-in page
+ * has the link to log out, and on a signed-out one AO3 says so itself. Null when the page shows
+ * neither (a Cloudflare check, an error page, that of a Wi-Fi network), or when the reader has begun
+ * a login or logged out meanwhile, so nothing is known. The cookies are renewed by every page, so they are tried first;
+ * but the phone can have lost them, and then AO3 has given it those of a guest. The stored token is asked about by
+ * itself: among the cookies a guest's could take its place before the request goes out. Only when AO3 takes it, it
+ * becomes the phone's session again. Where AO3 says itself that nobody is logged in with it either, the login ends on
+ * this phone as well. Without a token (a Mac's keychain can be closed) nothing ends.
+ */
+export async function validateCookie(sessionToken) {
+  const loginBefore = loginStamp();
+  const logoutBefore = logoutStamp();
+  // A page that was asked for with the cookies from before a login says nothing about that one, and a login under
+  // way needs its own. After a logout the token must not come back.
+  const isOutdated = () => loginBefore === null || loginBefore !== loginStamp() || logoutBefore !== logoutStamp();
+  if (isOutdated()) return null;
+  for (const token of sessionToken ? [null, sessionToken] : [null]) {
+    if (!token) await readyCookies(null);
+    const html = await frontPage(token && (await cookiesWith(token)));
+    if (isOutdated()) return null;
+    if (looksSignedIn(html)) {
+      if (token) await readyCookies(token);
+      return true;
+    }
+    // Only AO3 itself counts: the page of a network can link to the login as well.
+    if (!saysLoggedOut(html)) return null;
+    if (token) await endLocalSession();
+  }
+  return false;
+}
+
+/**
+ * For a phone that has no token: ends what is left of its login. The app counts as logged in by the time of the login
+ * alone, so guests could leave no kudos. The keychain can refuse to delete that time when a login ends, and after a
+ * second login that failed older versions of the app left it there.
+ */
+export async function endLoginWithoutToken() {
+  const before = loginStamp();
+  if (!(await getLastLogin()) || (await getCredsToken({ orThrow: true }))) return;
+  // The token of a login that is being stored may not be there yet.
+  if (before !== null && before === loginStamp()) await endLocalSession();
 }

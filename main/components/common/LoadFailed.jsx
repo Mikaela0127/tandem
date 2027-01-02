@@ -2,11 +2,13 @@ import React from 'react';
 import { StyleSheet, Text, TouchableOpacity, View } from 'react-native';
 import { useTranslation } from 'react-i18next';
 import { IS_TABLET } from '../../utils/tablet';
+import { errorText } from '../../utils/errorText';
 import { hairline, radius } from '../../utils/tokens';
 
 /** Says that a list could not be loaded, and Retry. `more`: its next page, under what it has. */
 export default function LoadFailed({ theme, title, error, onRetry, more = false }) {
   const { t } = useTranslation();
+  const { text, detail } = errorText(error, t);
   const card = !more && [
     styles.card,
     IS_TABLET && { maxWidth: 480 },
@@ -18,7 +20,8 @@ export default function LoadFailed({ theme, title, error, onRetry, more = false 
         <Text style={[more ? styles.message : styles.title, { color: theme.textColor }]} accessibilityRole="header">
           {title}
         </Text>
-        <Text style={[styles.message, { color: theme.secondaryTextColor }]}>{error.message}</Text>
+        <Text style={[styles.message, { color: theme.secondaryTextColor }]}>{text}</Text>
+        {detail ? <Text style={[styles.detail, { color: theme.secondaryTextColor }]}>{detail}</Text> : null}
         <TouchableOpacity
           style={[styles.button, { backgroundColor: theme.accentFill }]}
           onPress={onRetry}
@@ -38,6 +41,7 @@ const styles = StyleSheet.create({
   card: { padding: 24, borderRadius: radius.surface, borderWidth: hairline, maxWidth: '90%' },
   title: { fontSize: 18, fontWeight: '600', marginBottom: 8, textAlign: 'center' },
   message: { fontSize: 14, marginBottom: 8, textAlign: 'center' },
+  detail: { fontSize: 12, marginBottom: 8, textAlign: 'center' },
   button: { paddingHorizontal: 20, paddingVertical: 10, borderRadius: radius.controlInner },
   buttonText: { fontWeight: '600' },
 });

@@ -40,6 +40,7 @@ export function fakeAo3({ work, account = null, platform = 'android' }) {
       const address = url.replace('https://archiveofourown.org', '');
       ao3.asked.push(`${who} ${address}`);
       const other = ao3.instead(who, address);
+      if (other?.request) other.request.credentials = credentials;
       const own = { viewAdult: headers?.Cookie === 'view_adult=true' };
       return {
         text: async () => {
@@ -199,6 +200,6 @@ ${it.style && !plain ? `<style type="text/css">${it.style}</style>` : ''}
 ${it.membersOnly ? LOCK : ''}
 ${it.title}
 </h2><h3 class="byline heading">${byline(it, reader)}</h3>${
-  !chapter || chapter === it.chapters[0] ? `<div class="summary module"><blockquote class="userstuff"><p>${it.summary ?? 'What it is about.'}</p></blockquote></div>` : ''}</div>
+  (chapter ?? shown[0]) === it.chapters[0] ? `<div class="summary module"><blockquote class="userstuff"><p>${it.summary ?? 'What it is about.'}</p></blockquote></div>` : ''}</div>
 <div id="chapters">${text}</div></div></div>`);
 }

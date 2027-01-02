@@ -54,3 +54,13 @@ test('by the last reading, also of a work that was read before it was put into t
   await library.add('3');
   expect(titles(await library.getByPage(1, 20, 'lastRead'))).toEqual(['Morning', 'Zenith', 'burning bright', 'a quiet morning']);
 });
+
+test('a work that is added a second time keeps its day and its place in "Last Read", and goes into the category named last', async () => {
+  const entry = () => mockDb.raw.prepare("SELECT dateAdded, collection, readIndex FROM library WHERE workId = '0'").get();
+  await library.add('0', 'Winter');
+  await mockDb.executeSql("UPDATE library SET dateAdded = 1, readIndex = 2 WHERE workId = '0'");
+  await library.add('0', 'Winter');
+  expect(entry()).toEqual({ dateAdded: 1, collection: 'Winter', readIndex: 2 });
+  await library.add('0', 'Default');
+  expect(entry()).toEqual({ dateAdded: 1, collection: 'Default', readIndex: 2 });
+});

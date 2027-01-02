@@ -110,7 +110,8 @@ const fold = (text: string) =>
     .replace(/œ/g, 'e')
     .replace(/ß/g, 's');
 
-const SENTENCE_END = /[.!?。…]+['")\]]*(?=[\s\u0080-\uffff]|$)|。/g;
+// From the first sign of a row only: tried at each of them, a row before a letter would take time by the square of its length.
+const SENTENCE_END = /(?<![.!?。…])[.!?。…]+['")\]]*(?=[\s\u0080-\uffff]|$)|。/g;
 // "A.I.", "e.g."
 const SHORT_FORM = /(?:^|[^a-z])(?:[a-z]|e\.g|i\.e|etc|vs)$/;
 // "No reposts. No translations.": only together do they say it.
@@ -329,7 +330,7 @@ const RULES_OF_OTHERS =
 // "AI art", "AI comments", "AI supporters": not about what is done with the work.
 const AI_MADE =
   '(?!(?:[- ](?:generated|written|made|assisted))?[- ](?:comments?|art|artworks?|images?|pictures?|covers?|reviews?|slop|fics?|stories|writing|works|characters?|au|trolls?|detect(?:ors?|ion)|checkers?|bros?|users?|fans?|lovers?|hate(?:rs?)?|bashing|supporters?|enthusiasts?|apologists?|artists?|authors?|writers?)\\b)';
-const AI = `(?<![\\w'])(?:(?:any|an?|your|generative|gen) )*(?:ais?|a\\.i\\.?|artificial intelligences?|chat ?gpt|gpt|llms?|(?:large )?language models?|machine learning|chat ?bots?|c(?:haracter)?\\.ai|notebooklm|deepseek)(?![\\w']|-(?:chan|kun|san|sama))${AI_MADE}`;
+const AI = `(?<![\\w'])(?:(?:any|an?|your|generative|gen) ){0,4}(?:ais?|a\\.i\\.?|artificial intelligences?|chat ?gpt|gpt|llms?|(?:large )?language models?|machine learning|chat ?bots?|c(?:haracter)?\\.ai|notebooklm|deepseek)(?![\\w']|-(?:chan|kun|san|sama))${AI_MADE}`;
 // "Do not use AI to comment on my works" is about what somebody makes with it.
 const NOT_TO_MAKE =
   '(?! (?:to|for) (?:writ|mak|creat|generat|draw|comment|leav|repl|(?:fan ?)?art\\b|covers?\\b|illustrat|images?\\b|pictures?\\b))';

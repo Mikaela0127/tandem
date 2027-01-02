@@ -49,6 +49,7 @@ import {
 import { RateLimitedError } from '../web/ao3Pace';
 import { noticeUnlessShown } from '../web/pauseNotice';
 import { forLog } from '../web/hideFromLog';
+import { keysInUse } from '../utils/keyCommands';
 
 // Kept above a field for its label.
 const LABEL_ROOM = 48;
@@ -57,6 +58,16 @@ const LABEL_ROOM = 48;
 const LOW_WINDOW = 480;
 // A second tap on Search within this time belongs to the first.
 const DOUBLE_TAP_MS = 500;
+// On Android a field is not left by itself with Enter. While a hardware keyboard is used the focus would go to the
+// search box above, which opens the search page (see leaveField): then the field keeps it. Otherwise the keyboard on
+// the screen goes away, as it does elsewhere.
+const afterEnter = () => {
+  if (Platform.OS === 'android' && !keysInUse()) leaveField();
+};
+// For each text field of the form. A phone held sideways keeps the full-screen field of Android's keyboard: under the
+// search box and the head of the form there is no room for the form's own, and nobody could read what is typed.
+const FIELD =
+  Platform.OS === 'android' ? { submitBehavior: 'submit', onSubmitEditing: afterEnter } : {};
 // Brings a field to the top of the form (AdvancedSearchScreen).
 const BringToTop = createContext(undefined);
 
@@ -134,6 +145,7 @@ const AutocompleteInput = ({
 
   const handleSubmit = () => {
     if (inputValue.trim()) addItems(...typedTags(inputValue));
+    afterEnter();
   };
 
   return (
@@ -188,6 +200,7 @@ const AutocompleteInput = ({
           ))}
         </View>
         <TextInput
+          {...FIELD}
           ref={input}
           style={[styles.autocompleteInput, { color: theme.textColor }]}
           placeholder={selectedItems.length === 0 ? placeholder : ''}
@@ -863,6 +876,7 @@ const AdvancedSearchScreen = ({ currentTheme, onClose, onSearch, open }) => {
               {t('screen_advancedSearch_label_any_field')}
             </Text>
             <TextInput
+              {...FIELD}
               style={[
                 styles.input,
                 {
@@ -883,6 +897,7 @@ const AdvancedSearchScreen = ({ currentTheme, onClose, onSearch, open }) => {
               {t('screen_advancedSearch_label_title')}
             </Text>
             <TextInput
+              {...FIELD}
               style={[
                 styles.input,
                 {
@@ -903,6 +918,7 @@ const AdvancedSearchScreen = ({ currentTheme, onClose, onSearch, open }) => {
               {t('screen_advancedSearch_label_creator')}
             </Text>
             <TextInput
+              {...FIELD}
               style={[
                 styles.input,
                 {
@@ -923,6 +939,7 @@ const AdvancedSearchScreen = ({ currentTheme, onClose, onSearch, open }) => {
               {t('screen_advancedSearch_label_date')}
             </Text>
             <TextInput
+              {...FIELD}
               style={[
                 styles.input,
                 {
@@ -965,6 +982,7 @@ const AdvancedSearchScreen = ({ currentTheme, onClose, onSearch, open }) => {
               {t('screen_advancedSearch_label_word_count')}
             </Text>
             <TextInput
+              {...FIELD}
               style={[
                 styles.input,
                 {
@@ -1171,6 +1189,7 @@ const AdvancedSearchScreen = ({ currentTheme, onClose, onSearch, open }) => {
               {t('screen_advancedSearch_label_hits')}
             </Text>
             <TextInput
+              {...FIELD}
               style={[
                 styles.input,
                 {
@@ -1192,6 +1211,7 @@ const AdvancedSearchScreen = ({ currentTheme, onClose, onSearch, open }) => {
               {t('screen_advancedSearch_label_kudos')}
             </Text>
             <TextInput
+              {...FIELD}
               style={[
                 styles.input,
                 {
@@ -1213,6 +1233,7 @@ const AdvancedSearchScreen = ({ currentTheme, onClose, onSearch, open }) => {
               {t('screen_advancedSearch_label_comments')}
             </Text>
             <TextInput
+              {...FIELD}
               style={[
                 styles.input,
                 {
@@ -1234,6 +1255,7 @@ const AdvancedSearchScreen = ({ currentTheme, onClose, onSearch, open }) => {
               {t('screen_advancedSearch_label_bookmarks')}
             </Text>
             <TextInput
+              {...FIELD}
               style={[
                 styles.input,
                 {

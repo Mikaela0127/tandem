@@ -102,18 +102,28 @@ export async function getCredsToken({ orThrow = false } = {}) {
   }
 }
 
+const AO3 = 'https://archiveofourown.org';
+const SESSION = '_otwarchive_session';
+
+// A cookie as AO3 sets it itself, without a domain: only so AO3 can renew it and take it away. Android keeps one with a
+// domain beside it.
+const putCookie = line => CookieManager.setFromResponse(AO3, `${line}; path=/; secure`);
+
+// On Android versions up to 0.1.9 stored the session with a domain. It is the older one of the two, so it goes out first,
+// and AO3 reads the first: not the one that every page renews, but that of the day of the login, which runs out after two
+// weeks. iOS has only one.
+export async function dropDoubleSession() {
+  if (Platform.OS !== 'android') return;
+  try {
+    await putCookie(`${SESSION}=; domain=archiveofourown.org; expires=Thu, 01 Jan 1970 00:00:00 GMT; HttpOnly`);
+  } catch (error) {
+    console.error('Failed to drop the old session cookie:', error);
+  }
+}
+
 export async function setCredsToken(token) {
   try {
-
-    await CookieManager.set('https://archiveofourown.org', {
-      name: '_otwarchive_session',
-      value: token,
-      domain: 'archiveofourown.org',
-      path: '/',
-      version: '1',
-      secure: true,
-      httpOnly: true,
-    });
+    await putCookie(`${SESSION}=${token}; HttpOnly`);
 
     // Storing the token with a generic username 'ao3_token'
     await Keychain.setGenericPassword('ao3_token', token, { service: 'creds_token' });
@@ -123,6 +133,22 @@ export async function setCredsToken(token) {
     // The reader is told that the login failed: then nobody is signed in.
     await clearAllCookies().catch(e => console.error('Failed to clear the cookies:', e));
     throw error; // Re-throw to allow calling function to handle
+  }
+}
+
+// The phone's cookies as one header, with `token` for the session. For a request without credentials: to one with them
+// Android does not add it where there are cookies, and iOS writes it into the last of them, which spoils that one.
+export async function cookiesWith(token) {
+  const others = Object.values(await CookieManager.get(AO3)).filter(({ name }) => name !== SESSION && name !== 'user_credentials');
+  return [...others.map(({ name, value }) => `${name}=${value}`), 'user_credentials=1', `${SESSION}=${token}`].join('; ');
+}
+
+// Before AO3 is asked whether it still takes the login: without `user_credentials` it answers from its cache for guests,
+// or ends the session. `token`, if there is one, takes the place of the session among the cookies.
+export async function readyCookies(token) {
+  if (token) await putCookie(`${SESSION}=${token}; HttpOnly`);
+  if (!(await CookieManager.get(AO3)).user_credentials) {
+    await putCookie(`user_credentials=1; expires=${new Date(Date.now() + 365 * 24 * 60 * 60 * 1000).toUTCString()}`);
   }
 }
 

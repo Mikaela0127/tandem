@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { StyleSheet, Switch, Text, View } from 'react-native';
+import { Alert, StyleSheet, Switch, Text, View } from 'react-native';
 import Icon from 'react-native-vector-icons/MaterialIcons';
 import { useTranslation } from 'react-i18next';
 import Segmented from '../common/Segmented';
@@ -21,7 +21,7 @@ const DisplayOptions = ({
   theme,
   setTheme,
   isIncognitoMode,
-  toggleIncognitoMode,
+  setIsIncognitoMode,
   viewMode,
   setViewMode,
   currentTheme,
@@ -38,44 +38,30 @@ const DisplayOptions = ({
 
   const { t } = useTranslation();
 
+  // Grows with each change that could not be stored: what is stored shows again.
+  const [refused, setRefused] = useState(0);
+
   useEffect(() => {
     setLocalTheme(theme);
     setLocalIncognito(isIncognitoMode);
     setLocalViewMode(viewMode);
-  }, [theme, isIncognitoMode, viewMode]);
+  }, [theme, isIncognitoMode, viewMode, refused]);
 
-  const handleThemeChange = newTheme => {
-    const previousTheme = localTheme;
-    setLocalTheme(newTheme);
-
-    try {
-      if (setTheme) setTheme(newTheme);
-    } catch (error) {
-      setLocalTheme(previousTheme);
-    }
+  const change = async (setLocal, save, value) => {
+    setLocal(value);
+    const stored = await save(value);
+    if (!stored) setRefused(count => count + 1);
+    return stored;
   };
 
-  const handleViewModeChange = newMode => {
-    const previousMode = localViewMode;
-    setLocalViewMode(newMode);
+  const handleThemeChange = newTheme => change(setLocalTheme, setTheme, newTheme);
 
-    try {
-      if (setViewMode) setViewMode(newMode);
-    } catch (error) {
-      setLocalViewMode(previousMode);
-    }
-  };
+  const handleViewModeChange = newMode => change(setLocalViewMode, setViewMode, newMode);
 
-  const handleIncognitoToggle = () => {
-    const previousState = localIncognito;
-    const newState = !localIncognito;
-    setLocalIncognito(newState);
-
-    try {
-      if (toggleIncognitoMode) toggleIncognitoMode();
-    } catch (error) {
-      setLocalIncognito(previousState);
-    }
+  // Nobody should read on in the belief that it leaves no trace. A toast would lie under the menu.
+  const handleIncognitoToggle = async () => {
+    if (await change(setLocalIncognito, setIsIncognitoMode, !localIncognito)) return;
+    Alert.alert(t('component_side_menu_incognito_switch'), t('glossary_save_failed'));
   };
 
   return (

@@ -3,7 +3,7 @@
 // ios/CO3/TabletInput.swift hands the list to UIKit; on Android TabletInputModule.kt looks at
 // each key first, with Ctrl in the place of Command.
 import { useEffect, useId, useRef } from 'react';
-import { NativeEventEmitter, NativeModules } from 'react-native';
+import { NativeEventEmitter, NativeModules, Platform } from 'react-native';
 import { IS_TABLET } from './tablet';
 
 const native = IS_TABLET ? NativeModules.TabletInput : undefined;
@@ -95,6 +95,9 @@ export const useEscape = (close, options) =>
  * key or a mouse was used, the system always gives it to something.
  */
 export const focusByKeys = () => !!native?.focusByKeys?.();
+
+/** Whether a key or a mouse was used last on Android, and not a finger: also on a phone, which has no keys of the app. */
+export const keysInUse = () => Platform.OS === 'android' && !!NativeModules.TabletInput?.focusByKeys?.();
 
 /** For a dialog that has come up: lets Escape close it by its `onRequestClose` on Android too. */
 export const guardDialogs = () => native?.guardDialogs?.();

@@ -18,6 +18,7 @@ import ReaderChapters from '../components/Reader/ReaderChapters';
 import ReaderPanel from '../components/Reader/ReaderPanel';
 import { processQueue } from '../downloads/DownloadManager';
 import { addToDownloadQueue } from '../downloads/DownloadQueue';
+import { useLeftPlaces } from '../reader/leftPlaces';
 import { readerTheme } from '../reader/papers';
 import { useReaderSettings } from '../reader/readerSettings';
 import { getJsonSettings } from '../storage/jsonSettings';
@@ -71,8 +72,7 @@ export const ReaderWrapper = ({ route, navigation }) => {
   const [chapterData, setChapterData] = useState(initialChapterData);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState(undefined);
-  // Nothing of it is stored in incognito mode.
-  const leftAt = useRef(null);
+  const leftPlaces = useLeftPlaces(chapterData.workId);
 
   // While AO3 wants a pause that another request has met, nothing is sent, and nothing else says why.
   useEffect(() => {
@@ -201,6 +201,10 @@ export const ReaderWrapper = ({ route, navigation }) => {
     if (loading) return;
     if (panels.left.where === 'over') panels.close('left');
     if (index === chapterData.chapterIndex) return;
+    // Who chooses a chapter that was read to its end, and begun anew without a move, is led to its end.
+    const { id } = chapterList[index];
+    const left = leftPlaces.get(id);
+    if (left?.anew) leftPlaces.set(id, { ...left, anew: false });
     try {
       opening.current = true;
       setLoading(true);
@@ -351,7 +355,7 @@ export const ReaderWrapper = ({ route, navigation }) => {
           chapterTitles={chapterTitles}
           onProgressUpdate={handleProgress}
           openInApp={openInApp}
-          leftAt={leftAt}
+          leftPlaces={leftPlaces}
           settingsDAO={settingsDAO}
           progressDAO={progressDAO}
           historyDAO={historyDAO}

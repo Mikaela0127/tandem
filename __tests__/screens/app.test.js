@@ -15,8 +15,8 @@ const standIn = () => {
   return new Proxy({ __esModule: true, default: any }, { get: (own, name) => own[name] ?? any });
 };
 const REAL = [
-  'react', './components/app/places', './utils/currentSearch', './utils/notificationTaps', './utils/searchField',
-  './utils/tablet', './utils/tokens',
+  'react', './components/app/places', './utils/currentSearch', './utils/newChapterPlace', './utils/notificationTaps',
+  './utils/searchField', './utils/tablet', './utils/tokens',
 ];
 const source = fs.readFileSync(path.join(__dirname, '../../main/app.jsx'), 'utf8');
 for (const [, name] of source.matchAll(/(?:from|import) ['"]([^'"]+)['"]/g)) {
@@ -87,6 +87,8 @@ jest.doMock('../../main/screens/GlobalSearchScreen', () => 'Search');
 jest.doMock('../../main/screens/Library', () => 'Library');
 jest.doMock('../../main/screens/Update', () => 'Update');
 jest.doMock('../../main/storage/Backups', () => ({ finishInterruptedRestore: async () => {}, deleteOldTemporaryBackups: () => {} }));
+const showSavedLanguage = jest.fn();
+jest.doMock('../../main/storage/LanguageManager', () => ({ showSavedLanguage }));
 // What the database waits for before it opens.
 let opening;
 jest.doMock('../../main/storage/DatabaseManager', () => ({
@@ -278,6 +280,22 @@ test('the app starts without the search of its last run, though its modules may 
   expect(takeFirstPage()).toBeUndefined();
 });
 
+// Android's restart after a restore keeps the modules, and with them the language from before.
+test('the app shows the language that is stored at each start, once an interrupted restore is finished', async () => {
+  act(() => tree.unmount());
+  showSavedLanguage.mockClear();
+  let finish;
+  const restore = jest
+    .spyOn(require('../../main/storage/Backups'), 'finishInterruptedRestore')
+    .mockReturnValueOnce(new Promise(resolve => (finish = resolve)));
+  await start();
+  expect(showSavedLanguage).not.toHaveBeenCalled();
+  await act(async () => finish(false));
+  expect(showSavedLanguage).toHaveBeenCalledTimes(1);
+  expect(place().type).toBe('Library');
+  restore.mockRestore();
+});
+
 // The files and translations of chapters that have another id since the library was opened.
 test('the rest of a logout that was cut off is done when the app starts', () => {
   expect(finishInterruptedLogout).toHaveBeenCalled();
@@ -326,6 +344,13 @@ describe('a tap on a notification', () => {
     await tap(newChapters, { how });
     expect(pages()).toEqual([['Reader', '4', undefined], ['Work', '5', 15]]);
     expect(shown()).toEqual(['Search', 'tea']);
+  });
+
+  // AO3 counts a draft that only its author sees, too: the number is not the place in the list.
+  test('opens the chapter by its id where the notification has it', async () => {
+    await tap({ ...newChapters, data: { ...newChapters.data, chapterID: '71' } });
+    expect(pages()).toEqual([['Work', '5', undefined]]);
+    expect(over[0].url).toBe('https://archiveofourown.org/works/5/chapters/71');
   });
 
   test('waits for the library when it starts the app, and is followed once', async () => {

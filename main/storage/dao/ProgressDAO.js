@@ -25,7 +25,8 @@ function addTo(listeners, listener) {
 }
 
 /**
- * Calls `listener({ workId, chapterID, progress })` after each saved position.
+ * Calls `listener({ workId, chapterID, progress, anchor })` after each saved position. `anchor`, if it has one,
+ * is the very object that was handed over, by which whoever saved it knows it again.
  * @returns {() => void} removes the listener
  */
 export const onProgressSaved = listener => addTo(saveListeners, listener);
@@ -65,7 +66,7 @@ export class ProgressDAO {
         validAnchor ? validAnchor.offset : null,
       ]
     );
-    saveListeners.forEach(listener => listener({ workId, chapterID, progress: validProgress }));
+    saveListeners.forEach(listener => listener({ workId, chapterID, progress: validProgress, anchor: anchor ?? undefined }));
   }
 
   /**

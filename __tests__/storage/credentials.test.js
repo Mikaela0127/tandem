@@ -22,7 +22,7 @@ jest.mock('../../main/storage/keychain', () => {
 jest.mock('@react-native-cookies/cookies', () => ({
   __esModule: true,
   default: {
-    set: jest.fn(async () => mockOrder.push('set the cookie')),
+    setFromResponse: jest.fn(async () => mockOrder.push('set the cookie')),
     clearAll: jest.fn(),
     flush: jest.fn(async () => {}),
   },

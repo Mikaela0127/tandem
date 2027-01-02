@@ -172,11 +172,20 @@ it('announces only the chapters posted since the work was saved', async () => {
   expect(all('SELECT chapterNumber FROM updates').map(u => u.chapterNumber)).toEqual([4, 5]);
   // What a tap on it needs (app.jsx).
   const { data } = notifee.displayNotification.mock.calls.map(([n]) => n).find(({ id }) => id === 'work_7');
-  expect(data).toEqual({ action: 'OPEN_WORK', workId: '7', chapterNumber: 4 });
+  expect(data).toEqual({ action: 'OPEN_WORK', workId: '7', chapterNumber: 4, chapterID: '73' });
   // The setting "download on update" is for new chapters, not for the three old ones.
   expect(addToDownloadQueue.mock.calls).toEqual([
     [[{ workId: '7', chapterId: 73 }, { workId: '7', chapterId: 74 }]],
   ]);
+});
+
+it("names no chapter in the notification of one that AO3's list does not have yet", async () => {
+  await new WorkDAO(db).add(work(3, 9));
+  await new ChapterDAO(db).syncChaptersForWork('7', chapters(3));
+  ao3Has(4, 3);
+  await run();
+  const { data } = notifee.displayNotification.mock.calls.map(([n]) => n).find(({ id }) => id === 'work_7');
+  expect(data).toEqual({ action: 'OPEN_WORK', workId: '7', chapterNumber: 4 });
 });
 
 // The check comes to this work before it comes to 7, if that is stored after it.
@@ -277,6 +286,45 @@ describe('a new chapter that the author has put before others', () => {
     expect(data.chapterNumber).toBe(2);
   });
 
+  it.each([['', '7'], [', also if the reader has opened the work since the check began', '6']])('is announced and downloaded, too, in the place of one that was taken away%s', async (_, asked) => {
+    ao3Lists([70, 99, 72], asked);
+    for (let i = 0; i < 2; i++) await run();
+    expect(listed()).toEqual(['2: 99']);
+    expect(queued()).toEqual(['7/99']);
+    expect(shown().filter(id => id === 'work_7')).toHaveLength(1);
+  });
+
+  it('is so where the check fails for the work that the reader has opened meanwhile', async () => {
+    ao3Lists([70, 99, 72], '6');
+    const answer = fetchWorkFromWorkID.getMockImplementation();
+    fetchWorkFromWorkID.mockImplementation(async (...given) => {
+      const fetched = await answer(...given);
+      if (given[0] === '7') throw new TypeError('Network request failed');
+      return fetched;
+    });
+    for (let i = 0; i < 2; i++) await run();
+    expect(listed()).toEqual(['2: 99']);
+    expect(queued()).toEqual(['7/99']);
+  });
+
+  // With the dates of the chapters shown, the list is that of the index, which can be newer than the page beside it.
+  it('is announced as itself, once, when the list had it before it was counted', async () => {
+    let posted = 3;
+    fetchWorkFromWorkID.mockImplementation(async (id, workDAO, chapterDAO) => {
+      if (id !== '7') return null;
+      const fetched = { ...work(posted, 9), chapters: [70, 99, 71, 72].map((ch, i) => ({ ...chapters(1)[0], id: ch, number: i + 1 })) };
+      await chapterDAO.syncChaptersForWork('7', fetched.chapters);
+      await workDAO.add(fetched);
+      return fetched;
+    });
+    await run();
+    expect(listed()).toEqual([]);
+    posted = 4;
+    for (let i = 0; i < 2; i++) await run();
+    expect(listed()).toEqual(['2: 99']);
+    expect(queued()).toEqual(['7/99']);
+  });
+
   it('is on the list of updates also if the one before had the same number', async () => {
     ao3Lists([98, 70, 71, 72]);
     await run();
@@ -319,6 +367,39 @@ it.each([
   ao3Has(3);
   await run();
   expect(all('SELECT id FROM chapters')).toHaveLength(3);
+});
+
+// A hotel's page, with status 200, in the place of each page of AO3.
+it('goes on asking after runs in a network that shows its own login page, and does not count them as checks', async () => {
+  await new WorkDAO(db).add(work(3));
+  for (let id = 11; id <= 19; id++) {
+    await new WorkDAO(db).add({ ...work(3), id: String(id) });
+    await new LibraryDAO(db).add(String(id), 'Mine');
+  }
+  fetchWorkFromWorkID.mockImplementation(jest.requireActual('../../main/web/worksScreen/fetchWork').fetchWorkFromWorkID);
+  getUrl.mockResolvedValue('<html><body><h1>Welcome to our hotel</h1><form action="/login"></form></body></html>');
+  jest.spyOn(console, 'error').mockImplementation(() => {});
+  for (let i = 0; i < 4; i++) {
+    fetchWorkFromWorkID.mockClear();
+    await run();
+    // As when AO3 is down.
+    expect(fetchWorkFromWorkID).toHaveBeenCalledTimes(5);
+  }
+  expect(mockSettings.lastCheck).toBeUndefined();
+  for (let id = 11; id <= 19; id++) await new LibraryDAO(db).remove(String(id));
+  ao3Has(3);
+  await run();
+  expect(all('SELECT id FROM chapters')).toHaveLength(3);
+});
+
+it('leaves a work alone after three runs in which AO3 itself had another page for it', async () => {
+  await new WorkDAO(db).add(work(3));
+  fetchWorkFromWorkID.mockImplementation(jest.requireActual('../../main/web/worksScreen/fetchWork').fetchWorkFromWorkID);
+  getUrl.mockResolvedValue('<html><body><div id="login"><a id="login-dropdown" href="/users/login">Log In</a></div><div id="main"></div></body></html>');
+  jest.spyOn(console, 'error').mockImplementation(() => {});
+  for (let i = 0; i < 5; i++) await run();
+  expect(fetchWorkFromWorkID).toHaveBeenCalledTimes(3);
+  expect(mockSettings.lastCheck).toBeGreaterThan(0);
 });
 
 it('stops when a backup is restored meanwhile, and writes nothing into its library', async () => {
@@ -503,5 +584,17 @@ describe('new bookmarks go to the category the reader chose', () => {
     fetchBookmarks.mockResolvedValue({ works: [bookmark] });
     await run();
     expect(put()).toEqual(['Default']);
+  });
+
+  it('but not one that the reader puts into another while the check adds it', async () => {
+    setTo('Winter', ['Default', 'Winter', 'Mine']);
+    fetchBookmarks.mockResolvedValue({ works: [bookmark] });
+    const add = WorkDAO.prototype.add;
+    jest.spyOn(WorkDAO.prototype, 'add').mockImplementationOnce(async function (...given) {
+      await add.apply(this, given);
+      await new LibraryDAO(db).add('8', 'Mine');
+    });
+    await run();
+    expect(put()).toEqual(['Mine']);
   });
 });

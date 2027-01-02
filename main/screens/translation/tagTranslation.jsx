@@ -72,9 +72,19 @@ export function tagTranslator() {
 }
 
 // After the reader deletes stored translations, tags read earlier are not shown again,
-// and tags a provider declined may be asked for again.
+// and tags a provider declined may be asked for again. Their list is stored: it has to go too
+// where no tag was asked for since the app started.
 export function forgetTagTranslations() {
-  translator?.forget();
+  return tagTranslator().forget();
+}
+
+// How many are on that list. Without a translation beside them they are still the reader's to delete.
+export async function countDeclinedTags() {
+  try {
+    return JSON.parse(await AsyncStorage.getItem(DECLINED_TAGS_KEY))?.tags?.length ?? 0;
+  } catch {
+    return 0;
+  }
 }
 
 const EMPTY = new Map();

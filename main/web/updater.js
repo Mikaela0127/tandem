@@ -214,6 +214,8 @@ async function addNewBookmarks(workDAO, libraryDAO) {
     // Read now: the reader can rename the category while the check runs.
     const { bookmarksCategory } = await getJsonSettings();
     const exists = (await loadCategories()).includes(bookmarksCategory);
+    // Again: the reader can have added it meanwhile, to a category of their choice.
+    if (await libraryDAO.isInLibrary(bookmark.id)) continue;
     await libraryDAO.add(bookmark.id, exists ? bookmarksCategory : DEFAULT_CATEGORY);
   }
 }
@@ -292,11 +294,11 @@ const runUpdate = async (useCompactNotification, settings) => {
         setTimeout(resolve, Math.random() * (max - min) + min),
       );
 
-    // Work id -> id of a chapter -> its number. Read now: during the check the reader's own opening of a work can store
-    // more of them.
-    const numbersBefore = new Map();
+    // Work id -> the ids of its chapters. Read now: during the check the reader's own opening of a work can store more of
+    // them.
+    const chaptersBefore = new Map();
     for (const { id } of toUpdate) {
-      numbersBefore.set(id, new Map((await chapterDAO.getChaptersForWork(id)).map(ch => [ch.id, ch.number])));
+      chaptersBefore.set(id, new Set((await chapterDAO.getChaptersForWork(id)).map(ch => ch.id)));
     }
 
     const updatedWorks = [];
@@ -306,7 +308,7 @@ const runUpdate = async (useCompactNotification, settings) => {
     const tellOfNew = async (uwork, updatedWork) => {
       // Counted from the chapters posted when the work was saved, not from those stored:
       // chapters that were already posted then are not announced as new.
-      const news = newChapters(updatedWork, uwork.currentChapter, numbersBefore.get(uwork.id));
+      const news = newChapters(updatedWork, uwork.currentChapter, chaptersBefore.get(uwork.id));
       if (!news.length) return;
 
       if (settings.downloadOnUpdate) {
@@ -343,6 +345,7 @@ const runUpdate = async (useCompactNotification, settings) => {
             action: 'OPEN_WORK',
             workId: updatedWork.id,
             chapterNumber: news[0].number,
+            ...(news[0].id && { chapterID: String(news[0].id) }),
           },
           android: {
             channelId,
@@ -424,11 +427,11 @@ const runUpdate = async (useCompactNotification, settings) => {
 
     // The reader's own opening can have stored new chapters of a work that this check failed for, or did not get to. For
     // the next one they are old.
-    const storedNow = errorWork.length > 0 ? await chapterDAO.countByLibraryWork() : new Map();
     for (const uwork of errorWork) {
-      if (!(storedNow.get(String(uwork.id)) > uwork.currentChapter)) continue;
       try {
         const chapters = await chapterDAO.getChaptersForWork(uwork.id);
+        const before = chaptersBefore.get(uwork.id);
+        if (!(chapters.length > uwork.currentChapter) && chapters.every(({ id }) => before.has(id))) continue;
         await tellOfNew(uwork, { ...(await workDAO.get(uwork.id)), chapters });
       } catch (error) {
         if (error instanceof LibraryReplacedError) throw error;

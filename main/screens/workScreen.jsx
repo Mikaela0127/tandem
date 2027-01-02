@@ -62,6 +62,7 @@ import { factLines, hasProfile } from '../utils/workFacts';
 import { onChapterOpened, onProgressSaved } from '../storage/dao/ProgressDAO';
 import { useTranslation } from 'react-i18next';
 import { formatAO3Date } from '../utils/dates';
+import { errorText } from '../utils/errorText';
 import { column, IS_TABLET } from '../utils/tablet';
 import { saveAs } from '../utils/saveAs';
 import { PAGE_PADDING, useWideLayout } from '../utils/wideLayout';
@@ -470,6 +471,7 @@ const ChapterInfoScreen = ({ route }) => {
     kudoHistoryDAO,
     openTagSearch,
     url,
+    opensFirst,
     chapterDAO,
   } = route.params;
 
@@ -668,10 +670,12 @@ const ChapterInfoScreen = ({ route }) => {
   const [error, setError] = useState(null);
   const [isDescriptionExpanded, setIsDescriptionExpanded] = useState(false);
   const [allTagsVisible, setAllTagsVisible] = useState(false);
-  const [inLibrary, setInLibrary] = useState(false);
+  // Null until the library has answered. "Add" can be tapped before that, and waits for the answer.
+  const [inLibrary, setInLibrary] = useState(null);
+  const libraryAnswer = useRef(null);
   const { given: liked, sending: likeLoading, give: handleLike } = useKudos(workId, kudoHistoryDAO, { remembered: true, toast: TOAST_PLACE });
   const [isLoadingContinue, setIsLoadingContinue] = useState(false);
-  const [categories, setCategories] = useState([DEFAULT_CATEGORY]);
+  const [categories, setCategories] = useState([]);
   const [showCategoryModal, setShowCategoryModal] = useState(false);
   const [categoryAction, setCategoryAction] = useState(null);
   const [menuVisible, setMenuVisible] = useState(false);
@@ -715,7 +719,6 @@ const ChapterInfoScreen = ({ route }) => {
     });
   };
   useEffect(() => {
-    loadCategories().then(setCategories);
     getJsonSettings().then(settings => {
       if (settings?.showChapterDate !== undefined) {
         setShowDate(settings.showChapterDate);
@@ -734,11 +737,15 @@ const ChapterInfoScreen = ({ route }) => {
       return;
     }
 
-    if (categories.length === 1) {
-      await addToLibrary(categories[0]);
+    // Read at the tap: there can be another one since the page was opened.
+    const names = await loadCategories();
+    if (names.length === 1) {
+      await addToLibrary(names[0]);
       return;
     }
 
+    if (!(await stillHere())) return;
+    setCategories(names);
     setCategoryAction('add');
     setShowCategoryModal(true);
   };
@@ -856,7 +863,7 @@ const ChapterInfoScreen = ({ route }) => {
         }
 
         const chapterToLoad = workData.chapters[actualIndex];
-        if (chapterToLoad && actualIndex !== 0) {
+        if (chapterToLoad && (actualIndex !== 0 || opensFirst)) {
           if (!(await stillHere())) return;
 
           const chapterContent = await fetchChapterWithTheme(
@@ -943,24 +950,31 @@ const ChapterInfoScreen = ({ route }) => {
   };
 
   useEffect(() => {
+    let latest = true;
     const checkLibraryStatus = async () => {
       try {
-        const isInLib = await libraryDAO.isInLibrary(workId);
-        setInLibrary(isInLib);
+        return await libraryDAO.isInLibrary(workId);
       } catch (error) {
         console.error('Error checking library status:', forLog(error));
+        // "Add" can be tried all the same, and says so if it fails.
+        return false;
       }
     };
-    checkLibraryStatus();
+    setInLibrary(null);
+    libraryAnswer.current = checkLibraryStatus();
+    libraryAnswer.current.then(isInLib => latest && setInLibrary(isInLib));
+    return () => {
+      latest = false;
+    };
   }, [workId, libraryDAO]);
 
   const handleAddToLibrary = useCallback(async () => {
     if (inLibrary) {
       await showCategorySelection('remove');
-    } else {
+    } else if (inLibrary !== null || !(await libraryAnswer.current)) {
       await showCategorySelection('add');
     }
-  }, [inLibrary, workId, libraryDAO, work, categories]);
+  }, [inLibrary, workId, libraryDAO, work]);
 
   const handleOpenWebView = useCallback(() => {
     InAppBrowser.open('https://archiveofourown.org/works/' + workId, {
@@ -1493,7 +1507,7 @@ const ChapterInfoScreen = ({ route }) => {
           onPress: handleAddToLibrary,
           buttonRef: libraryButton,
           color: inLibrary ? currentTheme.primaryColor : currentTheme.iconColor,
-          selected: inLibrary,
+          selected: !!inLibrary,
         })}
         {renderRoundButton({
           icon: liked ? 'favorite' : 'favorite-border',
@@ -1885,12 +1899,11 @@ const ChapterInfoScreen = ({ route }) => {
               : t('screen_work_toast_download_unavailable', { format: format.toUpperCase() }),
         });
       } else {
+        const { text, detail } = errorText(err, t);
         Toast.show({
           type: 'error',
           text1: t('screen_work_toast_download_failed'),
-          text2: err?.status
-            ? t('screen_work_toast_download_failed_sub', { statusCode: err.status })
-            : err?.message,
+          text2: [text, detail].filter(Boolean).join('\n'),
         });
       }
     } finally {

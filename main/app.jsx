@@ -71,6 +71,7 @@ import {
 } from 'react-native-safe-area-context';
 import SystemNavigationBar from 'react-native-system-navigation-bar';
 import { setup } from './web/updater';
+import { newChapterPlace } from './utils/newChapterPlace';
 import { onNotificationTap } from './utils/notificationTaps';
 import { finishOnboarding, getJsonSettings } from './storage/jsonSettings';
 import { UpdateDAO } from './storage/dao/UpdateDAO';
@@ -83,7 +84,7 @@ import WebviewFetcher from './web/WebviewFetcher';
 import WholeWorkHost from './screens/translation/WholeWorkHost';
 import MainOnboardScreen from './onboard/MainOnboardScreen';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
-import './storage/LanguageManager';
+import { showSavedLanguage } from './storage/LanguageManager';
 import { useTranslation } from 'react-i18next';
 import {
   createNavigationContainerRef,
@@ -771,8 +772,7 @@ const App = () => {
   const followTap = useRef(null);
   followTap.current = ({ id, data }) => {
     if (data?.action === 'OPEN_WORK') {
-      // The page takes the place of the chapter in the list, not its number.
-      navigation.push('Work', { ...screenProps, workId: data.workId, loadChapter: data.chapterNumber - 1 });
+      navigation.push('Work', { ...screenProps, workId: data.workId, ...newChapterPlace(data) });
     } else if (id === 'updateComplete' || id === 'group_summary') {
       Keyboard.dismiss();
       setIsSideMenuOpen(false);
@@ -906,6 +906,7 @@ const App = () => {
       if (Platform.OS === 'ios') return;
     }
 
+    await showSavedLanguage();
     finishInterruptedLogout();
     // Deletes translation keys left by an earlier install (iOS keeps keychain items
     // after the app is deleted); retried on the first save if it fails here.

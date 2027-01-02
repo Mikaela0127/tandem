@@ -68,13 +68,15 @@ export class LibraryDAO {
       throw new Error('Work ID is required');
     }
 
-    // One that was read before it was added has its place in "Last Read" by that.
-    await this.db.executeSql(
-      `INSERT OR REPLACE INTO library (workId, dateAdded, collection, readIndex)
+    // One that is there by now, as after a second tap, keeps its day and its place in "Last Read", and only its
+    // category can be another one. One that was read before it was added has its place there by that.
+    const [result] = await this.db.executeSql(
+      `INSERT OR IGNORE INTO library (workId, dateAdded, collection, readIndex)
        VALUES (?, ?, ?, COALESCE((SELECT MAX(date) FROM history WHERE workId = ?), 0))`,
       [workId, Date.now(), collection, workId],
     );
-    changed();
+    if (result.rowsAffected > 0) changed();
+    else await this.updateCollection(workId, collection);
   }
 
   async remove(workId) {

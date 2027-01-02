@@ -18,6 +18,7 @@ import {
   deleteCredsPasswd,
   deleteCredsToken,
   deleteLastLogin,
+  dropDoubleSession,
   getCredsToken,
   runAll,
 } from '../../storage/Credentials';
@@ -129,12 +130,6 @@ export async function clearLocalSession({
   await runAll(steps);
 }
 
-// Ends the session on this phone after AO3 has shown it ended: the session token,
-// cookies and last-login time go; a saved password and the username stay.
-export function endLocalSession() {
-  return clearLocalSession({ steps: [deleteCredsToken, deleteLastLogin] });
-}
-
 // From the first step of a logout until nothing of the login can come back, a mark says that it is not
 // finished: the app may end before that, or the keychain refuse. The next start then does the rest. A login
 // that is stored since must not be taken for the old one: the mark goes with it (see keepLogin).
@@ -171,6 +166,14 @@ function inTurn(task) {
   const done = clearing.then(task);
   clearing = done.catch(() => {});
   return done;
+}
+
+// Ends the session on this phone after AO3 has shown it ended: the session token,
+// cookies and last-login time go; a saved password and the username stay. A login that
+// begins meanwhile waits for it. The time goes first: the app counts as logged in by it, and
+// with the token left the page Account asks AO3 again, should the app end in between.
+export function endLocalSession() {
+  return inTurn(() => clearLocalSession({ steps: [deleteLastLogin, deleteCredsToken] }));
 }
 
 /** Once no logout is under way: what is stored then is what is left. */
@@ -230,7 +233,11 @@ let loginTried = false;
  */
 export const finishInterruptedLogout = () =>
   loginTried ? clearing : (atStart ??= inTurn(async () => {
-    if (!(await AsyncStorage.getItem(UNFINISHED_LOGOUT_KEY))) return;
+    if (!(await AsyncStorage.getItem(UNFINISHED_LOGOUT_KEY))) {
+      // Here, as the library update can start without the app's screen.
+      await dropDoubleSession();
+      return;
+    }
     await clearHere({
       clearLocal: async () => {
         // macOS would ask the reader at every step. After a no to this one the rest waits for the next start.

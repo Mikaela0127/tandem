@@ -360,12 +360,13 @@ export const POSITION_SCRIPT_BODY = `
       if (window.innerHeight === tdmHeight) return;
       tdmHeight = window.innerHeight;
       // At the end of the chapter the page goes with the window, before this event or after it: no move of the reader's.
-      if (tdmHeld && tdmHeld.progress >= 1 && window.scrollY >= tdmMaxScroll() - 1) {
-        tdmKnownAt = Math.min(window.scrollY, tdmMaxScroll() + tdmSheetRoom);
-      }
+      // So it does a little before the end, once the window is so high that the end is there.
+      const end = tdmMaxScroll();
+      const along = !!tdmHeld && (tdmHeld.progress >= 1 || tdmKnownAt >= end - 1) && window.scrollY >= end - 1;
+      if (along) tdmKnownAt = Math.min(window.scrollY, end + tdmSheetRoom);
       if (tdmHolding || !tdmHeld || tdmHeld.progress <= 0 || tdmHeld.progress >= 1) return;
-      // Growing at the end of the chapter scrolls the page too: only a fling of the reader's.
-      if (tdmReaderMoved && tdmFlinging()) return;
+      // A key or the wheel can have been used before, and have found nothing to scroll.
+      if (!along && tdmReaderMoved && tdmFlinging()) return;
       tdmPutBack();
     }
     window.addEventListener('resize', tdmWidthChanged);

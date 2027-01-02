@@ -28,7 +28,8 @@ jest.mock('react-native-vector-icons/MaterialIcons', () => 'Icon');
 jest.mock('react-i18next', () => ({
   useTranslation: () => ({ t: (key, values) => [key, ...Object.values(values ?? {})].join(' ') }),
 }));
-jest.mock('@react-navigation/native', () => ({ useNavigation: () => ({}) }));
+const mockPush = jest.fn();
+jest.mock('@react-navigation/native', () => ({ useNavigation: () => ({ push: mockPush }) }));
 jest.mock('../../main/components/Update/UpdateBookCard', () => 'Card');
 jest.mock('../../main/components/app/SidebarButton', () => 'SidebarButton');
 jest.mock('../../main/components/common/DayGroup', () => ({ children }) => children);
@@ -109,5 +110,25 @@ test('an entry whose chapter gets another id leads to that one', async () => {
   expect(shown()).toBe(51);
   // Now it has no entry left that waits for this.
   expect(mockHeard.chapters_named).toBeUndefined();
+  act(() => tree.unmount());
+});
+
+// Its number is from the day of the check, and the author can have moved chapters since.
+test.each([
+  ['a chapter with an id', 71, { url: 'https://archiveofourown.org/works/5/chapters/71' }],
+  ["one that AO3's index did not have yet", '5_3', { loadChapter: 2 }],
+  ['the only chapter of a work', -5, { loadChapter: 2 }],
+])('an entry opens its chapter: %s', async (_, chapterID, opens) => {
+  const updateDAO = { getAll: async () => [{ id: 1, workId: '5', chapterID, chapterNumber: 3, date: 1 }] };
+  const workDAO = { get: async () => ({ id: '5', chapters: [] }) };
+  let tree;
+  await act(async () => {
+    tree = create(<UpdateScreen currentTheme={{}} updateDAO={updateDAO} workDAO={workDAO} />, { createNodeMock: () => ({}) });
+  });
+  mockPush.mockClear();
+  await act(async () => tree.root.findByType('Card').props.onPress());
+  expect(mockPush.mock.calls).toEqual([['Work', expect.objectContaining({ workId: '5', ...opens })]]);
+  const { url, loadChapter } = mockPush.mock.calls[0][1];
+  expect({ url, loadChapter }).toEqual({ url: undefined, loadChapter: undefined, ...opens });
   act(() => tree.unmount());
 });

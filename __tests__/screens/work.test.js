@@ -8,6 +8,7 @@ import { useTagTranslations } from '../../main/screens/translation/tagTranslatio
 import { useWholeWork } from '../../main/screens/translation/WholeWorkPanel';
 import { ProgressDAO } from '../../main/storage/dao/ProgressDAO';
 import { database } from '../../main/storage/DatabaseManager';
+import { newChapterPlace } from '../../main/utils/newChapterPlace';
 import { RateLimitedError } from '../../main/web/ao3Pace';
 import { Ao3Refusal } from '../../main/web/other/ao3Answer';
 import sendKudo from '../../main/web/other/kudoRequest';
@@ -474,6 +475,88 @@ test('"Delete all" asks first, and also takes back the ones that failed and woul
   expect(mockForgetAll.mock.calls).toEqual([[1], [2], [3]]);
 });
 
+describe('"Add to library" that is tapped before the library has answered', () => {
+  const stored = jest.requireMock('../../main/storage/categories');
+  const { libraryDAO } = params;
+  let look;
+  let names;
+  const visitWith = async given => {
+    act(() => tree.unmount());
+    names = given;
+    stored.loadCategories = async () => names;
+    params.libraryDAO = {
+      isInLibrary: () => new Promise((resolve, reject) => { look = { resolve, reject }; }),
+      add: jest.fn(async () => {}),
+    };
+    await visit();
+  };
+  const tap = () => act(async () => { button('Add to Library').props.onPress(); });
+  const added = () => params.libraryDAO.add.mock.calls;
+  const chooser = () => tree.root.findByType('CategorySelectionModal').props;
+  afterEach(() => {
+    params.libraryDAO = libraryDAO;
+    stored.loadCategories = async () => ['Default'];
+  });
+
+  test('leaves a work alone that turns out to be there', async () => {
+    await visitWith(['Default']);
+    await tap();
+    await act(async () => look.resolve(true));
+    expect(added()).toEqual([]);
+    expect(Toast.show).not.toHaveBeenCalled();
+    expect(button('In Library').props.accessibilityState.selected).toBe(true);
+  });
+
+  test('is done as soon as it says that the work is not there', async () => {
+    await visitWith(['Default']);
+    await tap();
+    expect(added()).toEqual([]);
+    await act(async () => look.resolve(false));
+    expect(added()).toEqual([['900002', 'Default']]);
+    expect(Toast.show).toHaveBeenCalledTimes(1);
+    expect(button('In Library')).toBeDefined();
+  });
+
+  test('is tried all the same when the library cannot be read', async () => {
+    jest.spyOn(console, 'error').mockImplementation(() => {});
+    await visitWith(['Default']);
+    await tap();
+    await act(async () => look.reject(new Error('database is locked (code 5)')));
+    expect(added()).toEqual([['900002', 'Default']]);
+  });
+
+  test('is done also when the reader has gone back by then', async () => {
+    await visitWith(['Default']);
+    await tap();
+    mockPages.pop();
+    act(() => tree.unmount());
+    await act(async () => look.resolve(false));
+    expect(added()).toEqual([['900002', 'Default']]);
+    await visit();
+  });
+
+  test('asks for the category, also for one that was made since the page was opened', async () => {
+    await visitWith(['Default']);
+    names = ['Default', 'Winter'];
+    await tap();
+    expect(chooser().visible).toBe(false);
+    await act(async () => look.resolve(false));
+    expect(added()).toEqual([]);
+    expect(chooser()).toMatchObject({ visible: true, categories: ['Default', 'Winter'] });
+    await act(async () => chooser().onSelect('Winter'));
+    expect(added()).toEqual([['900002', 'Winter']]);
+  });
+
+  test('does not ask over another page', async () => {
+    await visitWith(['Default', 'Winter']);
+    await tap();
+    mockPages.push({ name: 'Reader' });
+    await act(async () => look.resolve(false));
+    expect(chooser().visible).toBe(false);
+    expect(added()).toEqual([]);
+  });
+});
+
 describe('the heart', () => {
   const heart = () => tree.root.findAllByType('TouchableOpacity').find(({ props }) => /^(Like|Liked|Sending\.\.\.)$/.test(props.accessibilityLabel));
   const look = () => {
@@ -707,6 +790,20 @@ describe('what takes long to load', () => {
       await openLink(3);
       expect(chapter()).toBe(2);
       expect(mockAsk).not.toHaveBeenCalled();
+    });
+
+    // AO3 itself leads from the address of a work to that of its first chapter.
+    test('that is the first one leads to the page of the work', async () => {
+      await openLink(1);
+      expect(pages()).toEqual(['Main', 'Work']);
+      expect(mockFetchChapter).not.toHaveBeenCalled();
+    });
+
+    test('opens that one, too, where it is told of as new', async () => {
+      await openWith(newChapterPlace({ workId: '900002', chapterID: 1, chapterNumber: 1 }));
+      expect(pages()).toEqual(['Main', 'Work', 'Reader']);
+      expect(chapter()).toBe(0);
+      expect(mockPages.at(-1).params.initialChapterData).toMatchObject({ chapterId: 1, hasPreviousChapter: false, hasNextChapter: true });
     });
 
     test('of a work that has only just come asks no second time', async () => {

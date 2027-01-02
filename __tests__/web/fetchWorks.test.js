@@ -8,6 +8,7 @@ import { fetchWorkFromWorkID } from '../../main/web/worksScreen/fetchWork';
 import getUrl from '../../main/web/requestManager';
 import { fourSquareSymbols } from '../../main/utils/fourSquare';
 
+jest.mock('react-native', () => ({ Platform: { OS: 'android' } }));
 jest.mock('../../main/web/requestManager', () => ({ __esModule: true, default: jest.fn() }));
 jest.mock('../../main/web/pacedFetch', () => ({}));
 jest.mock('../../main/utils/currentSearch', () => ({}));

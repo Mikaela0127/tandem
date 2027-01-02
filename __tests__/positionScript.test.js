@@ -449,6 +449,45 @@ describe('a change of the page width', () => {
     expect(api.tdmReportedPosition()).toMatchObject({ progress: 1, moved: false });
     jest.useRealTimers();
   });
+
+  test.each([['before', true], ['after', false]])('nor a little before the end, and the place comes back with the lower window (the page goes along %s the event)', (_name, before) => {
+    jest.useFakeTimers();
+    const { win, api } = load(paragraphs(20), { scrollY: 1680 });
+    const goTo = (_x, y) => { win.scrollY = Math.min(y, 2000 - win.innerHeight); };
+    win.scrollTo = goTo;
+    const { anchor } = api.tdmReportedPosition();
+    win.listeners.wheel();
+    for (let height = 310; height <= 600; height += 10) {
+      win.innerHeight = height;
+      if (before) goTo(0, win.scrollY); // what the browser does
+      win.listeners.resize();
+      goTo(0, win.scrollY);
+      api.tdmScrolling();
+      jest.advanceTimersByTime(16);
+    }
+    expect(api.tdmReportedPosition()).toMatchObject({ progress: 1, moved: false });
+    win.innerHeight = 300;
+    win.listeners.resize();
+    expect(api.tdmReportedPosition()).toMatchObject({ anchor, moved: false });
+    expect(Math.abs(win.scrollY - 1680)).toBeLessThan(2);
+    jest.useRealTimers();
+  });
+
+  test('but a fling to the end is one, also in a window that gets higher meanwhile', () => {
+    jest.useFakeTimers();
+    const { win, api } = load(paragraphs(20), { scrollY: 1000 });
+    api.tdmReportedPosition();
+    win.listeners.wheel();
+    for (let height = 310; height <= 600; height += 10) {
+      win.innerHeight = height;
+      win.scrollY = Math.min(win.scrollY + 40, 2000 - height);
+      win.listeners.resize();
+      api.tdmScrolling();
+      jest.advanceTimersByTime(16);
+    }
+    expect(api.tdmReportedPosition()).toMatchObject({ progress: 1, moved: true });
+    jest.useRealTimers();
+  });
 });
 
 describe('a change of the text on an open page', () => {

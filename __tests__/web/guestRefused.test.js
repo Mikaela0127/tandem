@@ -33,6 +33,7 @@ jest.mock('../../main/downloads/DownloadManager', () => ({ processQueue: () => {
 jest.mock('../../main/web/WebviewFetcher', () => ({ fetchViaWebView: async url => mockPhone.ao3.webView(url) }));
 jest.mock('../../main/storage/Credentials', () => ({
   getLastLogin: async () => new Date().toISOString(),
+  getUsername: async () => 'reader',
   setLastLogin: async () => {},
   setCredsToken: async () => {},
 }));

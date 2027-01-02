@@ -219,6 +219,50 @@ test.each([
   console.error.mockRestore();
 });
 
+// The dialog of a card is there from the start of its list, and the reader makes a category meanwhile.
+describe('the categories are read again when the dialog opens, and "Add" waits for them', () => {
+  const props = () => ({
+    onClose,
+    work: { id: '7', title: 'A Title' },
+    theme: {},
+    libraryDAO: { isInLibrary: async () => false, add: jest.fn(async () => {}) },
+    workDAO: { get: async () => ({ id: '7' }) },
+  });
+  const press = dialog =>
+    act(async () =>
+      dialog.root
+        .findAllByType('TouchableOpacity')
+        .find(b => b.findAllByProps({ children: 'component_quick_actions_button_library_add' }).length)
+        .props.onPress(),
+    );
+  let reads;
+  beforeEach(() => {
+    reads = [];
+    AsyncStorage.getItem = () => new Promise(resolve => { reads.push(names => resolve(JSON.stringify(names))); });
+  });
+  const answer = (read, names) => act(async () => read(names));
+
+  test.each([[false], [true]])('the only one there was before does not take the work (its answer comes late: %s)', async isLate => {
+    const given = props();
+    let dialog;
+    await act(async () => { dialog = create(<QuickActionsModal {...given} isOpen={false} />); });
+    const [before] = reads.splice(0);
+    if (!isLate) await answer(before, ['Default']);
+    await act(async () => dialog.update(<QuickActionsModal {...given} isOpen />));
+    const [now] = reads.splice(0);
+    if (isLate) await answer(before, ['Default']);
+    await press(dialog);
+    expect(given.libraryDAO.add).not.toHaveBeenCalled();
+    await answer(now, ['Default', 'Winter']);
+    expect(given.libraryDAO.add).not.toHaveBeenCalled();
+    const chooser = dialog.root.findByType('CategorySelectionModal').props;
+    expect(chooser).toMatchObject({ visible: true, categories: ['Default', 'Winter'] });
+    await act(async () => chooser.onSelect('Winter'));
+    expect(given.libraryDAO.add.mock.calls).toEqual([['7', 'Winter']]);
+    act(() => dialog.unmount());
+  });
+});
+
 test('offers "Remove" at once for a work that it knows to be there, while it looks again', async () => {
   let look = async () => true;
   const props = { onClose, work: { id: '7', title: 'A Title' }, theme: {}, libraryDAO: { isInLibrary: () => look() } };

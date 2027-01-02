@@ -1,5 +1,10 @@
 // The waiting downloads: what is done with them, one after the other, and what goes wrong there.
-jest.mock('react-native', () => ({ Platform: { OS: 'android' }, DeviceEventEmitter: { emit: jest.fn() } }));
+jest.mock('react-native', () => ({
+  Platform: { OS: 'android' },
+  DeviceEventEmitter: { emit: jest.fn() },
+  Dimensions: { get: () => ({ width: 411, height: 914 }) },
+  PixelRatio: { getFontScale: () => 1 },
+}));
 jest.mock('@react-native-async-storage/async-storage', () =>
   require('@react-native-async-storage/async-storage/jest/async-storage-mock'),
 );
@@ -10,6 +15,8 @@ jest.mock('react-native-notify-kit', () => ({
   AndroidImportance: {},
 }));
 jest.mock('../../main/web/worksScreen/fetchChapter', () => ({ fetchChapter: jest.fn() }));
+// For the test that reads a page.
+jest.mock('../../main/web/requestManager', () => ({ __esModule: true, default: jest.fn() }));
 
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { DeviceEventEmitter } from 'react-native';
@@ -21,6 +28,7 @@ import { deleteAllDownloads, deleteDownloaded, downloadChapter, getDownloaded, i
 import { addToDownloadQueue, getDownloadQueue, renameDownload } from '../../main/downloads/DownloadQueue';
 import { forgetNames, nameOnly } from '../../main/storage/chapterIds';
 import { RateLimitedError } from '../../main/web/ao3Pace';
+import getUrl from '../../main/web/requestManager';
 import { fetchChapter } from '../../main/web/worksScreen/fetchChapter';
 
 const item = (workId, chapterId) => ({ workId, chapterId });
@@ -250,6 +258,28 @@ test.each([
   // Nothing would change at the next try, until the reader asks for it.
   await processQueue();
   expect(fetchChapter).toHaveBeenCalledTimes(2);
+});
+
+// With status 200, until the reader has signed in to it.
+test('behind the page of a Wi-Fi network the chapters wait, as without a network, and come with the next run', async () => {
+  const waiting = [71, 72, 73, 74, 75, 76, 77];
+  await addToDownloadQueue(waiting.map(id => item('7', id)));
+  fetchChapter.mockImplementation(jest.requireActual('../../main/web/worksScreen/fetchChapter').fetchChapter);
+  getUrl.mockResolvedValue('<html><body><div id="main"><h1>Welcome</h1><a href="/accept">Go online</a></div></body></html>');
+  await processQueue();
+  // Each run has an end, and asks no more often than without a network.
+  expect(getUrl).toHaveBeenCalledTimes(5);
+  expect(await getDownloadQueue()).toEqual([]);
+  expect((await failed()).map(({ waits }) => waits)).toEqual(waiting.map(() => true));
+  getUrl.mockClear();
+  await processQueue();
+  expect(getUrl).toHaveBeenCalledTimes(5);
+  expect(await failed()).toHaveLength(7);
+
+  getUrl.mockImplementation(async url => `<html><body><a href="/users/login">Log In</a><div id="workskin"><p>${url}</p></div></body></html>`);
+  await processQueue();
+  expect(await failed()).toEqual([]);
+  for (const id of waiting) expect((await getDownloaded('7', id))[0]).toContain(`/works/7/chapters/${id}`);
 });
 
 test('chapters that are gone do not stop the others: AO3 has answered', async () => {

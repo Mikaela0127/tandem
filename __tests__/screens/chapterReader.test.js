@@ -210,6 +210,7 @@ describe('the place in a chapter', () => {
     let tellAll;
     let grow;
     let underWay = false; // the line that says so stands under a paragraph
+    let observer; // ResizeObserver, where the web view has one
     const load = async (place, at, touch, { height = 4000, ...props } = {}) => {
       await open(place, props);
       const element = () => ({ style: { setProperty() {} }, setAttribute() {}, appendChild() {}, addEventListener() {}, classList: { toggle() {} } });
@@ -234,6 +235,7 @@ describe('the place in a chapter', () => {
         addEventListener,
         getSelection: () => null,
         scrollTo: (_x, y) => { page.scrollY = y; },
+        ResizeObserver: observer,
         ReactNativeWebView: { postMessage: data => told.push(data) },
       };
       // eslint-disable-next-line no-new-func -- the page's script is source text
@@ -267,7 +269,11 @@ describe('the place in a chapter', () => {
       }
       return page.scrollY;
     };
-    afterEach(() => inject.mockReset());
+    afterEach(() => {
+      inject.mockReset();
+      underWay = false;
+      observer = undefined;
+    });
     const SAVED = { progress: 0.6, anchor: { seg: 20, offset: 0.5 } };
 
     test.each([['a few pixels', 3], ['but not as far as the place', 1200]])('the page goes there still: %s', async (_name, at) => {
@@ -349,6 +355,53 @@ describe('the place in a chapter', () => {
       await say('scroll', HALF);
       await say('swipeEnd', { next: true, distance: 200 });
       expect(dao.set.mock.calls).toEqual([['7', 1, HALF.progress, HALF.anchor]]);
+    });
+
+    // Nobody has scrolled: the page has never told where it stands.
+    test('one that is longer than the window in larger text is not read by going on, but in smaller text it is again', async () => {
+      await fits();
+      await longer();
+      await tellAll();
+      grow(1400);
+      await longer();
+      await tellAll();
+      await say('swipeEnd', { next: true, distance: 200 });
+      expect(dao.set).not.toHaveBeenCalled();
+      grow(640);
+      await longer();
+      await tellAll();
+      await say('swipeEnd', { next: true, distance: 200 });
+      expect(dao.set.mock.calls).toEqual([['7', 1, 1, { seg: 0, offset: 0 }]]);
+    });
+
+    test('which the page sees at once where the web view tells it that its text has grown', async () => {
+      let grown;
+      observer = class { constructor(listener) { grown = listener; } observe() {} };
+      await fits();
+      await longer();
+      await tellAll();
+      grow(1400);
+      grown();
+      await tellAll();
+      await say('swipeEnd', { next: true, distance: 200 });
+      expect(dao.set).not.toHaveBeenCalled();
+      // A chapter that fits is still one where somebody has to stay.
+      grow(640);
+      grown();
+      await tellAll();
+      await say('swipeEnd', { next: true, distance: 200 });
+      expect(dao.set).not.toHaveBeenCalled();
+    });
+
+    test('a translation on its way takes nothing from one that has been read', async () => {
+      await fits();
+      await longer();
+      await tellAll();
+      underWay = true;
+      await longer();
+      await tellAll();
+      await say('swipeEnd', { next: true, distance: 200 });
+      expect(dao.set.mock.calls).toEqual([['7', 1, 1, { seg: 0, offset: 0 }]]);
     });
 
     test('a finger that scrolls does', async () => {

@@ -1329,3 +1329,15 @@ test('no text holds the reader up', () => {
   authorWish({ summary: `перевод моих ${`${'либо-'.repeat(7)}либо `.repeat(3)}. `.repeat(60) });
   expect(Date.now() - started).toBeLessThan(8000);
 });
+
+// 5,000 characters of some of these rows cost 0.7 s in Hermes on a Mac, and twice as many four times that.
+test.each(['a ', 'an ', 'any ', '. ', '.', '!', '…'])('no row of the same takes time by the square of its length: %j', row => {
+  const started = Date.now();
+  expect(authorWish({ summary: `translate ${row.repeat(30000)}a` })).toBeNull();
+  expect(Date.now() - started).toBeLessThan(1000);
+});
+
+test('a row of dots or exclamation marks ends a sentence once', () => {
+  expect(authorWish({ summary: 'Thank you!!!... Do not translate this!!! See you...' })).toBe('Do not translate this!!!');
+  expect(authorWish({ summary: 'So...so tired... Do not translate this。Bye' })).toBe('Do not translate this。');
+});

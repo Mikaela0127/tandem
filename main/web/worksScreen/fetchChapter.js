@@ -1,11 +1,12 @@
-import { PixelRatio } from 'react-native';
+import { PixelRatio, Platform } from 'react-native';
 import { pageVariables } from '../../reader/pageTheme';
 import { readerTheme } from '../../reader/papers';
 import { loadedReaderSettings } from '../../reader/readerSettings';
 import { fontWait, pageTypeCss, typeStyles } from '../../reader/typeCss';
 import { getDownloaded, isDownloaded } from '../../downloads/Downloader';
 import { looksSignedIn } from '../account/staleLogin';
-import getUrl from '../requestManager';
+import { isFromAo3, NotFromAo3Error } from '../pageOfAo3';
+import getUrl, { isLoggedIn } from '../requestManager';
 import { hidesCreatorStyles, noteCreatorStyles } from './creatorStyles';
 import { fetchChapters } from './fetchChapters';
 import { readOnce } from './readOnce';
@@ -39,7 +40,10 @@ export async function fetchChapter(workId, chapterId, noWebview = false, signal)
     };
     const html = await getUrl(url, noWebview, { bulk: noWebview, signal, guest });
     if (!noWebview) await noteCreatorStyles(html);
-    return read(html);
+    const page = read(html);
+    const isOther = !isFromAo3(html) && !(page && pickChapterBody(page));
+    if (isOther) throw new NotFromAo3Error(`No chapter text for work ${workId}`);
+    return page;
   };
 
   // A one-shot has no chapter id: fetchWork gives its chapter the negated work id.
@@ -50,9 +54,20 @@ export async function fetchChapter(workId, chapterId, noWebview = false, signal)
     doc = await load(isOnly ? null : chapterId);
     menu = idsInMenu(doc);
   } catch (error) {
-    // All of a work that has grown since can take longer than ky waits, at each try: its index names the chapters.
-    if (!isOnly || !noWebview || error?.name !== 'TimeoutError') throw error;
-    menu = (await fetchChapters(workId, true, () => true, signal)).map(({ id }) => id);
+    if (error?.name !== 'TimeoutError') throw error;
+    if (!isOnly) {
+      // For a chapter that is gone AO3 leads to the address of the work, and there an account that sees whole works is
+      // given all of it, at each try; on iOS the cookies come along after a guest, too (requestManager.js). The index
+      // tells whether it is gone. It is the reader's: one for guests can be older.
+      const canBeWhole = noWebview && (Platform.OS === 'ios' || error.request?.credentials === 'include');
+      if (!canBeWhole || !(await isLoggedIn())) throw error;
+      const index = await fetchChapters(workId, noWebview, null, signal);
+      if (index.some(({ id }) => id === Number(chapterId))) throw error;
+      return null;
+    }
+    // All of a work that has grown since can take longer than ky waits, at each try: its index names the chapters. The
+    // reader, too, is given all of it with an account that sees whole works.
+    menu = (await fetchChapters(workId, noWebview, noWebview ? () => true : null, signal)).map(({ id }) => id);
   }
 
   // The work can have more chapters by now, and its own page shows the first one, or all of them to an account that

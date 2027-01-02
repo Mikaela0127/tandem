@@ -1,6 +1,7 @@
+import { Platform } from 'react-native';
 import { looksSignedIn } from '../account/staleLogin';
 import { noteReadersOf } from '../memberWorks';
-import getUrl from '../requestManager';
+import getUrl, { isLoggedIn } from '../requestManager';
 import { readIndex } from './fetchChapters';
 
 // The library update asks for the page of a work without the reader's session where it can (requestManager.js).
@@ -54,11 +55,15 @@ export async function fetchWorkQuietly(workId, stored, read, isOvertaken) {
 
   // The index with the session: no visit.
   const readersIndex = async () => readIndex(await getUrl(`${WORKS}/${workId}/navigate?view_adult=true`, true), workId);
-  // To an account that sees whole works AO3 gives all of the work at `url`, and a long one does not come in time.
+  // To an account that sees whole works AO3 gives all of the work at `url`, and a long one does not come in time. From a
+  // chapter that is gone it leads there, on iOS as the reader (requestManager.js). If that one is not gone, it was slow.
   const orFirstChapter = async error => {
-    if (error?.name !== 'TimeoutError' || error.request?.url !== url) throw error;
-    const [begins] = await readersIndex();
-    if (!begins) throw error;
+    const asked = error?.request?.url;
+    const isLed = Platform.OS === 'ios' && asked?.startsWith(`${WORKS}/${workId}/chapters/`);
+    if (error?.name !== 'TimeoutError' || (asked !== url && !(isLed && (await isLoggedIn())))) throw error;
+    const index = await readersIndex();
+    const [begins] = index;
+    if (!begins || (asked !== url && index.some(({ id }) => id === first))) throw error;
     const page = await getUrl(`${WORKS}/${workId}/chapters/${begins.id}?view_adult=true`, true);
     // The page that did not come would have told who may read the work (requestManager.js).
     await noteReadersOf(workId, page);

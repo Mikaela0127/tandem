@@ -50,26 +50,37 @@ const QuickActionsModal = ({
   const { t } = useTranslation();
   const dialogInsets = useDialogInsets();
 
-  // Both again each time it opens: they may have changed since.
+  // Both again each time it opens: they may have changed since. "Add" waits for the new answers, and one to an
+  // earlier question counts no more.
   useEffect(() => {
-    loadCategories().then(setCategories);
-    if (isOpen) setShowCategoryModal(false);
+    let latest = true;
+    if (isOpen) {
+      setCategories(null);
+      setShowCategoryModal(false);
+    }
+    loadCategories().then(names => latest && setCategories(names));
+    return () => {
+      latest = false;
+    };
   }, [isOpen]);
 
   useEffect(() => {
+    let latest = true;
     const checkLibraryStatus = async () => {
       try {
         const isInLib = await libraryDAO.isInLibrary(work.id);
-        setInLibrary(isInLib);
+        if (latest) setInLibrary(isInLib);
       } catch (error) {
         console.error('Error checking library status:', forLog(error));
         // "Add" can be tried all the same, and says so if it fails.
-        setInLibrary(before => before ?? false);
+        if (latest) setInLibrary(before => before ?? false);
       }
     };
-    // A work that was not there may be by now: "Add" waits for the answer again.
     if (isOpen) setInLibrary(before => before || null);
     checkLibraryStatus();
+    return () => {
+      latest = false;
+    };
   }, [libraryDAO, work, isOpen]);
 
   const showCategorySelection = async (action = 'add') => {

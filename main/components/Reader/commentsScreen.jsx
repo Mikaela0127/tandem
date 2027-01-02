@@ -18,6 +18,7 @@ import Icon from 'react-native-vector-icons/MaterialIcons';
 import { useTranslation } from 'react-i18next';
 import { useNavigation } from '@react-navigation/native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { errorText } from '../../utils/errorText';
 import { column, IS_ANDROID_TABLET, IS_TABLET } from '../../utils/tablet';
 import { hairline, radius } from '../../utils/tokens';
 import { useTextScale } from '../../utils/windowSize';
@@ -297,6 +298,7 @@ export const CommentsScreen = ({
     </TouchableOpacity>
   );
 
+  const { text: errorMessage, detail: errorDetail } = errorText(error, t);
   const renderError = () => (
     <View key={textScale} style={styles.centerContainer}>
       <View
@@ -313,8 +315,11 @@ export const CommentsScreen = ({
           {t('component_comments_error')}
         </Text>
         <Text style={[styles.errorMessage, { color: currentTheme.secondaryTextColor }]}>
-          {error.message}
+          {errorMessage}
         </Text>
+        {errorDetail ? (
+          <Text style={[styles.errorDetail, { color: currentTheme.secondaryTextColor }]}>{errorDetail}</Text>
+        ) : null}
         <TouchableOpacity
           style={[styles.retryButton, { backgroundColor: currentTheme.accentFill }]}
           onPress={retry}
@@ -473,6 +478,11 @@ const styles = StyleSheet.create({
   },
   errorMessage: {
     fontSize: 14,
+    textAlign: 'center',
+    marginBottom: 8,
+  },
+  errorDetail: {
+    fontSize: 12,
     textAlign: 'center',
     marginBottom: 8,
   },

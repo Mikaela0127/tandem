@@ -63,6 +63,12 @@ export const looksSignedOut = html =>
   !looksSignedIn(html) &&
   /(href|action)="\/users\/login\b/.test(html);
 
+// AO3 says itself that nobody is logged in. This class is on the body of every page that it makes for a guest
+// (layouts/application.html.erb, layouts/session.html.erb), above all that an author can write. Its error pages, which are
+// the same for everyone, have none, and a network's own login page has not either, though it can have such a link.
+export const saysLoggedOut = html =>
+  looksSignedOut(html) && /<body\b[^>]*\sclass="logged-out"/.test(html);
+
 // Returns note(html): when AO3 served a signed-in page, the stored time moves up
 // to now (AO3 has just renewed the session). At most once per intervalMs, and
 // only while a login is stored: a page seen after logging out renews nothing.

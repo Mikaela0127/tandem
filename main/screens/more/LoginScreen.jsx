@@ -11,7 +11,7 @@ import {
 } from 'react-native';
 import Modal from '../../components/common/AppModal';
 import Icon from 'react-native-vector-icons/MaterialIcons';
-import login, { keepLogin, validateCookie } from '../../web/account/login';
+import login, { endLoginWithoutToken, keepLogin, validateCookie } from '../../web/account/login';
 import { logout, logoutDone } from '../../web/account/logout';
 import {
   deleteCredsPasswd,
@@ -83,8 +83,9 @@ const LoginScreen = ({ route }) => {
     try {
       // Only AO3 saying so ends the login shown here, not a page that tells nothing.
       if (loggedIn) loggedIn = (await validateCookie(storedToken)) !== false;
+      else await endLoginWithoutToken();
     } catch (error) {
-      // No answer (offline, a pause AO3 asked for): the login stored here still stands.
+      // No answer (offline, a pause AO3 asked for, a keychain that refuses): the login stored here still stands.
       console.error('Token validation error:', forLog(error));
     }
     setIsLoggedIn(loggedIn);

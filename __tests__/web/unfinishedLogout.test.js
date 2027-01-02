@@ -57,7 +57,11 @@ jest.mock('../../main/storage/keychain', () => {
 jest.mock('@react-native-cookies/cookies', () => ({
   __esModule: true,
   default: {
-    set: async (_url, { value }) => void mockDevice.cookies.add(`${value} session`),
+    // One without a value takes a cookie away that this phone does not have.
+    setFromResponse: async (_url, line) => {
+      const value = /=([^;]*)/.exec(line)[1];
+      if (value) mockDevice.cookies.add(`${value} session`);
+    },
     clearAll: async () => {
       if (mockJar === 'refuses') throw new Error('cookies');
       mockDevice.cookies.clear();

@@ -108,6 +108,37 @@ test('a typed tag gets the straight apostrophe, and a chosen one keeps its own',
   expect(additionalTags.map(({ name }) => name)).toEqual(['Don’t', "Howl's"]);
 });
 
+// As the forms were stored until typed tags got the straight sign: in saved searches, and as a tablet's last search.
+describe('a stored tag with a curly apostrophe', () => {
+  const typed = name => ({ id: `custom-${name}`, name });
+  const picked = name => ({ id: name, name });
+
+  test.each(['fandoms', 'characters', 'relationships', 'excludedFandoms', 'excludedCharacters', 'excludedRelationships'])(
+    'gets the straight one where it can only have been typed: %s',
+    field => {
+      const stored = { [field]: [typed('The Fool’s Errand'), typed('the fool\'s errand'), picked('Howl’s')] };
+      const before = JSON.stringify(stored);
+      const form = normalizeForm(stored);
+      // One of each name, and one that was picked has AO3's own.
+      expect(form[field]).toEqual([typed("The Fool's Errand"), picked('Howl’s')]);
+      expect(normalizeForm(form)).toEqual(form);
+      expect(Object.values(toSearch(stored).filters)).toContain("The Fool's Errand,Howl’s");
+      // The saved search itself stays as it is.
+      expect(JSON.stringify(stored)).toBe(before);
+    },
+  );
+
+  // The tags of a work's own page are kept there in the same way, with the sign they have on AO3.
+  test.each(['additionalTags', 'excludedAdditionalTags'])('stays where it can be from a work: %s', field => {
+    expect(normalizeForm({ [field]: [typed('Don’t')] })[field]).toEqual([typed('Don’t')]);
+  });
+
+  test('changes nothing in the words of the reader', () => {
+    const words = { anyField: 'don’t', title: 'Howl’s', creator: 'O’Hara', typed: 'Howl’s' };
+    expect(normalizeForm({ ...words, fandoms: [typed('Howl’s')] })).toMatchObject(words);
+  });
+});
+
 // AO3 refuses a search with a single one. The search page asks while the words are being typed.
 test('a quotation mark waits for the other one', () => {
   const asked = anyField => toSearch({ anyField }).filters['work_search[query]'];

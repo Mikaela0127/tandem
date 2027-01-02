@@ -267,7 +267,8 @@ export interface TagTranslator {
   ): Promise<TagTranslations>;
   // Drops translations held in memory, after the reader deleted the stored ones, and
   // the declined tags (kept ones included): every tag may be asked for again.
-  forget(): void;
+  // Done once the kept ones are replaced.
+  forget(): Promise<void>;
   // Texts that failed may be asked for again at once: the reader asked by hand.
   retryFailed(): void;
 }
@@ -888,7 +889,7 @@ export function createTagTranslator(deps: TagTranslatorDeps): TagTranslator {
     return result;
   }
 
-  function forget(): void {
+  function forget(): Promise<void> {
     generation += 1;
     memory.clear();
     failedAt.clear();
@@ -896,6 +897,7 @@ export function createTagTranslator(deps: TagTranslatorDeps): TagTranslator {
     // The kept list is replaced by the empty one: nothing older is to be read.
     declinedLoad = Promise.resolve();
     saveDeclined();
+    return declinedSave;
   }
 
   function retryFailed(): void {

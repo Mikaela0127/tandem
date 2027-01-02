@@ -124,6 +124,9 @@ function serial<T>(fn: () => Promise<T>): Promise<T> {
   return next;
 }
 
+/** For a restore, which brings settings of its own: a change under way would put the old ones back. */
+export const betweenPrefsChanges = <T>(run: () => Promise<T>): Promise<T> => serial(run);
+
 export function loadReaderPrefs(): Promise<ReaderPrefs> {
   return serial(async () => parseReaderPrefs(await AsyncStorage.getItem(READER_PREFS_KEY)));
 }

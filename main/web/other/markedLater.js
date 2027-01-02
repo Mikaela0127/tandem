@@ -99,6 +99,8 @@ export async function markForLater(work) {
     }).catch(evenAtLimit(address => isPageOf(workId, address)));
 
     if (!response.ok) {
+      // The error is that of the page after the mark: AO3 leads there once the work has it.
+      if (isPageOf(workId, response.url)) return true;
       throw new Error(
         `Failed to mark for later: ${response.status} ${response.statusText}`
       );

@@ -9,7 +9,7 @@ import {
   setLastLogin,
   setUsernameOnly,
 } from '../../main/storage/Credentials';
-import login, { keepLogin, validateCookie } from '../../main/web/account/login';
+import login, { endLoginWithoutToken, keepLogin, validateCookie } from '../../main/web/account/login';
 import { logoutDone } from '../../main/web/account/logout';
 
 global.IS_REACT_ACT_ENVIRONMENT = true;
@@ -45,7 +45,7 @@ jest.mock('../../main/utils/tablet', () => ({ column: null, IS_TABLET: false, ge
 jest.mock('../../main/utils/tokens', () => ({ dialogShadow: {}, hairline: 1, radius: {} }));
 jest.mock('../../main/utils/windowSize', () => ({ useTextScale: () => 1 }));
 jest.mock('../../main/web/account/login', () => ({
-  __esModule: true, default: jest.fn(), keepLogin: jest.fn(async () => {}), validateCookie: jest.fn(),
+  __esModule: true, default: jest.fn(), endLoginWithoutToken: jest.fn(async () => {}), keepLogin: jest.fn(async () => {}), validateCookie: jest.fn(),
 }));
 jest.mock('../../main/web/account/logout', () => ({ logout: jest.fn(), logoutDone: jest.fn(async () => {}) }));
 
@@ -105,6 +105,18 @@ test('a phone whose store cannot be read shows the form, as before', async () =>
   getCredsToken.mockImplementation(refused);
   expect(await shows()).toBe('the form');
   expect(validateCookie).not.toHaveBeenCalled();
+});
+
+test('what is left of a login without a token is ended where there is no login, and the form is shown in any case', async () => {
+  validateCookie.mockImplementation(says(true));
+  getCredsToken.mockImplementation(token);
+  await shows();
+  expect(endLoginWithoutToken).not.toHaveBeenCalled();
+  getCredsToken.mockImplementation(none);
+  expect(await shows()).toBe('the form');
+  expect(endLoginWithoutToken).toHaveBeenCalledTimes(1);
+  endLoginWithoutToken.mockRejectedValueOnce(new Error('refused'));
+  expect(await shows()).toBe('the form');
 });
 
 // AO3 can take its time over a logout, and macOS asks the reader before the rest of one at the start.

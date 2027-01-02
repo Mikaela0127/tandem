@@ -18,6 +18,7 @@ import CategorySelectionModal from '../components/WorkScreen/CategorySelectionMo
 import { getJsonSettings } from '../storage/jsonSettings';
 import { useTranslation } from 'react-i18next';
 import { formatAO3Date } from '../utils/dates';
+import { errorText } from '../utils/errorText';
 import { useNavigation } from '@react-navigation/native';
 import { backdropColor, dialogShadow, hairline, radius } from '../utils/tokens';
 import { useShell } from '../utils/shell';
@@ -269,10 +270,7 @@ const LibraryScreen = ({
     } catch (err) {
       console.error('Error loading works:', forLog(err));
       if (!isLatest()) return;
-      setError({
-        message: err.message || t('screen_library_loading_failed'),
-        details: err.toString()
-      });
+      setError(err);
     } finally {
       if (isLatest()) {
         quietLoad.current = false;
@@ -716,6 +714,7 @@ const LibraryScreen = ({
   }
 
   if (error) {
+    const { text, detail } = errorText(error, t);
     return (
       <View
         key={textScale}
@@ -743,8 +742,19 @@ const LibraryScreen = ({
               IS_TABLET && styles.errorMessageTablet,
             ]}
           >
-            {error.message}
+            {text}
           </Text>
+          {detail ? (
+            <Text
+              style={[
+                styles.errorDetail,
+                { color: currentTheme.secondaryTextColor },
+                IS_TABLET && styles.errorMessageTablet,
+              ]}
+            >
+              {detail}
+            </Text>
+          ) : null}
           <TouchableOpacity
             style={[
               styles.retryButton,
@@ -885,6 +895,11 @@ const styles = StyleSheet.create({
   },
   errorMessage: {
     fontSize: 14,
+    textAlign: 'center',
+    marginBottom: 16,
+  },
+  errorDetail: {
+    fontSize: 12,
     textAlign: 'center',
     marginBottom: 16,
   },

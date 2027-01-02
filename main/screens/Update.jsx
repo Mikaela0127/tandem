@@ -18,6 +18,7 @@ import { useTranslation } from 'react-i18next';
 import { useNavigation } from '@react-navigation/native';
 import { hairline, radius } from '../utils/tokens';
 import { useKeptPlace } from '../utils/keptPlace';
+import { newChapterPlace } from '../utils/newChapterPlace';
 import { useContentWidth, useOwnTitle } from '../utils/shell';
 import { IS_TABLET } from '../utils/tablet';
 import { usePageSides, useWideLayout } from '../utils/wideLayout';
@@ -141,29 +142,7 @@ const UpdateScreen = ({
     return groups;
   };
 
-  const handleUpdatePress = async update => {
-    let loadChapterIndex = null;
-
-    if (update.chapterNumber) {
-      try {
-        const work = await workDAO.get(update.workId);
-
-        if (work && work.chapters) {
-          const targetNum = parseInt(update.chapterNumber);
-          const idx = work.chapters.findIndex(c => c.number === targetNum);
-
-          if (idx !== -1) {
-            loadChapterIndex = idx;
-          } else {
-            loadChapterIndex = targetNum - 1;
-          }
-        }
-      } catch (e) {
-        console.log('Error finding chapter index', forLog(e));
-        loadChapterIndex = update.chapterNumber - 1;
-      }
-    }
-
+  const handleUpdatePress = update => {
     navigation.push('Work', {
       workId: update.workId,
       currentTheme: currentTheme,
@@ -175,7 +154,7 @@ const UpdateScreen = ({
       progressDAO: progressDAO,
       kudoHistoryDAO: kudoHistoryDAO,
       openTagSearch: openTagSearch,
-      loadChapter: loadChapterIndex,
+      ...newChapterPlace(update),
       chapterDAO: chapterDAO,
     });
   };

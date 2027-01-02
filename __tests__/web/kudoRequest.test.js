@@ -92,6 +92,31 @@ describe("where AO3's limit on requests falls", () => {
   });
 });
 
+describe('where AO3 answers with a server error', () => {
+  const failed = (status, url) => {
+    pacedFetch.mockResolvedValue({ ok: false, status, statusText: 'Bad Gateway', url, text: async () => '<div id="main" class="system errors error-502 region"></div>' });
+    return sendKudo('7');
+  };
+
+  // It leads back there only once it has the kudos, or has them already.
+  test('on the page of the work, they are on the work, and whether they are new is not known', async () => {
+    for (const url of [HERE, 'https://archiveofourown.org/works/7#kudos_message']) {
+      for (const status of [500, 502, 503, 520]) expect(await failed(status, url)).toBe('given');
+    }
+    expect(console.error).not.toHaveBeenCalled();
+  });
+
+  test.each([
+    ['on the kudos themselves', 'https://archiveofourown.org/kudos'],
+    ['after it has given up on them', 'https://archiveofourown.org/timeout_error'],
+    ['on the page of a suspended reader', 'https://archiveofourown.org/users/someone'],
+    ['on another work', 'https://archiveofourown.org/works/71'],
+    ['at no address', undefined],
+  ])('%s, they are not given', async (_name, url) => {
+    await expect(failed(502, url)).rejects.toThrow('502');
+  });
+});
+
 test('kudos that were given before are told from new ones', async () => {
   expect(await answered(workPage(ALREADY))).toBe('before');
   expect(await answered(workPage(THANKS))).toBe('sent');

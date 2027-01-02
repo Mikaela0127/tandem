@@ -121,6 +121,33 @@ describe("where AO3's limit on requests falls", () => {
   });
 });
 
+describe('where AO3 answers with a server error', () => {
+  const failed = (status, url) => {
+    pacedFetch.mockReset();
+    pacedFetch
+      .mockResolvedValueOnce({ ok: true, status: 200, text: async () => PAGE })
+      .mockResolvedValueOnce({ ok: false, status, statusText: 'Bad Gateway', url, text: async () => '<div id="main" class="system errors error-502 region"></div>' });
+    return markForLater({ id: 7 });
+  };
+
+  test('on the page after the mark, the work is marked: AO3 has led back to it', async () => {
+    for (const url of [BACK, 'https://archiveofourown.org/works/7']) {
+      for (const status of [500, 502, 503, 520]) expect(await failed(status, url)).toBe(true);
+    }
+    expect(console.error).not.toHaveBeenCalled();
+  });
+
+  test.each([
+    ['on the mark itself', 'https://archiveofourown.org/works/7/mark_for_later'],
+    ['after it has given up on it', 'https://archiveofourown.org/timeout_error'],
+    ['on the page for logging in', 'https://archiveofourown.org/users/login?return_to=%2Fworks%2F7'],
+    ['on another work', 'https://archiveofourown.org/works/71'],
+    ['at no address', undefined],
+  ])('%s, it is not', async (_name, url) => {
+    await expect(failed(502, url)).rejects.toThrow('502');
+  });
+});
+
 describe('a page of the work without the form', () => {
   const without = async page => {
     const error = await answered(answer(ADDED), page).catch(e => e);

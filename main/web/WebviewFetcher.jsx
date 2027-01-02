@@ -1,5 +1,7 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { Pressable, ScrollView, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
+import Icon from 'react-native-vector-icons/MaterialIcons';
+import { initialWindowMetrics, SafeAreaListener } from 'react-native-safe-area-context';
 import Modal from '../components/common/AppModal';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import WebView from 'react-native-webview';
@@ -16,9 +18,10 @@ import { PATIENCE_MS } from './pacedFetch';
 
 const queue = [];
 let triggerNext = null;
+let lastId = 0;
 
 function enqueue(item) {
-  queue.push(item);
+  queue.push({ ...item, id: (lastId += 1), source: { uri: item.url } });
   triggerNext?.();
 }
 
@@ -43,9 +46,17 @@ export class WebViewFetchError extends Error {
 
 // `failed`: the page came with a status Cloudflare uses for its checks. Without a check
 // on it, it is AO3's own error page (overloaded, refused), not the page asked for.
+// The page itself knows best with what status it came (from Android's web view 109 on): what the app has heard can be
+// the status of the page before or after it. `failed` is for the others.
 // A page that is not all there yet gives no answer, nor does the empty one before it.
+// For a status without a page, Android's web view puts one of its own, which has no http address. That its load has
+// ended is told at once, and not again when it is all there.
 export const challengeDetection = failed => `
   (function() {
+    if (/^chrome-error:/.test(document.URL)) {
+      window.ReactNativeWebView.postMessage(JSON.stringify({ type: 'failed' }));
+      return;
+    }
     if (!/^http/.test(document.URL) || document.readyState === 'loading') return;
 
     const isChallenge =
@@ -58,8 +69,10 @@ export const challengeDetection = failed => `
       return;
     }
 
-    if (${Boolean(failed)}) {
-      window.ReactNativeWebView.postMessage(JSON.stringify({ type: 'failed' }));
+    const entry = window.performance && window.performance.getEntriesByType('navigation')[0];
+    const status = entry && entry.responseStatus;
+    if (status ? status >= 400 : ${Boolean(failed)}) {
+      window.ReactNativeWebView.postMessage(JSON.stringify({ type: 'failed', status: status || undefined }));
       return;
     }
 
@@ -81,10 +94,12 @@ export const ACCEPTED_TOS_KEY = 'accepted_tos';
 // `onChallenge` is told whether a bot check is shown, which covers the app.
 export default function WebviewFetcher({ theme, onChallenge }) {
   const { t } = useTranslation();
-  const [source, setSource] = useState(null);
-  const [turn, setTurn] = useState(0);
+  // The request whose web view is there.
+  const [shown, setShown] = useState(null);
   const [visible, setVisible] = useState(false);
   const [showCFWarning, setShowCFWarning] = useState(false);
+  // This is outside the SafeAreaProvider.
+  const [insets, setInsets] = useState(initialWindowMetrics?.insets);
   const webViewRef = useRef(null);
   const currentRef = useRef(null);
   const httpErrorRef = useRef(null);
@@ -97,8 +112,7 @@ export default function WebviewFetcher({ theme, onChallenge }) {
 
   const loadCurrent = () => {
     setVisible(false);
-    setTurn(count => count + 1);
-    setSource({ uri: currentRef.current.url });
+    setShown(currentRef.current);
   };
 
   const processNext = () => {
@@ -134,7 +148,7 @@ export default function WebviewFetcher({ theme, onChallenge }) {
     const item = currentRef.current;
     currentRef.current = null;
     clearTimeout(giveUpRef.current);
-    setSource(null);
+    setShown(null);
     setVisible(false);
     error ? item?.reject(error) : item?.resolve(value);
     setTimeout(processNext, 150);
@@ -164,12 +178,17 @@ export default function WebviewFetcher({ theme, onChallenge }) {
       statusText: nativeEvent.description || String(nativeEvent.statusCode),
       url: nativeEvent.url,
     };
+    currentRef.current.heard = httpErrorRef.current;
   };
 
   // Its page has the keys then, and nothing under it.
-  useKeyCommands([], { active: !!source && visible, blocks: true });
-  // Back leaves the check, and not the page under it. Some pages show the words of the error.
-  useBack(() => settle(null, new Error(t('ao3_block_title'))), !!source && visible);
+  useKeyCommands([], { active: !!shown && visible, blocks: true });
+  // Back and the button leave the check, and not the page under it. Some pages show the words of the error. A second tap
+  // can come when the next request has begun.
+  const leaveCheck = () => {
+    if (currentRef.current?.challenged) settle(null, new Error(t('ao3_block_title')));
+  };
+  useBack(leaveCheck, !!shown && visible);
 
   const onError = ({ nativeEvent }) => {
     settle(null, new WebViewFetchError(
@@ -184,8 +203,6 @@ export default function WebviewFetcher({ theme, onChallenge }) {
   const onPageEnded = () => settle(null, new WebViewFetchError(0, 'The page has ended', currentRef.current?.url));
 
   const onMessage = ({ nativeEvent }) => {
-    // Late, from the page of a request that has ended.
-    if (!currentRef.current) return;
     try {
       const data = JSON.parse(nativeEvent.data);
       if (data.type === 'challenge') {
@@ -206,8 +223,11 @@ export default function WebviewFetcher({ theme, onChallenge }) {
         return;
       }
       if (data.type === 'failed') {
-        const { status, statusText, url } = interimErrorRef.current;
-        settle(null, new WebViewFetchError(status, statusText, url));
+        const { heard, url } = currentRef.current;
+        const error = data.status && heard?.status !== data.status
+          ? { status: data.status, statusText: String(data.status), url }
+          : heard ?? { status: 0, statusText: 'Network error', url };
+        settle(null, new WebViewFetchError(error.status, error.statusText, error.url));
         return;
       }
       if (data.type === 'success') {
@@ -217,10 +237,15 @@ export default function WebviewFetcher({ theme, onChallenge }) {
         settle(data.body, null);
         return;
       }
-      settle(null, new WebViewFetchError(0, data.error ?? 'WebView extraction failed', source?.uri));
+      settle(null, new WebViewFetchError(0, data.error ?? 'WebView extraction failed', currentRef.current.url));
     } catch (e) {
       settle(null, e);
     }
+  };
+
+  // What a web view tells late, when its request has ended, is not for the next one.
+  const ofShown = handler => event => {
+    if (shown === currentRef.current) handler(event);
   };
 
   return (
@@ -246,26 +271,40 @@ export default function WebviewFetcher({ theme, onChallenge }) {
         </View>
       </Modal>
 
-      {source && (
+      {shown && (
         // It covers the app: while it loads unseen its page must stay silent.
         <View
           style={[styles.webviewBase, visible ? [styles.visible, { backgroundColor: theme.backgroundColor }] : styles.hidden]}
           accessibilityViewIsModal={visible}
+          onAccessibilityEscape={leaveCheck}
           {...hiddenFromScreenReader(!visible)}
         >
+          <SafeAreaListener style={StyleSheet.absoluteFill} onChange={metrics => setInsets(metrics.insets)} />
+          {visible && (
+            <View style={[styles.bar, { paddingTop: insets?.top, paddingRight: insets?.right, borderColor: theme.borderColor }]}>
+              <TouchableOpacity
+                style={styles.close}
+                onPress={leaveCheck}
+                accessibilityRole="button"
+                accessibilityLabel={t('general_close')}
+              >
+                <Icon name="close" size={24} color={theme.iconColor} />
+              </TouchableOpacity>
+            </View>
+          )}
           <WebView
             // A new one for each request: the last one can still be there, and its page would be taken for the answer.
-            key={turn}
+            key={shown.id}
             ref={webViewRef}
             // Like the app's own requests, it says that it is on a Mac.
             contentMode={IS_MAC ? 'desktop' : WEB_CONTENT_MODE}
-            source={source}
-            onLoadEnd={onLoadEnd}
-            onHttpError={onHttpError}
-            onError={onError}
-            onRenderProcessGone={onPageEnded}
-            onContentProcessDidTerminate={onPageEnded}
-            onMessage={onMessage}
+            source={shown.source}
+            onLoadEnd={ofShown(onLoadEnd)}
+            onHttpError={ofShown(onHttpError)}
+            onError={ofShown(onError)}
+            onRenderProcessGone={ofShown(onPageEnded)}
+            onContentProcessDidTerminate={ofShown(onPageEnded)}
+            onMessage={ofShown(onMessage)}
             javaScriptEnabled
             domStorageEnabled
             sharedCookiesEnabled
@@ -292,6 +331,18 @@ const styles = StyleSheet.create({
   hidden: {
     opacity: 0,
     pointerEvents: 'none',
+  },
+
+  // Above AO3's page, with the button that leaves it
+  bar: {
+    alignItems: 'flex-end',
+    borderBottomWidth: hairline,
+  },
+  close: {
+    width: 44,
+    height: 44,
+    alignItems: 'center',
+    justifyContent: 'center',
   },
 
   // Modal

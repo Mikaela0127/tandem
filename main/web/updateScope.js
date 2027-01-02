@@ -50,19 +50,43 @@ export function postedBefore(saved, posted) {
 }
 
 /**
- * The new chapters of a work that was saved with `saved` posted ones, as many as there are more by now: { number, id }.
- * `numbers`: those that the stored chapters had before the check, by their ids. An author can put a new one before
- * others, which have later numbers then. Where the library lacked some, the last ones count as new.
+ * The new chapters of a work that was saved with `saved` posted ones: { number, id }. `before`: the ids of the chapters
+ * that were stored before the check, in their order. They tell, also where the author has taken others away and there are
+ * no more than before. AO3 counts its ids up, and a new chapter can stand before others: of a list with more chapters
+ * than were counted, the oldest are those that were. Where the library or AO3's list lacked some, the newest ones count
+ * as new, as many as there are more by now.
  */
-export function newChapters({ id: workId, currentChapter: posted, chapters }, saved, numbers) {
+export function newChapters({ id: workId, currentChapter: posted, chapters, isReaders }, saved, before) {
   const known = postedBefore(saved, posted);
-  if (!(posted > known)) return [];
+  const more = Math.max(posted - known, 0);
+  const isSure = before.size >= known && chapters.length >= posted;
   // With the second one the only chapter of before gets an id of its own.
-  const only = numbers.has(onlyChapterId(workId)) ? onceOnly(workId, chapters)?.id : undefined;
-  const others = chapters.filter(({ id, number }) => number <= posted && !(numbers.get(id) <= known) && id !== only);
+  const only = before.has(onlyChapterId(workId)) ? onceOnly(workId, chapters)?.id : undefined;
+  const isOther = counted => ({ id }) => !counted.has(id) && id !== only;
+  if (isSure && isReaders) return newOfReaders({ posted, more, chapters }, before, isOther(new Set([...before.keys()].slice(0, known))));
+  const counted = new Set([...before.keys()].sort((a, b) => a - b).slice(0, known));
+  const others = [...chapters]
+    .sort((a, b) => a.id - b.id)
+    .slice(0, posted)
+    .filter(isOther(counted));
   // Those that AO3's list does not have yet are without an id here.
   for (let number = chapters.length + 1; number <= posted; number++) others.push({ number });
-  return others.slice(known - posted);
+  const news = isSure ? others : others.slice(Math.max(others.length - more, 0));
+  return news.sort((a, b) => a.number - b.number);
+}
+
+// Of the reader's own works the list has drafts as well, which are not counted. They stand last as a rule: what comes
+// after as many chapters as were counted was a draft. Once one is gone it can have been a draft that stood before others.
+// Then a chapter that was there without being counted is new only if the number has grown by more than those that were
+// not there.
+function newOfReaders({ posted, more, chapters }, before, isOther) {
+  const others = chapters.filter(isOther);
+  const now = new Set(chapters.map(({ id }) => id));
+  if ([...before.keys()].every(id => now.has(id))) return others.slice(0, more);
+  const added = others.filter(({ id }) => !before.has(id));
+  const room = Math.max(posted - (chapters.length - others.length), 0);
+  const uncounted = others.filter(({ id }) => before.has(id)).slice(0, Math.max(more - added.length, 0));
+  return [...added.slice(0, room), ...uncounted].sort((a, b) => a.number - b.number);
 }
 
 // Counts a check that left `stored` of `posted` chapters, so that a work AO3 keeps
@@ -75,11 +99,11 @@ export function noteFillTry(tries, workId, posted, stored, now = Date.now()) {
   return { ...rest, [String(workId)]: { state, count, at: now } };
 }
 
-const OUTSIDE_ERRORS = ['CloudflareBlockedError', 'TimeoutError', 'RequestTimeoutError', 'AbortError'];
+const OUTSIDE_ERRORS = ['CloudflareBlockedError', 'NotFromAo3Error', 'TimeoutError', 'RequestTimeoutError', 'AbortError'];
 
 // Whether a failed check says something about its work: it is gone, its page cannot be read,
-// or its chapters cannot be saved. AO3 being down or slow, a pause, Cloudflare or a phone
-// without a network does not, and is not counted as a try.
+// or its chapters cannot be saved. AO3 being down or slow, a pause, Cloudflare, a phone
+// without a network or the page of a Wi-Fi network does not, and is not counted as a try.
 export function isAboutWork(error, kind) {
   const status = error?.response?.status ?? error?.status;
   return !(

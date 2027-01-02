@@ -5,9 +5,11 @@ import { areAll, asReaderSees, bringsMore, fetchWorkQuietly, withStoredNames } f
 import { readOnce } from './readOnce';
 import { hiddenTags, noteHiddenTags, showsHiddenTags, withoutHiddenTags, withStoredTags } from './hiddenTags';
 import { chaptersIn, workPageProblem } from './workPageCheck';
+import { getUsername } from '../../storage/Credentials';
 import { processQueue } from '../../downloads/DownloadManager';
 import getUrl from '../requestManager';
 import { looksSignedIn } from '../account/staleLogin';
+import { isFromAo3, NotFromAo3Error } from '../pageOfAo3';
 import { rememberDownloadLinks } from '../download/exportWork';
 import { onlyChapterId } from '../../storage/chapterIds';
 import { keepOnlyChapter } from '../../storage/onlyChapter';
@@ -195,6 +197,14 @@ function extractChapters(doc) {
   return chapters;
 }
 
+// AO3 shows the summary of a work with its first chapter alone, which can be a draft that only its author sees. The
+// part of each chapter has its number, in which the drafts are counted.
+function isLaterChapter(doc) {
+  const parts = Array.from(doc.getElementById('chapters')?.childNodes ?? []);
+  const numbers = parts.map(part => /^chapter-(\d+)$/.exec(part.getAttribute?.('id'))?.[1]);
+  return Number(numbers.find(Boolean)) > 1;
+}
+
 export function extractWorkContent(doc) {
   const result = {
     title: null,
@@ -225,7 +235,10 @@ export function extractWorkContent(doc) {
     }
   }
 
-  const divElements = workskinElement.getElementsByTagName("div");
+  // That of a chapter stands in the chapter's own part.
+  const isPreface = div => div.getAttribute("class") === "preface group";
+  const preface = Array.from(workskinElement.getElementsByTagName("div")).find(isPreface);
+  const divElements = preface?.getElementsByTagName("div") ?? [];
   for (let i = 0; i < divElements.length; i++) {
     if (divElements[i].getAttribute("class") === "summary module") {
       const blockquote = divElements[i].getElementsByTagName("blockquote")?.[0];
@@ -246,6 +259,20 @@ export function extractWorkContent(doc) {
   return result;
 }
 
+// The accounts of its authors: the page names each with a link to theirs. None if it is anonymous.
+function extractAccounts(doc) {
+  const headings = Array.from(doc.getElementById('workskin')?.getElementsByTagName('h3') ?? []);
+  const byline = headings.find(heading => heading.getAttribute('class') === 'byline heading');
+  return Array.from(byline?.getElementsByTagName('a') ?? [])
+    .map(link => /^\/users\/([^/?#]+)/.exec(link.getAttribute('href'))?.[1])
+    .filter(Boolean);
+}
+
+async function isReader(accounts) {
+  const name = (await getUsername())?.toLowerCase();
+  return accounts.some(account => account.toLowerCase() === name);
+}
+
 // What the page of a work says, or null when it is none that can be read. `problem`: why it must not be saved.
 function readWorkPage(html) {
   const doc = new DomParser().parseFromString(html, 'text/html');
@@ -257,7 +284,9 @@ function readWorkPage(html) {
   return {
     metadata,
     content,
+    accounts: extractAccounts(doc),
     menu: extractChapters(doc),
+    isLater: isLaterChapter(doc),
     posted,
     planned,
     stats,
@@ -339,14 +368,11 @@ export async function fetchWorkFromWorkID(workId, workDAO, chapterDAO, force = f
     rememberDownloadLinks(workId, html);
     const page = read(html);
 
-    if (!page) {
-      console.error('Failed to parse HTML for work');
-      return null;
-    }
-
     // Tandem: a page that is not this work (workPageCheck.js) is a failed fetch.
-    if (page.problem) {
-      console.error(`[Web] Work not saved: ${page.problem}`);
+    if (!page || page.problem) {
+      const problem = page?.problem ?? 'cannot be read';
+      if (!isFromAo3(html)) throw new NotFromAo3Error(`Work not saved: ${problem}`);
+      console.error(`[Web] Work not saved: ${problem}`);
       return null;
     }
     const { content } = page;
@@ -395,10 +421,12 @@ export async function fetchWorkFromWorkID(workId, workDAO, chapterDAO, force = f
     // On iOS a guest can have been led on to the reader's own page (requestManager.js).
     const isReadersPage = looksSignedIn(html);
     if (isGuests && !isReadersPage) {
-      metadata = withoutHiddenTags(metadata, await hiddenTags(stored.work), stored.work);
+      const hides = await hiddenTags(stored.work);
+      // Authors are shown those of their own work, whatever they hide.
+      const isHidden = (hides.warnings || hides.freeforms) && !(await isReader(page.accounts));
+      metadata = withoutHiddenTags(metadata, isHidden ? hides : {}, stored.work);
     } else {
       const { hides } = metadata;
-      // Authors are shown those of their own work, whatever they hide.
       if (isReadersPage && !html.includes(`href="/works/${workId}/edit"`)) await noteHiddenTags(hides);
       const isHidden = hides.warnings || hides.freeforms;
       metadata = withStoredTags(metadata, hides, isHidden ? stored?.work ?? (await workDAO.get(workId)) : null);
@@ -413,6 +441,11 @@ export async function fetchWorkFromWorkID(workId, workDAO, chapterDAO, force = f
     }));
 
     const chapterInfo = parseChapters(metadata.chapters);
+    // A check can have got a page further on, because the author has put a chapter before the first one (quietWork.js),
+    // and while that one is a draft every page is.
+    const storedWork = page.isLater ? stored?.work ?? (await workDAO.get(workId)) : null;
+    const description = page.isLater ? storedWork?.description : content.summary;
+    const descriptionHTML = page.isLater ? storedWork?.descriptionHTML : content.summaryHTML;
 
     const work = new Work({
       id: workId,
@@ -426,8 +459,8 @@ export async function fetchWorkFromWorkID(workId, workDAO, chapterDAO, force = f
       words: metadata.words || "?",
       tags: [...metadata.tags, ...metadata.freeforms],
       warnings: metadata.warnings || [],
-      description: content.summary || '',
-      descriptionHTML: content.summaryHTML || '',
+      description: description || '',
+      descriptionHTML: descriptionHTML || '',
       chapters: cleanChapters,
       currentChapter: chapterInfo.current,
       chapterCount: chapterInfo.total || "?",
@@ -436,6 +469,8 @@ export async function fetchWorkFromWorkID(workId, workDAO, chapterDAO, force = f
       warningStatus: metadata.warningStatus,
       isCompleted: chapterInfo.current === chapterInfo.total ? 1 : 0,
     });
+    // For newChapters (updateScope.js). It is not stored.
+    if (stored) work.isReaders = await isReader(page.accounts);
 
     const isSaved = await inTurn(async () => {
       // While the index was on its way.

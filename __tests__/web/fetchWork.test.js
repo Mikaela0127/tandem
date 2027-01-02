@@ -1,5 +1,7 @@
 // What a work's page stores for AO3's four-square icons: warning status and category.
+jest.mock('react-native', () => ({ Platform: { OS: 'android' } }));
 jest.mock('../../main/web/requestManager', () => ({ __esModule: true, default: jest.fn() }));
+jest.mock('../../main/storage/Credentials', () => ({ getUsername: async () => null }));
 jest.mock('../../main/storage/jsonSettings', () => ({ getJsonSettings: jest.fn(async () => ({})) }));
 jest.mock('../../main/downloads/DownloadManager', () => ({ processQueue: jest.fn() }));
 jest.mock('../../main/storage/onlyChapter', () => ({ keepOnlyChapter: jest.fn() }));
